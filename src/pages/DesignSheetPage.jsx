@@ -165,17 +165,16 @@ export const DesignSheetPage = ({
   // === 가견적서 (가설계서 전용 — 2026-11-24) ===
   onExportTempQuote             // (가설계서, 'pdf' | 'excel') => 지금 화면 값으로 가견적서 PDF·엑셀
 }) => {
-  const STAGE_ORDER = ['draft', 'eztex', 'sampling', 'articled'];
-  const stageIdx = STAGE_ORDER.indexOf(sheetInput.stage || 'draft');
   const isSelfDesignSheet = !sheetInput.devRequestId;
   const isDevOrderLocked = true; // 현재 시스템에서 자체설계서는 빈칸 유지(Lock), 의뢰 연결건은 자동 부여 후 Lock
-  const isEztexLocked = stageIdx >= 2;
-  const isFullyLocked = false; // stageIdx >= 3; -> 대표님 요청: 아이템화 완료 후에도 '설계 변경 사유'를 통해 수정 가능
+  // EZ-TEX 번호 칸은 샘플 진행 · 아이템화부터 잠금 (단계 순서가 아니라 단계 이름으로 — EZ-TEX 단계를 설계서 작성에 합침 2026-11-28)
+  const isEztexLocked = ['sampling', 'articled'].includes(sheetInput.stage);
+  const isFullyLocked = false; // 아이템화여도 잠그지 않음 -> 대표님 요청: 아이템화 완료 후에도 '설계 변경 사유'를 통해 수정 가능
   const isLinkedToFabric = !!sheetInput.linkedFabricId; // 원단 연동 시 공유 변수 Lock
   // Drop된 설계서 (보관함·생산 현황 [설계서 열기]로 연 것) — 보기·고치기만, 단계·원단 등록은 복원 뒤 (2026-10-10)
   const isDropped = !isTempMode && sheetInput.status === 'dropped';
 
-  // 단계 바 · [EZ-TEX 단계로] — 저장 안 한 변경이 있으면 먼저 저장하고 그 저장본으로 단계 이동
+  // 단계 바 — 저장 안 한 변경이 있으면 먼저 저장하고 그 저장본으로 단계 이동
   //  (예전엔 저장된 값으로 검사해서, 방금 적은 Article 이 있어도 'Article 번호를 먼저 입력' 이 떴음)
   //  저장 안 한 변경이 있으면 물어보고 먼저 저장 — 반환: 저장한 설계서 / 저장할 게 없으면 null / 취소 · 실패면 false
   //  (단계 바 · 인쇄가 같이 씀 — 리팩토링 2026-11-24)
@@ -477,16 +476,8 @@ export const DesignSheetPage = ({
           {editingSheetId && !isFullyLocked && !isTempMode && sheetInput.stage !== 'articled' && (
             <button onClick={async () => { if (!(await handleDeleteSheet(editingSheetId))) return; if (closeModal) closeModal(); else setActiveTab('devStatus'); }} className="px-4 py-2 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded shadow-sm transition-colors flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> 삭제</button>
           )}
-          {/* 설계서 작성 → EZ-TEX 단계 (예전 '생산팀 이관하기' — 실제로 생산 현황(샘플)으로 넘어가는 건 EZ-TEX 번호 [등록], 2026-10-10) */}
-          {editingSheetId && !isTempMode && !isDropped && sheetInput?.stage === 'draft' && typeof setStage === 'function' && (
-            <button
-              onClick={() => changeStage('eztex')}
-              title="EZ-TEX 단계로 넘겨요 — EZ-TEX O/D NO.를 [등록]하면 '샘플 진행'으로 넘어가고 생산 현황(샘플)에 샘플 오더가 생겨요"
-              className="px-4 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded shadow-sm transition-colors flex items-center gap-1"
-            >
-              <Check className="w-3.5 h-3.5" /> EZ-TEX 단계로
-            </button>
-          )}
+          {/* [EZ-TEX 단계로] 버튼은 없앰 (대표님 결정 2026-11-28 — EZ-TEX 단계를 설계서 작성에 합침).
+              생산 현황(샘플)으로 넘어가는 건 EZ-TEX O/D NO. 를 넣고 저장 · 개발/설계 현황 [등록] · 단계 바 '샘플 진행' */}
           {/* 가설계서 모드: 삭제 버튼 */}
           {isTempMode && editingSheetId && (
             <button onClick={async () => { if (!(await handleDeleteSheet(editingSheetId))) return; if (closeModal) closeModal(); }} className="px-4 py-2 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded shadow-sm transition-colors flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> 삭제</button>

@@ -265,53 +265,51 @@ export const showSheetName = (row) => !!(row?.dev && row?.sheet) && str(row.shee
 /** 바이어 — 의뢰 바이어 / 설계서가 가리키는 의뢰(Drop 등) / 가설계서에 적은 바이어 */
 export const rowBuyerName = (row) => row?.dev?.buyerName || row?.linkedDev?.buyerName || row?.sheet?.fromTemp?.buyerName || '';
 
-// ── 단계 탭 (대표님 요청 2026-11-28 '개발 의뢰 현황을 각 단계별로 나눠서 볼 수 있게') ──
-//  group: dev(의뢰 — 보라) · sheet(설계서 — 남색) · prod(생산 현황 — 노랑). 'all' = 지금처럼 두 표 다
-//  dueLabel: 그 탭의 납기 칸 이름 (의뢰 접수 · 분석 중 = 분석 마감, 그 뒤 = 샘플 납기 — 표가 보여 주는 날짜와 같은 규칙)
-//  hint: 탭 아래 한 줄 — 이 단계에서 할 일 + 무엇을 누르면 다음 단계로 가는지
-export const DEV_STAGE_TABS = [
-  { key: 'all',       label: '전체',        group: 'all',   dueLabel: '납기',
-    hint: '단계 탭을 누르면 그 단계의 개발 건만 보여요. 탭 숫자는 검색 · 담당자 · 지연/임박 거르기를 같이 세요' },
+// ── 단계별 칸 (대표님 요청 2026-11-28) ──
+//  처음엔 단계 탭 → 같은 날 "한 페이지에서 각 단계를 나눠서 다 볼 수 있게" + EZ-TEX 단계는 설계서 작성에 합침 (대표님 결정)
+//  개발/설계 현황 한 페이지에 칸이 차례로: 의뢰 접수 → 분석 중 → 대기 중 → 개발 확정 → 설계서 작성 (위 표) → 샘플 진행 (아래 표)
+//  group: dev(의뢰 — 보라) · sheet(설계서 — 남색) · prod(생산 현황 — 노랑)
+//  dueLabel: 그 칸 줄의 납기 칸이 보여 주는 날짜 (의뢰 접수 · 분석 중 = 분석 마감, 그 뒤 = 샘플 납기)
+//  hint: 칸 머리 한 줄 — 이 단계에서 할 일 + 무엇을 누르면 다음 단계로 가는지
+export const DEV_STAGE_SECTIONS = [
   { key: 'pending',   label: '의뢰 접수',   group: 'dev',   dueLabel: '분석 마감',
-    hint: "바이어 의뢰서를 받은 상태 — [분석 시작]을 누르거나 의뢰서를 인쇄하면 '분석 중'으로 넘어가요" },
+    hint: "바이어 의뢰서를 받은 상태 — [분석 시작]을 누르거나 의뢰서를 인쇄하면 '분석 중'으로" },
   { key: 'analyzing', label: '분석 중',     group: 'dev',   dueLabel: '분석 마감',
-    hint: "맞는 원사 · 편직기 · 단가 검토 — [분석 완료]를 누르면 '대기 중'으로 넘어가요" },
+    hint: "맞는 원사 · 편직기 · 단가 검토 — [분석 완료]를 누르면 '대기 중'으로" },
   { key: 'hold',      label: '대기 중',     group: 'dev',   dueLabel: '샘플 납기',
-    hint: "분석이 끝나고 개발 진행 여부를 기다리는 중 (원가 견적을 보냈으면 '회신 대기 N일') — [개발 확정]을 누르면 '개발 확정'으로" },
+    hint: "개발 진행 여부를 기다리는 중 (원가 견적을 보냈으면 '회신 대기 N일') — [개발 확정]을 누르면 '개발 확정'으로" },
   { key: 'confirmed', label: '개발 확정',   group: 'dev',   dueLabel: '샘플 납기',
-    hint: "개발하기로 정했고 설계서는 아직 — [설계 시작]으로 설계서를 저장하면 '설계서 작성'으로 넘어가요" },
+    hint: "개발하기로 정했고 설계서는 아직 — [설계 시작]으로 설계서를 저장하면 '설계서 작성'으로" },
   { key: 'draft',     label: '설계서 작성', group: 'sheet', dueLabel: '샘플 납기',
-    hint: "스펙 · 원사 배합 작성 중 — 단계 칸을 'EZ-TEX O/D NO.'로 바꾸거나, EZ-TEX 번호를 바로 [등록]해도 돼요" },
-  { key: 'eztex',     label: 'EZ-TEX 등록', group: 'sheet', dueLabel: '샘플 납기',
-    hint: 'EZ-TEX에 오더를 만들고 번호 칸에 넣어 [등록]하면 생산 현황(샘플)으로 넘어가요 (번호만 있는 예전 설계서는 [생산 현황에 올리기])' },
+    hint: 'EZ-TEX에 오더를 만들면 번호를 넣어 [등록] → 생산 현황(샘플)으로 넘어가요' },
   { key: 'sample',    label: '샘플 진행',   group: 'prod',  dueLabel: '납기',
-    hint: '생산 현황(샘플)에서 진행 중인 개발 건 — 진행 · 아이템화 · Drop은 생산 현황에서 해요 (아이템화되면 여기서 빠져요)' },
+    hint: '생산 현황(샘플)에서 진행 — 진행 · 아이템화 · Drop은 생산 현황에서 해요' },
 ];
-export const devStageTabMeta = (key) => DEV_STAGE_TABS.find(t => t.key === key) || DEV_STAGE_TABS[0];
+export const devStageMeta = (key) => DEV_STAGE_SECTIONS.find(t => t.key === key) || null;
 
-/** 이 줄은 어느 단계 탭인지
+/** 이 줄은 어느 칸인지
  *  · 샘플 진행 표 줄(kind 'prod') = 샘플 진행
- *  · 설계서가 있는 줄 = 설계서 단계 (단계가 '샘플 진행'인데 생산 현황 오더가 없는 예전 설계서는 EZ-TEX 등록 — [생산 현황에 올리기] 할 줄)
+ *  · 설계서가 있는 줄 = 설계서 작성 (단계가 '샘플 진행'인데 생산 현황 오더가 없는 예전 설계서도 — [생산 현황에 올리기] 할 줄, isSheetWithoutOrder)
  *  · 의뢰만 있는 줄 = 의뢰 상태 (의뢰 접수 · 분석 중 · 대기 중 · 개발 확정) */
-export const devStageTabOf = (row) => {
+export const devStageOf = (row) => {
   if (!row) return '';
   if (row.kind === 'prod') return 'sample';
-  if (row.sheet) {
-    const stage = row.sheet.stage || 'draft';
-    return stage === 'eztex' || stage === 'sampling' ? 'eztex' : 'draft';
-  }
+  if (row.sheet) return 'draft';
   return str(row.dev?.status);
 };
+/** 설계서 작성 칸에 있는데 단계가 '샘플 진행'인 예전 설계서 (EZ-TEX 번호만 있고 생산 현황 오더가 없음) */
+export const isSheetWithoutOrder = (row) => row?.kind !== 'prod' && row?.sheet?.stage === 'sampling';
 
-/** 탭마다 { count, overdue } — rows 는 검색 · 담당자 · 지연/임박 거르기를 마친 줄 (두 표 합), 'all' = 전부
- *  isOverdue(row) 로 지연 줄을 셈 (탭의 빨간 '지연 N') */
-export const devStageTabCounts = (rows = [], isOverdue = () => false) => {
-  const counts = Object.fromEntries(DEV_STAGE_TABS.map(t => [t.key, { count: 0, overdue: 0 }]));
+/** 칸마다 { count, overdue } + total — rows 는 검색 · 담당자 · 지연/임박 거르기를 마친 줄 (두 표 합)
+ *  isOverdue(row) 로 지연 줄을 셈 (칸 머리 · 바로 가기 줄의 빨간 '지연 N') */
+export const devStageCounts = (rows = [], isOverdue = () => false) => {
+  const counts = Object.fromEntries(DEV_STAGE_SECTIONS.map(t => [t.key, { count: 0, overdue: 0 }]));
+  counts.total = { count: 0, overdue: 0 };
   (rows || []).forEach(r => {
     const late = !!isOverdue(r);
-    counts.all.count += 1;
-    if (late) counts.all.overdue += 1;
-    const c = counts[devStageTabOf(r)];
+    counts.total.count += 1;
+    if (late) counts.total.overdue += 1;
+    const c = counts[devStageOf(r)];
     if (!c) return;
     c.count += 1;
     if (late) c.overdue += 1;

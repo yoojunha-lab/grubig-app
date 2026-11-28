@@ -27,7 +27,7 @@ export const MobileSheetCard = ({
 
   const getStageLabelAndColor = (stageKey) => {
     const colors = STAGE_COLORS[stageKey] || STAGE_COLORS.draft;
-    const labels = { draft: '설계서 작성', eztex: 'EZ-TEX O/D NO.', sampling: '샘플 진행', articled: '아이템화' };
+    const labels = { draft: '설계서 작성', sampling: '샘플 진행', articled: '아이템화' };   // EZ-TEX 단계는 설계서 작성에 합침 (2026-11-28)
     return { label: labels[stageKey] || '작성중', ...colors };
   };
 

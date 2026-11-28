@@ -139,31 +139,45 @@
 
 **확인한 것 (DEV 2026-11-24)**: node 22개 규칙 시험 통과 · 설계서 열고 닫기 '저장할까요?' 없음 · GSM 확인 → 275로 저장 → 다시 열면 노랑 · 외폭 지우고 저장 · 인쇄 '제 3판'(인쇄 칸 이력 2건) + 인쇄 뒤 정리 · 의뢰 납기 수정 → 창 닫힌 뒤 질문 → 설계서 · 샘플 오더 2026-12-20 · 담당자 '김영엽 (0건)' · QC 고르는 칸이 Order No 글자 고치면 풀림 · 편직처 '확인 오래된 순' 확인일 없는 곳 맨 위 · 콘솔 오류 없음 · `vite build` · eslint 통과.
 
-## 단계 탭 (대표님 요청 2026-11-28 "개발 의뢰 현황을 각 단계별로 나눠서 볼 수 있게" → 탭으로 OK)
+## 단계별 칸 · EZ-TEX 단계 합치기 (대표님 요청 2026-11-28)
 
-개발/설계 현황 '개발 통계' 아래 **단계 탭** (`components/dashboard/DevStageTabs.jsx`, 탭 목록 · 규칙 `devFlowModel.DEV_STAGE_TABS · devStageTabOf · devStageTabCounts`). 모양은 LAB-DIP 탭과 같음.
+> 처음 "개발 의뢰 현황을 각 단계별로 나눠서 볼 수 있게" → 단계 탭으로 만듦 → 같은 날
+> **"한 페이지에서 각 단계를 나눠서 다 볼 수 있게 해주고, EZ-TEX 등록이라는 단계는 설계 작성 단계랑 겹치는거 아니야?"** →
+> 탭을 없애고 한 페이지 칸으로 + EZ-TEX 단계는 **설계서 작성에 합치기** (대표님 결정 "OK, 합치기").
 
-| 묶음 | 탭 | 보이는 줄 |
-|---|---|---|
-| | **전체** | 예전 그대로 (개발 의뢰 현황 표 + 샘플 진행 표) |
-| 의뢰 (보라) | 의뢰 접수 · 분석 중 · 대기 중 · **개발 확정** | 설계서가 없는 의뢰 — 그 의뢰 상태 |
-| 설계서 (남색) | 설계서 작성 · **EZ-TEX 등록** | 설계서가 있는 줄(의뢰 + 설계서 · 자체개발) — 설계서 단계. 단계가 '샘플 진행'인데 생산 현황 오더가 없는 예전 설계서는 EZ-TEX 등록 ([생산 현황에 올리기] 할 줄) |
-| 생산 현황 (노랑) | **샘플 진행** | 샘플 진행 (생산 현황) 표만 — 위 표는 숨음 |
+### EZ-TEX 단계를 설계서 작성에 합침
+- 왜: 'EZ-TEX O/D NO.'(eztex) 단계는 넘어갈 조건이 없고(설계서 창 [EZ-TEX 단계로] = 이름만 바뀜), 그 단계에서 하는 일(번호 [등록])도
+  설계서 작성 단계에서 똑같이 됐음 (등록하면 EZ-TEX 단계를 건너뛰고 바로 샘플 진행). 남은 뜻은 '생산팀 차례' 표시뿐이었음.
+- 지금 설계서 단계 = **설계서 작성 → 샘플 진행 → 아이템화** (`constants/common.DESIGN_STAGES` 3칸, 개발 의뢰 현황 진행 막대 `UNIFIED_PENDING_STAGES` 5칸).
+- 설계서 창: 단계 바 3칸, **[EZ-TEX 단계로] 버튼 없앰**. EZ-TEX 번호 칸 잠금은 단계 이름으로 (샘플 진행 · 아이템화부터 — 예전엔 단계 순서 번호로 셌음).
+- 예전 데이터: 저장소에 남은 `stage: 'eztex'`는 App이 설계서 목록을 받을 때 **'설계서 작성'(draft)으로 읽음** (`normalizeSheetStage` · `App.withSheetStage`) —
+  모든 화면이 같은 값을 봄. 저장소 값은 그 설계서를 다음에 저장할 때 'draft'로 정리됨 (일괄로 고치지 않음). `stageEnteredAt.eztex`는 그대로 남음.
+- 훅의 `'eztex'` 조건(`registerEztexOrderNo` 등)은 예전 데이터를 위해 그대로 둠 (해가 없음).
 
-- **탭 숫자** = 검색 · 담당자 · 위 숫자 칸(지연 · 임박 · 오늘 신규) 거르기를 마친 줄 (전체 = 두 표 합). 납기가 지난 줄이 있으면 빨간 **'지연 N'**.
-- 탭 아래 한 줄: 그 단계에서 할 일 + 무엇을 누르면 다음 단계로 가는지 (`hint`).
-- 납기 칸 이름이 탭에 맞게: 의뢰 접수 · 분석 중 = **분석 마감**, 그 뒤 = **샘플 납기**, 전체 = 납기 (보여 주는 날짜는 예전과 같음 — 단계마다 다름).
-- **보던 줄은 그 자리에**: 탭에서 [분석 시작] · 단계 칸 바꾸기 등으로 단계가 바뀐 줄은 탭 · 검색 · 담당자 · 위 숫자 칸 거르기를 바꾸거나 같은 탭을 다시 누를 때까지 남고 **'→ 분석 중'** 표시 (탭 숫자는 바로 바뀜). 생산 현황 '출고 끝 = 완료'와 같은 방식 (`kept` · `listRound`). EZ-TEX [등록]으로 생산 현황에 간 줄 · Drop · 삭제된 줄은 바로 빠짐.
-- **담당자 거르기**는 표 머리에서 탭 줄 오른쪽으로 옮김 (샘플 진행 탭에서 위 표가 숨어도 보이게).
-- 위 숫자 칸 **'샘플 진행'** = 샘플 진행 탭 (다시 누르면 전체). 예전엔 아래 표로 내려갔음.
-- 빈 탭: 숫자 0을 흐리게, 누르면 "'개발 확정' 단계에 있는 개발 건이 없어요" (+ 거르기가 걸려 있으면 그 안내).
-- 화면을 열면 늘 '전체' (마지막 탭을 기억하지 않음 — 줄이 안 보여 헷갈리지 않게).
+### 한 페이지 단계별 칸
+- '개발 통계' 아래 **단계 바로 가기 줄** (`components/dashboard/DevStageBar.jsx`): 의뢰 [의뢰 접수] [분석 중] [대기 중] [개발 확정] │ 설계서 [설계서 작성] │ 생산 현황 [샘플 진행].
+  칸마다 건수 + 빨간 '지연 N', 누르면 그 칸으로 내려감 (접혀 있으면 펼침). 오른쪽 끝 **담당자 거르기**.
+- **개발 의뢰 현황 표** 안에 칸 머리 줄이 차례로 (`devFlowModel.DEV_STAGE_SECTIONS · devStageOf · devStageCounts`):
+  의뢰 접수 → 분석 중 → 대기 중 → 개발 확정 → 설계서 작성. 머리: ▾ · 색 막대(의뢰 보라 · 설계서 남색) · 이름 · N건 · 지연 N · **'납기 = 분석 마감 / 샘플 납기'** · 할 일 한 줄.
+  그 아래 **샘플 진행 (생산 현황)** 표 = 마지막 칸 (줄이 없어도 머리는 보임).
+- 줄이 없는 칸은 머리만 흐리게 '0건 없음' — 단계 순서가 늘 같음.
+- **칸 접기**: 머리를 누르면 접힘, 이 브라우저에 기억 (`localStorage grubig.devStatus.folded`, 못 읽으면 다 펼침).
+- **정렬은 칸 안에서** (O/D No.순이면 칸마다 큰 번호 위). '단계순' 선택은 뺌.
+- **검색 · 담당자 · 위 숫자 칸 거르기**는 모든 칸에 같이 걸리고 칸 숫자도 같이 바뀜. 다 걸러져 0건이면 '찾는 개발 건이 없어요'.
+- **단계를 넘긴 줄은 바로 새 칸으로** + **'← 의뢰 접수에서'** 표시 (이 화면에서 누른 것만 — [분석 시작] · 단계 칸 · 의뢰서 인쇄 · [설계 시작] · 연결 해제. 화면을 다시 열면 사라짐).
+  탭 때 쓰던 '그 자리에 남기기'는 한 페이지에선 칸이 틀려 보여서 뺌.
+- 설계서 작성 칸의 예전 설계서(단계는 '샘플 진행'인데 생산 현황 오더가 없음)는 **'생산 현황 오더 없음'** 표시 + [생산 현황에 올리기] (`isSheetWithoutOrder`).
+- 위 숫자 칸 '샘플 진행' → 샘플 진행 표로 내려감 (예전과 같음).
+- 모바일: 칸 머리가 카드 사이 제목 (할 일 한 줄은 아래 줄로).
 
-**확인한 것 (DEV 2026-11-28)**: 전체 10 · 지연 9 (의뢰 접수 1 · 분석 중 1 · 대기 중 1 · 개발 확정 0 · 설계서 작성 3 · EZ-TEX 등록 3(예전 '샘플 진행' 설계서 2 포함) · 샘플 진행 1). '의뢰 접수' 탭 F-26D012 [분석 시작] → 줄이 남고 '→ 분석 중', 탭 숫자 의뢰 접수 0 · 분석 중 2 → '분석 중' 탭 2줄 · 납기 칸 '분석 마감(경과)'. EZ-TEX 등록 탭 '샘플 납기(경과)'. 샘플 진행 탭 = 샘플 표만. 위 '샘플 진행' 숫자 칸 → 샘플 진행 탭, 다시 → 전체. 검색 'BYC' → 전체 1 · 분석 중 1. 모바일 375px 묶음째 줄바꿈 · 가로 넘침 없음. node 탭 규칙 시험 · eslint · `vite build` 통과 · 콘솔 오류 없음.
+**확인한 것 (DEV 2026-11-28)**: 바로 가기 '단계별 10건 · 의뢰 접수 1 · 분석 중 1 · 대기 중 1 · 개발 확정 0 · 설계서 작성 6(예전 EZ-TEX 단계 2 · 오더 없는 샘플 진행 1 포함) · 샘플 진행 1'.
+F-26D012 [분석 시작] → 의뢰 접수 0건 없음 · 분석 중 2건(F-26D012 '← 의뢰 접수에서'). 분석 중 접기 → 저장 `["analyzing"]` → 바로 가기로 펼침 · 그 칸이 화면 위로.
+예전 EZ-TEX 단계 설계서(ASK F/50 왕벌집) 창: 단계 바 설계서 작성 · 샘플 진행 · 아이템화, [EZ-TEX 단계로] 없음, 닫을 때 '저장할까요?' 없음.
+모바일 375px 가로 넘침 없음. node(칸 규칙 · `normalizeSheetStage`) · `eslint .` · `vite build` 통과.
 
-**O/D No.순 정렬 = 큰 번호가 위** (대표님 요청 2026-11-28 "F-26D016이 맨 밑으로" — 예전엔 작은 번호가 위). 정렬 칸 이름 'O/D No.순 (최근 번호 위)'. 숫자는 크기대로(`helpers.compareArticle`), 번호 없는 자체개발 줄은 그대로 맨 뒤(최근 고친 순). 샘플 진행 표는 예전처럼 급한 순(지연 → 임박 → 납기). DEV: F-26D014 → 013 → 012 → 011 → 자체 5줄.
+**나중 아이디어**: 샘플 진행 칸 안에서 생산 상황별(편직중 · 염색중 · 아이템화 대기) 나눠 보기 · 칸반 보기(끌어서 단계 옮기기) · 개발 통계에 단계마다 평균 머문 날 · 샘플 진행 표도 접기.
 
-**나중 아이디어**: 샘플 진행 탭 안에서 생산 상황별(편직중 · 염색중 · 아이템화 대기) 나눠 보기 · 칸반 보기(끌어서 단계 옮기기) · 개발 통계에 단계마다 평균 머문 날.
+**O/D No.순 정렬 = 큰 번호가 위** (대표님 요청 2026-11-28 "F-26D016이 맨 밑으로" — 예전엔 작은 번호가 위). 정렬 칸 이름 'O/D No.순 (최근 번호 위)'. 숫자는 크기대로(`helpers.compareArticle`), 번호 없는 자체개발 줄은 그대로 맨 뒤(최근 고친 순). 샘플 진행 표는 예전처럼 급한 순(지연 → 임박 → 납기). DEV: F-26D014 → 013 → 012 → 011 → 자체 5줄. (단계별 칸이 생긴 뒤로는 칸 안에서 이 순서)
 
 ## 4단계 후보 (제안만)
 - 설계서 인쇄 기록 (몇 판을 언제 어느 공장에 보냈는지) · 판이 바뀌면 '공장에 새 판 보내기' 알림
@@ -175,8 +189,8 @@
 ## 파일
 | 역할 | 파일 |
 |---|---|
-| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계 탭 `DEV_STAGE_TABS` · `devStageTabOf` · `devStageTabCounts` · `devStageTabMeta` |
-| 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계 탭 `stageTab` · 보던 줄 남기기 `kept`) · `components/dashboard/DevStageTabs.jsx`(단계 탭 줄) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
+| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` |
+| 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계별 칸 `rowsBySection` · 칸 접기 `folded` · 옮긴 줄 `movedFrom`) · `components/dashboard/DevStageBar.jsx`(단계 바로 가기 줄) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
 | 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 확인칸 빈 양식 · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
 | 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets, devRequests)` |
 

@@ -10,7 +10,7 @@ import { db, auth, googleProvider } from '../services/firebase';
 import { saveDocument, createDocument, deleteDocument, saveBatchDocuments, updateYarnCategoryBatch } from '../services/db';
 
 // ⚙️ 공통 상수 & 유틸리티 연동
-import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES } from '../constants/common';
+import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '../constants/common';
 import { getStepDefs, normalizeCustomSteps } from '../constants/production';
 import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES } from '../constants/devSamples';
 import { useXLSX } from '../hooks/useExternalScripts';
@@ -81,6 +81,13 @@ import { LabdipRequestSheet } from '../components/labdip/LabdipRequestSheet';
 const DEV_BYPASS = import.meta.env.DEV &&
   typeof window !== 'undefined' &&
   window.localStorage?.getItem('grubig_dev_bypass') === '1';
+
+// 설계서 한 장 — 예전 'EZ-TEX O/D NO.' 단계(eztex)는 '설계서 작성'으로 읽음 (대표님 결정 2026-11-28 — 설계서 작성에 합침)
+//  모든 화면이 이 목록을 보므로 여기서 한 번만. 저장소 값은 그 설계서를 다음에 저장할 때 'draft'로 정리됨
+const withSheetStage = (sheet) => {
+  const stage = normalizeSheetStage(sheet?.stage);
+  return stage === sheet?.stage ? sheet : { ...sheet, stage };
+};
 
 const App = () => {
   const [user, setUser] = useState(null);
@@ -233,7 +240,7 @@ const App = () => {
       setYarnLibrary(DEV_SAMPLE_YARNS);
       setSavedFabrics(sortByArticle(DEV_SAMPLE_FABRICS));
       setDevRequests(DEV_SAMPLE_DEV_REQUESTS);
-      setDesignSheets(DEV_SAMPLE_DESIGN_SHEETS);
+      setDesignSheets(DEV_SAMPLE_DESIGN_SHEETS.map(withSheetStage));
       setOrders(DEV_SAMPLE_ORDERS);            // 생산 현황 v8 샘플 (옛 형식 1건 포함)
       setLabdips(DEV_SAMPLE_LABDIPS);          // LAB-DIP 샘플 (예전 기록 1건 포함)
       setDyeingFactories(DEV_SAMPLE_DYEING_FACTORIES);
@@ -310,7 +317,7 @@ const App = () => {
     const unsubFabrics = onSnapshot(collection(db, 'fabrics'), (snapshot) => setSavedFabrics(sortByArticle(snapshot.docs.map(doc => doc.data()))));
     const unsubQuotes = onSnapshot(collection(db, 'quotes'), (snapshot) => { setSavedQuotes(snapshot.docs.map(doc => doc.data())); setSyncStatus('saved'); });
     const unsubDevReqs = onSnapshot(collection(db, 'devRequests'), (snapshot) => setDevRequests(snapshot.docs.map(doc => doc.data())));
-    const unsubDesignSheets = onSnapshot(collection(db, 'designSheets'), (snapshot) => setDesignSheets(snapshot.docs.map(doc => doc.data())));
+    const unsubDesignSheets = onSnapshot(collection(db, 'designSheets'), (snapshot) => setDesignSheets(snapshot.docs.map(doc => withSheetStage(doc.data()))));
     const unsubMainDetails = onSnapshot(collection(db, 'mainDetails'), (snapshot) => setMainDetails(snapshot.docs.map(doc => doc.data())));
     // 가설계서(레시피) 컬렉션 구독 — 기존 designSheets와 완전 분리
     const unsubTempDesignSheets = onSnapshot(collection(db, 'tempDesignSheets'), (snapshot) => setTempDesignSheets(snapshot.docs.map(doc => doc.data())));

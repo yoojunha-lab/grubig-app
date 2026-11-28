@@ -19,18 +19,20 @@ export const MARGIN_TIERS = {
 // (원가 개편 2026-10) 외관검사·이화학검사·운임 기본값은 품목별 기타비용이 아니라
 //   전 품목 공통 '원가 설정'으로 이동 → constants/costing.js (DEFAULT_COST_SETTINGS)
 
-// 원단 설계서 진행 4단계 (confirmed 삭제됨)
+// 원단 설계서 진행 3단계 (confirmed 삭제됨)
+//  대표님 결정 2026-11-28: 'EZ-TEX O/D NO.' 단계(eztex)를 '설계서 작성'에 합침 — 넘어갈 조건도 없고 하는 일(번호 [등록])도
+//  설계서 작성 단계에서 똑같이 돼서 겹쳤음. EZ-TEX 번호를 [등록]하면 설계서 작성 → 바로 샘플 진행
 export const DESIGN_STAGES = [
   { key: 'draft', label: '설계서 작성', icon: 'Edit2' },
-  { key: 'eztex', label: 'EZ-TEX O/D NO.', icon: 'Database' },
   { key: 'sampling', label: '샘플 진행', icon: 'Factory' },
   { key: 'articled', label: '아이템화', icon: 'Award' }
 ];
+// 저장소에 남은 예전 'eztex' 단계는 '설계서 작성'으로 읽음 (App 이 설계서 목록을 받을 때 — 데이터는 다음 저장 때 정리됨)
+export const normalizeSheetStage = (stage) => (stage === 'eztex' ? 'draft' : stage);
 
 // 단계별 UI 색상 배지
 export const STAGE_COLORS = {
   draft: { bg: 'bg-slate-100', text: 'text-slate-600', border: 'border-slate-300' },
-  eztex: { bg: 'bg-violet-100', text: 'text-violet-700', border: 'border-violet-300' },
   sampling: { bg: 'bg-amber-100', text: 'text-amber-700', border: 'border-amber-300' },
   articled: { bg: 'bg-emerald-100', text: 'text-emerald-700', border: 'border-emerald-300' }
 };
@@ -74,14 +76,13 @@ export const DEV_DROP_REASONS = [
   { key: 'etc',      label: '기타',        desc: '메모에 사유를 적어 주세요',               cls: 'bg-slate-100 text-slate-600 border-slate-300' }
 ];
 
-// 설계서 보관함 "대기중 목록"용 통합 진행 6단계 (아이템화 직전까지)
+// 개발/설계 현황 줄의 통합 진행 5단계 (아이템화 직전까지 — EZ-TEX 단계는 설계서 작성에 합침 2026-11-28)
 // 의뢰(devRequest.status) + 설계서(designSheet.stage) 두 축을 하나의 흐름으로 시각화
 export const UNIFIED_PENDING_STAGES = [
   { key: 'pending',   label: '의뢰접수',   source: 'devRequest' },
   { key: 'analyzing', label: '분석중',     source: 'devRequest' },
   { key: 'hold',      label: '대기중',     source: 'devRequest' },
   { key: 'draft',     label: '설계서작성', source: 'designSheet' },
-  { key: 'eztex',     label: 'EZ-TEX',     source: 'designSheet' },
   { key: 'sampling',  label: '샘플진행',   source: 'designSheet' }
 ];
 
