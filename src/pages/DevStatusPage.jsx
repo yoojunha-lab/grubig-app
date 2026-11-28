@@ -18,7 +18,7 @@ import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { getDevQuoteBadge, indexDevQuotes } from '../utils/devQuoteModel';
-import { formatMonthDay } from '../utils/helpers';
+import { formatMonthDay, compareArticle } from '../utils/helpers';
 import { sheetKnitAlarm, resolveKnitConfig } from '../utils/knitFactoryModel';
 
 // 개발 의뢰 단계 설명 (바이어 의뢰 접수~개발 가능 여부 확인까지)
@@ -460,12 +460,13 @@ export const DevStatusPage = ({
     const filtered = workRows.filter(r => keptKeys.has(r.key) || (filteredSet.has(r.key) && inTab(r)));
     const sorted = [...filtered];
     if (devSortBy === 'odno') {
-      // O/D No.(개발번호) 오름차순 — 번호 없는 건(자체개발 등) 뒤로, 그 안에서는 최근 순
+      // O/D No.(개발번호) 큰 번호가 위 — 최근 의뢰부터 (대표님 요청 2026-11-28 'F-26D016이 맨 밑으로', 예전엔 작은 번호가 위)
+      //  숫자는 크기대로 비교 (Article 순서와 같은 compareArticle). 번호 없는 건(자체개발 등)은 맨 뒤, 그 안에서는 최근 순
       sorted.sort((a, b) => {
         const na = rowOdNo(a);
         const nb = rowOdNo(b);
         if (!!na !== !!nb) return na ? -1 : 1;
-        if (na && nb) return na.localeCompare(nb, 'ko');
+        if (na && nb) return compareArticle(nb, na);
         return rowUpdatedAt(b).localeCompare(rowUpdatedAt(a));
       });
     } else if (devSortBy === 'date') {
@@ -809,7 +810,7 @@ export const DevStatusPage = ({
                 onChange={(e) => setDevSortBy(e.target.value)}
                 className="text-[11px] font-bold border border-slate-300 rounded px-2 py-1 bg-white hover:border-purple-300 focus:ring-2 ring-purple-200 outline-none cursor-pointer"
               >
-                <option value="odno">O/D No.순 (기본)</option>
+                <option value="odno">O/D No.순 (최근 번호 위)</option>
                 <option value="date">날짜순 (최신)</option>
                 <option value="stage">단계순</option>
                 <option value="buyer">바이어순</option>
