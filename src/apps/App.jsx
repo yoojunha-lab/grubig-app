@@ -620,6 +620,57 @@ const App = () => {
     else if (done.length) showToast(`의뢰와 같이 ${done.join(' · ')}도 바꿨어요.`, 'success');
   };
 
+  // 납기 연장 (대표님 요청 2026-11-28 '지연됐을 경우 연장 — 간단한 사유를 적고 납기를 지연시켜서 관리')
+  //  개발/설계 현황 [연장] 창 → { kind: 'analysis'|'sample', from, to, reason, targets: ['dev','sheet','order'] }
+  //  · 의뢰: 고른 납기(분석 마감 / 샘플 납기)를 새 날짜로 + 연장 기록(deadlineExtensions) — 의뢰가 있으면 기록은 늘 의뢰에
+  //  · 설계서: 납기 + 변경 이력 '납기 연장: 사유' (의뢰가 없는 자체개발이면 기록도 설계서에)
+  //  · 생산 현황 샘플 오더: 오더 납기(finalDueDate) + 변경 이력 '납기 연장: 사유' (공정별 가납기는 그대로)
+  //  의뢰(기록)를 먼저 — 그게 안 되면 아무것도 안 바꿈. 나머지가 일부 실패하면 알림 (의뢰 수정 연동과 같은 방식)
+  //  반환: 의뢰(또는 기록을 남길 설계서)까지 저장했으면 true
+  const extendDevDeadline = async (row, { kind, from, to, reason, targets = [] }) => {
+    if (!row || !to || !reason) return false;
+    const at = new Date().toISOString();
+    const by = user?.displayName || user?.email || '';
+    const entry = { kind, from: from || '', to, reason, by, at, targets };
+    const note = `납기 연장: ${reason}`;
+    const dev = row.dev ? (devRequests || []).find(d => d.id === row.dev.id) || row.dev : null;
+    const sheet = row.sheet ? (designSheets || []).find(s => s.id === row.sheet.id) || row.sheet : null;
+    const order = row.kind === 'prod' && sheet ? sheetOrderOf(sheet.id) : null;
+    const done = [];
+    const failed = [];
+
+    // 1) 기록을 남길 곳 — 의뢰 (없으면 설계서)
+    if (dev) {
+      const field = kind === 'analysis' ? 'analysisDeadline' : 'sampleDeadline';
+      const ok = await saveDocToCloud('devRequests', {
+        ...dev,
+        ...(targets.includes('dev') ? { targetSpec: { ...(dev.targetSpec || {}), [field]: to } } : {}),
+        deadlineExtensions: [...(dev.deadlineExtensions || []), entry],
+        updatedAt: at,
+      });
+      if (ok === false) { showToast('납기를 연장하지 못했어요. 다시 시도해 주세요.', 'error'); return false; }
+      if (targets.includes('dev')) done.push(kind === 'analysis' ? '의뢰 분석 마감' : '의뢰 샘플 납기');
+    } else if (sheet) {
+      const ok = await applyDevDeadlineToSheet(sheet.id, targets.includes('sheet') ? to : null, { reason: note, by, extension: entry });
+      if (!ok) { showToast('납기를 연장하지 못했어요. 다시 시도해 주세요.', 'error'); return false; }
+      if (targets.includes('sheet')) done.push('설계서 납기');
+    } else {
+      return false;
+    }
+    // 2) 설계서 (의뢰가 있을 때 — 없으면 위에서 같이 저장함)
+    if (dev && sheet && targets.includes('sheet')) {
+      if (await applyDevDeadlineToSheet(sheet.id, to, { reason: note, by })) done.push('설계서 납기'); else failed.push('설계서 납기');
+    }
+    // 3) 생산 현황 샘플 오더
+    if (order && targets.includes('order')) {
+      const saved = await orderActions.updateOrder(order.id, (o) => applyOrderField(o, 'finalDueDate', to), { note });
+      if (saved === false) failed.push(`샘플 오더(${order.orderNumber})`); else done.push(`샘플 오더(${order.orderNumber}) 납기`);
+    }
+    if (failed.length) showToast(`연장은 기록했지만 ${failed.join(' · ')}는 바꾸지 못했어요. 그 화면에서 직접 고쳐 주세요.`, 'error');
+    else showToast(`납기를 ${to}로 연장했어요${done.length ? ` — ${done.join(' · ')}` : ''}.`, 'success');
+    return true;
+  };
+
   // 생산 현황 ↔ 설계서 화면 오가기
   //  - 설계서 열기: 생산 현황 샘플 오더의 '설계서' 표시 → 설계서 작성 창 (어느 메뉴에서든 뜨는 팝업)
   //  - 생산 현황에서 보기: 개발/설계 현황 → 생산 현황으로 가서 그 오더를 찾아 보여 줌 (focus 요청 — nonce 로 같은 오더도 다시)
@@ -1520,6 +1571,7 @@ const App = () => {
             productionOrders={productionOrders}
             onOpenProductionOrder={openProductionOrder}
             labdips={labdips}
+            extendDevDeadline={extendDevDeadline}
             onNewSelfSheet={() => { resetSheetForm(); setIsDesignSheetModalOpen(true); }}
             setActiveTab={setActiveTab}
             user={user}

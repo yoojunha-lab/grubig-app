@@ -1,5 +1,5 @@
 import React from 'react';
-import { PackageCheck, FileText, Edit2, ExternalLink, Factory } from 'lucide-react';
+import { PackageCheck, FileText, Edit2, ExternalLink, Factory, ChevronDown, ChevronRight } from 'lucide-react';
 import { rowOdNo, rowTitle, showSheetName } from '../../utils/devFlowModel';
 import { RowBuyer, LabdipChip } from './DevRowParts';
 
@@ -10,6 +10,8 @@ import { RowBuyer, LabdipChip } from './DevRowParts';
 //  한 줄 = { key, dev, sheet, order, linkedDev, state, deadline, urgency, sampleDays, replyWait }
 //   state: utils/devFlowModel.productionStateOf (편직중 · 염색중 · 완료 · 아이템화 대기 …)
 //  빠지는 것: 아이템화(→ 보관함 '아이템화 완료') · Drop(→ 보관함 'Drop된 의뢰')
+//  2026-11-28: 머리를 누르면 접기 (처음엔 접힘 — 대표님 '접어놨다가 필요하면 펼쳐서', 접혀도 건수 · 지연 N 은 보임)
+//              지연 · 임박 줄 [연장] · '연장 N회' (부르는 쪽 DevStatusPage 가 버튼 · 표시를 그려서 넘김)
 // ============================================================
 
 const ROW_BG = {
@@ -29,6 +31,11 @@ export const DevSampleProgress = ({
   onOpenProductionOrder,  // (order#) => 생산 현황으로 가서 그 오더 보기
   onOpenSheet,            // (설계서) => 설계서 창
   onEditDev,              // (의뢰) => 의뢰 수정 창
+  folded = false,         // 접힘 (머리만)
+  onToggleFold,           // () => 접기 / 펼치기
+  overdueCount = 0,       // 머리의 빨간 '지연 N'
+  extendButton,           // (줄) => [연장] 버튼 (지연 · 임박 줄만, 아니면 null)
+  extensionChip,          // (줄) => '연장 N회' (없으면 null)
 }) => {
   if (!rows.length) return null;
   const openOrder = (row) => row.order?.orderNumber && onOpenProductionOrder?.(row.order.orderNumber);
@@ -39,15 +46,20 @@ export const DevSampleProgress = ({
 
   return (
     <div id="dev-sample-progress" className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-      <div className="bg-gradient-to-r from-amber-50 to-yellow-50 px-4 py-3 border-b border-slate-200">
-        <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+      <button type="button" onClick={() => onToggleFold?.()} title={folded ? '눌러서 펼치기' : '눌러서 접기'}
+        className={`w-full text-left bg-gradient-to-r from-amber-50 to-yellow-50 px-4 py-3 ${folded ? '' : 'border-b border-slate-200'}`}>
+        <span className="text-sm font-extrabold text-slate-800 flex items-center gap-2 flex-wrap">
+          {folded ? <ChevronRight className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
           <Factory className="w-4 h-4 text-amber-600" />
           샘플 진행 (생산 현황)
           <span className="text-[11px] font-normal text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">{rows.length}건</span>
-        </h3>
-        <p className="text-[10px] text-slate-500 mt-0.5">EZ-TEX를 등록해 생산 현황에서 진행 중인 샘플이에요. 진행 · 아이템화 · Drop은 생산 현황에서 해요 — 아이템화되면 여기서 빠져요.</p>
-      </div>
+          {overdueCount > 0 && <span className="text-[10px] font-extrabold px-1 rounded bg-red-500 text-white">지연 {overdueCount}</span>}
+          {folded && <span className="text-[10px] font-bold text-slate-400">접혀 있어요 — 눌러서 펼치기</span>}
+        </span>
+        {!folded && <span className="block text-[10px] text-slate-500 mt-0.5 font-normal">EZ-TEX를 등록해 생산 현황에서 진행 중인 샘플이에요. 진행 · 아이템화 · Drop은 생산 현황에서 해요 — 아이템화되면 여기서 빠져요.</span>}
+      </button>
 
+      {!folded && <>
       {/* PC 표 */}
       <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse min-w-[1000px]">
@@ -91,6 +103,8 @@ export const DevSampleProgress = ({
                       <div className="flex flex-col gap-0.5">
                         <span className="font-mono font-bold text-slate-700">{row.deadline}</span>
                         {db && <span className={`inline-block w-fit text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>}
+                        {extendButton?.(row)}
+                        {extensionChip?.(row)}
                       </div>
                     ) : <span className="text-slate-400" title="생산 현황 오더 · 설계서 · 의뢰 어디에도 납기가 없어요">납기 없음</span>}
                   </td>
@@ -146,6 +160,8 @@ export const DevSampleProgress = ({
                 <StateChip state={row.state} />
                 {row.deadline && <span className="text-[10px] font-mono font-bold text-slate-600">{row.deadline}</span>}
                 {db && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>}
+                {extendButton?.(row)}
+                {extensionChip?.(row)}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {row.order?.orderNumber && onOpenProductionOrder && (
@@ -168,6 +184,7 @@ export const DevSampleProgress = ({
           );
         })}
       </div>
+      </>}
     </div>
   );
 };

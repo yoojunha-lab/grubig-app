@@ -529,19 +529,25 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // [개발 의뢰 수정 → 설계서 납기] (개발 고도화 2026-11-24 — 예전엔 의뢰 샘플 납기를 고쳐도 설계서는 옛 날짜)
   //  개발/설계 현황에서 의뢰를 고쳐 저장한 뒤 '설계서 · 샘플 오더도 바꿀까요?'에 [예] 하면 (App.handleSaveDevRequestSynced)
   //  변경 이력에 '개발 의뢰 수정에서 납기 변경'. 반환: 저장됐으면 true
-  const applyDevDeadlineToSheet = async (sheetId, deadline) => {
+  //  opts (납기 연장 2026-11-28): reason = 변경 이력 사유 · by = 누가 · extension = 이 설계서에 쌓을 연장 기록 한 건
+  //   (자체개발처럼 의뢰가 없는 개발 건은 설계서에 연장 기록을 남김 — deadline 이 null 이면 납기는 그대로 두고 기록만)
+  const applyDevDeadlineToSheet = async (sheetId, deadline, { reason = '개발 의뢰 수정에서 샘플 납기 변경', by = '', extension = null } = {}) => {
     const sheet = designSheets.find(s => s.id === sheetId);
     const next = String(deadline || '').trim();
-    if (!sheet || !next) return false;
+    if (!sheet || (!next && !extension)) return false;
     const prev = String(sheet.deadline || '').trim();
-    if (prev === next) return true;
+    const changeDue = !!next && prev !== next;
+    if (!changeDue && !extension) return true;
     const now = new Date().toISOString();
     const patch = {
-      deadline: next,
-      changeHistory: [
-        { date: now, fields: { deadline: prev }, to: { deadline: next }, reason: '개발 의뢰 수정에서 샘플 납기 변경' },
-        ...(sheet.changeHistory || []),
-      ],
+      ...(changeDue ? {
+        deadline: next,
+        changeHistory: [
+          { date: now, fields: { deadline: prev }, to: { deadline: next }, reason, ...(by ? { by } : {}) },
+          ...(sheet.changeHistory || []),
+        ],
+      } : {}),
+      ...(extension ? { deadlineExtensions: [...(sheet.deadlineExtensions || []), extension] } : {}),
       updatedAt: now,
     };
     const ok = await saveDocToCloud('designSheets', { ...sheet, ...patch });
@@ -761,6 +767,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         dropReason: existing.dropReason ?? null,
         dropMemo: existing.dropMemo ?? null,
       } : {}),
+      // 납기 연장 기록도 저장소 값 (2026-11-28 — 창을 열어 둔 사이 개발/설계 현황에서 연장해도 창 저장이 기록을 지우지 않게)
+      ...(existing?.deadlineExtensions ? { deadlineExtensions: existing.deadlineExtensions } : {}),
       // 담당자 확인칸 — 확인한 뒤 값이 바뀐 칸은 여기서 풂 (utils/sheetSpec.settleConfirms — 화면을 열기만 해서는 안 바뀜)
       ...(settleConfirms(finalInput, existing) || {}),
       id: editingSheetId || `ds_${Date.now()}`,

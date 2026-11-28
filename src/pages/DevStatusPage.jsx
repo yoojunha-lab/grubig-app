@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Activity, Edit2, FileText, Plus, Search, Printer, Archive, ArrowRight, XCircle, Flame, Hourglass, Sparkles, ClipboardList, Info, ChevronDown, ChevronUp, ChevronRight, Link2, Unlink, Calculator, Trash2, CheckCircle2, PackageCheck, Factory, MessageSquareMore } from 'lucide-react';
+import { Activity, Edit2, FileText, Plus, Search, Printer, Archive, ArrowRight, XCircle, Flame, Hourglass, Sparkles, ClipboardList, Info, ChevronDown, ChevronUp, ChevronRight, CalendarClock, Link2, Unlink, Calculator, Trash2, CheckCircle2, PackageCheck, Factory, MessageSquareMore } from 'lucide-react';
 import { DEV_REQUEST_STATUS_LABELS, DEV_REQUEST_STATUS_BADGE_CLS } from '../constants/common';
 import { PendingProgressBar } from '../components/design-sheet/PendingProgressBar';
 import { DevRequestFormModal } from '../components/dashboard/DevRequestFormModal';
@@ -11,7 +11,8 @@ import { DevQuoteBadge } from '../components/dashboard/DevQuoteBadge';
 import { DevSampleProgress } from '../components/dashboard/DevSampleProgress';
 import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
 import { DevStageBar } from '../components/dashboard/DevStageBar';
-import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder } from '../utils/devFlowModel';
+import { DevExtendDueModal } from '../components/dashboard/DevExtendDueModal';
+import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
 import { RowBuyer, LabdipChip, ReplyWaitChip } from '../components/dashboard/DevRowParts';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
@@ -102,9 +103,15 @@ const passesAssignee = (filter, row) => !filter || (filter === NO_ASSIGNEE ? !ro
 const WORK_SECTIONS = DEV_STAGE_SECTIONS.filter(sec => sec.key !== 'sample');
 // 접어 둔 칸 기억 (이 브라우저에만 — 접혀도 칸 머리에 건수 · 지연이 보여서 놓치지 않음)
 const FOLD_KEY = 'grubig.devStatus.folded';
+//  처음(기억한 게 없을 때)은 샘플 진행 표만 접힘 (대표님 요청 2026-11-28 '샘플 진행 현황은 접어놨다가 필요하면 펼쳐서')
+const DEFAULT_FOLDED = ['sample'];
 const readFolded = () => {
-  try { const v = JSON.parse(window.localStorage.getItem(FOLD_KEY) || '[]'); return new Set(Array.isArray(v) ? v : []); }
-  catch { return new Set(); }
+  try {
+    const raw = window.localStorage.getItem(FOLD_KEY);
+    if (raw == null) return new Set(DEFAULT_FOLDED);
+    const v = JSON.parse(raw);
+    return new Set(Array.isArray(v) ? v : DEFAULT_FOLDED);
+  } catch { return new Set(DEFAULT_FOLDED); }
 };
 const writeFolded = (set) => {
   try { window.localStorage.setItem(FOLD_KEY, JSON.stringify([...set])); } catch { /* 저장 못 해도 화면은 그대로 */ }
@@ -242,6 +249,7 @@ export const DevStatusPage = ({
   onOpenProductionOrder,                  // (order#) → 생산 현황으로 가서 그 오더 보기 (보관함 '샘플 진행')
   onNewSelfSheet,                         // [자체 설계서] — 의뢰 없이 새 설계서 (자체개발 줄)
   labdips = [],                           // L/D — 개발 건에 연결된 L/D 요약 배지 (2026-11-24)
+  extendDevDeadline,                      // (줄, { kind, from, to, reason, targets }) => 저장됐으면 true — 납기 연장 (App, 2026-11-28)
 }) => {
 
   // 설계서 편직 사양이 편직처 기계 현황에 없으면 알람 글자 (없으면 '')
@@ -535,6 +543,31 @@ export const DevStatusPage = ({
     <span className="inline-flex items-center w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-amber-50 text-amber-800 border-amber-300 whitespace-nowrap"
       title="단계는 '샘플 진행'인데 생산 현황 샘플 오더가 없어요 — [생산 현황에 올리기]를 누르면 오더가 생기고 아래 '샘플 진행' 표로 가요">생산 현황 오더 없음</span>
   ) : null);
+  // ── 납기 연장 (대표님 요청 2026-11-28) — 지연 · 임박 줄에 [연장] → 연장 창 → App.extendDevDeadline ──
+  const [extendTarget, setExtendTarget] = useState(null);   // { row, shown }
+  const extendButton = (row, shown, urgency) => ((extendDevDeadline && shown && (urgency === 'overdue' || urgency === 'urgent')) ? (
+    <button type="button" onClick={() => setExtendTarget({ row, shown })}
+      title={`${urgency === 'overdue' ? '납기가 지났어요' : '납기가 3일 안이에요'} — 사유를 적고 납기를 미뤄요 (기록이 남아요)`}
+      className={`inline-flex items-center gap-0.5 w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${urgency === 'overdue' ? 'bg-white text-red-600 border-red-300 hover:bg-red-50' : 'bg-white text-orange-600 border-orange-300 hover:bg-orange-50'}`}>
+      <CalendarClock className="w-2.5 h-2.5" /> 연장
+    </button>
+  ) : null);
+  // '연장 N회' — 지금 보이는 납기(분석 마감 / 샘플 납기)의 연장 기록, 마우스를 올리면 이력
+  const extensionChip = (row) => {
+    const list = extensionsOfRow(row, dueKindOfRow(row));
+    if (!list.length) return null;
+    return (
+      <span className="inline-flex items-center gap-0.5 w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap cursor-help"
+        title={`처음 납기 ${list[0].from || '-'}\n${list.map(e => `· ${extensionLine(e)}`).join('\n')}`}>
+        <CalendarClock className="w-2.5 h-2.5" /> 연장 {list.length}회
+      </span>
+    );
+  };
+  const confirmExtend = async (payload) => {
+    if (!extendTarget || !extendDevDeadline) return;
+    const ok = await extendDevDeadline(extendTarget.row, payload);
+    if (ok) setExtendTarget(null);
+  };
   // 칸 머리 — PC 표 줄 / 모바일 카드 사이 제목 (id 로 바로 가기)
   const sectionHead = (sec, mobile = false) => {
     const rows = rowsBySection.get(sec.key) || [];
@@ -968,6 +1001,8 @@ export const DevStatusPage = ({
                                 {db
                                   ? <span className={`inline-block w-fit text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>
                                   : (enteredDays != null && <span className="text-[9px] text-slate-400">{enteredDays}일째</span>)}
+                                {extendButton(row, dl, urgency)}
+                                {extensionChip(row)}
                               </div>
                             ) : (
                               <span className="text-slate-400">{enteredDays != null ? `${enteredDays}일째` : '-'}</span>
@@ -1102,6 +1137,8 @@ export const DevStatusPage = ({
                       <div className="mb-2 flex items-center gap-2 flex-wrap">
                         <PendingProgressBar stageKey={s ? s.stage : devStageKey(d)} />
                         {db && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>}
+                        {extendButton(row, rowDeadline(row), rowUrgency(row))}
+                        {extensionChip(row)}
                         {d && !s && <ReplyWaitChip dev={d} />}
                         {movedChip(row)}
                         {noOrderChip(row)}
@@ -1213,6 +1250,11 @@ export const DevStatusPage = ({
             onOpenProductionOrder={onOpenProductionOrder}
             onOpenSheet={handleEditSheet}
             onEditDev={openEditModal}
+            folded={folded.has('sample')}
+            onToggleFold={() => toggleFold('sample')}
+            overdueCount={stageCounts.sample?.overdue || 0}
+            extendButton={(row) => extendButton(row, row.done ? '' : row.deadline, row.urgency)}
+            extensionChip={extensionChip}
           />
         ) : (
           <div id="dev-sample-progress" style={{ scrollMarginTop: 80 }} className="bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-3 flex items-center gap-2 flex-wrap text-slate-400">
@@ -1285,6 +1327,17 @@ export const DevStatusPage = ({
             sheet={dropTargetSheet}
             onClose={() => setDropTargetId(null)}
             onConfirm={confirmDrop}
+          />
+        )}
+
+        {/* 납기 연장 창 (2026-11-28) — 줄이 바뀌면 새로 그림 */}
+        {extendTarget && (
+          <DevExtendDueModal
+            key={extendTarget.row.key}
+            row={extendTarget.row}
+            shown={extendTarget.shown}
+            onClose={() => setExtendTarget(null)}
+            onConfirm={confirmExtend}
           />
         )}
 

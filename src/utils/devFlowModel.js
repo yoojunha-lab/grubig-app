@@ -297,6 +297,63 @@ export const devStageOf = (row) => {
   if (row.sheet) return 'draft';
   return str(row.dev?.status);
 };
+// ── 납기 연장 (대표님 요청 2026-11-28 '지연됐을 경우 연장 — 간단한 사유를 적고 납기를 지연시켜서 관리') ──
+//  [연장] = 지연 · 임박 줄 (DevStatusPage · DevSampleProgress) → 연장 창(DevExtendDueModal) → App.extendDevDeadline
+//  기록 한 건 = { kind: 'analysis'|'sample', from, to, reason, by, at, targets: ['dev','sheet','order'] }
+//   의뢰가 있으면 의뢰 deadlineExtensions, 없으면(자체개발) 설계서 deadlineExtensions 에 쌓음 (처음 납기를 잃지 않게)
+export const EXTEND_REASON_PRESETS = ['원사 입고 지연', '편직 지연', '염색·가공 지연', '바이어 회신 대기', '스펙 변경'];
+
+/** 이 줄의 납기 종류 — 'analysis'(분석 마감: 설계서 없는 의뢰 접수 · 분석 중) | 'sample'(샘플 납기) */
+export const dueKindOfRow = (row) => (row?.kind !== 'prod' && !row?.sheet && ['pending', 'analyzing'].includes(row?.dev?.status)
+  ? 'analysis' : 'sample');
+export const DUE_KIND_LABEL = { analysis: '분석 마감', sample: '샘플 납기' };
+
+/**
+ * 연장할 곳 — [{ key: 'dev'|'sheet'|'order', label, from, main, checked }]
+ *  · 분석 마감 = 의뢰 한 곳
+ *  · 샘플 납기 = 같은 개발 건의 샘플 오더 · 설계서 · 의뢰 (줄에 보이는 납기와 같은 순서: 오더 → 설계서 → 의뢰)
+ *    main = 줄에 보이는 납기를 가진 곳 (늘 바뀜). 나머지는 날짜가 같으면 기본 체크, 다르면 '따로 정한 날짜'(체크 꺼짐), 빈 칸은 뺌
+ *    (의뢰를 고칠 때 '연결된 곳은 묻고 바꾼다'와 같은 뜻 — 대표님 결정 2026-11-24)
+ */
+export const extendTargetsOf = (row) => {
+  if (!row) return [];
+  if (dueKindOfRow(row) === 'analysis') {
+    return [{ key: 'dev', label: '의뢰 분석 마감', from: str(row.dev?.targetSpec?.analysisDeadline), main: true, checked: true }];
+  }
+  const list = [];
+  if (row.kind === 'prod' && row.order) list.push({ key: 'order', label: row.order.orderNumber ? `샘플 오더 ${row.order.orderNumber} 납기` : '샘플 오더 납기', from: str(row.order.finalDueDate) });
+  if (row.sheet) list.push({ key: 'sheet', label: '설계서 납기', from: str(row.sheet.deadline) });
+  if (row.dev) list.push({ key: 'dev', label: '의뢰 샘플 납기', from: str(row.dev.targetSpec?.sampleDeadline) });
+  const filled = list.filter(t => t.from);
+  const main = filled[0];
+  return filled.map(t => ({ ...t, main: t === main, checked: t === main || t.from === main.from }));
+};
+
+/** 연장 창 [연장] 전 확인 — 틀리면 알림 글자, 맞으면 '' */
+export const extendDueError = ({ from, to, reason, today }) => {
+  const next = str(to);
+  if (!next) return '새 납기를 골라 주세요.';
+  if (str(from) && next <= str(from)) return `새 납기는 지금 납기(${str(from)})보다 늦어야 해요.`;
+  if (today && next < today) return '새 납기가 오늘보다 앞이에요 — 오늘 이후로 골라 주세요.';
+  if (str(reason).length < 2) return '연장 사유를 적어 주세요.';
+  return '';
+};
+
+/** 이 개발 건의 연장 기록 (의뢰 · 설계서 둘 다 — 자체개발 설계서에 의뢰를 나중에 이어도 보이게), 오래된 순. kind 를 주면 그 납기만 */
+export const extensionsOfRow = (row, kind = null) => [
+  ...(row?.dev?.deadlineExtensions || []),
+  ...(row?.sheet?.deadlineExtensions || []),
+].filter(e => e && (!kind || e.kind === kind))
+  .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+
+/** 연장 기록 한 줄 글자 — '07-01 → 12-10 · 원사 입고 지연 · 11/28 김영업' */
+export const extensionLine = (e) => {
+  const md = (v) => (str(v).length >= 10 ? str(v).slice(5, 10) : str(v));
+  const at = str(e?.at).slice(0, 10);
+  const when = at ? `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))}` : '';
+  return [`${md(e?.from) || '(빈 칸)'} → ${md(e?.to)}`, str(e?.reason), [when, str(e?.by)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+};
+
 /** 설계서 작성 칸에 있는데 단계가 '샘플 진행'인 예전 설계서 (EZ-TEX 번호만 있고 생산 현황 오더가 없음) */
 export const isSheetWithoutOrder = (row) => row?.kind !== 'prod' && row?.sheet?.stage === 'sampling';
 

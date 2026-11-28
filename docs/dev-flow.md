@@ -177,6 +177,33 @@ F-26D012 [분석 시작] → 의뢰 접수 0건 없음 · 분석 중 2건(F-26D0
 
 **나중 아이디어**: 샘플 진행 칸 안에서 생산 상황별(편직중 · 염색중 · 아이템화 대기) 나눠 보기 · 칸반 보기(끌어서 단계 옮기기) · 개발 통계에 단계마다 평균 머문 날 · 샘플 진행 표도 접기.
 
+### 샘플 진행 표 접기 · 납기 연장 (대표님 요청 2026-11-28 "샘플 진행 현황은 접어놨다가 필요하면 펼쳐서" · "지연됐을 경우 연장 — 간단한 사유를 적고 납기를 지연시켜서 관리" → OK)
+
+**샘플 진행 표 접기**: 머리를 누르면 접기 · 펼치기 (위 칸들과 같은 `grubig.devStatus.folded`, 키 `sample`). **처음(기억한 게 없을 때)은 접힘**.
+접혀도 머리에 건수 · 빨간 '지연 N'. 위 숫자 칸 '샘플 진행' · 바로 가기 [샘플 진행]은 펼치면서 내려감.
+
+**납기 연장**
+- **지연 · 임박(D-3 이내) 줄**의 납기 칸에 **[연장]** (위 표 · 샘플 진행 표 · 모바일 카드). 완료된 샘플(아이템화 대기) · 납기 없는 줄은 없음.
+- 연장 창 (`components/dashboard/DevExtendDueModal.jsx`): 지금 납기 · D+N / **새 납기**(오늘 +3 · +7 · +14일) / **사유**(꼭 — 빠른 입력: 원사 입고 지연 · 편직 지연 · 염색·가공 지연 · 바이어 회신 대기 · 스펙 변경, `EXTEND_REASON_PRESETS`) /
+  **같이 미뤄요** 체크 / 지난 연장 기록. 적은 채 닫으면 '연장할까요?'.
+- 확인 (`extendDueError`): 새 납기는 **지금 납기보다 늦고 오늘 이후**, 사유 2글자 이상.
+- 어느 납기 (`dueKindOfRow`): 설계서 없는 의뢰 접수 · 분석 중 = **분석 마감**, 그 밖 = **샘플 납기**.
+- 같이 미룰 곳 (`extendTargetsOf`): 샘플 납기는 같은 개발 건의 **샘플 오더 · 설계서 · 의뢰** (줄에 보이는 납기 순서 — 오더 → 설계서 → 의뢰).
+  줄에 보이는 납기를 가진 곳은 늘 바뀜(잠금). 나머지는 **날짜가 같으면 기본 체크, 다르면 '따로 정한 날짜'(체크 꺼짐)**, 빈 칸은 뺌 — 의뢰 수정 때 '연결된 곳은 묻고 바꾼다'(2026-11-24)와 같은 뜻.
+- 저장 (`App.extendDevDeadline`): 의뢰가 있으면 **의뢰에 연장 기록** `deadlineExtensions [{ kind, from, to, reason, by, at, targets }]` (+ 체크했으면 납기) → 설계서 납기 + 변경 이력 **'납기 연장: 사유'**
+  (`useDesignSheet.applyDevDeadlineToSheet(id, date, { reason, by, extension })`) → 생산 현황 샘플 오더 `finalDueDate` + 오더 변경 이력 '납기 연장: 사유' (공정별 가납기는 그대로).
+  의뢰가 없는 자체개발은 **설계서에 기록**. 기록을 못 남기면 아무것도 안 바꿈, 나머지 일부 실패는 알림.
+- 줄에 **'연장 N회'** (지금 보이는 납기 종류만) — 마우스를 올리면 '처음 납기 … · 07-01 → 12-05 · 원사 입고 지연 · 11/28 김영업' (`extensionsOfRow` · `extensionLine`).
+- 설계서 창을 열어 둔 채 저장해도 연장 기록은 저장소 값 (Drop 사유와 같은 규칙).
+
+**확인한 것 (DEV 2026-11-28)**: 처음 열면 샘플 진행 표 접힘('1건 · 지연 1 · 접혀 있어요'). [연장] 16개(지연 8줄 × PC · 모바일).
+F-26D011 [연장] → 같이 미뤄요(설계서 납기 잠금 · 의뢰 샘플 납기 체크) → 새 납기 없이 [연장] '새 납기를 골라 주세요' → 오늘+7일 · 원사 입고 지연 →
+'납기를 2026-12-05로 연장했어요 — 의뢰 샘플 납기 · 설계서 납기', 줄 '2026-12-05 · D-7 · 연장 1회', 바로 가기 설계서 작성 지연 5 → 4.
+샘플 F-26S055 [연장] → 오더 2026-10-05 잠금 · 설계서/의뢰 2026-06-25 '따로 정한 날짜'(꺼짐) → 설계서 체크 · 오늘+14일 · 편직 지연 → 설계서 이력 '📝 납기 연장: 편직 지연 · 납기: 2026-06-25 → 2026-12-12',
+생산 현황 F-26S055 '12/12 D-14'. F-26D012(분석 중 전) 연장 창 = '지금 분석 마감 · 의뢰 분석 마감'. 설계서 창 닫을 때 '저장할까요?' 없음 · 모바일 가로 넘침 없음 · node · `eslint .` · `vite build` 통과.
+
+**나중 아이디어**: 개발 통계에 연장 N건 · 사유별 · 평균 며칠 연장 · 연장 많은 바이어/담당자.
+
 **O/D No.순 정렬 = 큰 번호가 위** (대표님 요청 2026-11-28 "F-26D016이 맨 밑으로" — 예전엔 작은 번호가 위). 정렬 칸 이름 'O/D No.순 (최근 번호 위)'. 숫자는 크기대로(`helpers.compareArticle`), 번호 없는 자체개발 줄은 그대로 맨 뒤(최근 고친 순). 샘플 진행 표는 예전처럼 급한 순(지연 → 임박 → 납기). DEV: F-26D014 → 013 → 012 → 011 → 자체 5줄. (단계별 칸이 생긴 뒤로는 칸 안에서 이 순서)
 
 ## 4단계 후보 (제안만)
@@ -189,10 +216,10 @@ F-26D012 [분석 시작] → 의뢰 접수 0건 없음 · 분석 중 2건(F-26D0
 ## 파일
 | 역할 | 파일 |
 |---|---|
-| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` |
-| 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계별 칸 `rowsBySection` · 칸 접기 `folded` · 옮긴 줄 `movedFrom`) · `components/dashboard/DevStageBar.jsx`(단계 바로 가기 줄) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
+| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` · 납기 연장 `dueKindOfRow` · `extendTargetsOf` · `extendDueError` · `extensionsOfRow` · `extensionLine` |
+| 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계별 칸 `rowsBySection` · 칸 접기 `folded` · 옮긴 줄 `movedFrom`) · `components/dashboard/DevStageBar.jsx`(단계 바로 가기 줄) · `DevExtendDueModal.jsx`(납기 연장 창) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
 | 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 확인칸 빈 양식 · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
-| 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets, devRequests)` |
+| 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `extendDevDeadline`(납기 연장), `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets, devRequests)` |
 
 ## 확인한 것 (DEV 미리보기 2026-11-24)
 - `devFlowModel` node 시험: 통계(아이템화 2 · Drop 2 · 평균 30일 · 사유별 · 바이어별 · 기간 '올해'), 회신 대기 14일 = 빨강, 변경 계획(설계서 · 오더 납기 · 바이어, 완료된 오더는 뺌), 생산 상황(아이템화 대기 · 보류).
