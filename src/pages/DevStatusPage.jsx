@@ -10,7 +10,8 @@ import { DevDropModal } from '../components/dashboard/DevDropModal';
 import { DevQuoteBadge } from '../components/dashboard/DevQuoteBadge';
 import { DevSampleProgress } from '../components/dashboard/DevSampleProgress';
 import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
-import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName } from '../utils/devFlowModel';
+import { DevStageTabs } from '../components/dashboard/DevStageTabs';
+import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName, devStageTabOf, devStageTabCounts, devStageTabMeta } from '../utils/devFlowModel';
 import { RowBuyer, LabdipChip, ReplyWaitChip } from '../components/dashboard/DevRowParts';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
@@ -100,6 +101,8 @@ const rowMatchesSearch = (row, searchTerm) => {
 const NO_ASSIGNEE = '__none';
 const rowAssignee = (row) => String(row.dev?.assignee || '').trim();
 const passesAssignee = (filter, row) => !filter || (filter === NO_ASSIGNEE ? !rowAssignee(row) : rowAssignee(row) === filter);
+// 단계 탭 (2026-11-28) — 보던 목록에 있던 줄은 단계가 바뀌어도 그 자리에 (생산 현황 '출고 끝 = 완료'와 같은 규칙)
+const NO_KEYS = new Set();
 
 
 // 단계 진입 날짜 → "MM/DD · N일째" 포맷
@@ -254,6 +257,8 @@ export const DevStatusPage = ({
   const [showGuide, setShowGuide] = useState(false);
   const [devSortBy, setDevSortBy] = useState('odno');   // odno | date | stage | buyer
   const [assigneeFilter, setAssigneeFilter] = useState(''); // 담당자 거르기 ('' 전체 · '__none' 담당자 없음 — 2026-11-24)
+  const [stageTab, setStageTab] = useState('all');          // 단계 탭 (devFlowModel.DEV_STAGE_TABS — 2026-11-28). 화면을 열면 늘 '전체'
+  const [listRound, setListRound] = useState(0);            // 같은 탭을 다시 눌러도 남겨 둔 줄을 정리
   const [linkTargetSheet, setLinkTargetSheet] = useState(null); // '의뢰 연결' 모달 대상 설계서
   const [linkSearch, setLinkSearch] = useState('');
 
@@ -437,10 +442,22 @@ export const DevStatusPage = ({
     return d.status;
   };
 
+  // 검색 · 담당자 · 지연/임박/오늘 신규 거르기를 마친 줄 (단계 탭 전) — 탭 숫자도 이걸로 셈
+  const filteredRows = useMemo(() => workRows.filter(r => rowMatchesSearch(r, searchTerm)
+    && passesAssignee(assigneeFilter, r)
+    && passesPriorityFilter(priorityFilter, rowUrgency(r), { createdAt: rowCreatedAt(r) })),
+  [workRows, searchTerm, assigneeFilter, priorityFilter]);
+
+  // 보던 목록에 있던 줄은 단계가 바뀌어도 그 자리에 (2026-11-28 — '의뢰 접수' 탭에서 [분석 시작]을 누른 줄이 바로 사라지지 않게)
+  //  탭 · 검색 · 담당자 · 위 숫자 칸 거르기를 바꾸거나 같은 탭을 다시 누르면 정리 (탭 숫자는 바로 바뀜) — OrderListPage 와 같은 방식
+  const listKey = [stageTab, searchTerm.trim().toLowerCase(), assigneeFilter, priorityFilter, listRound].join('|');
+  const [kept, setKept] = useState({ key: listKey, keys: NO_KEYS });
+  const keptKeys = kept.key === listKey ? kept.keys : NO_KEYS;
+
   const visibleRows = useMemo(() => {
-    const filtered = workRows.filter(r => rowMatchesSearch(r, searchTerm)
-      && passesAssignee(assigneeFilter, r)
-      && passesPriorityFilter(priorityFilter, rowUrgency(r), { createdAt: rowCreatedAt(r) }));
+    const inTab = (r) => stageTab === 'all' || devStageTabOf(r) === stageTab;
+    const filteredSet = new Set(filteredRows.map(r => r.key));
+    const filtered = workRows.filter(r => keptKeys.has(r.key) || (filteredSet.has(r.key) && inTab(r)));
     const sorted = [...filtered];
     if (devSortBy === 'odno') {
       // O/D No.(개발번호) 오름차순 — 번호 없는 건(자체개발 등) 뒤로, 그 안에서는 최근 순
@@ -465,15 +482,47 @@ export const DevStatusPage = ({
       });
     }
     return sorted;
-  }, [workRows, searchTerm, priorityFilter, devSortBy, assigneeFilter]);
+  }, [workRows, filteredRows, stageTab, keptKeys, devSortBy]);
+  // 보인 줄을 기억 (목록이 바뀌면 새로) — 그리는 중에 바로 맞춤 (React '이전 렌더 값 저장' 방식, 이미 다 기억하면 그대로)
+  if (kept.key !== listKey || visibleRows.some(r => !keptKeys.has(r.key))) {
+    setKept({ key: listKey, keys: new Set([...keptKeys, ...visibleRows.map(r => r.key)]) });
+  }
   // 샘플 진행 줄 — 같은 검색 · 담당자 · 지연/임박 거르기 ('오늘 신규'는 의뢰 표만)
   const visibleSampleRows = useMemo(() => sampleRows.filter(r => rowMatchesSearch(r, searchTerm)
     && passesAssignee(assigneeFilter, r)
     && (priorityFilter === 'all' || (priorityFilter !== 'newToday' && passesPriorityFilter(priorityFilter, r.urgency, {})))),
   [sampleRows, searchTerm, assigneeFilter, priorityFilter]);
-  const scrollToSamples = () => {
+
+  // 단계 탭 숫자 — 두 표 합 (전체), 지연 = 납기 지남
+  const stageTabCounts = useMemo(() => devStageTabCounts(
+    [...filteredRows, ...visibleSampleRows],
+    (r) => (r.kind === 'prod' ? r.urgency : rowUrgency(r)) === 'overdue'
+  ), [filteredRows, visibleSampleRows]);
+  const stageMeta = devStageTabMeta(stageTab);
+  const showWorkTable = stageTab !== 'sample';
+  const showSampleTable = stageTab === 'all' || stageTab === 'sample';
+  const pickStageTab = (key) => {
+    setStageTab(key);
+    setListRound(n => n + 1);
+  };
+  // 위 숫자 칸 '샘플 진행' → 샘플 진행 탭 (다시 누르면 전체). 예전엔 아래 표로 내려갔음
+  const openSampleTab = () => {
     if (priorityFilter !== 'all') setPriorityFilter('all');
-    setTimeout(() => document.getElementById('dev-sample-progress')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    pickStageTab(stageTab === 'sample' ? 'all' : 'sample');
+    setTimeout(() => document.getElementById('dev-stage-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
+  // 보던 탭에서 단계가 바뀐 줄 → '→ 분석 중' 표시 (탭을 바꾸면 정리)
+  const movedTabOf = (row) => {
+    if (stageTab === 'all') return null;
+    const t = devStageTabOf(row);
+    return t && t !== stageTab ? devStageTabMeta(t) : null;
+  };
+  const movedChip = (row) => {
+    const m = movedTabOf(row);
+    return m ? (
+      <span className="inline-flex items-center w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap"
+        title={`단계가 바뀌었어요 — 탭을 바꾸면 이 줄은 '${m.label}' 탭에서 보여요`}>→ {m.label}</span>
+    ) : null;
   };
 
   // 핸들러
@@ -641,7 +690,7 @@ export const DevStatusPage = ({
           <SummaryCard icon={Activity} label="의뢰 · 설계 진행중" value={metrics.total} tone="slate"
             active={priorityFilter === 'all'} onClick={() => setPriorityFilter('all')} subtext="개발 의뢰 현황 표" />
           <SummaryCard icon={Factory} label="샘플 진행" value={metrics.sample} tone="amber"
-            active={false} onClick={scrollToSamples}
+            active={stageTab === 'sample'} onClick={openSampleTab}
             subtext={metrics.sampleAwaiting ? `아이템화 대기 ${metrics.sampleAwaiting} · 자체개발 포함` : '생산 현황 · 자체개발 포함'} />
           <SummaryCard icon={Flame} label="지연" value={metrics.overdue} tone="rose"
             active={priorityFilter === 'overdue'} onClick={() => setPriorityFilter(priorityFilter === 'overdue' ? 'all' : 'overdue')} subtext="납기 초과 (샘플 진행 포함)" />
@@ -716,34 +765,44 @@ export const DevStatusPage = ({
             한 줄 = 개발 건 하나: 의뢰 접수 → 분석 → 대기 → 개발 확정 → [설계 시작] → 설계서 작성 → EZ-TEX 번호 [등록]
             → 생산 현황 샘플 오더로 넘어가면 이 표에서 빠짐 (샘플 진행·아이템화·Drop 은 생산 현황에서)
             예전 '설계서 진행 현황' 표는 없앰 — 설계서는 그 의뢰 줄에, 의뢰 없는 설계서는 '자체개발' 줄로 */}
+        {/* 단계 탭 (2026-11-28) — 전체 · 의뢰 4단계 · 설계서 2단계 · 샘플 진행. 담당자 거르기는 두 표에 같이 걸려서 탭 줄 오른쪽에
+            (샘플 진행 탭에서는 위 표가 숨으므로 예전 자리 — 표 머리 — 에 두면 안 보임) */}
+        <DevStageTabs
+          value={stageTab}
+          counts={stageTabCounts}
+          onChange={pickStageTab}
+          right={(assigneeOptions.names.length > 0 || assigneeFilter) ? (
+            <>
+              <label className="text-[10px] text-slate-500 font-bold">담당자</label>
+              <select
+                value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)}
+                title="영업 담당자로 거르기 (두 표 · 탭 숫자 · 위 숫자 칸도 같이)"
+                className={`text-[11px] font-bold border rounded px-2 py-1 bg-white hover:border-purple-300 focus:ring-2 ring-purple-200 outline-none cursor-pointer ${assigneeFilter ? 'border-purple-400 text-purple-700' : 'border-slate-300'}`}
+              >
+                <option value="">전체</option>
+                {assigneeOptions.names.map(n => <option key={n} value={n}>{n}</option>)}
+                {(assigneeOptions.none > 0 || assigneeFilter === NO_ASSIGNEE) && <option value={NO_ASSIGNEE}>(담당자 없음){assigneeOptions.none > 0 ? '' : ' (0건)'}</option>}
+                {/* 고른 담당자의 줄이 다 빠져도(이름을 고침 · 아이템화 · Drop) 칸에 그대로 보이게 — 예전엔 '전체'로 보이는데 표는 걸린 채라 못 풀었음 (디버깅 2026-11-24) */}
+                {assigneeFilter && assigneeFilter !== NO_ASSIGNEE && !assigneeOptions.names.includes(assigneeFilter) && <option value={assigneeFilter}>{assigneeFilter} (0건)</option>}
+              </select>
+            </>
+          ) : null}
+        />
+
+        {showWorkTable && (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="bg-gradient-to-r from-purple-50 to-pink-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-purple-600"/>
                 개발 의뢰 현황
+                {stageTab !== 'all' && <span className="text-[11px] font-extrabold text-purple-700">· {stageMeta.label}</span>}
                 <span className="text-[11px] font-normal text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">{visibleRows.length}건</span>
               </h3>
               <p className="text-[10px] text-slate-500 mt-0.5">개발 확정 → 설계서 작성 → EZ-TEX 번호를 [등록]하면 생산 현황(샘플)으로 넘어가요</p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              {(assigneeOptions.names.length > 0 || assigneeFilter) && (
-                <>
-                  <label className="text-[10px] text-slate-500 font-bold">담당자</label>
-                  <select
-                    value={assigneeFilter}
-                    onChange={(e) => setAssigneeFilter(e.target.value)}
-                    title="영업 담당자로 거르기 (아래 '샘플 진행' 표 · 위 숫자 칸도 같이)"
-                    className={`text-[11px] font-bold border rounded px-2 py-1 bg-white hover:border-purple-300 focus:ring-2 ring-purple-200 outline-none cursor-pointer ${assigneeFilter ? 'border-purple-400 text-purple-700' : 'border-slate-300'}`}
-                  >
-                    <option value="">전체</option>
-                    {assigneeOptions.names.map(n => <option key={n} value={n}>{n}</option>)}
-                    {(assigneeOptions.none > 0 || assigneeFilter === NO_ASSIGNEE) && <option value={NO_ASSIGNEE}>(담당자 없음){assigneeOptions.none > 0 ? '' : ' (0건)'}</option>}
-                    {/* 고른 담당자의 줄이 다 빠져도(이름을 고침 · 아이템화 · Drop) 칸에 그대로 보이게 — 예전엔 '전체'로 보이는데 표는 걸린 채라 못 풀었음 (디버깅 2026-11-24) */}
-                    {assigneeFilter && assigneeFilter !== NO_ASSIGNEE && !assigneeOptions.names.includes(assigneeFilter) && <option value={assigneeFilter}>{assigneeFilter} (0건)</option>}
-                  </select>
-                </>
-              )}
               <label className="text-[10px] text-slate-500 font-bold">정렬</label>
               <select
                 value={devSortBy}
@@ -761,8 +820,19 @@ export const DevStatusPage = ({
           {visibleRows.length === 0 ? (
             <div className="text-center py-10 text-slate-400">
               <ClipboardList className="w-10 h-10 mx-auto mb-2 opacity-30"/>
-              <p className="text-xs font-bold">진행 중인 개발 건이 없습니다.</p>
-              <p className="text-[10px] mt-1">EZ-TEX를 등록한 건은 아래 '샘플 진행' 표에 보이고, 진행은 생산 현황(샘플)에서 해요.</p>
+              {stageTab === 'all' ? (
+                <>
+                  <p className="text-xs font-bold">진행 중인 개발 건이 없습니다.</p>
+                  <p className="text-[10px] mt-1">EZ-TEX를 등록한 건은 아래 '샘플 진행' 표에 보이고, 진행은 생산 현황(샘플)에서 해요.</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-bold">'{stageMeta.label}' 단계에 있는 개발 건이 없어요.</p>
+                  {(searchTerm.trim() || assigneeFilter || priorityFilter !== 'all') && (
+                    <p className="text-[10px] mt-1">검색 · 담당자 · 위 숫자 칸(지연 · 임박 · 오늘 신규) 거르기가 걸려 있어요.</p>
+                  )}
+                </>
+              )}
             </div>
           ) : (
             <>
@@ -775,7 +845,8 @@ export const DevStatusPage = ({
                       <th className="px-2 py-1.5 border-r border-slate-200 w-[120px]">바이어</th>
                       <th className="px-2 py-1.5 border-r border-slate-200">품목명 · 설계서</th>
                       <th className="px-2 py-1.5 border-r border-slate-200 w-[185px]">현재 단계</th>
-                      <th className="px-2 py-1.5 border-r border-slate-200 w-[115px]">납기(경과)</th>
+                      <th className="px-2 py-1.5 border-r border-slate-200 w-[115px]"
+                        title="의뢰 접수 · 분석 중 = 분석 마감, 그 뒤 = 샘플 납기 (설계서가 있으면 설계서 납기)">{stageMeta.dueLabel}(경과)</th>
                       <th className="px-2 py-1.5 w-[450px] text-right">관리</th>
                     </tr>
                   </thead>
@@ -843,6 +914,7 @@ export const DevStatusPage = ({
                                 </select>
                               )}
                               {d && !s && <ReplyWaitChip dev={d} />}
+                              {movedChip(row)}
                             </div>
                           </td>
                           <td className="px-2 py-1.5 border-r border-slate-100 text-xs">
@@ -976,6 +1048,7 @@ export const DevStatusPage = ({
                         <PendingProgressBar stageKey={s ? s.stage : devStageKey(d)} />
                         {db && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>}
                         {d && !s && <ReplyWaitChip dev={d} />}
+                        {movedChip(row)}
                       </div>
                       {s ? (
                         <select
@@ -1071,15 +1144,30 @@ export const DevStatusPage = ({
             </>
           )}
         </div>
+        )}
 
-        {/* 샘플 진행 (생산 현황) — EZ-TEX 등록 뒤에도 납기 · 생산 상황이 보이게 (개발 고도화 2026-11-24) */}
-        <DevSampleProgress
-          rows={visibleSampleRows}
-          deadlineBadge={deadlineBadge}
-          onOpenProductionOrder={onOpenProductionOrder}
-          onOpenSheet={handleEditSheet}
-          onEditDev={openEditModal}
-        />
+        {/* 샘플 진행 (생산 현황) — EZ-TEX 등록 뒤에도 납기 · 생산 상황이 보이게 (개발 고도화 2026-11-24)
+            단계 탭 '전체' · '샘플 진행'에서만 (2026-11-28) */}
+        {showSampleTable && (
+          <DevSampleProgress
+            rows={visibleSampleRows}
+            deadlineBadge={deadlineBadge}
+            onOpenProductionOrder={onOpenProductionOrder}
+            onOpenSheet={handleEditSheet}
+            onEditDev={openEditModal}
+          />
+        )}
+        {stageTab === 'sample' && visibleSampleRows.length === 0 && (
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm text-center py-10 text-slate-400">
+            <Factory className="w-10 h-10 mx-auto mb-2 opacity-30"/>
+            <p className="text-xs font-bold">생산 현황에서 진행 중인 샘플이 없어요.</p>
+            <p className="text-[10px] mt-1">
+              {(searchTerm.trim() || assigneeFilter || priorityFilter !== 'all')
+                ? '검색 · 담당자 · 위 숫자 칸(지연 · 임박) 거르기가 걸려 있어요.'
+                : "설계서에 EZ-TEX 번호를 [등록]하면 여기 보여요."}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* 팝업 — 화면의 세로 간격(space-y) 칸 밖에 둠. 안에 두면 팝업에도 위 여백 24px이 붙어

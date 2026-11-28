@@ -139,6 +139,30 @@
 
 **확인한 것 (DEV 2026-11-24)**: node 22개 규칙 시험 통과 · 설계서 열고 닫기 '저장할까요?' 없음 · GSM 확인 → 275로 저장 → 다시 열면 노랑 · 외폭 지우고 저장 · 인쇄 '제 3판'(인쇄 칸 이력 2건) + 인쇄 뒤 정리 · 의뢰 납기 수정 → 창 닫힌 뒤 질문 → 설계서 · 샘플 오더 2026-12-20 · 담당자 '김영엽 (0건)' · QC 고르는 칸이 Order No 글자 고치면 풀림 · 편직처 '확인 오래된 순' 확인일 없는 곳 맨 위 · 콘솔 오류 없음 · `vite build` · eslint 통과.
 
+## 단계 탭 (대표님 요청 2026-11-28 "개발 의뢰 현황을 각 단계별로 나눠서 볼 수 있게" → 탭으로 OK)
+
+개발/설계 현황 '개발 통계' 아래 **단계 탭** (`components/dashboard/DevStageTabs.jsx`, 탭 목록 · 규칙 `devFlowModel.DEV_STAGE_TABS · devStageTabOf · devStageTabCounts`). 모양은 LAB-DIP 탭과 같음.
+
+| 묶음 | 탭 | 보이는 줄 |
+|---|---|---|
+| | **전체** | 예전 그대로 (개발 의뢰 현황 표 + 샘플 진행 표) |
+| 의뢰 (보라) | 의뢰 접수 · 분석 중 · 대기 중 · **개발 확정** | 설계서가 없는 의뢰 — 그 의뢰 상태 |
+| 설계서 (남색) | 설계서 작성 · **EZ-TEX 등록** | 설계서가 있는 줄(의뢰 + 설계서 · 자체개발) — 설계서 단계. 단계가 '샘플 진행'인데 생산 현황 오더가 없는 예전 설계서는 EZ-TEX 등록 ([생산 현황에 올리기] 할 줄) |
+| 생산 현황 (노랑) | **샘플 진행** | 샘플 진행 (생산 현황) 표만 — 위 표는 숨음 |
+
+- **탭 숫자** = 검색 · 담당자 · 위 숫자 칸(지연 · 임박 · 오늘 신규) 거르기를 마친 줄 (전체 = 두 표 합). 납기가 지난 줄이 있으면 빨간 **'지연 N'**.
+- 탭 아래 한 줄: 그 단계에서 할 일 + 무엇을 누르면 다음 단계로 가는지 (`hint`).
+- 납기 칸 이름이 탭에 맞게: 의뢰 접수 · 분석 중 = **분석 마감**, 그 뒤 = **샘플 납기**, 전체 = 납기 (보여 주는 날짜는 예전과 같음 — 단계마다 다름).
+- **보던 줄은 그 자리에**: 탭에서 [분석 시작] · 단계 칸 바꾸기 등으로 단계가 바뀐 줄은 탭 · 검색 · 담당자 · 위 숫자 칸 거르기를 바꾸거나 같은 탭을 다시 누를 때까지 남고 **'→ 분석 중'** 표시 (탭 숫자는 바로 바뀜). 생산 현황 '출고 끝 = 완료'와 같은 방식 (`kept` · `listRound`). EZ-TEX [등록]으로 생산 현황에 간 줄 · Drop · 삭제된 줄은 바로 빠짐.
+- **담당자 거르기**는 표 머리에서 탭 줄 오른쪽으로 옮김 (샘플 진행 탭에서 위 표가 숨어도 보이게).
+- 위 숫자 칸 **'샘플 진행'** = 샘플 진행 탭 (다시 누르면 전체). 예전엔 아래 표로 내려갔음.
+- 빈 탭: 숫자 0을 흐리게, 누르면 "'개발 확정' 단계에 있는 개발 건이 없어요" (+ 거르기가 걸려 있으면 그 안내).
+- 화면을 열면 늘 '전체' (마지막 탭을 기억하지 않음 — 줄이 안 보여 헷갈리지 않게).
+
+**확인한 것 (DEV 2026-11-28)**: 전체 10 · 지연 9 (의뢰 접수 1 · 분석 중 1 · 대기 중 1 · 개발 확정 0 · 설계서 작성 3 · EZ-TEX 등록 3(예전 '샘플 진행' 설계서 2 포함) · 샘플 진행 1). '의뢰 접수' 탭 F-26D012 [분석 시작] → 줄이 남고 '→ 분석 중', 탭 숫자 의뢰 접수 0 · 분석 중 2 → '분석 중' 탭 2줄 · 납기 칸 '분석 마감(경과)'. EZ-TEX 등록 탭 '샘플 납기(경과)'. 샘플 진행 탭 = 샘플 표만. 위 '샘플 진행' 숫자 칸 → 샘플 진행 탭, 다시 → 전체. 검색 'BYC' → 전체 1 · 분석 중 1. 모바일 375px 묶음째 줄바꿈 · 가로 넘침 없음. node 탭 규칙 시험 · eslint · `vite build` 통과 · 콘솔 오류 없음.
+
+**나중 아이디어**: 샘플 진행 탭 안에서 생산 상황별(편직중 · 염색중 · 아이템화 대기) 나눠 보기 · 칸반 보기(끌어서 단계 옮기기) · 개발 통계에 단계마다 평균 머문 날.
+
 ## 4단계 후보 (제안만)
 - 설계서 인쇄 기록 (몇 판을 언제 어느 공장에 보냈는지) · 판이 바뀌면 '공장에 새 판 보내기' 알림
 - QC 결과를 생산 현황 현황표 칸에도 (Pass/Fail 점)
@@ -149,8 +173,8 @@
 ## 파일
 | 역할 | 파일 |
 |---|---|
-| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` |
-| 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창) · `components/dashboard/DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
+| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계 탭 `DEV_STAGE_TABS` · `devStageTabOf` · `devStageTabCounts` · `devStageTabMeta` |
+| 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계 탭 `stageTab` · 보던 줄 남기기 `kept`) · `components/dashboard/DevStageTabs.jsx`(단계 탭 줄) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
 | 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 확인칸 빈 양식 · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
 | 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets, devRequests)` |
 
