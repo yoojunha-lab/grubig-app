@@ -1,0 +1,516 @@
+import { addColorTrackEvent, applyColorTracks, getTrackStatus } from './orderModel';
+import { fabricFiberBlend } from './fiberContent';
+import { calculateGYd, todayLocalISO } from './helpers';
+
+// ============================================================
+// 시험 의뢰서 → 성적서 → FDS (대표님 요청 2026-11-29 — docs/test-report.md)
+//  · 기록 한 건(Firestore testReports) = 시험 의뢰 한 번 + 그 성적서
+//    status: 'requested'(의뢰함 · 결과 대기) → 'received'(성적서 받음)
+//  · 의뢰서 = KOTITI 기본 시험 의뢰서(일반/KC) 칸 그대로 — 시험 항목은 같은 바이어 지난 의뢰를 미리 체크
+//  · 성적서 = KOTITI PDF 를 읽어 채움(utils/kotitiReport) · 손으로 고칠 수 있음 → 생산 현황 컬러 '시험성적서' 합격/불합격 자동
+//  · FDS = 그루빅 DATASHEET (PRODUCT INFORMATION · TECHNICAL DATA · CARE) — 아이템마다 한 장(Firestore fabricDataSheets)
+//    결과값은 그 아이템 성적서 중 가장 낮은 등급(대표님 결정 2026-11-29), 인쇄 전에 고칠 수 있음
+// ============================================================
+
+const str = (v) => String(v ?? '');
+const squash = (s) => str(s).replace(/\s+/g, '');
+const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+// ── 의뢰서 시험 항목 (KOTITI 기본 양식 칸 순서 그대로) ──
+//  options: 시험 방법 칸에 고르는 것(□기계 / □손) — 고르면 method 에 그 글자
+export const KOTITI_ITEM_GROUPS = [
+  { side: 'left', group: '조성', items: [
+    { key: 'fiber', label: '혼용률 / 감별', options: ['일반', '특수감별'] },
+    { key: 'leatherId', label: '가죽 감별' },
+  ] },
+  { side: 'left', group: '염색 견뢰도', items: [
+    { key: 'light', label: '일광' },
+    { key: 'wash', label: '세탁', options: ['기계', '손'] },
+    { key: 'rub', label: '마찰' },
+    { key: 'persp', label: '땀' },
+    { key: 'water', label: '물' },
+    { key: 'dryclean', label: '드라이클리닝', options: ['퍼클로로에틸렌', '석유계'] },
+    { key: 'perspLight', label: '일광 및 땀 복합' },
+  ] },
+  { side: 'left', group: '치수 변화율', items: [
+    { key: 'dimWash', label: '세탁', options: ['기계', '손'] },
+    { key: 'dimDry', label: '드라이클리닝', options: ['퍼클로로에틸렌', '석유계'] },
+    { key: 'dimIron', label: '아이론' },
+  ] },
+  { side: 'left', group: '완제품', items: [
+    { key: 'washDur', label: '내세탁성', options: ['기계', '손'] },
+    { key: 'dryDur', label: '내드라이클리닝', options: ['퍼클로로에틸렌', '석유계'] },
+  ] },
+  { side: 'left', group: '다운 시험', checkOnly: true, items: [
+    { key: 'downMix', label: '조성혼합률&우모혼합률' },
+    { key: 'downFill', label: '충전도' },
+    { key: 'downProof', label: '깃솜털투과성(원단)' },
+  ] },
+  { side: 'left', group: '기능성', checkOnly: true, items: [
+    { key: 'waterproof', label: '내수도' }, { key: 'repellency', label: '발수도' }, { key: 'mvtr', label: '투습도' }, { key: 'peel', label: '박리강도' },
+    { key: 'wicking', label: '흡수속도' }, { key: 'drying', label: '건조속도' },
+    { key: 'antibacterial', label: '항균시험' }, { key: 'deodor', label: '소취시험' }, { key: 'uv', label: '자외선차단' },
+  ] },
+  { side: 'right', group: '물성 시험', items: [
+    { key: 'weight', label: '질량 (무게)' }, { key: 'count', label: '번수' }, { key: 'density', label: '밀도' },
+    { key: 'pilling', label: '필링' }, { key: 'tensile', label: '인장강도' }, { key: 'tear', label: '인열강도' },
+    { key: 'burst', label: '파열강도' }, { key: 'seamSlip', label: '실미끄럼저항도' }, { key: 'snag', label: '스낵성' },
+  ] },
+  { side: 'right', group: 'KC 안전요건 — 섬유', items: [
+    { key: 'ph', label: 'pH' }, { key: 'formaldehyde', label: '폼알데하이드' }, { key: 'arylamine', label: '아릴아민' },
+    { key: 'allergen', label: '알러지성 염료' }, { key: 'nonylphenol', label: '노닐페놀 총 함량' },
+  ] },
+  { side: 'right', group: 'KC 안전요건 — 가죽', items: [
+    { key: 'lAryl', label: '아릴아민' }, { key: 'lForm', label: '폼알데하이드' }, { key: 'chromium', label: '6가 크로뮴' },
+    { key: 'pcp', label: '염소화페놀류 (PCP)' }, { key: 'dmf', label: '다이메틸푸마레이트' },
+  ] },
+  { side: 'right', group: 'KC 안전요건 — 공통', items: [
+    { key: 'tbt', label: '유기주석화합물 (TBT)' }, { key: 'phthalate', label: '프탈레이트계가소제' }, { key: 'lead', label: '총 납' },
+    { key: 'cadmium', label: '총 카드뮴' }, { key: 'nickel', label: '니켈용출량' },
+  ] },
+];
+export const KOTITI_ITEMS = KOTITI_ITEM_GROUPS.flatMap(g => g.items.map(it => ({ ...it, group: g.group, side: g.side, checkOnly: !!g.checkOnly })));
+
+export const STANDARDS = ['KS', 'GB', 'AATCC/ASTM', 'ISO', 'JIS', '기타'];
+export const SPEEDS = [
+  { key: 'normal', label: '보통(4일)' }, { key: 'express', label: '지급(2일)' },
+  { key: 'urgent', label: '초지급[입회](1일)' }, { key: 'long', label: '장기' },
+];
+export const RESULT_BY = [
+  { key: 'email', label: '이메일(원본미수취)' }, { key: 'fax', label: 'FAX' }, { key: 'mail', label: '우편' }, { key: 'courier', label: '택배(착불)' },
+];
+export const KC_TARGETS = [{ key: 'infant', label: '유아용 (36개월 미만)' }, { key: 'child', label: '아동용 (만 13세 이하)' }, { key: 'adult', label: '성인용' }];
+export const KC_ITEMS = [
+  { key: 'inner', label: '내의류' }, { key: 'middle', label: '중의류' }, { key: 'outer', label: '외의류/침구류' },
+  { key: 'leather', label: '천연가죽' }, { key: 'synLeather', label: '인조가죽' }, { key: 'fur', label: '천연모피' },
+];
+export const SAMPLE_KEYS = ['A', 'B', 'C', 'D', 'E'];
+
+/** 회사 정보 기본값 (설정 [⚙ 의뢰자 정보]에서 고침 — settings/general.testRequestSettings) */
+export const DEFAULT_TEST_SETTINGS = {
+  company: { name: '㈜그루빅통상', ceo: '', manager: '', hp: '', tel: '031-389-2312', fax: '031-389-2315', email: '' },
+  invoice: { name: '㈜그루빅통상', bizNo: '', manager: '', email: '', hp: '' },
+};
+export const resolveTestSettings = (raw) => ({
+  company: { ...DEFAULT_TEST_SETTINGS.company, ...(raw?.company || {}) },
+  invoice: { ...DEFAULT_TEST_SETTINGS.invoice, ...(raw?.invoice || {}) },
+});
+
+/** 시료 목록 → 색상 칸 글자 '(A) CHC (B) BEI' */
+export const sampleColorText = (samples) => (samples || [])
+  .filter(s => str(s.colorName).trim())
+  .map(s => `(${s.key}) ${str(s.colorName).trim()}`).join(' ');
+
+/** 아이템(원단 · 설계서)의 섬유 혼용률 — KOTITI '조성섬유' 칸 (모르면 '') */
+export const compositionOf = (fabric, yarnLibrary) => fabricFiberBlend(fabric?.yarns, yarnLibrary).label;
+
+/** 같은 바이어의 가장 최근 의뢰 (시험 항목 · 규격 · 발급 조건을 미리 체크할 때) */
+export const lastRequestOfBuyer = (records, buyerName) => {
+  const key = squash(buyerName).toUpperCase();
+  if (!key) return null;
+  return [...(records || [])]
+    .filter(r => squash(r.buyerName).toUpperCase() === key && r.request?.items && Object.keys(r.request.items).length)
+    .sort((a, b) => str(b.createdAt).localeCompare(str(a.createdAt)))[0] || null;
+};
+
+/** 빈 의뢰 (+ 미리 채움) — order · colors(생산 현황 컬러) · fabric(원단) · buyerName · settings · records(같은 바이어 지난 의뢰) */
+export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, articleNo = '', buyerName = '', yarnLibrary = [], records = [], user = null } = {}) => {
+  const last = lastRequestOfBuyer(records, buyerName || order?.customer);
+  const article = str(articleNo || fabric?.article || order?.articleNo).trim();
+  const samples = (colors || []).slice(0, SAMPLE_KEYS.length).map((c, i) => ({ key: SAMPLE_KEYS[i], colorId: c.id || '', colorName: str(c.name), verdict: '' }));
+  return {
+    id: uid('tr'),
+    status: 'requested',
+    articleNo: article,
+    fabricId: fabric?.id || order?.linkedFabricId || null,
+    orderId: order?.id || null,
+    orderNo: str(order?.orderNumber),
+    buyerName: str(buyerName || order?.customer),
+    samples: samples.length ? samples : [{ key: 'A', colorId: '', colorName: '', verdict: '' }],
+    request: {
+      requestDate: todayLocalISO(),
+      sampleName: article,
+      brandName: '',
+      styleNo: '',
+      composition: compositionOf(fabric, yarnLibrary),
+      standards: last?.request?.standards ? [...last.request.standards] : ['KS'],
+      kolas: !!last?.request?.kolas,
+      speed: last?.request?.speed || 'normal',
+      originals: last?.request?.originals ? [...last.request.originals] : ['ko'],
+      copies: { ko: '', en: '', zh: '', ja: '' },
+      resultBy: last?.request?.resultBy || 'email',
+      returnSample: '',
+      kcTarget: last?.request?.kcTarget || '',
+      kcItems: last?.request?.kcItems ? [...last.request.kcItems] : [],
+      conformity: last?.request?.conformity || '',
+      items: last?.request?.items ? JSON.parse(JSON.stringify(last.request.items)) : {},
+      extraItems: last?.request?.extraItems ? [...last.request.extraItems] : [],
+      fromLast: last ? { id: last.id, label: [last.articleNo, last.request?.requestDate].filter(Boolean).join(' · ') } : null,
+    },
+    report: null,
+    memo: '',
+    createdBy: user?.email || '',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+};
+
+/** 체크한 시험 항목 수 (기타 항목 줄 포함) */
+export const checkedItemCount = (request) => Object.values(request?.items || {}).filter(v => v?.on).length
+  + (request?.extraItems || []).filter(t => str(t).trim()).length;
+
+/** 의뢰 저장 전 확인 — 문제가 있으면 알림 글자 */
+//  의뢰 없이 바로 올린 성적서(request 없음)는 Article 만 확인
+export const testRecordError = (rec) => {
+  if (rec?.status === 'received') {
+    if (!rec.report) return '성적서 내용이 비어 있어요.';
+    if (!str(rec.articleNo).trim()) return 'Article을 적어 주세요. (아이템별 결과 · FDS가 Article로 묶여요)';
+    return '';
+  }
+  if (!str(rec?.request?.sampleName).trim()) return '시료명(Article)을 적어 주세요.';
+  if (!checkedItemCount(rec?.request)) return '시험 항목을 하나 이상 골라 주세요.';
+  return '';
+};
+
+// ── 성적서 (읽은 PDF → 기록) ──
+const ARTICLE_RE = /^[A-Z]{2}\d{3,5}[A-Z0-9-]*$/;
+/** 읽은 성적서에서 Article 찾기 — 시료명 · Style Number · Item 중 'PW1001A' 처럼 생긴 것 (없으면 시료명) */
+export const articleOfParsed = (parsed) => {
+  const cands = [parsed?.sampleName, parsed?.styleNo, parsed?.itemName].map(s => squash(s).toUpperCase());
+  return cands.find(c => ARTICLE_RE.test(c)) || squash(parsed?.sampleName).toUpperCase() || '';
+};
+/** 파일 이름에서 오더 번호 'F-26M011 PW1001A (CHC, BEI).pdf' → 'F-26M011' */
+export const orderNoFromFileName = (name) => (/(F-?\d{2}[MS]\d{3,4}(?:-\d+)?)/i.exec(str(name))?.[1] || '').toUpperCase().replace(/^F(?!-)/, 'F-');
+
+// 컬러 이름 비교 키 — 'CHC(CHARCOAL)' → ['CHC', 'CHARCOAL']
+const colorKeys = (name) => {
+  const s = str(name).toUpperCase();
+  const words = [squash(s.replace(/\(.*?\)/g, '')), ...[...s.matchAll(/\(([^)]*)\)/g)].map(m => squash(m[1]))];
+  return [...new Set(words.filter(Boolean))];
+};
+/** 성적서 시료 → 오더 컬러 (이름이 같거나 한쪽이 다른 쪽을 포함) — 못 찾으면 '' */
+export const matchColorId = (sampleName, order) => {
+  const keys = colorKeys(sampleName);
+  if (!keys.length) return '';
+  const hit = (order?.colors || []).find(c => {
+    const ck = colorKeys(c.name);
+    return ck.some(a => keys.some(b => a === b || (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a)))));
+  });
+  return hit?.id || '';
+};
+
+/** 읽은 성적서 → report 칸 (PDF 를 다시 읽지 않아도 되게 표 내용까지) */
+export const reportFromParsed = (parsed, fileName = '') => ({
+  institute: 'KOTITI',
+  reportNo: str(parsed?.reportNo),
+  receivedDate: str(parsed?.receivedDate),
+  issuedDate: str(parsed?.issuedDate),
+  overall: str(parsed?.overall),
+  sampleName: str(parsed?.sampleName || parsed?.styleNo),
+  buyer: str(parsed?.buyer),
+  styleNo: str(parsed?.styleNo),
+  colorText: str(parsed?.colorText),
+  composition: str(parsed?.composition),
+  summary: (parsed?.summary || []).map(r => ({ ...r })),
+  sections: (parsed?.sections || []).map(sc => ({
+    name: sc.name, unit: sc.unit, method: sc.method, samples: [...(sc.samples || [])], notes: [...(sc.notes || [])],
+    rows: (sc.rows || []).map(r => ({ label: r.label, values: { ...r.values }, standard: r.standard })),
+  })),
+  fileName: str(fileName),
+  readAt: new Date().toISOString(),
+});
+
+/** 빈 성적서 (직접 입력 — 스캔본 · 다른 시험소) */
+export const makeBlankReport = () => ({
+  institute: 'KOTITI', reportNo: '', receivedDate: '', issuedDate: todayLocalISO(), overall: '',
+  sampleName: '', buyer: '', styleNo: '', colorText: '', composition: '', summary: [], sections: [], fileName: '', readAt: '',
+});
+
+/**
+ * 성적서를 올릴 기록 정하기 — 같은 Article 의 결과 대기 의뢰가 있으면 그 의뢰에(가장 최근), 없으면 새 기록
+ *  반환 { record, matchedRequest(true면 기존 의뢰에 붙임) }
+ */
+export const recordForUploadedReport = ({ parsed, fileName, records = [], orders = [], fabrics = [], user = null, target = null }) => {
+  const article = articleOfParsed(parsed) || squash(target?.articleNo).toUpperCase();
+  const orderNo = orderNoFromFileName(fileName);
+  //  target: 목록 줄의 [성적서 올리기]로 고른 의뢰 — 그 의뢰에 붙임 (Article 이 달라도)
+  const pending = target || [...records]
+    .filter(r => r.status === 'requested' && article && squash(r.articleNo).toUpperCase() === article
+      && (!orderNo || !r.orderNo || squash(r.orderNo).toUpperCase() === orderNo))
+    .sort((a, b) => str(b.createdAt).localeCompare(str(a.createdAt)))[0] || null;
+  const order = (pending?.orderId && orders.find(o => o.id === pending.orderId))
+    || (orderNo && orders.find(o => squash(o.orderNumber).toUpperCase() === orderNo)) || null;
+  const fabric = (fabrics || []).find(f => squash(f.article).toUpperCase() === article) || null;
+  const report = reportFromParsed(parsed, fileName);
+  const parsedSamples = parsed?.samples?.length ? parsed.samples : [{ key: 'A', name: '' }];
+  const base = pending
+    ? JSON.parse(JSON.stringify(pending))
+    : { ...makeBlankTestRecord({ order, fabric, articleNo: article, buyerName: order?.customer || '', user }), request: null };
+  // 시료: 성적서 시료(A · B …) 기준 — 의뢰 때 고른 컬러가 있으면 그 컬러, 없으면 이름으로 오더 컬러 찾기
+  base.samples = parsedSamples.map(ps => {
+    const prev = (pending?.samples || []).find(s => s.key === ps.key);
+    const colorId = prev?.colorId || matchColorId(ps.name, order);
+    const color = (order?.colors || []).find(c => c.id === colorId);
+    return { key: ps.key, colorId: colorId || '', colorName: color?.name || prev?.colorName || ps.name, reportColor: ps.name, verdict: '' };
+  });
+  base.status = 'received';
+  base.report = report;
+  base.articleNo = base.articleNo || article;
+  base.orderId = base.orderId || order?.id || null;
+  base.orderNo = base.orderNo || order?.orderNumber || orderNo;
+  base.fabricId = base.fabricId || fabric?.id || null;
+  base.buyerName = base.buyerName || order?.customer || report.buyer.replace(/\(.*?\)/g, '').trim();
+  base.updatedAt = new Date().toISOString();
+  return { record: base, matchedRequest: !!pending };
+};
+
+// ── 생산 현황 컬러 '시험성적서' 기록 (useOrder.updateOrder 안에서) ──
+/** 의뢰 → 그 컬러들 '발행중'(불합격 다음이면 '재투입') — 이미 발행중 · 재투입이면 그대로. 체크 안 된 컬러는 시험성적서 체크도 */
+export const applyTestRequestToOrder = (order, colorIds, date = todayLocalISO()) => {
+  let next = order;
+  (colorIds || []).filter(Boolean).forEach(cid => {
+    let color = (next.colors || []).find(c => c.id === cid);
+    if (!color) return;
+    if (!color.testReport?.needed) {
+      next = applyColorTracks(next, cid, { testReport: { needed: true } });
+      color = next.colors.find(c => c.id === cid);
+    }
+    const cur = getTrackStatus(color, 'testReport');
+    if (cur === 'issuing' || cur === 'resubmit') return;
+    next = addColorTrackEvent(next, cid, 'testReport', cur === 'fail' ? 'resubmit' : 'issuing', date);
+  });
+  return next;
+};
+/** 성적서 → 컬러마다 '합격'(전에 불합격이 있었으면 '재합격') · '불합격' — verdictByColor: { colorId: 'pass' | 'fail' } */
+export const applyTestResultToOrder = (order, verdictByColor, date = todayLocalISO()) => {
+  let next = order;
+  Object.entries(verdictByColor || {}).forEach(([cid, verdict]) => {
+    if (verdict !== 'pass' && verdict !== 'fail') return;
+    let color = (next.colors || []).find(c => c.id === cid);
+    if (!color) return;
+    if (!color.testReport?.needed) {
+      next = applyColorTracks(next, cid, { testReport: { needed: true } });
+      color = next.colors.find(c => c.id === cid);
+    }
+    const hadFail = (color.testReport?.events || []).some(e => e.status === 'fail');
+    next = addColorTrackEvent(next, cid, 'testReport', verdict === 'fail' ? 'fail' : (hadFail ? 'repass' : 'pass'), date);
+  });
+  return next;
+};
+/** 기록의 시료 판정 → { colorId: verdict } (컬러를 고른 시료만) */
+export const verdictsByColor = (rec) => Object.fromEntries((rec?.samples || [])
+  .filter(s => s.colorId && (s.verdict === 'pass' || s.verdict === 'fail'))
+  .map(s => [s.colorId, s.verdict]));
+
+// ============================================================
+// 시험 항목 이름 (국문 · 영문 성적서 → 한 가지 이름) — 아이템별 결과 · FDS
+//  match: 공백 뺀 대문자 이름에 맞는 글자 / en: FDS 'Method' 칸 이름 / fds: FDS 에 기본으로 넣는지
+// ============================================================
+export const TEST_CATALOG = [
+  { key: 'dimWash', ko: '세탁 치수변화율', en: 'DIMENSIONAL STABILITY TO WASHING', match: /세탁치수변화율|DIMENSIONAL(CHANGE|STABILITY)(AFTER|TO)WASHING/, fds: true, alias: { wale: 'length', course: 'width' } },
+  { key: 'wash', ko: '세탁견뢰도', en: 'COLORFASTNESS TO WASHING', match: /세탁견뢰도|COLOU?RFASTNESSTOWASHING/, fds: true },
+  { key: 'perspLight', ko: '땀·일광 복합견뢰도', en: 'COLORFASTNESS TO PERSPIRATION AND LIGHT', match: /땀.?일광복합|PERSPIRATIONANDLIGHT/, fds: false },
+  { key: 'persp', ko: '땀견뢰도', en: 'COLORFASTNESS TO PERSPIRATION', match: /땀견뢰도|COLOU?RFASTNESSTOPERSPIRATION/, fds: true },
+  { key: 'rub', ko: '마찰견뢰도', en: 'COLORFASTNESS TO RUBBING', match: /마찰견뢰도|COLOU?RFASTNESSTO(RUBBING|CROCKING)/, fds: true },
+  { key: 'snag', ko: '스낵성', en: 'SNAGGING', match: /스낵|SNAGGING/, fds: true, alias: { length: 'wale', width: 'course' } },
+  { key: 'light', ko: '일광견뢰도', en: 'COLORFASTNESS TO LIGHT', match: /^일광견뢰도|COLOU?RFASTNESSTOLIGHT/, fds: true },
+  { key: 'pilling', ko: '필링', en: 'PILLING', match: /^필링|^PILLING/, fds: true },
+  { key: 'skew', ko: '세탁 후 사행도', en: 'SKEWNESS AFTER WASHING', match: /사행도|SKEW/, fds: true },
+  { key: 'torque', ko: '토킹', en: 'TORQUE AFTER WASHING', match: /토킹|TORQUE/, fds: true },
+  { key: 'burst', ko: '파열강도', en: 'BURSTING STRENGTH', match: /파열강도|BURSTINGSTRENGTH/, fds: true },
+  { key: 'abrasion', ko: '마모강도', en: 'ABRASION RESISTANCE (MARTINDALE)', match: /^마모|^ABRASIONRESISTANCE/, fds: true },
+  { key: 'abrasionLoss', ko: '마모 감량률', en: 'WEIGHT LOSS AFTER ABRASION', match: /마모감량|WEIGHTLOSSAFTERABRASION/, fds: false },
+  { key: 'water', ko: '물견뢰도', en: 'COLORFASTNESS TO WATER', match: /^물견뢰도|COLOU?RFASTNESSTOWATER/, fds: false },
+  { key: 'sublim', ko: '승화견뢰도', en: 'COLORFASTNESS TO SUBLIMATION', match: /승화견뢰도|SUBLIMATION|HOTPRESSING/, fds: false },
+  { key: 'dimIron', ko: '다리미질에 의한 치수변화율', en: 'DIMENSIONAL CHANGE TO IRONING', match: /다리미질|STEAMPRESSING|IRONING/, fds: false, alias: { wale: 'length', course: 'width' } },
+  { key: 'appearance', ko: '세탁 후 외관', en: 'APPEARANCE AFTER WASHING', match: /외관|APPEARANCEAFTER/, fds: false },
+  { key: 'wicking', ko: '흡수속도', en: 'WATER WICKING', match: /흡수속도|WICKING/, fds: false },
+  { key: 'drying', ko: '건조속도', en: 'DRYING RATE', match: /건조속도|DRYINGRATE/, fds: false },
+  { key: 'uv', ko: '자외선 차단', en: 'UV PROTECTION (UPF)', match: /자외선|ULTRAVIOLET|UPF/, fds: false },
+  { key: 'mvtr', ko: '투습도', en: 'MOISTURE VAPOUR TRANSMISSION', match: /투습도|MOISTUREVAPOU?R|WATERVAPOU?RRESISTANCE/, fds: false },
+  { key: 'antibacterial', ko: '항균', en: 'ANTIBACTERIAL', match: /항균|ANTIBACTERIAL/, fds: false },
+  { key: 'deodor', ko: '소취', en: 'DEODORIZATION', match: /소취|DEODORI/, fds: false },
+  { key: 'fiber', ko: '혼용률', en: 'FIBER CONTENT', match: /^혼용률|FIBERCONTENT/, fds: false },
+  { key: 'weight', ko: '중량', en: 'FABRIC WEIGHT', match: /^(질량|중량)|FABRICWEIGHT/, fds: false },
+  { key: 'width', ko: '폭', en: 'FABRIC WIDTH', match: /^폭|FABRICWIDTH/, fds: false },
+  { key: 'ph', ko: 'pH', en: 'PH', match: /^PH$/, fds: false },
+  { key: 'formaldehyde', ko: '폼알데하이드', en: 'FORMALDEHYDE', match: /포름알데히드|폼알데하이드|FORMALDEHYDE/, fds: false },
+  { key: 'arylamine', ko: '아릴아민', en: 'ARYLAMINES', match: /아릴아민|ARYLAMINE|AZO/, fds: false },
+];
+/** 성적서 항목 이름 → 목록 항목 (모르면 null) */
+export const catalogOf = (name) => {
+  const k = squash(name).toUpperCase().replace(/[·.]/g, '');
+  return TEST_CATALOG.find(t => t.match.test(k)) || null;
+};
+
+/** 글자 붙은 영문(성적서에서 띄어쓰기가 빠짐) 보기 좋게 — 'AATCCTM20:2021,ChemicalMethod' → 'AATCC TM20:2021, Chemical Method' */
+export const prettyText = (s) => str(s)
+  .replace(/,(?=\S)/g, ', ')
+  .replace(/\b(AATCC|ASTM|ISO|JIS)(?=[A-Z0-9])/g, '$1 ')
+  .replace(/\bKSKISO/g, 'KS K ISO ')
+  .replace(/\bKSK(?=\d)/g, 'KS K ')
+  .replace(/([a-z]{3,})(to|after|of|by|for)(?=[A-Z0-9])/g, '$1 $2 ')
+  .replace(/([a-z]{2,})([A-Z])/g, '$1 $2')
+  .replace(/\s{2,}/g, ' ')
+  .trim();
+
+// ── 등급 · % 값 ──
+/** '4-5' → 4.5 · '3-4' → 3.5 · '4.5' → 4.5 · 숫자 아니면 null */
+export const gradeNumber = (v) => {
+  const s = squash(v).replace(/급|class/ig, '');
+  const r = /^(\d(?:\.\d)?)-(\d(?:\.\d)?)$/.exec(s);
+  if (r) return (Number(r[1]) + Number(r[2])) / 2;
+  const n = /^[≥≤]?\s*(\d+(?:\.\d+)?)$/.exec(s);
+  return n ? Number(n[1]) : null;
+};
+/** 등급 숫자 → 글자 4.5 → '4-5' · 4 → '4' (반 등급은 KOTITI 처럼 '3-4') */
+export const gradeText = (n) => (n == null ? '' : Number.isInteger(n) ? String(n) : `${Math.floor(n)}-${Math.ceil(n)}`);
+const signedNumber = (v) => {
+  const m = /^([+-]?\d+(?:\.\d+)?)%?$/.exec(squash(v));
+  return m ? Number(m[1]) : null;
+};
+
+// 결과 줄 구분 → FDS 'Detail' 이름 (같은 종류끼리 묶어 가장 나쁜 값)
+//  웨일 · 코스(국문 스낵성 · 수축률)와 길이 · 폭(영문 Lengthwise · Widthwise)은 항목마다 맞춤 (TEST_CATALOG alias)
+//  세액판정(세탁견뢰도 세탁액 오염)은 FDS 에 안 넣음 (FDS_SKIP_DETAILS)
+const DETAIL_KINDS = [
+  ['shade', 'Shade change', /^(변퇴색|COLOU?RCHANGE|표준청색염포|BLUEWOOL)/],
+  ['liquor', '세액판정', /^세액판정/],
+  ['staining', 'Staining', /^\(?(오염|STAININGTO)/],
+  ['dry', 'Dry', /^(건|DRY)$/],
+  ['wet', 'Wet', /^(습|WET)$/],
+  ['acid', 'Acid', /^(산성|ACID)/],
+  ['alkali', 'Alkali', /^(알칼리|ALKALI)/],
+  ['wale', 'Wale', /^(웨일방향|WALE)/],
+  ['course', 'Course', /^(코스방향|COURSE)/],
+  ['length', 'Length', /^LENGTH/],
+  ['width', 'Width', /^WIDTH/],
+];
+const KIND_LABEL = Object.fromEntries(DETAIL_KINDS.map(([k, l]) => [k, l]));
+const FDS_SKIP_DETAILS = new Set(['liquor']);
+const detailKindOf = (label, cat = null) => {
+  const k = squash(label).toUpperCase().replace(/\)/g, '');
+  const hit = DETAIL_KINDS.find(([, , re]) => re.test(k));
+  if (!hit) return { key: squash(label) || '-', label: prettyText(label) || '' };
+  const key = cat?.alias?.[hit[0]] || hit[0];
+  return { key, label: KIND_LABEL[key] };
+};
+
+/**
+ * 한 아이템의 성적서들 → 항목별 '가장 나쁜' 값 (아이템별 결과 · FDS 공용)
+ *  · 등급(4-5 · 3-4 …) = 가장 낮은 등급 · ±% (수축률 · 사행도) = 0에서 가장 먼 값 · 그 밖(검출안됨 · 443 …) = 가장 최근 성적서 값
+ *  · 세탁견뢰도처럼 줄이 여러 개면 종류별(변퇴색 · 오염 · 건 · 습 · 웨일 · 코스)로 묶음 (오염은 섬유 종류와 상관없이 가장 낮은 값)
+ *  반환 [{ key, ko, en, fds, method(가장 최근), unit, details: [{ key, label, value }], reports: 몇 장, verdict('fail' 이 한 번이라도 있으면 fail) }]
+ */
+export const worstResultsOf = (records) => {
+  const recs = [...(records || [])].filter(r => r.status === 'received' && r.report)
+    .sort((a, b) => str(b.report.issuedDate || b.updatedAt).localeCompare(str(a.report.issuedDate || a.updatedAt)));
+  const byKey = new Map();
+  recs.forEach(rec => {
+    (rec.report.sections || []).forEach(sc => {
+      const cat = catalogOf(sc.name);
+      const key = cat?.key || `x_${squash(sc.name)}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, { key, ko: cat?.ko || prettyText(sc.name), en: cat?.en || prettyText(sc.name).toUpperCase(), fds: !!cat?.fds,
+          method: prettyText(sc.method), unit: sc.unit, details: new Map(), reports: 0, verdict: '' });
+      }
+      const ent = byKey.get(key);
+      ent.reports += 1;
+      const sum = (rec.report.summary || []).find(s => squash(s.name).replace(/\(.*?\)/g, '') === squash(sc.name).replace(/\(.*?\)/g, ''));
+      if (sum?.verdict === 'fail') ent.verdict = 'fail';
+      else if (sum?.verdict === 'pass' && !ent.verdict) ent.verdict = 'pass';
+      (sc.rows || []).forEach(row => {
+        const kind = detailKindOf(row.label, cat);
+        Object.values(row.values || {}).forEach(v => {
+          const cur = ent.details.get(kind.key);
+          //  단위가 % 면 늘 ±값 (사행도 '2.6' 도 +2.6), 아니면 등급 · 숫자
+          const pctUnit = sc.unit === '%';
+          const p = pctUnit ? signedNumber(v) : null;
+          const g = pctUnit ? null : gradeNumber(v);
+          const isPct = pctUnit && p != null;
+          if (!cur) { ent.details.set(kind.key, { key: kind.key, label: kind.label, raw: str(v), g: isPct ? null : g, p: isPct ? p : null }); return; }
+          // ±% 는 0에서 가장 먼 값 · 숫자(등급 · 강도 · 마모 횟수)는 가장 낮은 값 — 숫자가 아닌 값(검출안됨 …)은 처음(가장 최근) 값 그대로
+          if (isPct && cur.p != null) { if (Math.abs(p) > Math.abs(cur.p)) { cur.p = p; cur.raw = str(v); } return; }
+          if (!isPct && g != null && (cur.g == null || g < cur.g)) { cur.g = g; cur.raw = str(v); }
+        });
+      });
+    });
+  });
+  return [...byKey.values()].map(ent => ({
+    ...ent,
+    details: [...ent.details.values()].map(d => ({
+      key: d.key, label: d.label,
+      value: d.p != null ? `${d.p > 0 ? '+' : ''}${d.p.toFixed(1)}` : (d.g != null && /급|CLASS/i.test(ent.unit || '') ? gradeText(d.g) : d.raw),
+    })),
+  }));
+};
+
+// ============================================================
+// FDS (그루빅 DATASHEET — 'PRODUCT INFORMATION')
+// ============================================================
+export const DEFAULT_FDS_CARE = ['MACHINE WASH COLD', 'DO NOT BLEACH', 'IRON ON LOW TEMPERATURE', 'DRY FLAT'];
+export const FDS_COLOR_GROUPS = ['MEDIUM COLORS', 'LIGHT COLORS', 'DARK COLORS', 'ALL COLORS'];
+
+/** FDS 문서 id — Article 마다 하나 */
+export const fdsIdOf = (articleNo) => `fds_${squash(articleNo).toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'NOART'}`;
+
+/** FDS 일반 스펙 기본값 — 원단(아이템) · 원사 라이브러리 */
+export const fdsGeneralOf = (fabric, yarnLibrary) => {
+  const cut = Number(fabric?.widthCut) || 0;
+  const full = Number(fabric?.widthFull) || 0;
+  const gsm = Number(fabric?.gsm) || 0;
+  const gyd = Number(fabric?.costGYd) || (gsm && full ? calculateGYd(gsm, full) : 0);
+  return {
+    fiberContent: compositionOf(fabric, yarnLibrary),
+    description: str(fabric?.itemName),
+    width: cut && full ? `${cut}/${full}"` : cut ? `Minimum Cuttable ${cut} inch` : '',
+    weight: gsm ? `${gsm} g/m²${gyd ? ` (${gyd} g/yd)` : ''}` : '',
+    certifications: '',
+    origin: 'KOREA',
+    minQty: '1,000YD Total / 400 yd per colour',
+  };
+};
+
+/** 성적서 결과 → FDS 'TECHNICAL DATA' 줄 (FDS 에 넣는 항목만, FDS 순서대로) */
+export const fdsRowsFromResults = (results) => {
+  const order = TEST_CATALOG.filter(t => t.fds).map(t => t.key);
+  return (results || [])
+    .filter(r => order.includes(r.key))
+    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+    .map(r => ({
+      id: uid('fr'),
+      key: r.key,
+      method: `${r.en}${r.method ? `\n(${r.method})` : ''}`,
+      detail: r.details.filter(d => !FDS_SKIP_DETAILS.has(d.key)).map(d => d.label).filter(Boolean).join(' / ') || (r.unit === '%' ? '%' : ''),
+      result: r.details.filter(d => !FDS_SKIP_DETAILS.has(d.key)).map(d => d.value).filter(Boolean).join(' / '),
+      remark: '',
+    }));
+};
+
+/** 새 FDS (Article · 원단 · 성적서 결과 · 앞서 저장한 FDS 의 케어 문구) */
+export const makeFdsDoc = ({ articleNo, fabric = null, yarnLibrary = [], records = [], lastCare = null }) => ({
+  id: fdsIdOf(articleNo),
+  articleNo: str(articleNo).toUpperCase(),
+  fabricId: fabric?.id || null,
+  general: fdsGeneralOf(fabric, yarnLibrary),
+  colorGroup: 'MEDIUM COLORS',
+  rows: fdsRowsFromResults(worstResultsOf(records)),
+  care: (lastCare && lastCare.length ? lastCare : DEFAULT_FDS_CARE).map(String),
+  note: 'The following data is for general reference only.\nExact specifications to be confirmed at time of order.',
+  updatedAt: '',
+});
+
+/** 기록 목록 → Article 별로 묶음 [{ articleNo, records, latest }] (아이템별 결과 · FDS) */
+export const groupRecordsByArticle = (records) => {
+  const map = new Map();
+  (records || []).forEach(r => {
+    const k = squash(r.articleNo).toUpperCase();
+    if (!k) return;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(r);
+  });
+  return [...map.entries()].map(([articleNo, list]) => ({
+    articleNo,
+    records: list.sort((a, b) => str(b.report?.issuedDate || b.request?.requestDate || b.createdAt).localeCompare(str(a.report?.issuedDate || a.request?.requestDate || a.createdAt))),
+  })).sort((a, b) => a.articleNo.localeCompare(b.articleNo, 'en', { numeric: true }));
+};

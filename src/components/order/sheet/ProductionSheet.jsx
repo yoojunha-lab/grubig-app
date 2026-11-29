@@ -1650,6 +1650,7 @@ export const ProductionSheet = ({
           onClose={closePopover}
           onSave={patch => actions.setColorTracks(popOrder.id, popColor.id, patch)}
           onSetSkip={actions.setSkip ? (skip => actions.setSkip(popOrder.id, { confirm: skip })) : undefined}
+          onMakeTestRequest={actions.makeTestRequest ? () => { closePopover(); actions.makeTestRequest(popOrder, popColor); } : undefined}
         />
       )}
       {popover?.kind === 'greige' && popOrder && (popColor || !popover.colorId) && (

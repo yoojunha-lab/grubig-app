@@ -71,6 +71,8 @@ import { PIPrintSheet } from '../components/pi/PIPrintSheet';
 import { PISettingsModal } from '../components/pi/PISettingsModal';
 import { CostSettingsModal } from '../components/cost/CostSettingsModal';
 import { LabdipPage } from '../pages/LabdipPage';
+import { TestReportPage } from '../pages/TestReportPage';
+import { useTestReport } from '../hooks/domains/useTestReport';
 import { LabdipPrintSheet } from '../components/labdip/LabdipPrintSheet';
 import { LabdipRequestSheet } from '../components/labdip/LabdipRequestSheet';
 
@@ -155,6 +157,12 @@ const App = () => {
   const [yarnDyeCalcs, setYarnDyeCalcs] = useState([]); // 생산 ▾ 계산기 — 저장된 선염 계산 (yarnDyeCalcs)
   const [hangerStickers, setHangerStickers] = useState([]); // 기타 ▾ 헹거 스티커 (hangerStickers)
   const [knitFactories, setKnitFactories] = useState([]);   // 개발 ▾ 편직처 기계 현황 (knitFactories, 2026-11-23)
+  // 생산 ▾ 시험성적서 (2026-11-29 — docs/test-report.md): 의뢰 + 성적서 (testReports) · FDS (fabricDataSheets)
+  //  · 의뢰자 정보 (settings/general.testRequestSettings, null = 저장 전 → 기본값) · 생산 현황에서 [시험 의뢰서 만들기]로 넘어온 오더 · 컬러
+  const [testReports, setTestReports] = useState([]);
+  const [fabricDataSheets, setFabricDataSheets] = useState([]);
+  const [testRequestSettings, setTestRequestSettings] = useState(null);
+  const [pendingTestRequest, setPendingTestRequest] = useState(null);
   // 편직처 기계 종류 · 계열 (settings/general.knitMachineConfig, null = 아직 저장 전 → 기본 목록) · 카카오맵 JavaScript 키 (settings/general.kakaoMapKey)
   const [knitConfigRaw, setKnitConfigRaw] = useState(null);
   const knitConfig = useMemo(() => resolveKnitConfig(knitConfigRaw), [knitConfigRaw]);
@@ -277,6 +285,11 @@ const App = () => {
           return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
         });
         setKakaoMapKey(typeof d.kakaoMapKey === 'string' ? d.kakaoMapKey : '');
+        // 시험 의뢰서 의뢰자 정보 (2026-11-29) — 내용이 같으면 그대로 둠
+        setTestRequestSettings(prev => {
+          const next = d.testRequestSettings || null;
+          return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+        });
         // 원가 설정 — 내용이 같으면 그대로 둠 (바이어 추가 등 다른 칸이 바뀔 때마다 새 객체가 되어
         //  원단·원사 목록 전체가 원가를 다시 계산하던 것 방지)
         setCostSettingsRaw(prev => {
@@ -337,7 +350,10 @@ const App = () => {
     const unsubHangerStickers = onSnapshot(collection(db, 'hangerStickers'), (snapshot) => setHangerStickers(snapshot.docs.map(doc => doc.data())));
     // 개발 ▾ 편직처 기계 현황 (2026-11-23)
     const unsubKnitFactories = onSnapshot(collection(db, 'knitFactories'), (snapshot) => setKnitFactories(snapshot.docs.map(doc => doc.data())));
-    return () => { unsubSettings(); unsubYarns(); unsubFabrics(); unsubQuotes(); unsubDevReqs(); unsubDesignSheets(); unsubMainDetails(); unsubTempDesignSheets(); unsubOrders(); unsubCollections(); unsubPIs(); unsubLabdips(); unsubPartners(); unsubYarnDyeCalcs(); unsubHangerStickers(); unsubKnitFactories(); };
+    // 생산 ▾ 시험성적서 · FDS (2026-11-29)
+    const unsubTestReports = onSnapshot(collection(db, 'testReports'), (snapshot) => setTestReports(snapshot.docs.map(doc => doc.data())));
+    const unsubFds = onSnapshot(collection(db, 'fabricDataSheets'), (snapshot) => setFabricDataSheets(snapshot.docs.map(doc => doc.data())));
+    return () => { unsubSettings(); unsubYarns(); unsubFabrics(); unsubQuotes(); unsubDevReqs(); unsubDesignSheets(); unsubMainDetails(); unsubTempDesignSheets(); unsubOrders(); unsubCollections(); unsubPIs(); unsubLabdips(); unsubPartners(); unsubYarnDyeCalcs(); unsubHangerStickers(); unsubKnitFactories(); unsubTestReports(); unsubFds(); };
   }, [user]);
 
   // 원사 검색/필터가 바뀌면 목록을 1페이지로 되돌림
@@ -370,6 +386,7 @@ const App = () => {
     mainDetails: setMainDetails, tempDesignSheets: setTempDesignSheets, orders: setOrders,
     proformaInvoices: setProformaInvoices, labdips: setLabdips, partners: setPartners,
     yarnDyeCalcs: setYarnDyeCalcs, hangerStickers: setHangerStickers, knitFactories: setKnitFactories,
+    testReports: setTestReports, fabricDataSheets: setFabricDataSheets,
   };
   const saveDocToCloud = async (colName, item) => {
     if (DEV_BYPASS) {
@@ -539,6 +556,15 @@ const App = () => {
     orderActions,
     sheetOrderLink,
   } = useOrder(orders, saveDocToCloud, deleteDocFromCloud, showToast, user, productionStepDefs);
+
+  // 생산 ▾ 시험성적서 — 의뢰 · 성적서 저장 + 생산 현황 컬러 '시험성적서' 기록 · FDS 저장 (2026-11-29)
+  const testReportHook = useTestReport({ saveDocToCloud, deleteDocFromCloud, showToast, user, orderActions });
+  // 생산 현황 컬러 '시험성적서' 창 [시험 의뢰서 만들기] → 시험성적서 화면으로 (그 오더 · 컬러로 의뢰서 창)
+  const openTestRequestFromOrder = (order, color) => {
+    if (!order?.id) return;
+    setPendingTestRequest({ orderId: order.id, colorIds: color?.id ? [color.id] : [], nonce: Date.now() });
+    setActiveTab('testReport');
+  };
 
   // 설계서 ↔ 생산 현황 샘플 오더 (대표님 요청 2026-10-10 — '설계서 진행 = 샘플 → 생산 현황에서 메인·샘플 모두 관리')
   //  EZ-TEX O/D NO. 등록 → 샘플 오더 만들기·연결 / 아이템화 → article# 연결 + 완료 / Drop → 완료 / 복원 → 진행중 / 삭제 → 연결만 풂
@@ -866,6 +892,21 @@ const App = () => {
     }
   };
   const geocodeKnitFactory = kakaoMapKey ? (factory) => geocodeFactory(kakaoMapKey, factory) : null;
+  // 시험 의뢰서 의뢰자 정보 저장 (회사 공통 — settings/general.testRequestSettings, 2026-11-29). 성공 true / 실패 false
+  const saveTestRequestSettings = async (next) => {
+    const prev = testRequestSettings;
+    setTestRequestSettings(next);
+    if (DEV_BYPASS) { showToast('의뢰자 정보를 저장했어요 (DEV — 이 화면에서만).', 'success'); return true; }
+    try {
+      await setDoc(doc(db, 'settings', 'general'), { testRequestSettings: next }, { merge: true });
+      showToast('의뢰자 정보를 저장했어요.', 'success');
+      return true;
+    } catch (e) {
+      setTestRequestSettings(prev);
+      showToast(`의뢰자 정보 저장 실패: ${e?.message || '네트워크 오류'}`, 'error');
+      return false;
+    }
+  };
   // 편직처 이름을 바꾸면 그 이름으로 적힌 곳도 같이 (2026-11-24 빈틈 막기 — 예전엔 설계서가 옛 이름으로 남아 '기계 현황에 없음' 알람)
   //  설계서(변경 이력 '편직처 이름 변경') · 가설계서 · 생산 오더(편직처) · 설계서 편직처 목록의 옛 이름은 뺌
   const factoryRefCounts = (id, name) => ({
@@ -1570,6 +1611,24 @@ const App = () => {
           />
         )}
 
+        {/* TAB: 시험성적서 (생산) — KOTITI 의뢰서 · 성적서 PDF 읽기 · FDS (2026-11-29) */}
+        {activeTab === 'testReport' && (
+          <TestReportPage
+            records={testReports}
+            fdsDocs={fabricDataSheets}
+            orders={productionOrders}
+            fabrics={savedFabrics}
+            yarnLibrary={yarnLibrary}
+            user={user}
+            testSettings={testRequestSettings}
+            onSaveTestSettings={saveTestRequestSettings}
+            {...testReportHook}
+            showToast={showToast}
+            pendingRequest={pendingTestRequest}
+            onPendingHandled={() => setPendingTestRequest(null)}
+          />
+        )}
+
         {/* TAB: 개발 현황 (의뢰 등록 + 진행현황 통합) */}
         {activeTab === 'devStatus' && (
           <DevStatusPage
@@ -1637,6 +1696,7 @@ const App = () => {
                 onSavedKeepOpen={(saved) => { handleEditSheet(saved); sheetGuard.rebase(); }}
                 getDesignCost={getDesignCost}
                 yarnSelectOptions={yarnSelectOptions}
+                yarnLibrary={yarnLibrary}
                 user={user}
                 viewMode={viewMode}
                 setActiveTab={(tab) => { if (tab === 'devStatus' || tab === 'designList') setIsDesignSheetModalOpen(false); }}
@@ -1679,7 +1739,6 @@ const App = () => {
             </div>
           </div>
         )}
-                yarnLibrary={yarnLibrary}
         <UnsavedChangesDialog
           open={sheetLeavePending}
           message="작성 중인 설계서에 저장하지 않은 변경사항이 있어요. 저장할까요?"
@@ -1711,6 +1770,7 @@ const App = () => {
         {activeTab === 'tempDesign' && (
           <TempDesignSheetListPage
             getBlankTempInput={getBlankTempInput}
+            yarnLibrary={yarnLibrary}
             tempDesignSheets={tempDesignSheets}
             tempInput={tempInput}
             setTempInput={setTempInput}
@@ -1753,7 +1813,6 @@ const App = () => {
             onDownloadQuoteExcel={handleDownloadQuoteExcel}
           />
         )}
-            yarnLibrary={yarnLibrary}
 
         {activeTab === 'mainDetail' && (
           <MainDetailPage
@@ -1776,6 +1835,7 @@ const App = () => {
         {/* TAB: 생산 현황 (v8 — 엑셀형 현황표 / 오더별 간트, 상세창·LOT 편집 포함) */}
         {activeTab === 'orderList' && (
           <OrderListPage
+            onMakeTestRequest={openTestRequestFromOrder}
             orders={productionOrders}
             drafts={productionDrafts}
             actions={orderActions}

@@ -14,6 +14,7 @@
     "firebase": "^12.9.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.575.0",
+    "pdfjs-dist": "^6.4.299",
     "qrcode-generator": "^2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

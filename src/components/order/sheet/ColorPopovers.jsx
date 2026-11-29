@@ -49,7 +49,7 @@ const isSubmitEnter = (e) => {
   return tag === 'INPUT' && e.target.type !== 'checkbox';
 };
 
-export const ConfirmPopover = ({ order, color, anchorRect = null, onClose, onSave, prefill = null, onSetSkip = null }) => {
+export const ConfirmPopover = ({ order, color, anchorRect = null, onClose, onSave, prefill = null, onSetSkip = null, onMakeTestRequest = null }) => {
   // 열 때 값과 비교해 바뀐 칸만 저장 (열어둔 사이 다른 칸의 변경을 덮어쓰지 않도록)
   const [initial] = useState(() => toDraft(color));
   const [draft, setDraft] = useState(() => {
@@ -187,6 +187,14 @@ export const ConfirmPopover = ({ order, color, anchorRect = null, onClose, onSav
             <span className="text-xs font-extrabold text-slate-700">시험성적서</span>
             <span className="text-[10px] text-slate-400">{t.needed ? '이 컬러는 시험성적서를 받아요' : '필요한 컬러만 체크'}</span>
           </label>
+          {/* 생산 ▾ 시험성적서로 — 이 오더 · 컬러로 KOTITI 시험 의뢰서 (2026-11-29). 저장 안 한 변경이 있으면 먼저 물음 */}
+          {onMakeTestRequest && (
+            <button type="button"
+              onClick={() => { if (isDirty && !window.confirm('이 창에서 고친 내용은 저장하지 않고 시험 의뢰서로 넘어갈까요?')) return; onMakeTestRequest(); }}
+              className="w-full px-2 py-1.5 rounded-lg border border-fuchsia-300 bg-white text-[11px] font-bold text-fuchsia-700 hover:bg-fuchsia-50">
+              시험 의뢰서 만들기 (KOTITI) → 저장하면 '발행중'
+            </button>
+          )}
           {t.needed ? (
             <>
               <label className="grid grid-cols-[76px_1fr] items-center gap-2">

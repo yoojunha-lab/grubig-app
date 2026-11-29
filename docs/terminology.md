@@ -439,6 +439,23 @@
 > ⚠️ '섬유 혼용률'과 '혼용률'(원사 비율)을 섞어 쓰지 말 것 — 섬유 %는 늘 **섬유 혼용률**, 원사 %는 예전처럼 **혼용률 · 비율**.
 > ⚠️ 섬유 이름은 EZ-TEX 택처럼 영어 (Merino Wool · Nylon · PU · Polyester …) — 스판덱스는 **PU** (그루빅 택 표기).
 
+## 2-O. 생산 ▾ 시험성적서 (2026-11-29 — 상세는 `docs/test-report.md`)
+
+| 표준 용어 | 뜻 | 필드 / 위치 |
+|---|---|---|
+| **시험성적서** (메뉴) | 생산 ▾ — KOTITI 시험 의뢰서 · 성적서 · FDS | 탭 `testReport`, `TestReportPage` |
+| **시험 의뢰서** | KOTITI 기본 시험 의뢰서(일반/KC) — 앱이 양식 모양 그대로 A4 한 장 인쇄 | `testReports.request`, `KotitiRequestPrint` |
+| **의뢰자 정보** | 의뢰서 신청자 · 세금계산서 칸 (회사 공통) | `settings/general.testRequestSettings` |
+| **시료 A~E** | 한 의뢰서에 넣는 컬러 (KOTITI 양식 '시료 부착' 5칸) | `samples[].key` |
+| **결과 대기 · 성적서 받음** | 의뢰만 한 기록 / 성적서를 올린 기록 | `status: 'requested' \| 'received'` |
+| **성적서 PDF 올리기** | KOTITI PDF 글자를 읽어 결과를 채움 — 확인 · 고치기 창에서 저장 (PDF 파일은 저장 안 함 — 구글 드라이브) | `utils/kotitiReport`, `ReportReviewModal` |
+| **성적서 직접 입력** | 스캔본 · 다른 시험소 성적서 | 같은 창, 빈 성적서 |
+| **아이템별 결과** | Article마다 항목별 가장 낮은 등급 (±%는 0에서 가장 먼 값) | `worstResultsOf` |
+| **FDS** | 그루빅 DATASHEET 'PRODUCT INFORMATION' (GENERAL · TECHNICAL DATA · CARE) — Article마다 하나 | Firestore `fabricDataSheets`, `FdsEditorModal` · `FdsPrintSheet` |
+| **컬러 그룹** | FDS TECHNICAL DATA 머리의 MEDIUM COLORS · LIGHT · DARK … | `fds.colorGroup` |
+
+> ⚠️ 생산 현황 '시험성적서' 상태(발행중 · 합격 · 불합격 · 재투입 · 재합격)는 원래 쓰던 말 그대로 — 의뢰 저장 = 발행중, 성적서 저장 = 합격/불합격(앞에 불합격이 있었으면 재합격).
+
 ---
 
 ## 3. 저장 규약 (데이터 유실 방지)

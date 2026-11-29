@@ -151,6 +151,7 @@ export const OrderListPage = ({
   sheetActions = null,
   focusRequest = null,  // { orderNumber, nonce } — 개발/설계 현황에서 '생산 현황에서 보기'
   onFocusHandled,
+  onMakeTestRequest = null, // (order, color) => 생산 ▾ 시험성적서로 — 컬러 '시험성적서' 창 [시험 의뢰서 만들기] (2026-11-29)
 }) => {
   const [view, setView] = useState(() => loadPref(LS_VIEW, VIEWS, 'sheet'));
   const [search, setSearch] = useState(() => focusRequest?.orderNumber || '');
@@ -462,6 +463,7 @@ export const OrderListPage = ({
     ...actions,
     setOrderField,
     deleteOrder,
+    makeTestRequest: onMakeTestRequest,
     requestKindChange: (id) => setKindTarget({ orderId: id }),
     setDraftKind: (id, kind) => {
       showKindType(kind);
