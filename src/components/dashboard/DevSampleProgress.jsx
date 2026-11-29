@@ -7,7 +7,7 @@ import { RowBuyer, LabdipChip } from './DevRowParts';
 // 개발/설계 현황 — '샘플 진행 (생산 현황)' 표 (개발 고도화 2026-11-24)
 //  EZ-TEX 를 등록해 생산 현황 샘플 오더로 넘어간 개발 건 — 예전엔 등록하는 순간 이 화면에서 사라져서
 //  납기 · 지연이 개발 메뉴에서 안 보였음. 진행 · 아이템화 · Drop 은 그대로 생산 현황에서 (여기는 보기 + 바로 가기)
-//  한 줄 = { key, dev, sheet, order, linkedDev, state, deadline, urgency, sampleDays, replyWait }
+//  한 줄 = { key, kind: 'prod', dev, sheet, order, linkedDev, state, deadline, done, urgency, sampleDays, labdip }
 //   state: utils/devFlowModel.productionStateOf (편직중 · 염색중 · 완료 · 아이템화 대기 …)
 //  빠지는 것: 아이템화(→ 보관함 '아이템화 완료') · Drop(→ 보관함 'Drop된 의뢰')
 //  2026-11-28: 머리를 누르면 접기 (처음엔 접힘 — 대표님 '접어놨다가 필요하면 펼쳐서', 접혀도 건수 · 지연 N 은 보임)
@@ -45,7 +45,7 @@ export const DevSampleProgress = ({
   const sheetName = (row) => (showSheetName(row) ? row.sheet?.fabricName : '');
 
   return (
-    <div id="dev-sample-progress" className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+    <div id="dev-sample-progress" style={{ scrollMarginTop: 80 }} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
       <button type="button" onClick={() => onToggleFold?.()} title={folded ? '눌러서 펼치기' : '눌러서 접기'}
         className={`w-full text-left bg-gradient-to-r from-amber-50 to-yellow-50 px-4 py-3 ${folded ? '' : 'border-b border-slate-200'}`}>
         <span className="text-sm font-extrabold text-slate-800 flex items-center gap-2 flex-wrap">

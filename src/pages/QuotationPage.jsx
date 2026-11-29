@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { PartnerSelectField } from '../components/common/PartnerSelectField';
 import { num, usd, roundUsd, QUOTE_VALIDITY_OPTIONS, rateForMarket, rateLabel } from '../utils/helpers';
-import { QUOTE_TIER_GROUPS } from '../constants/quote';
+import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE } from '../constants/quote';
 import {
   calcQuotePrice, formatQuotePrice, getBasePrice, getItemTierRate, getShownTiers, isNewMarginModel,
   calcCustomQuotePrice, getCustomRowRate, getCustomRowAddRaw, getMarginAddCurrency, toQuoteCurrencyAdd, quoteMarket,
@@ -17,7 +17,7 @@ import { RunningGreigeModal } from '../components/quote/RunningGreigeModal';
 import { CostWarningBadge } from '../components/cost/CostWarnings';
 import {
   DraftNumberInput, QuoteSection, ExportButtons, ExcludeToggles, ArticleQuickAdd, PasteHint,
-  AddFromListButton, DevSourceBadge, DEV_QUOTE_SOURCE, RunningGreigeBadge,
+  AddFromListButton, DevSourceBadge, RunningGreigeBadge,
 } from '../components/quote/QuoteParts';
 
 // ============================================================

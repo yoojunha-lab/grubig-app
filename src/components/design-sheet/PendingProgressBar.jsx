@@ -3,8 +3,8 @@ import { UNIFIED_PENDING_STAGES } from '../../constants/common';
 
 /**
  * 대기중 목록의 통합 진행 단계 미니바
- * 의뢰 단계(pending/analyzing/hold) + 설계서 단계(draft/eztex/sampling)를
- * 하나의 6칸 진행바로 시각화한다.
+ * 의뢰 단계(pending/analyzing/hold) + 설계서 단계(draft/sampling)를
+ * 하나의 5칸 진행바로 시각화한다. (EZ-TEX 단계는 설계서 작성에 합침 — 2026-11-28)
  *
  * @param {string} stageKey - 현재 단계 key (UNIFIED_PENDING_STAGES 의 key 중 하나)
  */

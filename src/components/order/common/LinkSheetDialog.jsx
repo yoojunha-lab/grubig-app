@@ -36,7 +36,7 @@ export const LinkSheetDialog = ({ order, candidates = [], onLink, onCreate, onCl
     if (busyRef.current || !c?.sheet) return;
     const s = c.sheet;
     const prevNo = String(s.eztexOrderNo || '').trim().toUpperCase();
-    const toSampling = ['draft', 'eztex', '', undefined].includes(s.stage);
+    const toSampling = ['draft', '', undefined].includes(s.stage);   // (예전 'eztex'는 목록 받을 때 draft 로 — 2026-11-28)
     const ok = window.confirm(
       `설계서 '${sheetLabelOf(c)}'를 이 오더(${orderNo})와 연결할까요?\n\n`
       + `· 설계서 EZ-TEX O/D NO.가 ${orderNo}(으)로 저장돼요.${prevNo && prevNo !== orderNo ? ` (예전 번호 ${prevNo}는 지워져요)` : ''}\n`

@@ -5,7 +5,7 @@ import { DEV_STAGE_SECTIONS } from '../../utils/devFlowModel';
 // 개발/설계 현황 — 단계 바로 가기 줄 (대표님 요청 2026-11-28 '한 페이지에서 각 단계를 나눠서 다 볼 수 있게')
 //  의뢰 [의뢰 접수] [분석 중] [대기 중] [개발 확정] │ 설계서 [설계서 작성] │ 생산 현황 [샘플 진행]
 //  칸마다 건수 (검색 · 담당자 · 지연/임박 거르기를 같이 셈) + 지연이 있으면 빨간 '지연 N'
-//  누르면 아래 그 단계 칸으로 내려감 (접혀 있으면 펼침 — DevStatusPage.jumpToStage)
+//  누르면 아래 그 단계 칸으로 내려감 (접혀 있으면 펼침 — DevStatusPage.jumpToStage). 0건인 칸은 눌리지 않음 (2026-11-29)
 //  right: 오른쪽 끝에 둘 것 (담당자 거르기 — 두 표에 같이 걸려서 여기)
 //  (같은 날 처음 만든 '단계 탭'을 한 페이지 칸으로 바꾸면서 탭 → 바로 가기로)
 // ============================================================
@@ -37,9 +37,10 @@ export const DevStageBar = ({ counts = {}, onJump, right = null }) => (
               <button
                 key={t.key}
                 type="button"
+                disabled={empty}
                 onClick={() => onJump?.(t.key)}
-                title={`${t.label} 칸으로 내려가기 — ${t.hint}`}
-                className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${empty ? 'text-slate-400 hover:bg-slate-50' : 'text-slate-700 hover:bg-slate-100'}`}
+                title={empty ? `${t.label} — 지금 이 단계에 있는 개발 건이 없어요` : `${t.label} 칸으로 내려가기 — ${t.hint}`}
+                className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${empty ? 'text-slate-400 cursor-default' : 'text-slate-700 hover:bg-slate-100'}`}
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${empty ? 'bg-slate-200' : DOT_CLS[t.group]}`} aria-hidden="true" />
                 {t.label}

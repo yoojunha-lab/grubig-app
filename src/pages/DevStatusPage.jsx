@@ -10,7 +10,7 @@ import { DevSampleProgress } from '../components/dashboard/DevSampleProgress';
 import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
 import { DevStageBar } from '../components/dashboard/DevStageBar';
 import { DevExtendDueModal } from '../components/dashboard/DevExtendDueModal';
-import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
+import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extendTargetsOf, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
 import { RowBuyer, LabdipChip, ReplyWaitChip } from '../components/dashboard/DevRowParts';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
@@ -69,8 +69,10 @@ const passesPriorityFilter = (priorityFilter, urgency, item) => {
 //        'self' = 설계서만 (자체개발 — 또는 의뢰가 Drop·삭제된 설계서. linkedDev = 설계서가 가리키는 의뢰)
 //  빠지는 것: EZ-TEX 를 등록해 생산 현황 샘플 오더가 생긴 설계서(→ 생산 현황) · 아이템화 · Drop
 // 납기: 설계서가 있으면 설계서 납기(없으면 의뢰 샘플 납기), 의뢰만이면 그 단계의 납기 (분석 마감 / 샘플 납기)
+//  설계서 줄은 의뢰 단계와 상관없이 늘 '샘플 납기' — Drop 복원으로 의뢰가 '의뢰 접수'인 설계서 줄이 분석 마감을 보여 주면
+//  납기 연장(샘플 납기만 바꿈)과 어긋났음 (리팩토링 2026-11-29). 샘플 진행 표의 sampleRowDeadline 과 같은 차례
 const rowDeadline = (row) => (row.sheet
-  ? (row.sheet.deadline || (row.dev ? getDevReqDeadline(row.dev) : null) || null)
+  ? (row.sheet.deadline || row.dev?.targetSpec?.sampleDeadline || null)
   : getDevReqDeadline(row.dev));
 const rowUrgency = (row) => getUrgency(rowDeadline(row));
 // 지금 단계에 들어온 때 (📅 MM/DD · N일째)
@@ -460,14 +462,16 @@ export const DevStatusPage = ({
   ), [visibleRows, visibleSampleRows]);
   // 칸 접기 (이 브라우저에 기억)
   const [folded, setFolded] = useState(readFolded);
-  const toggleFold = (key) => setFolded(prev => {
-    const next = new Set(prev);
+  const toggleFold = (key) => {
+    const next = new Set(folded);
     if (next.has(key)) next.delete(key); else next.add(key);
-    writeFolded(next);
-    return next;
-  });
+    writeFolded(next);   // 기억은 state 바꾸기 밖에서 (리팩토링 2026-11-29 — 바꾸는 함수 안에서 저장하면 두 번 불릴 수 있음)
+    setFolded(next);
+  };
   // 바로 가기 — 그 칸으로 내려감 (접혀 있으면 펼침). PC 표 · 모바일 카드 중 보이는 쪽 머리로
-  const jumpToStage = (key) => {
+  //  0건인 칸은 갈 곳이 없어서 아무것도 안 함 (바로 가기 줄에서도 눌리지 않음 — 리팩토링 2026-11-29)
+  const jumpToStage = (key, { force = false } = {}) => {
+    if (!force && !stageCounts[key]?.count) return;
     if (folded.has(key)) toggleFold(key);
     setTimeout(() => {
       const ids = key === 'sample' ? ['dev-sample-progress'] : [`dev-stage-${key}`, `dev-stage-m-${key}`];
@@ -478,15 +482,18 @@ export const DevStatusPage = ({
   // 위 숫자 칸 '샘플 진행' → 샘플 진행 표로 내려감 (위 숫자 칸 거르기는 풂 — 예전과 같음)
   const scrollToSamples = () => {
     if (priorityFilter !== 'all') setPriorityFilter('all');
-    jumpToStage('sample');
+    jumpToStage('sample', { force: true });   // 거르기를 푸는 중이라 지금 건수(0일 수 있음)로 막지 않음
   };
   // 이 화면에서 단계를 넘긴 줄 → 새 칸에서 '← 의뢰 접수에서' (화면을 다시 열면 사라짐)
-  //  누른 순간의 칸을 적어 둠 (데이터가 나눠 들어오며 줄 모양이 바뀌는 것과 헷갈리지 않게 — 버튼 · 단계 칸 · 인쇄 · 설계 시작 · 연결 해제)
+  //  누른 순간의 칸(from)과 갈 칸(to)을 적어 둠 (데이터가 나눠 들어오며 줄 모양이 바뀌는 것과 헷갈리지 않게 — 버튼 · 단계 칸 · 인쇄 · 설계 시작 · 연결 해제)
+  //  지금 칸이 to 일 때만 보임 — 그 뒤 Drop · 복원이나 다른 PC에서 단계가 또 바뀌면 옛 '← ○○에서'가 남지 않게 (리팩토링 2026-11-29)
   const [movedFrom, setMovedFrom] = useState({});
-  const markMove = (row) => setMovedFrom(m => ({ ...m, [row.key]: devStageOf(row) }));
+  const markMove = (row, to) => setMovedFrom(m => ({ ...m, [row.key]: { from: devStageOf(row), to } }));
   const movedChip = (row) => {
-    const from = movedFrom[row.key];
-    if (!from || from === devStageOf(row)) return null;
+    const mv = movedFrom[row.key];
+    const now = devStageOf(row);
+    if (!mv || mv.from === now || mv.to !== now) return null;
+    const from = mv.from;
     const label = devStageMeta(from)?.label || from;
     return (
       <span className="inline-flex items-center w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap"
@@ -500,13 +507,19 @@ export const DevStatusPage = ({
   ) : null);
   // ── 납기 연장 (대표님 요청 2026-11-28) — 지연 · 임박 줄에 [연장] → 연장 창 → App.extendDevDeadline ──
   const [extendTarget, setExtendTarget] = useState(null);   // { row, shown }
-  const extendButton = (row, shown, urgency) => ((extendDevDeadline && shown && (urgency === 'overdue' || urgency === 'urgent')) ? (
+  //  창의 '지금 납기'는 실제로 바뀌는 곳(extendTargetsOf 의 main)의 날짜 — 줄에 보이는 날짜와 다르면 버튼을 안 보임 (리팩토링 2026-11-29)
+  const extendButton = (row, shown, urgency) => {
+    if (!extendDevDeadline || !shown || (urgency !== 'overdue' && urgency !== 'urgent')) return null;
+    const main = extendTargetsOf(row).find(t => t.main);
+    if (!main || main.from !== shown) return null;
+    return (
     <button type="button" onClick={() => setExtendTarget({ row, shown })}
       title={`${urgency === 'overdue' ? '납기가 지났어요' : '납기가 3일 안이에요'} — 사유를 적고 납기를 미뤄요 (기록이 남아요)`}
       className={`inline-flex items-center gap-0.5 w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${urgency === 'overdue' ? 'bg-white text-red-600 border-red-300 hover:bg-red-50' : 'bg-white text-orange-600 border-orange-300 hover:bg-orange-50'}`}>
       <CalendarClock className="w-2.5 h-2.5" /> 연장
     </button>
-  ) : null);
+    );
+  };
   // '연장 N회' — 지금 보이는 납기(분석 마감 / 샘플 납기)의 연장 기록, 마우스를 올리면 이력
   const extensionChip = (row) => {
     const list = extensionsOfRow(row, dueKindOfRow(row));
@@ -919,7 +932,7 @@ export const DevStatusPage = ({
                               {s ? (
                                 <select
                                   value={s.stage}
-                                  onChange={(e) => { markMove(row); setStage?.(s.id, e.target.value); }}
+                                  onChange={(e) => setStage?.(s.id, e.target.value)}
                                   title="설계서 단계 — EZ-TEX 번호를 [등록]하면 '샘플 진행'으로 자동으로 넘어가요 (EZ-TEX 단계는 설계서 작성에 합침)"
                                   className="w-full max-w-[170px] text-[10px] font-bold border border-indigo-200 rounded px-1.5 py-0.5 bg-white hover:border-indigo-300 focus:ring-2 ring-indigo-200 outline-none cursor-pointer"
                                 >
@@ -930,7 +943,7 @@ export const DevStatusPage = ({
                               ) : (
                                 <select
                                   value={d.status}
-                                  onChange={(e) => { markMove(row); updateDevStatus?.(d.id, e.target.value); }}
+                                  onChange={(e) => { markMove(row, e.target.value); updateDevStatus?.(d.id, e.target.value); }}
                                   title="단계를 변경하려면 선택하세요"
                                   className="w-full max-w-[170px] text-[10px] font-bold border border-slate-300 rounded px-1.5 py-0.5 bg-white hover:border-purple-300 focus:ring-2 ring-purple-200 outline-none cursor-pointer"
                                 >
@@ -956,7 +969,10 @@ export const DevStatusPage = ({
                                 {extensionChip(row)}
                               </div>
                             ) : (
-                              <span className="text-slate-400">{enteredDays != null ? `${enteredDays}일째` : '-'}</span>
+                              <div className="flex flex-col gap-0.5">
+                                <span className="text-slate-400">{enteredDays != null ? `${enteredDays}일째` : '-'}</span>
+                                {extensionChip(row)}
+                              </div>
                             )}
                           </td>
                           <td className="px-2 py-1.5">
@@ -971,13 +987,13 @@ export const DevStatusPage = ({
                                   </button>
                                 </>
                               ) : d.status === 'confirmed' ? (
-                                <button onClick={() => { markMove(row); handleGoToSheet(d); }}
+                                <button onClick={() => { markMove(row, 'draft'); handleGoToSheet(d); }}
                                   className="flex items-center gap-1 px-2 py-0.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded shadow-sm"
                                   title="설계서 작성 시작">
                                   <ArrowRight className="w-3 h-3"/> 설계 시작
                                 </button>
                               ) : nextAction && (
-                                <button onClick={() => { markMove(row); updateDevStatus(d.id, nextAction.next); }}
+                                <button onClick={() => { markMove(row, nextAction.next); updateDevStatus(d.id, nextAction.next); }}
                                   className="flex items-center gap-1 px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded shadow-sm"
                                   title={`다음 단계: ${nextAction.label}`}>
                                   <ArrowRight className="w-3 h-3"/> {nextAction.label}
@@ -993,7 +1009,7 @@ export const DevStatusPage = ({
                                   </button>
                                   {printMenuId === d.id && (
                                     <PrintModeMenu
-                                      onSelect={(mode) => { if (d.status === 'pending') markMove(row); handlePrint(d, mode); }}
+                                      onSelect={(mode) => { if (d.status === 'pending') markMove(row, 'analyzing'); handlePrint(d, mode); }}
                                       onClose={() => setPrintMenuId(null)}
                                     />
                                   )}
@@ -1013,7 +1029,7 @@ export const DevStatusPage = ({
                                   <Link2 className="w-3 h-3"/> 연결
                                 </button>
                               ) : (
-                                <button onClick={() => { markMove(row); unlinkSheetFromDevRequest?.(s.id); }}
+                                <button onClick={() => { markMove(row, 'confirmed'); unlinkSheetFromDevRequest?.(s.id); }}
                                   className="flex items-center px-1.5 py-0.5 bg-slate-50 text-slate-500 hover:bg-slate-100 text-[10px] font-bold rounded border border-slate-200"
                                   title="개발 의뢰 연결 해제 (설계서는 자체개발 줄로, 의뢰는 '개발 확정' 줄로 나뉘어요)">
                                   <Unlink className="w-3 h-3"/>
@@ -1093,7 +1109,7 @@ export const DevStatusPage = ({
                       {s ? (
                         <select
                           value={s.stage}
-                          onChange={(e) => { markMove(row); setStage?.(s.id, e.target.value); }}
+                          onChange={(e) => setStage?.(s.id, e.target.value)}
                           className="mb-2 w-full text-[11px] font-bold border border-indigo-200 rounded px-2 py-1.5 bg-white"
                         >
                           {DESIGN_STAGE_GUIDE.map(stage => (
@@ -1103,7 +1119,7 @@ export const DevStatusPage = ({
                       ) : (
                         <select
                           value={d.status}
-                          onChange={(e) => { markMove(row); updateDevStatus?.(d.id, e.target.value); }}
+                          onChange={(e) => { markMove(row, e.target.value); updateDevStatus?.(d.id, e.target.value); }}
                           className="mb-2 w-full text-[11px] font-bold border border-slate-300 rounded px-2 py-1.5 bg-white"
                         >
                           {DEV_REQ_STAGE_GUIDE.map(st => (
@@ -1123,11 +1139,11 @@ export const DevStatusPage = ({
                             <FileText className="w-3 h-3"/> 설계서 열기
                           </button>
                         ) : d.status === 'confirmed' ? (
-                          <button onClick={() => { markMove(row); handleGoToSheet(d); }} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-indigo-600 text-white text-[11px] font-bold rounded">
+                          <button onClick={() => { markMove(row, 'draft'); handleGoToSheet(d); }} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-indigo-600 text-white text-[11px] font-bold rounded">
                             <ArrowRight className="w-3 h-3"/> 설계 시작
                           </button>
                         ) : nextAction && (
-                          <button onClick={() => { markMove(row); updateDevStatus(d.id, nextAction.next); }} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded">
+                          <button onClick={() => { markMove(row, nextAction.next); updateDevStatus(d.id, nextAction.next); }} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded">
                             <ArrowRight className="w-3 h-3"/> {nextAction.label}
                           </button>
                         )}
@@ -1139,7 +1155,7 @@ export const DevStatusPage = ({
                             </button>
                             {printMenuId === d.id && (
                               <PrintModeMenu
-                                onSelect={(mode) => { if (d.status === 'pending') markMove(row); handlePrint(d, mode); }}
+                                onSelect={(mode) => { if (d.status === 'pending') markMove(row, 'analyzing'); handlePrint(d, mode); }}
                                 onClose={() => setPrintMenuId(null)}
                               />
                             )}
@@ -1156,7 +1172,7 @@ export const DevStatusPage = ({
                             <Link2 className="w-3 h-3"/> 연결
                           </button>
                         ) : (
-                          <button onClick={() => { markMove(row); unlinkSheetFromDevRequest?.(s.id); }}
+                          <button onClick={() => { markMove(row, 'confirmed'); unlinkSheetFromDevRequest?.(s.id); }}
                             className="flex items-center justify-center gap-1 px-2 py-1.5 bg-slate-50 text-slate-500 text-[11px] font-bold rounded border border-slate-200">
                             <Unlink className="w-3 h-3"/> 해제
                           </button>

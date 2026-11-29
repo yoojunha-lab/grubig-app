@@ -611,13 +611,16 @@ const App = () => {
   };
 
   // 납기 연장 (대표님 요청 2026-11-28 '지연됐을 경우 연장 — 간단한 사유를 적고 납기를 지연시켜서 관리')
-  //  개발/설계 현황 [연장] 창 → { kind: 'analysis'|'sample', from, to, reason, targets: ['dev','sheet','order'] }
+  //  개발/설계 현황 [연장] 창 → { kind: 'analysis'|'sample', from, to, reason, main, targets: ['dev','sheet','order'] }
   //  · 의뢰: 고른 납기(분석 마감 / 샘플 납기)를 새 날짜로 + 연장 기록(deadlineExtensions) — 의뢰가 있으면 기록은 늘 의뢰에
   //  · 설계서: 납기 + 변경 이력 '납기 연장: 사유' (의뢰가 없는 자체개발이면 기록도 설계서에)
   //  · 생산 현황 샘플 오더: 오더 납기(finalDueDate) + 변경 이력 '납기 연장: 사유' (공정별 가납기는 그대로)
-  //  의뢰(기록)를 먼저 — 그게 안 되면 아무것도 안 바꿈. 나머지가 일부 실패하면 알림 (의뢰 수정 연동과 같은 방식)
-  //  반환: 의뢰(또는 기록을 남길 설계서)까지 저장했으면 true
-  const extendDevDeadline = async (row, { kind, from, to, reason, targets = [] }) => {
+  //  차례 (리팩토링 2026-11-29 — 예전엔 기록을 먼저 남겨서, 줄 납기 저장이 실패해도 '연장 1회'가 남고 창이 닫혔음):
+  //   ① main(줄에 보이는 납기를 가진 곳)을 먼저 — 안 되면 아무것도 안 남기고 창은 그대로
+  //   ② 기록 (main 과 같은 문서면 ①에서 같이) ③ 같이 미룰 곳 — 일부 실패하면 알림
+  //  의뢰에 기록만 남길 때(의뢰 날짜는 안 바꿈)는 updatedAt 을 안 바꿈 — 예전 의뢰의 'N일째' · 회신 대기가 0일로 돌아가지 않게
+  //  반환: main 까지 저장했으면 true
+  const extendDevDeadline = async (row, { kind, from, to, reason, main = '', targets = [] }) => {
     if (!row || !to || !reason) return false;
     const at = new Date().toISOString();
     const by = user?.displayName || user?.email || '';
@@ -625,39 +628,78 @@ const App = () => {
     const note = `납기 연장: ${reason}`;
     const dev = row.dev ? (devRequests || []).find(d => d.id === row.dev.id) || row.dev : null;
     const sheet = row.sheet ? (designSheets || []).find(s => s.id === row.sheet.id) || row.sheet : null;
-    const order = row.kind === 'prod' && sheet ? sheetOrderOf(sheet.id) : null;
-    const done = [];
-    const failed = [];
+    // 줄에 보이는 그 오더 (id 로 — 같은 설계서에 오더가 둘 있어도 화면의 오더가 바뀜)
+    const order = row.kind === 'prod'
+      ? ((productionOrders || []).find(o => row.order?.id && o.id === row.order.id) || (sheet ? sheetOrderOf(sheet.id) : null))
+      : null;
+    const mainKey = main || targets[0] || '';
+    const logOn = dev ? 'dev' : (sheet ? 'sheet' : '');
+    if (!logOn || !targets.includes(mainKey)) return false;
+    const want = new Set(targets);
+    const devLabel = kind === 'analysis' ? '의뢰 분석 마감' : '의뢰 샘플 납기';
+    const fail = (msg) => { showToast(msg || '납기를 연장하지 못했어요. 다시 시도해 주세요.', 'error'); return false; };
 
-    // 1) 기록을 남길 곳 — 의뢰 (없으면 설계서)
-    if (dev) {
+    const saveDev = async ({ date, log }) => {
       const field = kind === 'analysis' ? 'analysisDeadline' : 'sampleDeadline';
       const ok = await saveDocToCloud('devRequests', {
         ...dev,
-        ...(targets.includes('dev') ? { targetSpec: { ...(dev.targetSpec || {}), [field]: to } } : {}),
-        deadlineExtensions: [...(dev.deadlineExtensions || []), entry],
-        updatedAt: at,
+        ...(date ? { targetSpec: { ...(dev.targetSpec || {}), [field]: to }, updatedAt: at } : {}),
+        ...(log ? { deadlineExtensions: [...(dev.deadlineExtensions || []), entry] } : {}),
       });
-      if (ok === false) { showToast('납기를 연장하지 못했어요. 다시 시도해 주세요.', 'error'); return false; }
-      if (targets.includes('dev')) done.push(kind === 'analysis' ? '의뢰 분석 마감' : '의뢰 샘플 납기');
-    } else if (sheet) {
-      const ok = await applyDevDeadlineToSheet(sheet.id, targets.includes('sheet') ? to : null, { reason: note, by, extension: entry });
-      if (!ok) { showToast('납기를 연장하지 못했어요. 다시 시도해 주세요.', 'error'); return false; }
-      if (targets.includes('sheet')) done.push('설계서 납기');
+      return ok !== false;
+    };
+    const saveSheet = ({ date, log }) => applyDevDeadlineToSheet(sheet.id, date ? to : null, { reason: note, by, extension: log ? entry : null });
+    const saveOrder = async () => (await orderActions.updateOrder(order.id, (o) => applyOrderField(o, 'finalDueDate', to), { note })) !== false;
+
+    const done = [];
+    const failed = [];
+    const finished = new Set();   // 날짜까지 바꾼 곳
+    let logged = false;
+
+    // ① main
+    if (mainKey === 'order') {
+      if (!order) return fail('생산 현황 샘플 오더를 찾지 못했어요. 생산 현황에서 직접 고쳐 주세요.');
+      if (!(await saveOrder())) return fail();
+      done.push(`샘플 오더(${order.orderNumber}) 납기`);
+    } else if (mainKey === 'sheet') {
+      if (!sheet) return fail();
+      if (!(await saveSheet({ date: true, log: logOn === 'sheet' }))) return fail();
+      logged = logOn === 'sheet';
+      done.push('설계서 납기');
+    } else if (mainKey === 'dev') {
+      if (!dev) return fail();
+      if (!(await saveDev({ date: true, log: true }))) return fail();
+      logged = true;
+      done.push(devLabel);
     } else {
-      return false;
+      return fail();
     }
-    // 2) 설계서 (의뢰가 있을 때 — 없으면 위에서 같이 저장함)
-    if (dev && sheet && targets.includes('sheet')) {
-      if (await applyDevDeadlineToSheet(sheet.id, to, { reason: note, by })) done.push('설계서 납기'); else failed.push('설계서 납기');
+    finished.add(mainKey);
+
+    // ② 기록 (같이 미룰 곳이 기록 문서면 날짜도 같이)
+    if (!logged) {
+      const withDate = want.has(logOn) && !finished.has(logOn);
+      const ok = logOn === 'dev' ? await saveDev({ date: withDate, log: true }) : await saveSheet({ date: withDate, log: true });
+      if (ok) {
+        if (withDate) { finished.add(logOn); done.push(logOn === 'dev' ? devLabel : '설계서 납기'); }
+      } else {
+        failed.push(withDate ? (logOn === 'dev' ? devLabel : '설계서 납기') : '연장 기록');
+        if (withDate) finished.add(logOn);   // 아래에서 다시 시도하지 않음
+      }
     }
-    // 3) 생산 현황 샘플 오더
-    if (order && targets.includes('order')) {
-      const saved = await orderActions.updateOrder(order.id, (o) => applyOrderField(o, 'finalDueDate', to), { note });
-      if (saved === false) failed.push(`샘플 오더(${order.orderNumber})`); else done.push(`샘플 오더(${order.orderNumber}) 납기`);
+
+    // ③ 같이 미룰 곳
+    if (want.has('sheet') && !finished.has('sheet') && sheet) {
+      if (await saveSheet({ date: true, log: false })) done.push('설계서 납기'); else failed.push('설계서 납기');
     }
-    if (failed.length) showToast(`연장은 기록했지만 ${failed.join(' · ')}는 바꾸지 못했어요. 그 화면에서 직접 고쳐 주세요.`, 'error');
-    else showToast(`납기를 ${to}로 연장했어요${done.length ? ` — ${done.join(' · ')}` : ''}.`, 'success');
+    if (want.has('order') && !finished.has('order')) {
+      if (order && await saveOrder()) done.push(`샘플 오더(${order.orderNumber}) 납기`);
+      else failed.push(order ? `샘플 오더(${order.orderNumber})` : '샘플 오더');
+    }
+    //  (의뢰 날짜는 ① 이나 ② 에서 — 의뢰가 있으면 기록이 늘 의뢰라서)
+
+    if (failed.length) showToast(`${done.join(' · ') || '납기'}는 바꿨지만 ${failed.join(' · ')}는 저장하지 못했어요. 그 화면에서 직접 고쳐 주세요.`, 'error');
+    else showToast(`납기를 ${to}로 연장했어요 — ${done.join(' · ')}.`, 'success');
     return true;
   };
 

@@ -50,3 +50,7 @@ export const LEGACY_TIER_KEYS = ['1k', '3k', '5k'];
 // 별도 견적 줄을 새로 만들 때 기본 수량·컬러
 export const DEFAULT_CUSTOM_QTY = 300;
 export const DEFAULT_CUSTOM_COLORS = 2;
+
+// 예전 개발 의뢰 원가 견적에서 넣은 견적 품목의 출처 (sourceType — fabricId = 의뢰 id, Article = 개발번호)
+//  원가 견적은 2026-11-29 없앰 → 이 품목은 원단 리스트에 없어서 단가 그대로 (다시 계산 안 됨). 견적서 화면의 '개발' 배지 · 알림 글자에 씀
+export const DEV_QUOTE_SOURCE = 'devRequest';

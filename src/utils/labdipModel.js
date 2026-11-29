@@ -458,7 +458,7 @@ export const fieldsFromFabric = (fabric) => ({
 //  · 설계서가 그 뒤 아이템화되면(sheet.linkedFabricId) 목록 · 작성 화면 칩에 '→ PW1060'
 //  · 예전 L/D (연결 칸이 없음) = 연결 안 됨
 const sameId = (a, b) => !!str(a) && str(a) === str(b);
-const SHEET_STAGE_TEXT = { draft: '설계서 작성', eztex: 'EZ-TEX 등록', sampling: '샘플 진행', articled: '아이템화' };
+const SHEET_STAGE_TEXT = { draft: '설계서 작성', sampling: '샘플 진행', articled: '아이템화' };   // EZ-TEX 단계는 설계서 작성에 합침 (2026-11-28)
 const isOpenDevSheet = (s) => !!s && s.status !== 'dropped' && s.stage !== 'articled';
 const isOpenDevRequest = (d) => !!d && d.status !== 'rejected' && d.status !== 'articled';
 

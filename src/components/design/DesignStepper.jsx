@@ -1,11 +1,10 @@
 import React from 'react';
-import { Edit2, Check, Database, Factory, Award } from 'lucide-react';
+import { Edit2, Check, Factory, Award } from 'lucide-react';
 import { DESIGN_STAGES, STAGE_COLORS } from '../../constants/common';
 
 const ICON_MAP = {
   Edit2: Edit2,
   Check: Check,
-  Database: Database,
   Factory: Factory,
   Award: Award
 };

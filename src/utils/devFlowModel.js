@@ -8,6 +8,7 @@
 import { COLOR_STAGES } from '../constants/production';
 import { DEV_DROP_REASONS } from '../constants/common';
 import { getOrderProgressStage, isDropClosed } from './orderModel';
+import { formatMonthDay } from './helpers';
 
 const str = (v) => String(v ?? '').trim();
 
@@ -349,10 +350,10 @@ export const extensionsOfRow = (row, kind = null) => [
   .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
 
 /** 연장 기록 한 줄 글자 — '07-01 → 12-10 · 원사 입고 지연 · 11/28 김영업' */
+//  연장한 날은 이 PC 날짜로 (at 은 UTC 시각이라 앞 10글자를 자르면 한국 오전 9시 전 연장이 하루 전으로 보였음 — 리팩토링 2026-11-29)
 export const extensionLine = (e) => {
   const md = (v) => (str(v).length >= 10 ? str(v).slice(5, 10) : str(v));
-  const at = str(e?.at).slice(0, 10);
-  const when = at ? `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))}` : '';
+  const when = formatMonthDay(e?.at);
   return [`${md(e?.from) || '(빈 칸)'} → ${md(e?.to)}`, str(e?.reason), [when, str(e?.by)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 };
 

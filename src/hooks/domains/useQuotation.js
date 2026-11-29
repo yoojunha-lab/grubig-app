@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { calculateMcqYd, num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '../../utils/helpers';
-import { QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS } from '../../constants/quote';
+import { QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE } from '../../constants/quote';
 import {
   normalizeQuote, isNewMarginModel, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
   makeDefaultTierRates, makeDefaultTierAdds, toQuoteTierRate, defaultTierRate, computeBaseFromParts, partsFromCost,
@@ -49,10 +49,10 @@ const makeBlankQuote = () => ({
 
 // 별도 견적 줄 id
 const newRowId = () => `cq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-const DELETED_NOTE = '원단(또는 개발 의뢰)이 삭제되어 기준원가를 환율로만 환산함';
-// 2026-10-06 전 문구 — 예전 견적에 남아 있으면 새 문구를 붙일 때 빼서 같은 뜻의 경고가 두 줄 나오지 않게
-const LEGACY_DELETED_NOTE = '원단이 삭제되어 기준원가를 환율로만 환산함';
-const addNote = (warnings, note) => [...new Set([...(warnings || []).filter(w => w !== LEGACY_DELETED_NOTE), note])];
+const DELETED_NOTE = '원단 리스트에 없는 품목(삭제된 원단 · 예전 개발 품목)이라 기준원가를 환율로만 환산함';
+// 예전 문구 (2026-10-06 전 · 2026-11-29 전) — 예전 견적에 남아 있으면 새 문구를 붙일 때 빼서 같은 뜻의 경고가 두 줄 나오지 않게
+const LEGACY_DELETED_NOTES = ['원단이 삭제되어 기준원가를 환율로만 환산함', '원단(또는 개발 의뢰)이 삭제되어 기준원가를 환율로만 환산함'];
+const addNote = (warnings, note) => [...new Set([...(warnings || []).filter(w => !LEGACY_DELETED_NOTES.includes(w)), note])];
 const isBlank = (v) => v === undefined || v === null || v === '';
 
 // [800YD → 700YD — 2026-10-21] 예전 구간을 지금 구간으로 바꿀 때의 안내 말 (다시 계산·시장 구분 전환·복제 공용)
@@ -77,6 +77,13 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   const findFabric = (fabricId) => savedFabrics.find(f => String(f.id) === String(fabricId)) || undefined;
   // Article로 원단 찾기 (표 아래 Article 입력·엑셀 복붙용) — 없으면 null
   const findByArticle = (art) => savedFabrics.find(f => String(f.article).toUpperCase() === art) || null;
+  // 다시 계산하지 못한 품목 글자 — '삭제된 원단 1개' · '예전 개발 품목 2개' (원가 견적 품목은 의뢰가 있어도 원단 리스트에 없음 — 2026-11-29)
+  const missingLabel = (rows) => {
+    const gone = (rows || []).filter(r => r && !findFabric(r.fabricId));
+    const dev = gone.filter(r => r.sourceType === DEV_QUOTE_SOURCE).length;
+    const del = gone.length - dev;
+    return [del ? `삭제된 원단 ${del}개` : '', dev ? `예전 개발 품목 ${dev}개` : ''].filter(Boolean).join(' · ');
+  };
   // 시장에 맞는 지금 공통 환율 — 내수 견적은 내수 환율, 수출 견적은 수출 환율
   const currentRateFor = (marketType) => rateForMarket(exchangeRates, marketType);
   // 이 견적의 환율 (품목을 넣을 때 기록. 아직 없으면 그 시장의 지금 환율)
@@ -291,7 +298,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     });
     const missing = rebuilt.missing + rebuiltRows.missing;
     const noNewTier = tierUpgradeMissing(tierUpgrade, rebuilt.missing);
-    if (missing > 0) showToast(`삭제된 원단 ${missing}개는 원가를 다시 계산하지 못해 환율로만 환산했어요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(tierUpgrade)}`, 'error');
+    if (missing > 0) showToast(`${missingLabel([...(src.items || []), ...rows])}는 원가를 다시 계산하지 못해 환율로만 환산했어요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(tierUpgrade)}`, 'error');
     else if (tierUpgrade) showToast(`시장 구분을 바꿨어요.${tierUpgradeDone(tierUpgrade)}`, 'success');
   };
 
@@ -327,7 +334,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const noNewTier = tierUpgradeMissing(tierUpgrade, rebuilt.missing);
     showToast(
       missing > 0
-        ? `${total - missing}개를 다시 계산했어요. (삭제된 원단 ${missing}개는 그대로${noNewTier ? ` — ${noNewTier}` : ''})${tierUpgradeDone(tierUpgrade)}`
+        ? `${total - missing}개를 다시 계산했어요. (${missingLabel([...(src.items || []), ...rows])}는 그대로${noNewTier ? ` — ${noNewTier}` : ''})${tierUpgradeDone(tierUpgrade)}`
         : `${total}개를 지금 원가로 다시 계산했어요.${tierUpgradeDone(tierUpgrade)}`,
       missing > 0 ? 'error' : 'success'
     );
@@ -585,8 +592,9 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     ids.forEach(id => { const f = findFabric(id); if (f) fabrics.push(f); else deleted++; });
     const { rows, duplicates, blocked } = addCustomRows(fabrics);
     if (blocked) return false;
-    if (rows.length === 0 && duplicates === 0 && deleted > 0) { showToast('원단이 삭제되어 별도 견적으로 복사할 수 없어요.', 'error'); return false; }
-    toastCustomAdded(rows, duplicates, deleted > 0 ? ` (삭제된 원단 ${deleted}개 제외)` : '');
+    const goneLabel = deleted > 0 ? missingLabel((quoteInput.items || []).filter(it => ids.includes(String(it.fabricId)))) : '';
+    if (rows.length === 0 && duplicates === 0 && deleted > 0) { showToast(`원단 리스트에 없는 품목(${goneLabel})이라 별도 견적으로 복사할 수 없어요.`, 'error'); return false; }
+    toastCustomAdded(rows, duplicates, deleted > 0 ? ` (${goneLabel} 제외)` : '');
     return true;
   };
 
@@ -843,7 +851,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     if(navigateCallback) navigateCallback();
     const upgraded = recalculated ? tierUpgrade : '';   // 다시 계산했을 때만 예전 구간을 바꿈
     const noNewTier = tierUpgradeMissing(upgraded, itemsMissing);
-    if (missing > 0) showToast(`복제했어요. 삭제된 원단 ${missing}개는 원본 단가 그대로예요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(upgraded)}`, 'error');
+    if (missing > 0) showToast(`복제했어요. ${missingLabel([...(duplicatedQuote.items || []), ...(duplicatedQuote.customItems || [])])}는 원본 단가 그대로예요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(upgraded)}`, 'error');
     else showToast(recalculated ? `견적서를 복제하고 단가를 지금 원가로 다시 계산했어요.${tierUpgradeDone(upgraded)}` : '견적서를 복제했어요. (단가는 원본 견적 그대로)', 'success');
   };
 

@@ -266,7 +266,7 @@ export const DevArchiveModal = ({
                 {filteredInProgress.map(d => {
                   const sheet = findSheet(d);
                   const stageLabel = {
-                    draft: '설계서 작성', eztex: 'EZ-TEX', sampling: '샘플 진행', articled: '아이템화'
+                    draft: '설계서 작성', sampling: '샘플 진행', articled: '아이템화'
                   }[sheet?.stage] || '-';
                   const order = sheet && sampleOrderOf ? sampleOrderOf(sheet.id) : null;
                   const orderNo = order?.orderNumber || '';

@@ -99,11 +99,10 @@ export const ExcludeToggles = ({ label, visual, chem, onChange, note }) => (
 );
 
 // 예전 개발 의뢰 원가 견적에서 온 품목 표시 (원단 리스트에 없는 개발 품목 — Article = 개발번호)
-//  원가 견적은 2026-11-29 없앰 → 이 품목은 단가 그대로 (삭제된 원단과 같음 — 다시 계산 안 됨)
-export const DEV_QUOTE_SOURCE = 'devRequest';  // 견적 품목 sourceType
+//  원가 견적은 2026-11-29 없앰 → 이 품목은 단가 그대로 (삭제된 원단과 같음 — 다시 계산 안 됨). 출처 값은 constants/quote.js DEV_QUOTE_SOURCE
 export const DevSourceBadge = () => (
   <span
-    title="예전 개발 의뢰 원가 견적에서 온 품목이에요 (원단 리스트에 없음). 원가 견적 기능을 없애서 단가는 그대로이고, [현재 원가로 다시 계산]을 해도 바뀌지 않아요."
+    title="예전 개발 의뢰 원가 견적에서 온 품목이에요 (원단 리스트에 없음). 원가 견적 기능을 없애서 [현재 원가로 다시 계산]을 해도 원가는 다시 계산되지 않아요 (시장 구분을 바꾸면 환율로만 환산)."
     className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[9px] font-extrabold leading-none text-violet-700 bg-violet-50 border border-violet-200 rounded px-1 py-0.5"
   >
     개발

@@ -13,12 +13,14 @@ import {
 // 납기 연장 창 (대표님 요청 2026-11-28 '지연됐을 경우 연장 — 간단한 사유를 적고 납기를 지연시켜서 관리')
 //  · 새 납기 (오늘 +3 · +7 · +14일 빠른 버튼) · 사유(꼭 — 빠른 입력 칩) · 같이 미룰 곳 체크 (devFlowModel.extendTargetsOf)
 //  · 새 납기는 지금 납기보다 늦고 오늘 이후 (extendDueError) — 연장했는데 여전히 '지연'으로 남지 않게
+//  · '같이 미뤄요'에서 새 납기보다 늦거나 같은 날짜인 곳은 고를 수 없음 — 연장이 납기를 앞당기지 않게 (리팩토링 2026-11-29)
 //  · 지난 연장 기록을 아래에 보여 줌 (처음 납기 → …)
 //  · 적은 채 닫으면 '연장할까요?' (팝업 규약 — useUnsavedGuard + UnsavedChangesDialog)
 //
 // @param {Object}   row       개발/설계 현황 줄 (위 표 · 샘플 진행 표)
 // @param {string}   shown     줄에 보이는 납기 (지금 납기)
-// @param {Function} onConfirm async ({ kind, from, to, reason, targets: ['dev'|'sheet'|'order'] }) => 저장됐으면 true (부르는 쪽이 창을 닫음)
+// @param {Function} onConfirm async ({ kind, from, to, reason, main, targets: ['dev'|'sheet'|'order'] }) => 저장됐으면 true (부르는 쪽이 창을 닫음)
+//                   main = 줄에 보이는 납기를 가진 곳 (먼저 저장하고, 되면 기록을 남김 — App.extendDevDeadline)
 // ============================================================
 
 const addDays = (iso, n) => {
@@ -47,6 +49,10 @@ export const DevExtendDueModal = ({ row, shown, onClose, onConfirm }) => {
 
   const late = daysFromToday(shown, today);
   const newDays = daysFromToday(draft.to, today);
+  const mainTarget = targets.find(t => t.main) || null;
+  // 같이 미룰 수 있는 곳 — 새 납기를 고른 뒤엔 새 납기보다 앞선 날짜만 (앞당기는 '연장' 막기)
+  const canPick = (t) => !draft.to || !t.from || t.from < draft.to;
+  const isPicked = (t) => t.main || (!!draft.picked[t.key] && canPick(t));
 
   const submit = async () => {
     const err = extendDueError({ from: shown, to: draft.to, reason: draft.reason, today });
@@ -60,7 +66,8 @@ export const DevExtendDueModal = ({ row, shown, onClose, onConfirm }) => {
         from: shown,
         to: draft.to,
         reason: draft.reason.trim(),
-        targets: targets.filter(t => t.main || draft.picked[t.key]).map(t => t.key),
+        main: mainTarget?.key || '',
+        targets: targets.filter(isPicked).map(t => t.key),
       });
     } finally {
       submittingRef.current = false;
@@ -132,17 +139,21 @@ export const DevExtendDueModal = ({ row, shown, onClose, onConfirm }) => {
               <div>
                 <div className="text-[11px] font-bold text-slate-600 mb-1">같이 미뤄요</div>
                 <div className="space-y-1">
-                  {targets.map(t => (
-                    <label key={t.key} className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${t.main ? 'border-sky-200 bg-sky-50/60' : 'border-slate-200 bg-white'} ${t.main ? '' : 'cursor-pointer'}`}>
+                  {targets.map(t => {
+                    const blocked = !t.main && !canPick(t);
+                    return (
+                    <label key={t.key} className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] ${t.main ? 'border-sky-200 bg-sky-50/60' : 'border-slate-200 bg-white'} ${t.main || blocked ? '' : 'cursor-pointer'} ${blocked ? 'opacity-60' : ''}`}>
                       {t.main
                         ? <Lock className="w-3 h-3 text-sky-600 shrink-0" />
-                        : <input type="checkbox" checked={!!draft.picked[t.key]} onChange={e => set({ picked: { ...draft.picked, [t.key]: e.target.checked } })} />}
+                        : <input type="checkbox" checked={isPicked(t)} disabled={blocked} onChange={e => set({ picked: { ...draft.picked, [t.key]: e.target.checked } })} />}
                       <span className="font-bold text-slate-700">{t.label}</span>
                       <span className="font-mono text-slate-500">{t.from}</span>
                       {t.main && <span className="ml-auto text-[10px] text-sky-700 font-bold">이 줄 납기 — 늘 바뀜</span>}
-                      {!t.main && t.from !== shown && <span className="ml-auto text-[10px] text-amber-700 font-bold" title="지금 납기와 다른 날짜예요 — 따로 정한 날짜일 수 있어서 기본으로 안 바꿔요">따로 정한 날짜</span>}
+                      {blocked && <span className="ml-auto text-[10px] text-slate-500 font-bold" title="새 납기보다 늦거나 같은 날짜예요 — 바꾸면 납기가 앞당겨져서 그대로 둬요">새 납기보다 늦어서 그대로</span>}
+                      {!t.main && !blocked && t.from !== shown && <span className="ml-auto text-[10px] text-amber-700 font-bold" title="지금 납기와 다른 날짜예요 — 따로 정한 날짜일 수 있어서 기본으로 안 바꿔요">따로 정한 날짜</span>}
                     </label>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
