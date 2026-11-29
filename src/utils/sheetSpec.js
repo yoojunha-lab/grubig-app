@@ -11,6 +11,9 @@ const readPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? un
 const CONFIRM_COMBO = {
   'knitting.openWidth': ['knitting.hasOpenWidth', 'knitting.isOpenWidth'],
   'dyeing.fabricSpeed': ['dyeing.fabricSpeed', 'dyeing.overFeeder'],
+  // 설계서 보강 (2026-11-29) — 스판 투입(+직접 적은 글자) · 프리세팅(+온도)
+  'knitting.spandexFeed': ['knitting.spandexFeed', 'knitting.spandexFeedNote'],
+  'dyeing.presetting': ['dyeing.presetting', 'dyeing.presetTemp'],
 };
 
 /**
@@ -87,3 +90,112 @@ const PRINTED_KEY = /^(fabricName|articleNo|eztexOrderNo|devOrderNo|deadline|yar
  */
 export const sheetRevision = (sheet) => 1 + (sheet?.changeHistory || [])
   .filter(e => Object.keys(e?.fields || {}).some(k => PRINTED_KEY.test(k))).length;
+
+// ============================================================
+// 설계서 보강 (대표님 요청 2026-11-29 — "품질 목표치 말고 다해줘")
+//  · 편직: 생지 목표(폭 · 중량 · 롤 무게) · 스판(원사 · 투입 · 드래프트) · 침 배열(다이얼 · 실린더)
+//  · 염가공: 염색 방식(후염 · 선염 — 생산 현황과 같은 말) · 프리세팅(안 함 · 함 + 온도)
+//  · 후가공: 가공 후 밀도(코스 · 웨일 /인치 — Ten Thousand FDS 등 바이어 자료에 씀)
+//  빈 양식은 정식 설계서 · 가설계서가 같이 씀 (useDesignSheet · useTempDesignSheet)
+// ============================================================
+
+const s = (v) => String(v ?? '').trim();
+
+/** 편직 칸 추가분 빈 값 */
+export const makeSheetKnitExtras = () => ({
+  greigeWidth: '',      // 생지 폭 (") — 오픈개폭이면 개폭 폭, 아니면 통폭
+  greigeWeight: '',     // 생지 중량 (g/yd) — 메인/QC 시트 생지 '중량 (G/YD)'와 같은 단위
+  greigeRollKg: '',     // 롤 무게 (kg)
+  spandexSlot: '',      // 스판 원사 — 원사 배합 Yarn # ('1'~'4', 없으면 '')
+  spandexFeed: '',      // 스판 투입 — SPANDEX_FEEDS key
+  spandexFeedNote: '',  // 투입 '직접 적기' 글자
+  spandexDraft: '',     // 드래프트 (배)
+  needleDial: '',       // 침 배열 — 다이얼
+  needleCylinder: '',   // 침 배열 — 실린더
+});
+/** 염가공 칸 추가분 빈 값 */
+export const makeSheetDyeExtras = () => ({
+  dyeMethod: '',        // 'piece' 후염 · 'yarn' 선염 (constants/production DYE_METHODS 와 같은 key)
+  presetting: '',       // 'no' 안 함 · 'yes' 함
+  presetTemp: '',       // 프리셋 온도 (예: 190℃)
+});
+/** 후가공 칸 추가분 빈 값 */
+export const makeSheetFinishExtras = () => ({
+  coursesPerInch: '',   // 가공 후 코스 (/인치)
+  walesPerInch: '',     // 가공 후 웨일 (/인치)
+});
+
+/** 스판 투입 — bare: 스판장치로 넣는 베어 스판인지 (스판장치 알람은 이때만) */
+export const SPANDEX_FEEDS = [
+  { key: 'all', label: '전 피더 (베어)', short: '전 피더', bare: true },
+  { key: 'alternate', label: '격 피더 (베어)', short: '격 피더', bare: true },
+  { key: 'covering', label: '커버링사 (스판장치 안 씀)', short: '커버링사', bare: false },
+  { key: 'custom', label: '직접 적기', short: '', bare: null },
+];
+export const SHEET_DYE_METHODS = [
+  { key: 'piece', label: '후염' },
+  { key: 'yarn', label: '선염' },
+];
+export const PRESETTING_OPTIONS = [
+  { key: 'no', label: '안 함' },
+  { key: 'yes', label: '함' },
+];
+
+/** 고르는 칸의 값 → 글자 (변경 이력 · 인쇄) */
+export const SHEET_ENUM_TEXT = {
+  'knitting.spandexFeed': Object.fromEntries(SPANDEX_FEEDS.map(o => [o.key, o.label])),
+  'dyeing.dyeMethod': Object.fromEntries(SHEET_DYE_METHODS.map(o => [o.key, o.label])),
+  'dyeing.presetting': Object.fromEntries(PRESETTING_OPTIONS.map(o => [o.key, o.label])),
+};
+
+/** 생지 폭 칸 이름 — 오픈개폭 체크를 따라 '(개폭)' · '(통)' */
+export const greigeWidthLabel = (knitting) => (knitting?.isOpenWidth ? '생지 폭 (개폭)' : '생지 폭 (통)');
+
+/** 투입 글자 — '격 피더' · 직접 적은 글자 · '' */
+export const spandexFeedText = (knitting) => {
+  const feed = SPANDEX_FEEDS.find(o => o.key === knitting?.spandexFeed);
+  if (!feed) return '';
+  return feed.key === 'custom' ? s(knitting?.spandexFeedNote) : feed.short;
+};
+
+/**
+ * 스판 한 줄 — 'Yarn #4 SPAN 40D · 격 피더 · 드래프트 3.0배' (스판 원사가 없으면 '')
+ *  slotName: (slot) => 'Yarn #4 SPAN 40D'
+ */
+export const spandexSummary = (knitting, slotName = (slot) => `Yarn #${slot}`) => {
+  const slot = s(knitting?.spandexSlot);
+  if (!slot) return '';
+  const draft = s(knitting?.spandexDraft);
+  return [slotName(slot), spandexFeedText(knitting), draft && `드래프트 ${draft}${/배$/.test(draft) ? '' : '배'}`].filter(Boolean).join(' · ');
+};
+
+/** 프리세팅 글자 — '함 · 190℃' · '안 함' · '' */
+export const presettingText = (dyeing) => {
+  if (dyeing?.presetting === 'yes') return ['함', s(dyeing?.presetTemp)].filter(Boolean).join(' · ');
+  if (dyeing?.presetting === 'no') return '안 함';
+  return '';
+};
+
+/** 염색 방식 글자 — '후염' · '선염' · '' */
+export const dyeMethodText = (dyeing) => SHEET_DYE_METHODS.find(o => o.key === dyeing?.dyeMethod)?.label || '';
+
+/** 침 배열 글자 — '다이얼 1 0 1 1 · 실린더 1 1 0 1' */
+export const needleSetupText = (knitting) => [
+  s(knitting?.needleDial) && `다이얼 ${s(knitting.needleDial)}`,
+  s(knitting?.needleCylinder) && `실린더 ${s(knitting.needleCylinder)}`,
+].filter(Boolean).join(' · ');
+
+/**
+ * 조직도 리피트 — 피더 줄 수 = 한 리피트에 쓰는 피더 수, 기계 피더 수가 그걸로 나눠떨어지는지
+ *  반환 { repeat(피더 줄 수), machine(기계 피더 수 | null), times(몇 번 반복 | null), remainder, ok }
+ *  ok = 기계 피더를 모르거나 나눠떨어짐 (나머지가 있으면 조직이 어긋남 — 노란 안내)
+ */
+export const feederRepeatInfo = (knitting) => {
+  const rows = (knitting?.feeders || []).filter(f => s(f?.symbol) || s(f?.loopLength) || s(f?.yarnSlot));
+  const repeat = rows.length;
+  const m = /(\d+)/.exec(s(knitting?.feederCount));
+  const machine = m ? Number(m[1]) || null : null;
+  if (!repeat || !machine) return { repeat, machine, times: null, remainder: null, ok: true };
+  const remainder = machine % repeat;
+  return { repeat, machine, times: Math.floor(machine / repeat), remainder, ok: remainder === 0 };
+};

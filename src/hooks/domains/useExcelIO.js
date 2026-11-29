@@ -2,6 +2,7 @@ import { findKnitGrade, findProcessType, resolveKnitKgRate, isImportSupplier, fi
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_KNIT_KG_RATE, DEFAULT_PROCESS_TYPE_ID } from '../../constants/costing';
 import { readFirstSheetRows, isBlankCell, parseNumCell, parsePercentCell, parseYesCell, parseNoCell, parseCurrencyCell } from '../../utils/excelIO';
 import { todayLocalISO, yarnNameKey, cleanYarnName } from '../../utils/helpers';
+import { fibersText, parseFibersText, fibersError } from '../../utils/fiberContent';
 
 // GRUBIG ERP - 원단·원사 엑셀 (백업 · 일괄 등록 양식 · 일괄 등록)
 //  · App.jsx에서 그대로 옮김 (2026-10-06 — 동작 같음). 칸 읽기는 utils/excelIO.js
@@ -50,6 +51,8 @@ export const useExcelIO = ({
         Category: y.category, Name: y.name, Supplier: s.name, Currency: s.currency, Price: s.price, Tariff: s.tariff, Freight: s.freight || 0,
         Import: isImportSupplier(s) ? 'Y' : '', ImportCountry: isImportSupplier(s) ? findImportCountry(costSettings, s.importCountry).name : '',
         IsDefault: s.isDefault ? 'Y' : '', Remarks: y.remarks,
+        // 섬유 조성 'Merino Wool 87 / Nylon 13' (2026-11-29 — 다시 올리면 그대로 읽힘)
+        Fibers: fibersText(y.fibers),
       }))
     );
     const ws = window.XLSX.utils.json_to_sheet(dataToExport); const wb = window.XLSX.utils.book_new();
@@ -218,10 +221,11 @@ export const useExcelIO = ({
   //   이미 있는 공급처는 빈 칸이면 그대로, 'N'이면 국내로. 새 공급처는 빈 칸 = 국내
   // ImportCountry: 수입 국가 이름 (원가 설정) — 비우면 기본 국가(중국)·기존 나라 유지. 나라를 적으면 Import 칸이 비어도 수입사
   // IsDefault: 기본 공급처면 'Y' (원가 계산에 쓰는 공급처)
-  const YARN_EXCEL_HEADERS = ['Category', 'Name', 'Supplier', 'Currency', 'Price', 'Tariff', 'Freight', 'Import', 'ImportCountry', 'IsDefault', 'Remarks'];
+  // Fibers: 섬유 조성 'Merino Wool 87 / Nylon 13' (비우면 그대로 — 2026-11-29)
+  const YARN_EXCEL_HEADERS = ['Category', 'Name', 'Supplier', 'Currency', 'Price', 'Tariff', 'Freight', 'Import', 'ImportCountry', 'IsDefault', 'Remarks', 'Fibers'];
   const handleDownloadYarnTemplate = () => {
     if (!isXlsxReady) return;
-    const ws = window.XLSX.utils.aoa_to_sheet([YARN_EXCEL_HEADERS, ['소모', '2/48 WOOL', 'XINAO', 'KRW', 18000, 8, 0, 'Y', '중국', 'Y', 'Standard']]);
+    const ws = window.XLSX.utils.aoa_to_sheet([YARN_EXCEL_HEADERS, ['소모', '2/48 WOOL', 'XINAO', 'KRW', 18000, 8, 0, 'Y', '중국', 'Y', 'Standard', 'Wool 100']]);
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, "원사일괄등록");
     window.XLSX.writeFile(wb, '원사등록_양식.xlsx', { bookType: 'xlsx', type: 'binary' });
@@ -238,6 +242,7 @@ export const useExcelIO = ({
         const defaultCountry = findImportCountry(costSettings); // 기본 수입 국가 (중국)
         const unknownCountries = new Set();
         const unknownCurrencies = new Set();
+        const badFibers = new Set(); // 섬유 조성 칸을 못 읽은 원사 (안내용)
         const today = todayLocalISO(); // 단가 이력 날짜 — 원사 화면에서 고칠 때와 같은 형식
         // [중복 방지] 같은 이름 원사는 한 문서 — 라이브러리에 이미 있으면 그 원사에 공급처를 더하거나 값을 고침
         //  (예전엔 올릴 때마다 새 원사가 생겨, 백업 파일을 고쳐 다시 올리면 모든 원사가 두 개씩 됐음)
@@ -276,6 +281,14 @@ export const useExcelIO = ({
           if (category && category !== String(yarn.category || '').toUpperCase()) { yarn.category = category; entry.changed = true; }
           const remarks = String(row.Remarks ?? '').trim();
           if (remarks && remarks !== String(yarn.remarks || '')) { yarn.remarks = remarks; entry.changed = true; }
+          // 섬유 조성 — 적었으면 읽어서 (합계 100%가 아니거나 못 읽으면 그 원사는 섬유 조성만 그대로 두고 안내)
+          const fiberCell = String(row.Fibers ?? '').trim();
+          if (fiberCell) {
+            const fibers = parseFibersText(fiberCell);
+            const err = fibers ? fibersError(fibers) : '읽을 수 없는 글자';
+            if (err) badFibers.add(`${name} (${fiberCell} — ${err})`);
+            else if (fibersText(fibers) !== fibersText(yarn.fibers)) { yarn.fibers = fibers; entry.changed = true; }
+          }
 
           // 수입사: Import 칸(Y·TRUE·O·예…)이거나 수입 국가를 적었으면. 기존 공급처는 Import 칸이 비면 그대로, N이면 국내로
           const countryText = String(row.ImportCountry ?? '').trim();
@@ -351,6 +364,10 @@ export const useExcelIO = ({
         }
         if (usedLibraryDups.size > 0) {
           sameNameNotes.push(`⚠️ 라이브러리에 같은 이름 원사가 이미 여러 개라 그중 첫 번째 원사에 넣었습니다:\n${[...usedLibraryDups].join(', ')}\n(원사 라이브러리 제목 옆 [같은 이름 원사 · 모아 보기]에서 정리해 주세요)`);
+        }
+
+        if (badFibers.size > 0) {
+          sameNameNotes.push(`⚠️ 섬유 조성(Fibers) 칸을 읽지 못해 그 원사의 섬유 조성은 그대로 뒀어요 (예: 'Merino Wool 87 / Nylon 13', 합계 100%):\n${[...badFibers].join('\n')}`);
         }
 
         const changedEntries = [...touched.values()].filter(en => en.changed);

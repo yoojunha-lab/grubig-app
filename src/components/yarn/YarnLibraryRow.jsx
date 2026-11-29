@@ -2,7 +2,7 @@ import React from 'react';
 import { History, Edit2, Trash2 } from 'lucide-react';
 import { num, usd } from '../../utils/helpers';
 import { describeImportBrackets, isImportSupplier } from '../../utils/costModel';
-import { getYarnRowInfo, getCategoryColor } from './yarnRowModel';
+import { getYarnRowInfo, getCategoryColor, YarnFiberLine } from './yarnRowModel';
 
 export const YarnLibraryRow = React.memo(({
   y,
@@ -39,6 +39,7 @@ export const YarnLibraryRow = React.memo(({
             같은 이름 {sameNameCount}개
           </span>
         )}
+        <YarnFiberLine fibers={y.fibers} />
       </td>
       <td className="px-6 py-2.5 font-medium text-slate-600 text-[11px] uppercase">
         {y.suppliers?.map((s) => (

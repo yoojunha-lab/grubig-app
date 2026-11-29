@@ -624,6 +624,23 @@ export const sheetKnitAlarm = (knitting, factories, config) => {
   return '';
 };
 
+/**
+ * 설계서 기계의 스판장치 (설계서 편직 사양 '스판' — 베어 스판을 넣는 설계서만 확인, 2026-11-29)
+ *  설계서 편직 사양이 기계 현황의 한 묶음(종류 + 인치)과 맞을 때만 — 그 게이지가 꼽힌 기계들(없으면 묶음의 모든 기계)
+ *  반환 { state: 'yes' | 'no' | ''(모름), factory(편직처 이름), type } · 맞는 기계를 못 찾으면 null
+ */
+export const sheetSpandexMachineState = (knitting, factories, config) => {
+  const m = matchSheetKnitting(knitting, factories, config);
+  if (m.status !== 'ok') return null;
+  const gauge = numOrNull(knitting?.gauge);
+  const all = m.block.machines || [];
+  const mounted = all.filter(x => x.gauge === gauge);
+  const pool = mounted.length ? mounted : all;
+  const set = new Set(pool.map(x => x.spandex || ''));
+  const state = set.has('yes') ? 'yes' : (set.size === 1 && set.has('no')) ? 'no' : '';
+  return { state, factory: m.factory.name, type: m.block.type };
+};
+
 const feederKey = (f) => str(f).replace(/F/gi, '').replace(/\s+/g, '');
 /**
  * 예전 설계서 하나를 기계 현황에 맞추는 안 (대표님 2026-11-24 결정)

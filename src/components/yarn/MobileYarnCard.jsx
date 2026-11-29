@@ -2,7 +2,7 @@ import React from 'react';
 import { History, Edit2, Trash2, Info } from 'lucide-react';
 import { num, usd } from '../../utils/helpers';
 import { isImportSupplier } from '../../utils/costModel';
-import { getYarnRowInfo, getCategoryColor } from './yarnRowModel';
+import { getYarnRowInfo, getCategoryColor, YarnFiberLine } from './yarnRowModel';
 
 export const MobileYarnCard = React.memo(({
   y,
@@ -26,6 +26,7 @@ export const MobileYarnCard = React.memo(({
         <div className="flex-1 pr-3">
           <div className="mb-1.5"><span className={`text-[10px] font-bold px-2 py-0.5 rounded border uppercase inline-block ${catColor}`}>{y.category || '-'}</span></div>
           <div className="font-extrabold text-slate-900 uppercase text-lg tracking-tight leading-tight">{y.name}</div>
+          <YarnFiberLine fibers={y.fibers} className="mt-0.5" />
           {sameNameCount > 1 && (
             <div className="mt-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 w-fit">
               같은 이름 {sameNameCount}개 — 쓰지 않는 쪽을 지우거나 이름을 바꿔 주세요

@@ -1,5 +1,7 @@
 import { isImportSupplier, findImportCountry, getImportFreightRange } from '../../utils/costModel';
+import React from 'react';
 import { rateForMarket } from '../../utils/helpers';
+import { fibersText, normalizeFibers } from '../../utils/fiberContent';
 
 // ============================================================
 // 원사 목록 — PC 행(YarnLibraryRow)·모바일 카드(MobileYarnCard) 공통 계산 (2026-10-06 모음)
@@ -41,4 +43,16 @@ const CATEGORY_COLORS = [
 export const getCategoryColor = (cat) => {
   const hash = String(cat).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
   return CATEGORY_COLORS[hash % CATEGORY_COLORS.length];
+};
+
+/**
+ * 원사 이름 아래 '섬유 조성' 한 줄 (PC 행 · 모바일 카드 공용 — 2026-11-29)
+ *  있으면 'Merino Wool 87 / Nylon 13', 없으면 흐린 '섬유 조성 없음' (원단 섬유 혼용률이 '모름'이 되는 원사를 알아보게)
+ */
+export const YarnFiberLine = ({ fibers, className = '' }) => {
+  const text = fibersText(fibers);
+  return React.createElement('div', {
+    className: `text-[10px] font-medium normal-case tracking-normal leading-tight ${text ? 'text-slate-500' : 'text-slate-300'} ${className}`,
+    title: text ? '섬유 조성 (원단 섬유 혼용률 계산용)' : '섬유 조성을 안 적었어요 — 이 원사가 들어간 원단은 섬유 혼용률이 \'모름\'으로 나와요',
+  }, text || (normalizeFibers(fibers).length ? '' : '섬유 조성 없음'));
 };

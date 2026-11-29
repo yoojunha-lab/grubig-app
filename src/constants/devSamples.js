@@ -5,14 +5,14 @@
 
 export const DEV_SAMPLE_YARNS = [
   // XINAO = 수입사(중국) → 운반비가 원가 설정의 중국 kg 구간으로 계산되는지 확인용 (freight 2는 수입 해제 시 값)
-  { id: 'y_dev_1', category: '소모',    name: '2/48 WOOL', remarks: '', updatedAt: '2026-07-15', suppliers: [{ id: 's_dev_1', name: 'XINAO',  currency: 'KRW', price: 18000, tariff: 8, freight: 2, isImport: true, importCountry: 'CN', isDefault: true, history: [{ date: '2026-07-15', price: 18000 }, { date: '2026-05-02', price: 17000 }] }] },
+  { id: 'y_dev_1', category: '소모',    name: '2/48 WOOL', remarks: '', fibers: [{ name: 'Wool', pct: 100 }], updatedAt: '2026-07-15', suppliers: [{ id: 's_dev_1', name: 'XINAO',  currency: 'KRW', price: 18000, tariff: 8, freight: 2, isImport: true, importCountry: 'CN', isDefault: true, history: [{ date: '2026-07-15', price: 18000 }, { date: '2026-05-02', price: 17000 }] }] },
   { id: 'y_dev_2', category: '면방',    name: 'CM 30S',    remarks: '', updatedAt: '2026-06-20', suppliers: [{ id: 's_dev_2', name: '대원',    currency: 'KRW', price: 9000,  tariff: 0, freight: 0, isDefault: true, history: [{ date: '2026-06-20', price: 9000 }] }] },
-  { id: 'y_dev_3', category: 'SPANDEX', name: 'SPAN 40D',  remarks: '', suppliers: [{ id: 's_dev_3', name: '효성',    currency: 'KRW', price: 12000, tariff: 0, freight: 0, isDefault: true, history: [] }] },
+  { id: 'y_dev_3', category: 'SPANDEX', name: 'SPAN 40D',  remarks: '', fibers: [{ name: 'PU', pct: 100 }], suppliers: [{ id: 's_dev_3', name: '효성',    currency: 'KRW', price: 12000, tariff: 0, freight: 0, isDefault: true, history: [] }] },
   { id: 'y_dev_4', category: '화섬',    name: 'POLY 75D',  remarks: '', suppliers: [{ id: 's_dev_4', name: 'TORAY',  currency: 'KRW', price: 7000,  tariff: 8, freight: 1, isDefault: true, history: [] }] },
   // 단가 빈칸(0원) 원사 → '원가 확인 필요' 경고 확인용 (GB-2406)
-  { id: 'y_dev_5', category: '화섬',    name: 'NYLON 70D', remarks: '', suppliers: [{ id: 's_dev_5', name: '태광',   currency: 'KRW', price: 0,     tariff: 0, freight: 0, isDefault: true, history: [] }] },
+  { id: 'y_dev_5', category: '화섬',    name: 'NYLON 70D', remarks: '', fibers: [{ name: 'Nylon', pct: 100 }], suppliers: [{ id: 's_dev_5', name: '태광',   currency: 'KRW', price: 0,     tariff: 0, freight: 0, isDefault: true, history: [] }] },
   // 선염 원사 — 생산 ▾ 계산기 ARTICLE 불러오기 확인용 (PW1050)
-  { id: 'y_dev_6', category: '소모',    name: 'F/60Nm SW/N 87/13', remarks: '', suppliers: [{ id: 's_dev_6', name: '대원', currency: 'KRW', price: 32000, tariff: 0, freight: 0, isDefault: true, history: [] }] },
+  { id: 'y_dev_6', category: '소모',    name: 'F/60Nm SW/N 87/13', remarks: '', fibers: [{ name: 'Merino Wool(17.5mic)', pct: 87 }, { name: 'Nylon', pct: 13 }], suppliers: [{ id: 's_dev_6', name: '대원', currency: 'KRW', price: 32000, tariff: 0, freight: 0, isDefault: true, history: [] }] },
   // 예전에 띄어쓰기만 다르게 저장된 같은 이름 원사(CM 30S ↔ CM30S) — 목록 '같은 이름 2개' 표시 · 이름 그대로 수정 허용 확인용 (2026-11-16)
   { id: 'y_dev_7', category: '면방',    name: 'CM30S',     remarks: '', suppliers: [{ id: 's_dev_7', name: '효성',    currency: 'KRW', price: 9500,  tariff: 0, freight: 0, isDefault: true, history: [] }] },
 ];

@@ -72,6 +72,7 @@ export const TempDesignSheetListPage = ({
   getBlankTempInput, // 새 가설계서의 빈 양식 (저장 안 한 변경 확인 기준)
   // DesignSheetPage 렌더링에 필요한 props
   yarnSelectOptions,
+  yarnLibrary = [],       // 원사 라이브러리 — 설계서 섬유 혼용률 · 스판 원사 알아보기 (2026-11-29)
   user,
   viewMode,
   exchangeRates,   // 공통 환율 두 칸 { domestic, export } — 수출 보기 판매가는 수출 환율로 YD당 정액 환산
@@ -474,13 +475,13 @@ export const TempDesignSheetListPage = ({
               handleSheetYarnChange={handleTempYarnChange}
               handleCostInputChange={handleTempCostInputChange}
               handleCostNestedChange={handleTempCostNestedChange}
-              handleActualDataChange={() => {}}
               handleSaveSheet={handleSaveTemp}
               handleDeleteSheet={handleDeleteTemp}
               resetSheetForm={() => { resetTempForm(); setIsTempModalOpen(false); }}
               setStage={() => {}}
               getDesignCost={getTempDesignCost}
               yarnSelectOptions={yarnSelectOptions}
+              yarnLibrary={yarnLibrary}
               user={user}
               viewMode={viewMode}
               setActiveTab={() => setIsTempModalOpen(false)}

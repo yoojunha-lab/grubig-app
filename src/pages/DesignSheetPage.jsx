@@ -16,9 +16,10 @@ import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrd
 import { HistoryFieldLine, HistoryWho } from '../components/design-sheet/HistoryFieldLine';
 import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor } from '../utils/devFlowModel';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
-import { confirmSnapshot, sheetRevision } from '../utils/sheetSpec';
+import { confirmSnapshot, sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo } from '../utils/sheetSpec';
 import { KnitMachinePickerModal } from '../components/knitFactory/KnitMachinePickerModal';
-import { matchSheetKnitting, sheetKnitAlarm, resolveKnitConfig } from '../utils/knitFactoryModel';
+import { matchSheetKnitting, sheetKnitAlarm, resolveKnitConfig, sheetSpandexMachineState } from '../utils/knitFactoryModel';
+import { fabricFiberBlend, spandexSlotsOf, spandexKindOfYarn } from '../utils/fiberContent';
 
 // 편직 조직도 관련 부호
 const KNIT_SYMBOLS = ['︹', '︺', '︿', '﹀', '━', '┃', '╋', '○', '●', '◎', '△', '▽'];
@@ -123,6 +124,7 @@ export const DesignSheetPage = ({
   onSavedKeepOpen,   // (저장한 설계서) => 창을 연 채로 저장했을 때 폼·저장 확인 기준을 저장본으로 (App)
   getDesignCost,
   yarnSelectOptions,
+  yarnLibrary = [],   // 원사 라이브러리 — 섬유 혼용률(자동) · 스판 원사 알아보기 (2026-11-29)
   user,
   viewMode,
   setActiveTab,
@@ -271,6 +273,55 @@ export const DesignSheetPage = ({
     });
     if (ok && k.machineType !== knitMatch.typeHint) handleSectionChange('knitting', 'machineType', knitMatch.typeHint);
   };
+  // [설계서 보강 2026-11-29] 스판 — 원사 배합 중 스판 원사 · 고른 기계의 스판장치
+  //  베어 스판(스판장치로 넣음)만 스판장치를 확인 — 커버링사(NYLON 40/70 COVERING 등)는 일반 급사라 상관없음
+  const kn = sheetInput.knitting || {};
+  const spandexSlots = React.useMemo(() => spandexSlotsOf(sheetInput.yarns, yarnLibrary), [sheetInput.yarns, yarnLibrary]);
+  const spandexSlotNo = String(kn.spandexSlot || '');
+  const yarnOfSlotNo = (slot) => {
+    const id = String(sheetInput.yarns?.[Number(slot) - 1]?.yarnId || '').split('::')[0];
+    return id ? (yarnLibrary || []).find(y => String(y.id) === id) || null : null;
+  };
+  //  스판 칸으로 고른 원사가 어떤 스판인지 (비율을 아직 안 적었어도 — 원사 이름 · 분류 · 섬유 조성으로)
+  const pickedSpandexKind = spandexSlotNo ? spandexKindOfYarn(yarnOfSlotNo(spandexSlotNo)) : null;
+  const spandexFeedMeta = SPANDEX_FEEDS.find(o => o.key === kn.spandexFeed) || null;
+  const isBareSpandex = !!spandexSlotNo && (spandexFeedMeta ? spandexFeedMeta.bare === true : pickedSpandexKind === 'bare');
+  const spandexMachine = isBareSpandex ? sheetSpandexMachineState(kn, knitFactories, knitCfg) : null;
+  const plainYarnNameOf = (yarnId) => yarnNameOf(yarnId).replace(/\s*\[[^\]]*\]\s*$/, '');
+  const slotYarnLabel = (slot) => {
+    const name = plainYarnNameOf(sheetInput.yarns?.[Number(slot) - 1]?.yarnId);
+    return `Yarn #${slot}${name ? ` ${name}` : ''}`;
+  };
+  const spandexNotice = (() => {
+    if (spandexSlotNo) {
+      const slotYarnId = sheetInput.yarns?.[Number(spandexSlotNo) - 1]?.yarnId;
+      if (!slotYarnId) return { tone: 'hint', text: `스판 원사로 고른 Yarn #${spandexSlotNo} 칸이 비어 있어요 — 스판 원사를 다시 골라 주세요` };
+      if (!pickedSpandexKind && yarnOfSlotNo(spandexSlotNo)) return { tone: 'hint', text: `${slotYarnLabel(spandexSlotNo)}은(는) 스판 원사로 안 보여요 (이름 · 섬유 조성에 PU · SPAN이 없어요) — 맞으면 그대로 두세요` };
+      if (spandexMachine?.state === 'no') return { tone: 'alarm', text: `${spandexMachine.factory} ${spandexMachine.type} 기계는 스판장치가 없어요 — 베어 스판을 넣을 수 없어요. 다른 기계를 고르거나 투입을 '커버링사'로 바꿔 주세요` };
+      if (spandexMachine && !spandexMachine.state) return { tone: 'hint', text: `${spandexMachine.factory} ${spandexMachine.type} 기계에 스판장치가 있는지 몰라요 — 개발 ▾ 편직처 기계 현황에서 확인해 주세요` };
+      return null;
+    }
+    const first = spandexSlots[0];
+    return first ? { tone: 'hint', text: `스판 원사(${slotYarnLabel(first.slot)})가 있어요 — 스판 칸을 채워 주세요`, pick: first } : null;
+  })();
+  // 스판 칸 채우기 — 원사 종류(베어 · 커버링)에 맞춰 투입도 (투입을 이미 골랐으면 그대로)
+  const pickSpandexSlot = (slot, kind) => {
+    handleSectionChange('knitting', 'spandexSlot', String(slot));
+    if (!kn.spandexFeed && kind === 'covering') handleSectionChange('knitting', 'spandexFeed', 'covering');
+  };
+  // 원사를 고를 때 — 스판 칸이 비어 있고 고른 원사가 스판이면 스판 원사로 같이 채움
+  const pickYarn = (idx, val) => {
+    handleSheetYarnChange(idx, 'yarnId', val);
+    if (spandexSlotNo || isFullyLocked) return;
+    const realId = String(val || '').split('::')[0];
+    const kind = spandexKindOfYarn((yarnLibrary || []).find(y => String(y.id) === realId));
+    if (kind) pickSpandexSlot(idx + 1, kind);
+  };
+  // 섬유 혼용률 (원사 섬유 조성 × 원사 비율 — utils/fiberContent)
+  const fiberBlend = React.useMemo(() => fabricFiberBlend(sheetInput.yarns, yarnLibrary), [sheetInput.yarns, yarnLibrary]);
+  // 조직도 리피트 (피더 줄 수 · 기계 피더 수로 나눠떨어지는지)
+  const repeatInfo = feederRepeatInfo(kn);
+
   // 편직처 · 기종 · 게이지 · 인치 · 침수 · 피더 칸 — 글자만 보이고 누르면 고르기 창
   const knitPickCell = (value, empty, { mono = false, estimated = false } = {}) => (
     <button type="button" disabled={isFullyLocked} onClick={() => setKnitPickerOpen(true)}
@@ -594,6 +645,13 @@ export const DesignSheetPage = ({
           <Td span={1} className="bg-indigo-50">
             <TInput type="number" name="costGYd" value={sheetInput.costInput?.costGYd ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={theoreticalGYd > 0 ? num(theoreticalGYd) : ''} className="text-center font-mono font-black text-blue-700 text-sm placeholder:text-slate-400 placeholder:font-normal" />
           </Td>
+
+          {/* 가공 후 밀도 (2026-11-29 — 바이어 FDS의 COURSES/IN · WALES/IN) */}
+          <Th span={1} className="bg-indigo-50 text-indigo-900 justify-center">코스 (/inch)</Th>
+          <SpecCell {...specProps('finishing.coursesPerInch', 1)}><TInput type="number" min="0" value={sheetInput.finishing?.coursesPerInch ?? ''} onChange={e => handleSectionChange('finishing', 'coursesPerInch', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="text-center font-mono font-bold text-indigo-800" /></SpecCell>
+          <Th span={1} className="bg-indigo-50 text-indigo-900 justify-center">웨일 (/inch)</Th>
+          <SpecCell {...specProps('finishing.walesPerInch', 1)}><TInput type="number" min="0" value={sheetInput.finishing?.walesPerInch ?? ''} onChange={e => handleSectionChange('finishing', 'walesPerInch', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="text-center font-mono font-bold text-indigo-800" /></SpecCell>
+          <Td span={4} className="px-2 py-1 flex items-center text-[9px] text-slate-400">가공 후 밀도 — 바이어 FDS(원단 자료)에 들어가요</Td>
         </div>
 
         {/* [요청3] 소요 중량(kg) 간이 계산기 — 원사 투입 kg (가공·편직 LOSS 포함, 입력 YD 기준) */}
@@ -622,7 +680,7 @@ export const DesignSheetPage = ({
             <React.Fragment key={idx}>
               <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[10px] font-mono font-bold text-slate-400">Yarn #{idx + 1}</span></Td>
               <Td span={isTempMode ? 6 : 8} className="p-1">
-                <SearchableSelect size="small" options={yarnSelectOptions} value={sheetInput.yarns?.[idx]?.yarnId || ''} onChange={(val) => handleSheetYarnChange(idx, 'yarnId', val)} placeholder="원사 검색..." disabled={isFullyLocked} />
+                <SearchableSelect size="small" options={yarnSelectOptions} value={sheetInput.yarns?.[idx]?.yarnId || ''} onChange={(val) => pickYarn(idx, val)} placeholder="원사 검색..." disabled={isFullyLocked} />
               </Td>
               <SpecCell {...specProps(`yarns.${idx}.ratio`, 2)}>
                 <TInput type="number" value={sheetInput.yarns?.[idx]?.ratio || ''} onChange={(e) => handleSheetYarnChange(idx, 'ratio', e.target.value)} readOnly={isFullyLocked} min="0" max="100" className="text-center font-bold font-mono text-blue-700 text-sm" placeholder="0" />
@@ -643,6 +701,28 @@ export const DesignSheetPage = ({
               )}
             </React.Fragment>
           ))}
+
+          {/* 섬유 혼용률 (자동 — 원사 라이브러리 섬유 조성 × 원사 비율, 2026-11-29) */}
+          <Th span={2} className="justify-center text-center leading-tight">섬유 혼용률<br />(자동)</Th>
+          <Td span={10} className="px-2 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-h-[28px]">
+            {fiberBlend.complete ? (
+              <>
+                <span className="font-mono font-extrabold text-slate-800 text-[12px]">{fiberBlend.label}</span>
+                <span className="text-[9px] text-slate-400">원사 섬유 조성 × 비율</span>
+              </>
+            ) : fiberBlend.parts.length === 0 && fiberBlend.missing.length === 0 ? (
+              <span className="text-[10px] text-slate-300">원사를 고르면 계산돼요</span>
+            ) : (
+              <>
+                {fiberBlend.parts.length > 0 && <span className="font-mono font-bold text-slate-500 text-[11px]">{fiberBlend.parts.map(p => `${p.pct}%${p.name}`).join(' ')} …</span>}
+                <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+                  {fiberBlend.missing.length > 0
+                    ? `섬유 조성 모르는 원사: ${fiberBlend.missing.map(m => m.name).join(', ')} — 원사 라이브러리에서 넣어 주세요`
+                    : '원사 비율 합계가 100%가 아니라 계산할 수 없어요'}
+                </span>
+              </>
+            )}
+          </Td>
         </div>
 
 
@@ -672,6 +752,16 @@ export const DesignSheetPage = ({
             )}
           </div>
         )}
+        {spandexNotice && (
+          <div className={`print:hidden mb-1.5 rounded-lg border px-3 py-1.5 text-[11px] flex flex-wrap items-center gap-2 ${spandexNotice.tone === 'alarm' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-bold">{spandexNotice.text}</span>
+            {spandexNotice.pick && !isFullyLocked && (
+              <button type="button" onClick={() => pickSpandexSlot(spandexNotice.pick.slot, spandexNotice.pick.kind)}
+                className="ml-auto px-2 py-0.5 rounded border border-amber-300 bg-white font-bold hover:bg-amber-100">Yarn #{spandexNotice.pick.slot}로 채우기</button>
+            )}
+          </div>
+        )}
         <div className="border-t-[2px] border-l-[2px] border-r-[1px] border-slate-800 grid grid-cols-6 md:grid-cols-12 mb-2">
           <Th span={2}>편직처 (Factory)</Th>
           <SpecCell {...specProps('knitting.factory', 4)}>{knitPickCell(sheetInput.knitting?.factory, '기계 현황에서 고르기')}</SpecCell>
@@ -697,12 +787,55 @@ export const DesignSheetPage = ({
           <Th span={2}>피더 (Feeder)</Th>
           <SpecCell {...specProps('knitting.feederCount', 2)}>{knitPickCell(sheetInput.knitting?.feederCount, '—', { mono: true })}</SpecCell>
 
+          {/* 스판 (2026-11-29) — 베어 스판이면 고른 기계의 스판장치를 확인 (위 알람) */}
+          <Th span={2}>스판 원사</Th>
+          <SpecCell {...specProps('knitting.spandexSlot', 2)}>
+            <TSelect value={spandexSlotNo} onChange={e => handleSectionChange('knitting', 'spandexSlot', e.target.value)} disabled={isFullyLocked} className="pr-5">
+              <option value="">스판 없음</option>
+              {[1, 2, 3, 4].map(n => <option key={n} value={String(n)}>{slotYarnLabel(n)}</option>)}
+            </TSelect>
+          </SpecCell>
+          <Th span={2}>스판 투입</Th>
+          <SpecCell {...specProps('knitting.spandexFeed', 2)}>
+            <div className="flex flex-col pr-5">
+              <TSelect value={kn.spandexFeed || ''} onChange={e => handleSectionChange('knitting', 'spandexFeed', e.target.value)} disabled={isFullyLocked || !spandexSlotNo}>
+                <option value="">{spandexSlotNo ? '— 고르기 —' : '—'}</option>
+                {SPANDEX_FEEDS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+              </TSelect>
+              {kn.spandexFeed === 'custom' && (
+                <TInput value={kn.spandexFeedNote || ''} onChange={e => handleSectionChange('knitting', 'spandexFeedNote', e.target.value)} readOnly={isFullyLocked} placeholder="예: 3피더마다" className="border-t border-slate-200" />
+              )}
+            </div>
+          </SpecCell>
+          <Th span={2}>드래프트</Th>
+          <SpecCell {...specProps('knitting.spandexDraft', 2)}>
+            <div className="flex items-center pr-5">
+              <TInput value={kn.spandexDraft || ''} onChange={e => handleSectionChange('knitting', 'spandexDraft', e.target.value)} readOnly={isFullyLocked || !spandexSlotNo}
+                placeholder={kn.spandexFeed === 'covering' ? '커버링사 — 안 적어도 돼요' : spandexSlotNo ? '3.0' : '—'} className="font-mono text-center" />
+              {spandexSlotNo && kn.spandexFeed !== 'covering' && <span className="text-[10px] text-slate-400 shrink-0">배</span>}
+            </div>
+          </SpecCell>
+
           <Th span={2}>개폭 설정</Th>
           <SpecCell {...specProps('knitting.openWidth', 10, '!border-r-0')}>
             <div className="flex items-center gap-4 px-3 py-1 pr-6">
               <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer"><input type="checkbox" checked={sheetInput.knitting?.hasOpenWidth || false} onChange={() => !isFullyLocked && toggleBool('knitting', 'hasOpenWidth')} disabled={isFullyLocked} /> 개폭선</label>
               <label className="flex items-center gap-1.5 text-[10px] font-bold cursor-pointer"><input type="checkbox" checked={sheetInput.knitting?.isOpenWidth || false} onChange={() => !isFullyLocked && toggleBool('knitting', 'isOpenWidth')} disabled={isFullyLocked} /> 오픈개폭</label>
             </div>
+          </SpecCell>
+
+          {/* 생지 목표 (2026-11-29) — 편직처가 일하는 기준. 폭 이름은 오픈개폭 체크를 따라 (통 · 개폭) */}
+          <Th span={2} className="bg-amber-50 text-amber-900">{greigeWidthLabel(kn)}</Th>
+          <SpecCell {...specProps('knitting.greigeWidth', 2)}>
+            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeWidth || ''} onChange={e => handleSectionChange('knitting', 'greigeWidth', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[10px] text-slate-400 shrink-0">"</span></div>
+          </SpecCell>
+          <Th span={2} className="bg-amber-50 text-amber-900">생지 중량</Th>
+          <SpecCell {...specProps('knitting.greigeWeight', 2)}>
+            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeWeight || ''} onChange={e => handleSectionChange('knitting', 'greigeWeight', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[10px] text-slate-400 shrink-0">g/yd</span></div>
+          </SpecCell>
+          <Th span={2} className="bg-amber-50 text-amber-900">롤 무게</Th>
+          <SpecCell {...specProps('knitting.greigeRollKg', 2)}>
+            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeRollKg || ''} onChange={e => handleSectionChange('knitting', 'greigeRollKg', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[10px] text-slate-400 shrink-0">kg</span></div>
           </SpecCell>
           <Th span={2}>편직 특이사항</Th>
           <SpecCell {...specProps('knitting.remarks', 10, '!border-r-0')}><TTextarea value={sheetInput.knitting?.remarks || ''} onChange={e => handleSectionChange('knitting', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 메모 (두 줄 이상 입력 가능)..." className="pr-5" /></SpecCell>
@@ -718,6 +851,28 @@ export const DesignSheetPage = ({
               ))}
               {!isFullyLocked && <button type="button" onClick={addFeeder} className="ml-2 flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[9px] font-bold border border-blue-200 hover:bg-blue-200"><Plus className="w-3 h-3" /> 추가</button>}
             </div>
+          </div>
+
+          {/* 침 배열 · 리피트 (2026-11-29) — 리피트 = 피더 줄 수, 기계 피더가 리피트로 안 나눠떨어지면 노랑 */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-[10px]">
+            <span className="font-extrabold text-slate-600">침 배열</span>
+            <label className="flex items-center gap-1 font-bold text-slate-500">다이얼
+              <input value={kn.needleDial || ''} onChange={e => handleSectionChange('knitting', 'needleDial', e.target.value)} readOnly={isFullyLocked}
+                placeholder="예: 1 0 1 1" className="w-28 border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-300" />
+            </label>
+            <label className="flex items-center gap-1 font-bold text-slate-500">실린더
+              <input value={kn.needleCylinder || ''} onChange={e => handleSectionChange('knitting', 'needleCylinder', e.target.value)} readOnly={isFullyLocked}
+                placeholder="예: 1 1 0 1" className="w-28 border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-300" />
+            </label>
+            {repeatInfo.repeat > 0 && (
+              <span className={`ml-auto font-bold px-1.5 py-0.5 rounded border ${repeatInfo.ok ? 'text-slate-600 bg-white border-slate-200' : 'text-amber-800 bg-amber-50 border-amber-300'}`}
+                title="리피트 = 조직도 피더 줄 수. 기계 피더 수가 리피트로 나눠떨어져야 조직이 한 바퀴에 맞아요">
+                리피트 {repeatInfo.repeat}피더
+                {repeatInfo.machine && (repeatInfo.ok
+                  ? ` · ${repeatInfo.machine}F ÷ ${repeatInfo.repeat} = ${repeatInfo.times}번`
+                  : ` · ${repeatInfo.machine}F ÷ ${repeatInfo.repeat} → ${repeatInfo.remainder} 남음, 조직이 어긋나요`)}
+              </span>
+            )}
           </div>
 
           <div className="border-t-[2px] border-l-[2px] border-r-[1px] border-slate-800 grid grid-cols-12">
@@ -775,6 +930,29 @@ export const DesignSheetPage = ({
             <div className="flex divide-x divide-slate-300 pr-4">
               <TInput value={sheetInput.dyeing?.fabricSpeed || ''} onChange={e => handleSectionChange('dyeing', 'fabricSpeed', e.target.value)} readOnly={isFullyLocked} placeholder="20m/m" className="text-center w-1/2" />
               <TInput value={sheetInput.dyeing?.overFeeder || ''} onChange={e => handleSectionChange('dyeing', 'overFeeder', e.target.value)} readOnly={isFullyLocked} placeholder="+5%" className="text-center w-1/2" />
+            </div>
+          </SpecCell>
+
+          {/* 염색 방식 · 프리세팅 (2026-11-29) — EZ-TEX 등록으로 생기는 샘플 오더에 그대로 넘어감 */}
+          <Th span={1}>염색 방식</Th>
+          <SpecCell {...specProps('dyeing.dyeMethod', 1)}>
+            <TSelect value={sheetInput.dyeing?.dyeMethod || ''} onChange={e => handleSectionChange('dyeing', 'dyeMethod', e.target.value)} disabled={isFullyLocked} className="pr-5">
+              <option value="">—</option>
+              {SHEET_DYE_METHODS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+            </TSelect>
+          </SpecCell>
+          <Th span={1}>프리세팅</Th>
+          <SpecCell {...specProps('dyeing.presetting', 5)}>
+            <div className="flex items-center pr-5">
+              <div className="w-24 shrink-0">
+                <TSelect value={sheetInput.dyeing?.presetting || ''} onChange={e => handleSectionChange('dyeing', 'presetting', e.target.value)} disabled={isFullyLocked}>
+                  <option value="">—</option>
+                  {PRESETTING_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
+                </TSelect>
+              </div>
+              {sheetInput.dyeing?.presetting === 'yes' && (
+                <TInput value={sheetInput.dyeing?.presetTemp || ''} onChange={e => handleSectionChange('dyeing', 'presetTemp', e.target.value)} readOnly={isFullyLocked} placeholder="온도 · 조건 (예: 190℃ 40초)" className="border-l border-slate-200" />
+              )}
             </div>
           </SpecCell>
 
@@ -1195,7 +1373,8 @@ export const DesignSheetPage = ({
       )}
 
       {/* 설계서 인쇄 시트 — body 직속 포털 (인쇄할 때만 보임) */}
-      {printJob && <DesignSheetPrintSheet sheet={printJob.sheet} mode={printJob.mode} yarnNameOf={yarnNameOf} printedAt={todayLocalISO()} />}
+      {printJob && <DesignSheetPrintSheet sheet={printJob.sheet} mode={printJob.mode} yarnNameOf={yarnNameOf} printedAt={todayLocalISO()}
+        fiberLabel={fabricFiberBlend(printJob.sheet?.yarns, yarnLibrary).label} />}
     </div>
   );
 };

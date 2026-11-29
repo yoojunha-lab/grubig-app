@@ -3,6 +3,12 @@ export const FIELD_LABELS = {
   'knitting.factory': '편직처', 'knitting.structure': '조직', 'knitting.machineType': '기종',
   'knitting.gauge': '게이지', 'knitting.machineInch': '인치', 'knitting.needleCount': '침수',
   'knitting.feederCount': '피더수', 'knitting.remarks': '편직 특이사항',
+  // 설계서 보강 (2026-11-29)
+  'knitting.greigeWidth': '생지 폭', 'knitting.greigeWeight': '생지 중량(g/yd)', 'knitting.greigeRollKg': '롤 무게(kg)',
+  'knitting.spandexSlot': '스판 원사', 'knitting.spandexFeed': '스판 투입', 'knitting.spandexFeedNote': '스판 투입(직접)',
+  'knitting.spandexDraft': '스판 드래프트', 'knitting.needleDial': '침 배열(다이얼)', 'knitting.needleCylinder': '침 배열(실린더)',
+  'dyeing.dyeMethod': '염색 방식', 'dyeing.presetting': '프리세팅', 'dyeing.presetTemp': '프리셋 온도',
+  'finishing.coursesPerInch': '가공 후 코스(/인치)', 'finishing.walesPerInch': '가공 후 웨일(/인치)',
   'dyeing.factory': '염가공처', 'dyeing.dyedWidth': '염색 후 폭', 'dyeing.tenterWidth': '텐타폭',
   'dyeing.tenterTemp': '텐타온도', 'dyeing.fabricSpeed': '포속', 'dyeing.overFeeder': '오버피더',
   'dyeing.processMethod': '가공방법', 'dyeing.remarks': '염가공 특이사항',

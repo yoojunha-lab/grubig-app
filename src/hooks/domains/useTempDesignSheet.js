@@ -3,6 +3,7 @@ import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../../constants/
 import { makeInitialCostFields } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { makeTempQuoteDefaults, normalizeTempQuoteFields } from '../../utils/tempQuoteModel';
+import { makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 
 // [원가 개편] 다른 문서의 costInput에서 새 원가 필드를 꺼냄 — 값이 없는 옛 문서는 기본값(A · 옛 편직료 · 일반)
 const pickCostAttrs = (ci = {}) => ({
@@ -53,7 +54,8 @@ export const makeBlankTempInput = () => ({
     isOpenWidth: false,
     feederCount: '',
     structureDiagram: '',
-    remarks: ''
+    remarks: '',
+    ...makeSheetKnitExtras()     // 생지 목표 · 스판 · 침 배열 (정식 설계서와 같음 — 2026-11-29)
   },
 
   // (3) 염가공 정보
@@ -65,7 +67,8 @@ export const makeBlankTempInput = () => ({
     fabricSpeed: '',
     overFeeder: '',
     processMethod: '',
-    remarks: ''
+    remarks: '',
+    ...makeSheetDyeExtras()      // 염색 방식 · 프리세팅
   },
 
   // (4) 후가공 정보
@@ -73,7 +76,8 @@ export const makeBlankTempInput = () => ({
     factory: '',
     type: '',
     method: '',
-    remarks: ''
+    remarks: '',
+    ...makeSheetFinishExtras()   // 가공 후 밀도
   },
 
   // Cost 연동용 (기존 fabricInput 호환 구조)

@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { sheetRevision } from '../../utils/sheetSpec';
+import { sheetRevision, greigeWidthLabel, spandexSummary, needleSetupText, feederRepeatInfo, dyeMethodText, presettingText } from '../../utils/sheetSpec';
 
 // ============================================================
 // 설계서 인쇄 — 편직처용 / 염색소용 (개발 고도화 3단계, 대표님 요청 2026-11-24)
@@ -9,6 +9,9 @@ import { sheetRevision } from '../../utils/sheetSpec';
 //  · mode 'knit' (편직처용): 원사 배합 · 편직 사양 · 조직도(피더 줄) · 편직 특이사항 · 목표 스펙
 //    mode 'dye'  (염색소용): 원사 혼용률 · 편직 요약 · 염가공 사양 · 후가공 · 목표 스펙
 //  · body 직속 포털 + .sheet-print-root — 인쇄할 때 body.printing-sheet 이면 이것만 보임 (index.css, 개발 의뢰서 인쇄와 같은 방식)
+//  · 설계서 보강 (2026-11-29): 섬유 혼용률 · 스판 · 침 배열 · 리피트 · 생지 목표(편직처용) / 들어오는 생지 · 염색 방식 · 프리세팅(염색소용)
+//    · 가공 후 밀도 · 스와치 붙이는 칸 (둘 다)
+//  fiberLabel: 섬유 혼용률 글자 (utils/fiberContent — 원사 라이브러리가 있어야 계산돼서 화면에서 넘겨 줌)
 // ============================================================
 
 const v = (val) => {
@@ -35,7 +38,7 @@ const Section = ({ title, children }) => (
   </div>
 );
 
-export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printedAt = '' }) => {
+export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printedAt = '', fiberLabel = '' }) => {
   if (!sheet) return null;
   const isKnit = mode === 'knit';
   const k = sheet.knitting || {};
@@ -53,6 +56,12 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
     return slot ? `Yarn #${slot}${y?.name ? ` ${y.name}` : ''}` : '-';
   };
   const openWidth = [k.hasOpenWidth && '개폭선', k.isOpenWidth && '오픈개폭'].filter(Boolean).join(' · ') || '없음';
+  const spandex = spandexSummary(k, (slot) => slotName(slot));
+  const needles = needleSetupText(k);
+  const rep = feederRepeatInfo(k);
+  const repeatText = rep.repeat ? `${rep.repeat}피더${rep.machine && rep.ok ? ` (${rep.machine}F ÷ ${rep.repeat} = ${rep.times}번)` : ''}` : '';
+  const density = [f.coursesPerInch && `코스 ${f.coursesPerInch}`, f.walesPerInch && `웨일 ${f.walesPerInch}`].filter(Boolean).join(' · ');
+  const unit = (val, u) => (String(val ?? '').trim() ? `${val}${u}` : '');
 
   return createPortal(
     <div
@@ -111,6 +120,9 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
                 )}
               </tbody>
             </table>
+            {fiberLabel && (
+              <p className="mt-1 text-[11px]"><span className="font-bold text-slate-400 mr-1.5">섬유 혼용률</span><span className="font-bold text-slate-900">{fiberLabel}</span></p>
+            )}
           </Section>
 
           {isKnit ? (
@@ -125,6 +137,9 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
                   <Cell label="침수" value={k.needleCount ? `${sheet.knitLink?.needleEstimated ? '≈' : ''}${k.needleCount}` : ''} mono />
                   <Cell label="피더" value={k.feederCount} mono />
                   <Cell label="개폭" value={openWidth} />
+                  {spandex && <Cell label="스판" value={spandex} wide />}
+                  {needles && <Cell label="침 배열" value={needles} wide mono />}
+                  {repeatText && <Cell label="리피트" value={repeatText} wide />}
                 </div>
               </Section>
 
@@ -165,13 +180,18 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
                   <Cell label="조직" value={k.structure} />
                   <Cell label="게이지 · 인치" value={[k.gauge && `${k.gauge}G`, k.machineInch && `${k.machineInch}"`].filter(Boolean).join(' · ')} mono />
                   <Cell label="개폭" value={openWidth} />
+                  {spandex && <Cell label="스판" value={spandex} wide />}
+                  <Cell label={`들어오는 ${greigeWidthLabel(k)}`} value={unit(k.greigeWidth, '"')} mono />
+                  <Cell label="들어오는 생지 중량" value={unit(k.greigeWeight, ' g/yd')} mono />
                 </div>
               </Section>
 
               <Section title="염가공 사양">
                 <div className="grid grid-cols-4">
                   <Cell label="염가공처" value={d.factory} />
+                  <Cell label="염색 방식" value={dyeMethodText(d)} />
                   <Cell label="가공방법" value={d.processMethod} wide />
+                  <Cell label="프리세팅" value={presettingText(d)} />
                   <Cell label="염색 후 폭" value={d.dyedWidth} />
                   <Cell label="텐타 기계폭" value={d.tenterWidth} />
                   <Cell label="텐타 온도" value={d.tenterTemp} />
@@ -194,14 +214,33 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
             </>
           )}
 
-          <Section title="목표 스펙 (가공 후)">
-            <div className="grid grid-cols-4">
-              <Cell label="내폭" value={ci.widthCut ? `${ci.widthCut}"` : ''} mono />
-              <Cell label="외폭" value={ci.widthFull ? `${ci.widthFull}"` : ''} mono />
-              <Cell label="GSM" value={ci.gsm ? `${ci.gsm} g/㎡` : ''} mono />
-              <Cell label="확인" value="" />
+          <div className="grid grid-cols-3 gap-3 avoid-break">
+            <div className="col-span-2">
+              {isKnit && (
+                <Section title="목표 스펙 (생지 — 편직 후)">
+                  <div className="grid grid-cols-3">
+                    <Cell label={greigeWidthLabel(k)} value={unit(k.greigeWidth, '"')} mono />
+                    <Cell label="생지 중량" value={unit(k.greigeWeight, ' g/yd')} mono />
+                    <Cell label="롤 무게" value={unit(k.greigeRollKg, ' kg')} mono />
+                  </div>
+                </Section>
+              )}
+              <Section title="목표 스펙 (가공 후)">
+                <div className="grid grid-cols-5">
+                  <Cell label="내폭" value={ci.widthCut ? `${ci.widthCut}"` : ''} mono />
+                  <Cell label="외폭" value={ci.widthFull ? `${ci.widthFull}"` : ''} mono />
+                  <Cell label="GSM" value={ci.gsm ? `${ci.gsm} g/㎡` : ''} mono />
+                  <Cell label="밀도 (/inch)" value={density} mono />
+                  <Cell label="확인" value="" />
+                </div>
+              </Section>
             </div>
-          </Section>
+            {/* 스와치 붙이는 칸 (2026-11-29) */}
+            <div className="mb-4 border-2 border-dashed border-slate-400 flex flex-col items-center justify-center text-center px-2 py-3 min-h-[150px]">
+              <p className="text-[11px] font-extrabold text-slate-500">스와치</p>
+              <p className="text-[9px] text-slate-400 mt-0.5">원단 조각을 붙여 주세요</p>
+            </div>
+          </div>
 
           <div className="mt-6 pt-3 border-t border-slate-300 flex justify-between items-center text-[10px] text-slate-400">
             <span>{isKnit ? '편직처 전달용' : '염색소 전달용'} 설계서 · 제 {revision}판 — 판이 다르면 최신 판으로 작업해 주세요.</span>

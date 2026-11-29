@@ -11,6 +11,7 @@ import {
 } from '../../utils/hangerSticker';
 import { readQrFromImage } from '../../utils/hangerStickerQr';
 import { todayLocalISO } from '../../utils/helpers';
+import { fabricFiberBlend } from '../../utils/fiberContent';
 
 // 마지막 저장 날짜 — 이 PC 날짜로 (ISO 글자를 그냥 자르면 UTC라 오전 9시 전 저장은 전날로 보임)
 const localDateOf = (iso) => {
@@ -76,6 +77,7 @@ export const StickerEditModal = ({
   const fabric = form.fabricId ? (savedFabrics || []).find(f => String(f.id) === String(form.fabricId)) || null : null;
   const spec = stickerSpecOf(form, fabric);
   const yarnHint = fabric ? fabricYarnHint(fabric, yarnLibrary) : '';
+  const fiberBlend = fabricFiberBlend(fabric?.yarns, yarnLibrary);
   const sameItem = form.fabricId
     ? stickers.filter(s => s.id !== stickerId && String(s.fabricId || '') === String(form.fabricId))
     : [];
@@ -259,7 +261,14 @@ export const StickerEditModal = ({
                   <div className="sm:col-span-2">
                     <label className={labelCls}>CONTENT <span className="font-medium text-slate-400">(혼용률)</span></label>
                     <input type="text" value={form.content} onChange={e => patch({ content: e.target.value })} placeholder="예: 87%Merino Wool(17.5mic) 13%Nylon" className={inputCls} />
-                    {yarnHint && <p className="text-[10px] text-slate-400 mt-0.5">아이템 원사 (참고): {yarnHint}</p>}
+                    {/* 섬유 혼용률 (원사 라이브러리 섬유 조성 × 원사 비율 — 2026-11-29). 누를 때만 채움 (직접 적은 CONTENT 는 그대로) */}
+                    {fiberBlend.complete && fiberBlend.label !== String(form.content || '').trim() && (
+                      <button type="button" onClick={() => patch({ content: fiberBlend.label })}
+                        className="mt-1 text-[10px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded px-1.5 py-0.5 hover:bg-violet-100">
+                        섬유 혼용률로 채우기 → {fiberBlend.label}
+                      </button>
+                    )}
+                    {yarnHint && <p className="text-[10px] text-slate-400 mt-0.5">아이템 원사 (참고): {yarnHint}{fabric && !fiberBlend.complete && fiberBlend.missing.length > 0 ? ` — 섬유 조성 모르는 원사: ${fiberBlend.missing.map(m => m.name).join(', ')}` : ''}</p>}
                   </div>
                   <div className="sm:col-span-2">
                     <label className={labelCls}>TYPE</label>

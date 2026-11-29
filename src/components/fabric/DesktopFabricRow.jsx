@@ -3,7 +3,7 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp } from 'luci
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricYarnMix, findLinkedSheet } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, findLinkedSheet } from './fabricRowModel';
 
 export const DesktopFabricRow = React.memo(({
   f,
@@ -22,6 +22,7 @@ export const DesktopFabricRow = React.memo(({
   // calculateCost를 f와 calculateCost 의존성으로만 재계산 (렌더 최적화)
   //  (원가 설정·환율이 바뀌면 calculateCost가 새로 만들어져 다시 계산됨 — 아래 memo 비교에도 포함)
   const c = useMemo(() => calculateCost(f), [f, calculateCost]);
+  const fiberLabel = useMemo(() => fabricFiberLabel(f, yarnLibrary), [f, yarnLibrary]);
   const d1k = c.tier1k[viewMode];
   const d3k = c.tier3k[viewMode];
   const d5k = c.tier5k[viewMode];
@@ -93,6 +94,7 @@ export const DesktopFabricRow = React.memo(({
                 <span className="font-extrabold text-blue-700 bg-blue-50 px-1 rounded">{y.ratio}%</span>
               </span>
             ))}
+            {fiberLabel && <span className="text-[10px] font-bold text-slate-600 leading-tight" title="섬유 혼용률 (원사 섬유 조성 × 비율)">{fiberLabel}</span>}
           </div>
         </td>
 

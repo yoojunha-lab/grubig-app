@@ -20,6 +20,10 @@ export const SheetSampleOrderPanel = ({ sheet, order, qcDetails = [], onOpenProd
   const ddayCls = dday == null ? '' : dday < 0 ? 'bg-red-500 text-white' : dday <= 3 ? 'bg-orange-100 text-orange-700 border border-orange-300' : 'bg-slate-100 text-slate-600 border border-slate-300';
   const targetGsm = numOf(sheet.costInput?.gsm);
   const targetWidth = numOf(sheet.costInput?.widthFull);
+  // 생지 목표 (2026-11-29) — 적었으면 메인/QC 생지 실측(전폭 · 중량 G/YD)과도 비교
+  const greigeWidth = numOf(sheet.knitting?.greigeWidth);
+  const greigeWeight = numOf(sheet.knitting?.greigeWeight);
+  const greige = greigeWidth != null || greigeWeight != null ? { width: greigeWidth, weight: greigeWeight } : null;
 
   return (
     <div className="mb-4 border border-amber-200 bg-amber-50/40 px-3 py-2 text-[11px] print:hidden">
@@ -51,9 +55,9 @@ export const SheetSampleOrderPanel = ({ sheet, order, qcDetails = [], onOpenProd
       {qcDetails.length > 0 && (
         <div className={order || labdipSummary?.total ? 'mt-2 pt-2 border-t border-amber-200' : ''}>
           <p className="font-bold text-slate-600 mb-1 flex items-center gap-1">
-            <Ruler className="w-3 h-3" /> 실측 vs 설계 <span className="font-normal text-slate-400">— 메인/QC 디테일 시트 (설계 GSM {targetGsm ?? '-'} · 외폭 {targetWidth ?? '-'}", ±5% 넘으면 노랑)</span>
+            <Ruler className="w-3 h-3" /> 실측 vs 설계 <span className="font-normal text-slate-400">— 메인/QC 디테일 시트 (설계{greige ? ` 생지 ${greigeWidth ?? '-'}" · ${greigeWeight ?? '-'}g/yd ·` : ''} GSM {targetGsm ?? '-'} · 외폭 {targetWidth ?? '-'}", ±5% 넘으면 노랑)</span>
           </p>
-          <QcResultTable details={qcDetails} targetGsm={targetGsm} targetWidth={targetWidth} max={8} size="xs" />
+          <QcResultTable details={qcDetails} targetGsm={targetGsm} targetWidth={targetWidth} greige={greige} max={8} size="xs" />
         </div>
       )}
     </div>

@@ -2813,6 +2813,15 @@ export const fillOrderFromSheet = (order, sheet, { buyerName = '', onlyEmpty = f
     const v = take(cur, vendor);
     if (v !== cur) next = applyStepPatch(next, key, { vendor: v });
   });
+  // 설계서 염색 방식 · 프리세팅 (2026-11-29)
+  //  · 염색 방식: 새로 만드는 오더만 (이미 있던 오더는 기본값 '후염'과 고른 값을 구분할 수 없어서 그대로)
+  //  · 프리세팅 '함': 오더에 프리세팅 공정이 아직 안 쓰였으면 메모를 넣어 공정을 켬 (온도 · 조건도 메모로)
+  const dyeMethod = str(sheet.dyeing?.dyeMethod);
+  if (!onlyEmpty && (dyeMethod === 'piece' || dyeMethod === 'yarn')) next = applyDyeMethod(next, dyeMethod);
+  if (sheet.dyeing?.presetting === 'yes' && !isStepUsed(next.steps?.[PRESETTING_KEY])) {
+    const temp = str(sheet.dyeing?.presetTemp).trim();
+    next = applyStepPatch(next, PRESETTING_KEY, { notes: `설계서: 프리세팅${temp ? ` ${temp}` : ''}` });
+  }
   return next;
 };
 

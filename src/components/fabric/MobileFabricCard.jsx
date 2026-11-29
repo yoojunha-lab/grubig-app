@@ -3,7 +3,7 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp, DollarSign,
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricYarnMix, findLinkedSheet } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, findLinkedSheet } from './fabricRowModel';
 
 export const MobileFabricCard = React.memo(({
   f,
@@ -78,6 +78,7 @@ export const MobileFabricCard = React.memo(({
               <span className="font-extrabold shrink-0 text-blue-700">{y.ratio}%</span>
             </div>
           ))}
+          {fabricFiberLabel(f, yarnLibrary) && <div className="text-[10px] font-bold text-slate-600 px-0.5" title="섬유 혼용률 (원사 섬유 조성 × 비율)">{fabricFiberLabel(f, yarnLibrary)}</div>}
         </div>
 
         <div className="grid grid-cols-2 gap-2 mb-3">

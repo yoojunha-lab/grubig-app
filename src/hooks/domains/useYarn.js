@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { clampNum, todayLocalISO, cleanYarnName, checkYarnNameDuplicate, describeYarn } from '../../utils/helpers';
 import { isImportSupplier, findImportCountry } from '../../utils/costModel';
+import { normalizeFibers, fibersError } from '../../utils/fiberContent';
 
 // GRUBIG ERP - 원사(Yarn) 도메인 로직 및 훅
 //  · 공급처 줄 필드: name, currency, price, tariff(%), freight(원/kg, 국내 업체 운반비), history, isDefault
@@ -19,8 +20,9 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
   const latestRef = useRef({ savedFabrics, designSheets, tempDesignSheets });
   useEffect(() => { latestRef.current = { savedFabrics, designSheets, tempDesignSheets }; });
 
+  //  fibers: 섬유 조성 [{ name, pct }] — 원단 '섬유 혼용률' 계산용 (utils/fiberContent, 2026-11-29). 비어 있어도 저장됨
   const initialYarnInput = {
-    category: '소모', name: '', remarks: '',
+    category: '소모', name: '', remarks: '', fibers: [],
     suppliers: [{ id: 'sup_' + Date.now(), name: '', currency: 'KRW', price: '', tariff: 8, freight: 0, isImport: false, history: [], isDefault: true }]
   };
 
@@ -29,7 +31,7 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
   const resetYarnForm = () => {
     setEditingYarnId(null);
     setYarnInput({
-      category: '소모', name: '', remarks: '',
+      category: '소모', name: '', remarks: '', fibers: [],
       suppliers: [{ id: 'sup_' + Date.now(), name: '', currency: 'KRW', price: '', tariff: 8, freight: 0, isImport: false, history: [], isDefault: true }]
     });
   };
@@ -51,7 +53,11 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
     const safeSuppliers = yarn.suppliers && yarn.suppliers.length > 0
       ? yarn.suppliers
       : [{ id: 'sup_legacy', name: yarn.supplier || '기본업체', currency: yarn.currency || 'KRW', price: yarn.price || 0, tariff: yarn.tariff || 0, freight: yarn.freight || 0, history: yarn.history || [], isDefault: true }];
-    setYarnInput({ category: yarn.category || '소모', name: yarn.name || '', remarks: yarn.remarks || '', suppliers: safeSuppliers });
+    setYarnInput({
+      category: yarn.category || '소모', name: yarn.name || '', remarks: yarn.remarks || '',
+      fibers: normalizeFibers(yarn.fibers).map(f => ({ ...f })),
+      suppliers: safeSuppliers,
+    });
     setEditingYarnId(yarn.id);
   };
 
@@ -69,6 +75,14 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
     const { others, blocked } = checkYarnNameDuplicate(yarnLibrary, normalizedName, editingYarnId);
     if (blocked) {
       showToast(`같은 이름의 원사가 이미 있어요: ${others.map(describeYarn).join(', ')}`, 'error');
+      return false;
+    }
+
+    // 섬유 조성 — 적었으면 합계 100% · 이름 · 같은 섬유 두 줄 확인 (원사 혼용률과 같은 규칙: 100% 아니면 저장 막기)
+    const fibers = normalizeFibers(yarnInput.fibers);
+    const fiberErr = fibersError(fibers);
+    if (fiberErr) {
+      showToast(fiberErr, 'error');
       return false;
     }
 
@@ -107,6 +121,7 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
       ...yarnInput,
       name: normalizedName,
       category: String(yarnInput.category).toUpperCase(),
+      fibers,
       suppliers: suppliersWithHistory,
       updatedAt: today // 단가 수정일 표시용(폴백)
     };

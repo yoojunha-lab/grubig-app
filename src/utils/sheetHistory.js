@@ -8,6 +8,7 @@
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../constants/costing';
 import { resolveKnitKgRate, normalizeExtraCosts } from './costModel';
 import { num } from './helpers';
+import { SHEET_ENUM_TEXT } from './sheetSpec';
 
 const str = (v) => String(v ?? '').trim();
 
@@ -78,6 +79,9 @@ const STATUS_TEXT = { dropped: 'Drop', active: '진행' };
 export const historyValueText = (key, value) => {
   if (BOOL_KEYS.has(key)) return value === true || value === 'true' ? '있음' : '없음';
   if (key === 'status') return STATUS_TEXT[str(value)] || str(value) || '(비어있음)';
+  // 고르는 칸 (스판 투입 · 염색 방식 · 프리세팅 — 2026-11-29) · 스판 원사 칸 번호
+  if (SHEET_ENUM_TEXT[key]) return SHEET_ENUM_TEXT[key][str(value)] || str(value) || '(비어있음)';
+  if (key === 'knitting.spandexSlot') return str(value) ? `Yarn #${str(value)}` : '(없음)';
   const s = str(value);
   return s || '(비어있음)';
 };

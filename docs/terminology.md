@@ -421,6 +421,24 @@
 > ⚠️ '자카드'는 종류(싱글 자카드 · 양면 자카드)로만 — 싱글 · 더블과 나란한 묶음으로 쓰지 말 것 (대표님 2차 피드백).
 > ⚠️ 편직처 상태 칩(거래중 · 소개)은 만들지 않음 — 대표님 결정: **메모**로.
 
+## 2-N. 설계서 보강 · 섬유 혼용률 (2026-11-29 — 상세는 `docs/dev-flow.md` '설계서 보강' 절)
+
+| 표준 용어 | 뜻 | 필드 / 위치 |
+|---|---|---|
+| **섬유 조성** (원사) | 원사 하나가 어떤 섬유 몇 %인지 — 예: F/60Nm SW/N 87/13 → Merino Wool 87 / Nylon 13. 원사 등록 창 · 원사 엑셀 `Fibers` 칸. [이름에서 채우기] = 원사 이름에서 추측 | 원사 `fibers: [{ name, pct }]`, `YarnFiberEditor` |
+| **섬유 혼용률** (원단) | 원사 비율 × 원사 섬유 조성 → 같은 섬유끼리 더한 정수 %(합 100). 글자는 EZ-TEX 택 모양 **'59%Merino Wool 37%Nylon 4%PU'**. 원사 하나라도 섬유 조성이 없으면 '모름' | `utils/fiberContent.fabricFiberBlend` |
+| **혼용률** (원사 비율) | 예전부터 쓰던 말 — 원사 배합의 원사별 비율(%). 섬유 혼용률과 다름 | 설계서 · 원단 `yarns[].ratio` |
+| **생지 목표** · **생지 폭 (통 / 개폭)** · **생지 중량** · **롤 무게** | 편직처가 일하는 기준 — 폭 이름은 '오픈개폭' 체크를 따라 (통)/(개폭). 중량은 **g/yd** (메인/QC 시트 생지 중량과 같은 단위) | `knitting.greigeWidth` · `greigeWeight` · `greigeRollKg` |
+| **스판 원사 · 스판 투입 · 드래프트** | 스판이 든 원사 칸(Yarn #) / 전 피더 (베어) · 격 피더 (베어) · 커버링사 (스판장치 안 씀) · 직접 적기 / 베어 스판 늘림 배수 | `knitting.spandexSlot` · `spandexFeed` · `spandexDraft` |
+| **베어 스판 · 커버링사** | 스판장치로 따로 넣는 스판(PU 40D · SPAN 40D) / 스판을 나일론으로 감은 원사(NYLON 40/70 COVERING) — 일반 급사. **스판장치 알람은 베어 스판만** | `spandexKindOfYarn` |
+| **침 배열 (다이얼 · 실린더)** · **리피트** | 바늘 배열 글자 / 조직도 피더 줄 수 — 기계 피더 수가 리피트로 안 나눠떨어지면 노랑 | `knitting.needleDial` · `needleCylinder`, `feederRepeatInfo` |
+| **염색 방식 · 프리세팅** | 후염 · 선염(생산 현황과 같은 말) / 안 함 · 함 + 온도 — EZ-TEX 등록으로 생기는 샘플 오더에 넘어감 | `dyeing.dyeMethod` · `presetting` · `presetTemp` |
+| **가공 후 밀도 (코스 · 웨일 /inch)** | 바이어 FDS의 COURSES/IN · WALES/IN | `finishing.coursesPerInch` · `walesPerInch` |
+| **스와치** (인쇄) | 편직처용 · 염색소용 인쇄본에 원단 조각을 붙이는 빈칸 | `DesignSheetPrintSheet` |
+
+> ⚠️ '섬유 혼용률'과 '혼용률'(원사 비율)을 섞어 쓰지 말 것 — 섬유 %는 늘 **섬유 혼용률**, 원사 %는 예전처럼 **혼용률 · 비율**.
+> ⚠️ 섬유 이름은 EZ-TEX 택처럼 영어 (Merino Wool · Nylon · PU · Polyester …) — 스판덱스는 **PU** (그루빅 택 표기).
+
 ---
 
 ## 3. 저장 규약 (데이터 유실 방지)

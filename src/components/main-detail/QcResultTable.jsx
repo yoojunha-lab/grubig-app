@@ -5,6 +5,7 @@ import { qcActualOf, specDiffPct, isOffSpec } from '../../utils/devFlowModel';
 // 메인/QC 결과 표 — 설계서 '실측 vs 설계' 칸 · 생산 현황 상세창 '메인/QC 결과' 공용 (리팩토링 2026-11-24 — 두 곳이 따로 만들었음)
 //  줄: 컬러 · LOT / 가공 GSM / 가공 전폭 / (폭축 · 장축) / 판정 — 목표(GSM · 전폭)가 있으면 ±5% 넘는 값은 노랑
 //  details: 메인/QC 시트 목록 (devFlowModel.qcDetailsFor) · targetGsm · targetWidth: 목표 · max: 보여 줄 줄 수
+//  greige: { width, weight } — 설계서 생지 목표 (2026-11-29). 주면 '생지 폭 · 생지 중량' 칸이 더 생김 (메인/QC 생지 실측과 ±5%)
 // ============================================================
 
 const Value = ({ actual, target, unit, showPct }) => {
@@ -20,7 +21,7 @@ const Value = ({ actual, target, unit, showPct }) => {
   );
 };
 
-export const QcResultTable = ({ details = [], targetGsm = null, targetWidth = null, max = 0, showShrink = false, showPct = true, size = 'sm' }) => {
+export const QcResultTable = ({ details = [], targetGsm = null, targetWidth = null, greige = null, max = 0, showShrink = false, showPct = true, size = 'sm' }) => {
   const rows = max > 0 ? details.slice(0, max) : details;
   const text = size === 'xs' ? 'text-[11px]' : 'text-xs';
   return (
@@ -29,6 +30,8 @@ export const QcResultTable = ({ details = [], targetGsm = null, targetWidth = nu
         <thead>
           <tr className="text-[10px] text-slate-500 border-b border-slate-200">
             <th className="text-left font-bold py-0.5 px-2">컬러 · LOT</th>
+            {greige && <th className="text-right font-bold py-0.5 px-2">생지 폭</th>}
+            {greige && <th className="text-right font-bold py-0.5 px-2">생지 중량</th>}
             <th className="text-right font-bold py-0.5 px-2">가공 GSM</th>
             <th className="text-right font-bold py-0.5 px-2">가공 전폭</th>
             {showShrink && <th className="text-right font-bold py-0.5 px-2">폭축 / 장축</th>}
@@ -43,6 +46,8 @@ export const QcResultTable = ({ details = [], targetGsm = null, targetWidth = nu
             return (
               <tr key={d.id}>
                 <td className="py-0.5 px-2 font-bold text-slate-700">{[d.colorInfo, d.lotNo && `LOT ${d.lotNo}`].filter(Boolean).join(' · ') || d.orderNo || '-'}</td>
+                {greige && <td className="py-0.5 px-2 text-right"><Value actual={a.greigeWidth} target={greige.width} unit={'"'} showPct={showPct} /></td>}
+                {greige && <td className="py-0.5 px-2 text-right"><Value actual={a.greigeWeight} target={greige.weight} unit="g/yd" showPct={showPct} /></td>}
                 <td className="py-0.5 px-2 text-right"><Value actual={a.gsm} target={targetGsm} unit="g" showPct={showPct} /></td>
                 <td className="py-0.5 px-2 text-right"><Value actual={a.width} target={targetWidth} unit={'"'} showPct={showPct} /></td>
                 {showShrink && <td className="py-0.5 px-2 text-right font-mono text-slate-600">{[last.shrinkWidth, last.shrinkLength].map(x => x || '-').join(' / ')}</td>}

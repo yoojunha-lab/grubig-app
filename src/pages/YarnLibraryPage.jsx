@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { X, Database, Upload, Factory, History, Plus, Save, Settings, Search, Edit2, Trash2, Truck, Check, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
 import { YarnLibraryRow } from '../components/yarn/YarnLibraryRow';
 import { MobileYarnCard } from '../components/yarn/MobileYarnCard';
+import { YarnFiberEditor } from '../components/yarn/YarnFiberEditor';
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { num, usd, yarnNameKey, cleanYarnName, describeYarn, checkYarnNameDuplicate, groupSameNameYarns } from '../utils/helpers';
 import { isImportSupplier, findImportCountry, describeImportBrackets } from '../utils/costModel';
@@ -433,6 +434,13 @@ export const YarnLibraryPage = ({
                   <input type="text" value={yarnInput.remarks} onChange={e => setYarnInput({ ...yarnInput, remarks: e.target.value })} className="w-full border rounded-lg px-3 py-2.5 text-sm focus:border-blue-500 focus:bg-white bg-slate-50 transition-colors outline-none" placeholder="공용 메모 입력..." />
                 </div>
               </div>
+
+              {/* 섬유 조성 — 원단 섬유 혼용률 계산용 (2026-11-29) */}
+              <YarnFiberEditor
+                yarnName={yarnInput.name}
+                fibers={yarnInput.fibers}
+                onChange={(fibers) => setYarnInput(prev => ({ ...prev, fibers }))}
+              />
 
               <div className="bg-slate-50/80 p-5 rounded-xl border border-slate-200">
                 <div className="flex justify-between items-center mb-4">

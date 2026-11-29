@@ -5,7 +5,7 @@ import { makeInitialCostFields } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById } from '../../utils/helpers';
 import { feederSummary, sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange } from '../../utils/sheetHistory';
-import { settleConfirms, finalSpecError, widthOrderError } from '../../utils/sheetSpec';
+import { settleConfirms, finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 import { devArticledPatch, devReopenDoc } from '../../utils/devFlowModel';
 
 // GRUBIG ERP - 원단 설계서 도메인 로직 훅
@@ -109,7 +109,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       isOpenWidth: false,
       feederCount: '',
       structureDiagram: '',
-      remarks: ''
+      remarks: '',
+      ...makeSheetKnitExtras()     // 생지 목표 · 스판 · 침 배열 (2026-11-29 — utils/sheetSpec)
     },
 
     // (3) 염가공 정보
@@ -121,7 +122,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       fabricSpeed: '',
       overFeeder: '',
       processMethod: '',
-      remarks: ''
+      remarks: '',
+      ...makeSheetDyeExtras()      // 염색 방식 · 프리세팅 (2026-11-29)
     },
 
     // (4) 후가공 정보
@@ -129,17 +131,12 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       factory: '',
       type: '',
       method: '',
-      remarks: ''
+      remarks: '',
+      ...makeSheetFinishExtras()   // 가공 후 밀도 (코스 · 웨일 /인치, 2026-11-29)
     },
 
-    // 실측 데이터 (EZ-TEX 등록 이후)
-    actualData: {
-      greigeWeight: '',
-      loopLength: '',
-      finishedWidth: '',
-      finishedWeight: '',
-      remarks: ''
-    },
+    // (실측 데이터 actualData 묶음은 2026-11-29부터 새 설계서에 안 만듦 — 화면에 칸이 없었음.
+    //  실측은 메인/QC 디테일 시트가 맡음. 예전 설계서에 있던 값은 그대로 저장돼 있고 변경 이력 비교도 그대로)
 
     // Cost 연동용 (기존 fabricInput 호환 구조)
     //  폭 · GSM은 빈칸으로 시작 (개발 고도화 2026-11-24 — 예전엔 58/56/300이 미리 들어 있어서
@@ -307,14 +304,6 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
             : Number(value)
         }
       }
-    }));
-  };
-
-  // 실측 데이터 변경
-  const handleActualDataChange = (field, value) => {
-    setSheetInput(prev => ({
-      ...prev,
-      actualData: { ...prev.actualData, [field]: value }
     }));
   };
 
@@ -970,7 +959,6 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       ...initial,
       ...sheet,
       ...normalizeSheetSpec(sheet, initial),
-      actualData: { ...initial.actualData, ...(sheet.actualData || {}) },
       orderNumbers: sheet.orderNumbers || []
     });
     setEditingSheetId(sheet.id);
@@ -1418,7 +1406,6 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     editingSheetId,
     handleSheetChange, handleSectionChange,
     handleSheetYarnChange, handleCostInputChange, handleCostNestedChange,
-    handleActualDataChange,
     handleSaveSheet, handleEditSheet, handleDeleteSheet,
     resetSheetForm, setStage, registerEztexOrderNo, syncEztexFromOrder,
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
