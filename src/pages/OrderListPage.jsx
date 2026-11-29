@@ -18,7 +18,6 @@ import { PRESETTING_KEY, YARN_DYEING_KEY, ORDER_KIND_TODOS } from '../constants/
 import { todayYmd } from '../utils/orderCalculations';
 import { isYarnRatioComplete, sumYarnRatio } from '../utils/costModel';
 import { fabricYarnOptions } from '../utils/yarnDyeCalc';
-import { getDevQuoteBadge, indexDevQuotes } from '../utils/devQuoteModel';
 import { DESIGN_STAGES } from '../constants/common';
 
 // ============================================================
@@ -147,7 +146,6 @@ export const OrderListPage = ({
   designSheets,         // 설계서 (샘플 오더의 '설계서' 표시·아이템화)
   mainDetails = [],     // 메인/QC 디테일 시트 — 상세창 '메인/QC 결과' (2026-11-24)
   devRequests,          // 설계서의 바이어 이름 · 샘플 Drop 때 같이 Drop 할 개발 의뢰
-  savedQuotes,          // 견적서 — 샘플 Drop 사유 창에 원가 견적·견적가 표시 (개발/설계 현황 Drop 창과 같게)
   // { open(sheetId), itemize(sheetId), drop(sheetId), dropWithDev(devId, sheetId, reason, memo), restore(sheetId, opts),
   //   syncEztex(sheetId, order#) } — App 의 설계서 훅 함수
   sheetActions = null,
@@ -293,7 +291,6 @@ export const OrderListPage = ({
   //  자체개발(의뢰 없음)·의뢰가 이미 Drop 이면 설계서만 (확인 창은 설계서 훅)
   //  반환: 창을 열었거나 Drop 했으면 true (메뉴 닫기)
   const [dropTarget, setDropTarget] = useState(null); // { sheetId, devId }
-  const devQuoteIndex = useMemo(() => indexDevQuotes(savedQuotes || []), [savedQuotes]);
   const requestSampleDrop = async (sheetId) => {
     const sheet = sheetById.get(sheetId);
     if (!sheet) return false;
@@ -885,7 +882,6 @@ export const OrderListPage = ({
       {dropSheet && dropDev && (
         <DevDropModal
           devReq={dropDev}
-          quoteInfo={getDevQuoteBadge(dropDev, devQuoteIndex.get(String(dropDev.id)) || [])}
           sheet={dropSheet}
           orderNo={dropOrderNo}
           onClose={() => setDropTarget(null)}

@@ -1,9 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { X, Archive, Search, RotateCcw, Link, Award, ArrowRight, Calendar, Target, FileText } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
-import { DevQuoteBadge } from './DevQuoteBadge';
 import { DEV_DROP_REASONS } from '../../constants/common';
-import { getDevQuoteBadge, indexDevQuotes } from '../../utils/devQuoteModel';
 import { productionStateOf, devLeadDays, liveSheetOfDev } from '../../utils/devFlowModel';
 import { formatMonthDay } from '../../utils/helpers';
 
@@ -34,7 +32,6 @@ export const DevArchiveModal = ({
   articledSheets = [],
   designSheets = [],
   devRequests = [],         // 개발 의뢰 전체 — '아이템화 완료' 카드의 바이어 · 의뢰 → 아이템화 걸린 날 (2026-11-24)
-  savedQuotes = [],     // 견적서 — Drop된 의뢰의 원가 견적·견적가 표시
   updateDevStatus,
   restoreSheet,             // (sheetId) => 설계서 복원 (useDesignSheet.restoreFromDrop — 의뢰도 '개발 확정'으로 같이 되살림)
   handleEditSheet,
@@ -76,8 +73,6 @@ export const DevArchiveModal = ({
     textMatches(q, s.fabricName) || textMatches(q, s.devOrderNo) || textMatches(q, s.articleNo) || textMatches(q, s.eztexOrderNo)
     || textMatches(q, devById.get(s.devRequestId)?.buyerName) || textMatches(q, s.fromTemp?.buyerName)
   ), [articledSheets, q, devById]);
-  // 의뢰별 견적서 (Drop된 의뢰 카드의 견적가) — 카드마다 전체 견적을 다시 훑지 않게 한 번만
-  const quoteIndex = useMemo(() => indexDevQuotes(savedQuotes), [savedQuotes]);
 
   if (!isOpen) return null;
 
@@ -206,7 +201,6 @@ export const DevArchiveModal = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {filteredRejected.map(d => {
                   const reason = findDropReason(d.dropReason);
-                  const quote = getDevQuoteBadge(d, quoteIndex.get(String(d.id)) || []);
                   const targetPrice = String(d.targetSpec?.targetPrice || '').trim();
                   const droppedSheet = droppedSheetOf(d);
                   return (
@@ -225,16 +219,12 @@ export const DevArchiveModal = ({
                         {d.devItem && <span className="bg-slate-100 px-1 py-0.5 rounded">{d.devItem}</span>}
                         {d.targetSpec?.composition && <span>{d.targetSpec.composition.substring(0,30)}</span>}
                       </div>
-                      {/* 가격 비교 — 원가 견적·견적서 가격과 바이어 타겟 단가 */}
-                      {(quote || targetPrice) && (
+                      {/* 바이어 타겟 단가 (원가 견적 · 견적가 배지는 2026-11-29 원가 견적을 없애면서 뺌) */}
+                      {targetPrice && (
                         <div className="flex gap-1.5 text-[10px] mt-1.5 flex-wrap">
-                          <DevQuoteBadge badge={quote} size="md" />
-
-                          {targetPrice && (
-                            <span className="inline-flex items-center gap-1 font-bold px-1.5 py-0.5 rounded border bg-amber-50 text-amber-800 border-amber-200">
-                              <Target className="w-2.5 h-2.5" /> 타겟 {targetPrice}
-                            </span>
-                          )}
+                          <span className="inline-flex items-center gap-1 font-bold px-1.5 py-0.5 rounded border bg-amber-50 text-amber-800 border-amber-200">
+                            <Target className="w-2.5 h-2.5" /> 타겟 {targetPrice}
+                          </span>
                         </div>
                       )}
                       {d.dropMemo && (

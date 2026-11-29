@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import { X, XCircle, Target } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
-import { DevQuoteBadge } from './DevQuoteBadge';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { DEV_DROP_REASONS } from '../../constants/common';
 
@@ -11,18 +10,17 @@ const BLANK_DROP = { reason: '', memo: '' };
 /**
  * 개발 의뢰 Drop(미진행) — 사유와 같이 (대표님 요청 2026-10-06: 원가 견적을 보고 비싸서 Drop된 건을 따로 보려고)
  *  · 사유는 꼭 골라야 함 (가격·납기·품질/스펙·바이어 사정·기타), 메모는 선택
- *  · 원가 견적·견적서가 있으면 그때 가격을 같이 보여 줌 (가격 Drop 판단용)
+ *  · 바이어 타겟 단가가 있으면 같이 보여 줌 (원가 견적 · 견적가 배지는 2026-11-29 원가 견적을 없애면서 뺌)
  *  · 사유·메모를 고른 채 닫으면 'Drop 처리할까요?' 확인 (팝업 규약 — 쓰던 메모가 그냥 사라지지 않게)
  *  · Drop된 의뢰는 보관함 'Drop된 의뢰'에서 사유별로 볼 수 있고 [복원]하면 사유는 지워짐
  *
  * @param {Object}   devReq    Drop할 의뢰
- * @param {Object}   quoteInfo getDevQuoteBadge 결과 (없으면 null)
  * @param {Object}   sheet     이 의뢰로 쓰고 있는 설계서 (있으면 같이 Drop — 대표님 결정 2026-10-10, 안내 한 줄)
  * @param {string}   orderNo   그 설계서의 생산 현황 샘플 오더 order# (생산 현황에서 샘플을 Drop할 때 — 'Drop'으로 닫힘 안내)
  * @param {Function} onConfirm async (reason, memo) => 저장됐으면 true (그때 부르는 쪽이 창을 닫음)
  */
 //  selfSheet: 의뢰 없는 자체개발 설계서를 Drop할 때 (개발 고도화 3단계 2026-11-24 — 예전엔 사유 없이 확인 창만) — devReq 대신
-export const DevDropModal = ({ devReq, quoteInfo, sheet = null, orderNo = '', selfSheet = null, onClose, onConfirm }) => {
+export const DevDropModal = ({ devReq, sheet = null, orderNo = '', selfSheet = null, onClose, onConfirm }) => {
   const [draft, setDraft] = useState(BLANK_DROP);
   const [needReason, setNeedReason] = useState(false); // 사유 없이 Drop 처리를 누르면 빨갛게 안내
   const [leavePending, setLeavePending] = useState(false);
@@ -73,14 +71,11 @@ export const DevDropModal = ({ devReq, quoteInfo, sheet = null, orderNo = '', se
                 <span className="block text-indigo-600/80">보관함에서 [복원]하면 의뢰('개발 확정')·설계서{orderNo ? '·샘플 오더' : ''}가 같이 돌아와요.</span>
               </div>
             )}
-            {(quoteInfo || targetPrice) && (
+            {targetPrice && (
               <div className="flex flex-wrap gap-1.5 text-[11px]">
-                <DevQuoteBadge badge={quoteInfo} size="md" />
-                {targetPrice && (
-                  <span className="inline-flex items-center gap-1 font-bold px-1.5 py-0.5 rounded border text-[10px] text-amber-800 bg-amber-50 border-amber-200">
-                    <Target className="w-2.5 h-2.5" /> 타겟 {targetPrice}
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-1 font-bold px-1.5 py-0.5 rounded border text-[10px] text-amber-800 bg-amber-50 border-amber-200">
+                  <Target className="w-2.5 h-2.5" /> 타겟 {targetPrice}
+                </span>
               </div>
             )}
 

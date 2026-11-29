@@ -17,9 +17,8 @@ import { RunningGreigeModal } from '../components/quote/RunningGreigeModal';
 import { CostWarningBadge } from '../components/cost/CostWarnings';
 import {
   DraftNumberInput, QuoteSection, ExportButtons, ExcludeToggles, ArticleQuickAdd, PasteHint,
-  AddFromListButton, DevSourceBadge, RunningGreigeBadge,
+  AddFromListButton, DevSourceBadge, DEV_QUOTE_SOURCE, RunningGreigeBadge,
 } from '../components/quote/QuoteParts';
-import { DEV_QUOTE_SOURCE } from '../utils/devQuoteModel';
 
 // ============================================================
 // 견적서 작성 (2026-10-05 개편)

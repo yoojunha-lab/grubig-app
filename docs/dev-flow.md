@@ -5,7 +5,7 @@
 >
 > 이 문서는 개발 메뉴 전체 흐름(의뢰 → 설계서 → 생산 현황 샘플 → 아이템화 / Drop)의 **고도화 기록**.
 > 샘플 오더 연결 자체는 `docs/production-schedule-plan.md` '설계서 ↔ 샘플 오더' · '개발 의뢰 현황 한 표' · '샘플 흐름 점검' 절,
-> 원가 견적은 `docs/costing-model.md` §5-C, 편직처는 `docs/knit-factory.md`.
+> 원가 견적(2026-11-29 없앰)·Drop 사유는 `docs/costing-model.md` §5-C, 편직처는 `docs/knit-factory.md`.
 
 ---
 
@@ -31,7 +31,7 @@
 | 5 | 설계서 | 내폭 ≤ 외폭 확인 없음 (원단 관리엔 있음) | 저장 · 원단 등록 때 **내폭 > 외폭이면 막음** | `useDesignSheet.js` |
 | 6 | 설계서 보관함 · 설계서 창 | 아이템화된 설계서에 🗑 · [삭제] — 눌러도 늘 막힘 | 아이템화된 설계서는 **버튼을 안 보임** (Drop 보관함의 아이템화 전 설계서는 그대로) | `DesktopSheetRow.jsx` · `MobileSheetCard.jsx` · `DesignSheetPage.jsx` |
 | 7 | 개발 의뢰 | 의뢰서 인쇄의 '폭 / 중량' · '바이어 특이사항' 칸이 입력하는 곳이 없어서 늘 '-' | 의뢰 창에 **폭 / 중량**(`targetSpec.widthWeight`) · **바이어 특이사항**(`targetSpec.customerNotes`) 칸 | `DevRequestFormModal.jsx` · `useDevRequest.js` |
-| 8 | 원사 라이브러리 | 지우기 전 원단 · 설계서만 봄 → 가설계서 레시피 · 원가 견적 원가가 조용히 깨짐 | **가설계서 · 개발 의뢰 원가 견적**도 봄. 막을 때 어디서 몇 개 쓰는지 알려 줌 | `useYarn.js` (8 · 9번째 인자 `tempDesignSheets` · `devRequests`) |
+| 8 | 원사 라이브러리 | 지우기 전 원단 · 설계서만 봄 → 가설계서 레시피 · 원가 견적 원가가 조용히 깨짐 | **가설계서 · 개발 의뢰 원가 견적**도 봄 (원가 견적 확인은 2026-11-29 원가 견적을 없애면서 뺌). 막을 때 어디서 몇 개 쓰는지 알려 줌 | `useYarn.js` (8번째 인자 `tempDesignSheets` — 9번째 `devRequests`는 2026-11-29 원가 견적을 없애면서 뺌) |
 
 ---
 
@@ -69,7 +69,8 @@
 - [취소]면 의뢰만 바뀜. 일부가 실패하면 "의뢰는 저장했지만 ○○는 바꾸지 못했어요".
 
 ### ⑤ 견적 회신 대기 · 담당자
-- 원가 견적을 저장해 **'대기 중'**인 의뢰에 **'회신 대기 N일'** 배지 (단계 칸 아래, 7일부터 노랑 · 14일부터 빨강 — `devFlowModel.replyWaitOf`).
+- **'대기 중'**인 의뢰에 **'회신 대기 N일'** 배지 (단계 칸 아래, 7일부터 노랑 · 14일부터 빨강 — `devFlowModel.replyWaitOf`).
+  - 2026-11-29 원가 견적을 없애면서: 예전엔 원가 견적을 저장한 의뢰만 · 원가 견적 저장일도 봤음 → 이제 **'대기 중'에 들어간 날부터** (원가 견적 없이도).
 - 바이어 칸 아래 **'담당 ○○'**. 표 머리에 **담당자 거르기** (전체 · 이름들 · (담당자 없음)) — 두 표 · 위 숫자 칸 같이. 검색에도 담당자 · 샘플 order#.
 
 ---
@@ -206,7 +207,29 @@ F-26D011 [연장] → 같이 미뤄요(설계서 납기 잠금 · 의뢰 샘플 
 
 **O/D No.순 정렬 = 큰 번호가 위** (대표님 요청 2026-11-28 "F-26D016이 맨 밑으로" — 예전엔 작은 번호가 위). 정렬 칸 이름 'O/D No.순 (최근 번호 위)'. 숫자는 크기대로(`helpers.compareArticle`), 번호 없는 자체개발 줄은 그대로 맨 뒤(최근 고친 순). 샘플 진행 표는 예전처럼 급한 순(지연 → 임박 → 납기). DEV: F-26D014 → 013 → 012 → 011 → 자체 5줄. (단계별 칸이 생긴 뒤로는 칸 안에서 이 순서)
 
+## 원가 견적 없앰 (대표님 요청 2026-11-29 "원가견적 기능은 없애자" → 추천대로 OK)
+
+- 개발/설계 현황 의뢰 줄의 **[원가 견적]**(PC · 휴대폰) · 원가 견적 창 · '예상'/'견적' 가격 배지(의뢰 줄 · Drop 창 · 보관함 Drop 카드 · 생산 현황 샘플 Drop 창) 없앰.
+  Drop 창 · 보관함은 **타겟 단가**만 보여 줌.
+- [견적서 만들기] · 견적서 Article 칸에 개발번호 넣기(이제 '리스트에 없습니다') · [설계 시작] 때 원가 견적 스펙 채우기 · 저장하면 '대기 중' 자동 ·
+  원사 지울 때 '원가 견적에서 씀' 확인 · 의뢰 삭제 확인 창의 '원가 견적도 지워져요'/'이 의뢰로 만든 견적서 N건' 안내 없앰.
+- **저장된 원가 견적은 그대로** (의뢰 `costQuote` — 지우지 않음). **예전 견적서의 개발 품목**은 '개발' 배지 그대로, 단가 고정(삭제된 원단과 같은 규칙).
+- **회신 대기 N일** = '대기 중'에 들어간 날부터 (원가 견적 없이도).
+- 자세한 건 `docs/costing-model.md` §5-C 맨 위.
+
+**확인한 것 (DEV 2026-11-29)**: 개발/설계 현황에 [원가 견적] 버튼 0개 · '예상' 배지 0개 · 콘솔 오류 없음. F-26D013 [분석 완료] → '대기 중' 칸 '회신 대기 오늘'
+(원가 견적 없음), F-26D014 '회신 대기 163일'(마우스: ''대기 중'으로 넘어가 … 163일'). F-26D013 [개발 확정] → [설계 시작] → 새 설계서 개발번호 F-26D013 · 스펙 빈칸 · 알림 없음.
+F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 'F-26D014' → '다음 Article은 리스트에 없습니다: F-26D014'.
+예전 개발 품목 견적서(임시 DEV 데이터, 확인 뒤 지움) → 목록 · [수정] 열림, '개발' 배지 마우스 '예전 개발 의뢰 원가 견적에서 온 품목…단가는 그대로',
+[현재 원가로 다시 계산] → '0개를 다시 계산했어요. (삭제된 원단 1개는 그대로)'. node: 회신 대기(대기 9일 노랑 · 19일 빨강 · 오늘 · 분석 중 null · 예전 costQuote 있어도 대기 진입일 기준).
+`eslint .` · `vite build` 통과.
+
 ## 4단계 후보 (제안만)
+- **설계서 고도화 후보** (2026-11-29 대표님 "설계서에 더 필요한게 있을까?"에 드린 제안 — 아직 안 정함, 추천 = ①②③ 한 묶음):
+  ① 목표 품질 기준(수축률 폭·장 허용치 · 토킹 · 필링/견뢰도 등급 → QC 실측과 자동 비교 · 염색소용 인쇄) ·
+  ② 생지 규격(생지 폭 · 생지 중량 · 롤당 kg → 편직처용 인쇄 · 생지폭→가공폭 예상 축률) ·
+  ③ 샘플 차수 기록(1차 · 2차마다 바꾼 것 · 실측 · 바이어 코멘트 · 다음 조치) ·
+  ④ 사진(원단 · 조직 · 바이어 레퍼런스 — Firebase Storage를 새로 켜야 함) · ⑤ 혼용률 표기 자동(원사 라이브러리에 섬유 성분 칸부터)
 - 설계서 인쇄 기록 (몇 판을 언제 어느 공장에 보냈는지) · 판이 바뀌면 '공장에 새 판 보내기' 알림
 - QC 결과를 생산 현황 현황표 칸에도 (Pass/Fail 점)
 - 아이템화된 원단 관리 화면에 개발번호 · 바이어(`devSource`) 보이기
@@ -219,7 +242,7 @@ F-26D011 [연장] → 같이 미뤄요(설계서 납기 잠금 · 의뢰 샘플 
 | 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` · 납기 연장 `dueKindOfRow` · `extendTargetsOf` · `extendDueError` · `extensionsOfRow` · `extensionLine` |
 | 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계별 칸 `rowsBySection` · 칸 접기 `folded` · 옮긴 줄 `movedFrom`) · `components/dashboard/DevStageBar.jsx`(단계 바로 가기 줄) · `DevExtendDueModal.jsx`(납기 연장 창) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
 | 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 확인칸 빈 양식 · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
-| 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `extendDevDeadline`(납기 연장), `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets, devRequests)` |
+| 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `extendDevDeadline`(납기 연장), `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets)` |
 
 ## 확인한 것 (DEV 미리보기 2026-11-24)
 - `devFlowModel` node 시험: 통계(아이템화 2 · Drop 2 · 평균 30일 · 사유별 · 바이어별 · 기간 '올해'), 회신 대기 14일 = 빨강, 변경 계획(설계서 · 오더 납기 · 바이어, 완료된 오더는 뺌), 생산 상황(아이템화 대기 · 보류).

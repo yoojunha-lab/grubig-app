@@ -3,13 +3,12 @@ import { calculateMcqYd, num, todayLocalISO, rateForMarket, rateLabel, compareAr
 import { QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS } from '../../constants/quote';
 import {
   normalizeQuote, isNewMarginModel, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
-  makeDefaultTierRates, makeDefaultTierAdds, toQuoteTierRate, toQuoteTierAdd, defaultTierRate, defaultTierAdd, computeBaseFromParts, partsFromCost,
+  makeDefaultTierRates, makeDefaultTierAdds, toQuoteTierRate, defaultTierRate, computeBaseFromParts, partsFromCost,
   getBasePrice, getShownTiers, getCustomExclude, describeTierDefaults, getMarginAddCurrency, quoteMarket,
   normalizeRunning, customRowCostOpts, sumColorQtys, validateRunning, calcCustomQuotePrice,
-  ALL_QUOTE_TIER_KEYS, getQuoteTiers, getQuoteTierKeys, upgradeQuoteTiers, describeTierUpgrade, describeCustomRateChanges, moveRetiredTierKeys,
+  ALL_QUOTE_TIER_KEYS, getQuoteTiers, getQuoteTierKeys, upgradeQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
   quoteUnit, isMeterQuote, fromUnitQty, rowUnitQty,
 } from '../../utils/quoteModel';
-import { devQuoteToFabric } from '../../utils/devQuoteModel';
 
 // GRUBIG ERP - 견적서(Quotation) 도메인 로직 및 훅
 //
@@ -22,9 +21,9 @@ import { devQuoteToFabric } from '../../utils/devQuoteModel';
 //  · 원단 추가는 두 칸이 같은 방식 — [원단 검색·추가] 팝업, Article 입력(Enter)·엑셀 세로 복붙, 같은 원단은 한 줄만.
 //  · 기준 견적서·별도 견적서는 PDF·엑셀을 따로 출력 (App.jsx handleDownloadPDF / handleDownloadQuoteExcel 의 kind)
 //  · 계산 규칙(판매가·기본값·정규화)은 utils/quoteModel.js, 구간·기본 마진은 constants/quote.js
-//  · [개발 의뢰 원가 견적 — 2026-10-06] 원단 리스트에 없는 개발 품목도 넣을 수 있음: 의뢰의 원가 견적(costQuote)을
-//    '원단 모양'으로 바꿔서(utils/devQuoteModel.devQuoteToFabric) 원단과 똑같이 계산 — fabricId = 의뢰 id,
-//    Article = 개발번호. 다시 계산·복제·별도 견적 복사도 findFabric 한 곳에서 의뢰를 찾아 그대로 동작
+//  · [개발 의뢰 원가 견적 — 2026-10-06 만듦 → 2026-11-29 없앰] 예전에 개발 의뢰 원가 견적으로 넣은 품목(fabricId = 의뢰 id,
+//    Article = 개발번호, sourceType 'devRequest' — 화면의 '개발' 배지)은 견적서에 그대로 남지만, 원단 리스트에 없어서
+//    삭제된 원단과 같음 (단가 그대로, 다시 계산 안 됨). 견적서에 개발번호로 새 품목을 넣는 것도 안 됨
 //  · [러닝 생지 견적 — 2026-10-07] 별도 견적 줄의 한 종류 (row.running = { greigeQty 생지 짠 수량, colorQtys 컬러별 수량 })
 //    — 원사·편직은 생지 짠 수량으로 짠 원가, 염색은 컬러별 실제 수량 (실비). [러닝 생지 견적] 창에서 넣고 고침
 //    (previewRunningRow·handleSaveRunningRow·handleReleaseRunningRow). 다시 계산·시장 전환·복제는 createCustomItem이 그대로 반영
@@ -70,23 +69,14 @@ const tierUpgradeMissing = (tierUpgrade, itemsMissing) => (tierUpgrade && itemsM
 //  · [2026-10-07] 공통 환율이 내수 환율·수출 환율 두 칸 → 견적 환율은 그 견적 시장의 환율로 정함
 //    (내수 견적 = 내수 환율, 수출 견적 = 수출 환율. 시장 구분을 바꾸면 바꾼 시장의 지금 환율로 다시 계산)
 //  exchangeRates: 화면 위 공통 환율 두 칸 { domestic, export }
-export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty, devRequests = []) => {
+export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty) => {
   const [quoteInput, setQuoteInput] = useState(makeBlankQuote);
   const savingRef = useRef(false); // 저장 in-flight 가드 (빠른 더블클릭 중복 방지)
 
-  // 품목의 원단 찾기 — 원단 리스트에 없으면 개발 의뢰(원가 견적을 저장한 의뢰)를 '원단 모양'으로 (fabricId = 의뢰 id)
-  //  → 다시 계산·복제·별도 견적 복사가 개발 품목도 원단과 똑같이 동작. 둘 다 없으면 undefined (삭제된 품목)
-  const findFabric = (fabricId) =>
-    savedFabrics.find(f => String(f.id) === String(fabricId))
-    || devQuoteToFabric((devRequests || []).find(d => String(d.id) === String(fabricId)))
-    || undefined;
-  // Article로 원단 찾기 — 없으면 개발번호로 (원가 견적을 저장한 개발 의뢰만). 표 아래 Article 입력·엑셀 복붙용
-  const findByArticle = (art) => {
-    const fabric = savedFabrics.find(f => String(f.article).toUpperCase() === art);
-    if (fabric) return fabric;
-    const dev = (devRequests || []).find(d => d?.costQuote && String(d.devOrderNo || '').trim().toUpperCase() === art);
-    return dev ? devQuoteToFabric(dev) : null;
-  };
+  // 품목의 원단 찾기 — 없으면 undefined (삭제된 품목 · 예전 개발 의뢰 원가 견적 품목)
+  const findFabric = (fabricId) => savedFabrics.find(f => String(f.id) === String(fabricId)) || undefined;
+  // Article로 원단 찾기 (표 아래 Article 입력·엑셀 복붙용) — 없으면 null
+  const findByArticle = (art) => savedFabrics.find(f => String(f.article).toUpperCase() === art) || null;
   // 시장에 맞는 지금 공통 환율 — 내수 견적은 내수 환율, 수출 견적은 수출 환율
   const currentRateFor = (marketType) => rateForMarket(exchangeRates, marketType);
   // 이 견적의 환율 (품목을 넣을 때 기록. 아직 없으면 그 시장의 지금 환율)
@@ -108,7 +98,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm,
     gYd: calc?.theoreticalGYd ?? 0,
     mcqYd: resolveMcqYd(fabric, calc),
-    // 개발 의뢰 원가 견적에서 온 품목이면 표시용 출처 ('devRequest' — 견적서 화면의 '개발' 배지)
+    // 표시용 출처 (예전 개발 의뢰 원가 견적 품목 'devRequest' — 견적서 화면의 '개발' 배지. 지금 원단에는 없음)
     ...(fabric.sourceType ? { sourceType: fabric.sourceType } : {}),
   });
 
@@ -117,7 +107,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // ⚠️ 기준원가는 이 시점 값으로 품목에 저장(basePrice{구간})되고, 저장된 견적은 원가 설정·계산식·환율이 바뀌어도
   //    다시 계산하지 않음. costParts(원가 조각)는 외관검사·시험성적서 빼기를 다시 적용할 때만 씀.
   //  calc: 같은 원단·같은 환율로 이미 계산해 둔 원가 표 결과(calculateCost)가 있으면 넘겨받아 그대로 씀
-  //   (개발 의뢰 원가 견적 창 — 원가 표와 판매가 미리보기가 원가 엔진을 두 번 돌리지 않게)
+  //   (원가 표와 판매가 미리보기가 원가 엔진을 두 번 돌리지 않게 — 예전 개발 의뢰 원가 견적 창에서 씀)
   //  tiers: 그 견적의 구간 (기본: 지금 구간). 예전 800YD 견적에 원단을 더 넣으면 800YD도 같은 가정(2컬러)으로 수량 계산
   const createQuoteItem = (fabric, { rate, marketType = 'domestic', marginRate, excludeVisual = false, excludeChem = false, calc: givenCalc = null, tiers = QUOTE_TIERS } = {}) => {
     const currency = currencyOf(marketType);
@@ -491,7 +481,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       const { rows, duplicates, blocked } = addCustomRows(fabrics);
       if (blocked) return;
       toastCustomAdded(rows, duplicates);
-      if (notFoundCustom.length > 0) alert(`다음 Article은 리스트에 없습니다:\n\n${notFoundCustom.join('\n')}\n\n(개발번호는 원가 견적을 저장한 개발 의뢰만 넣을 수 있어요)`);
+      if (notFoundCustom.length > 0) alert(`다음 Article은 리스트에 없습니다:\n\n${notFoundCustom.join('\n')}`);
       return;
     }
     // 추가 항목은 견적의 기존 환율(있으면)로 계산 → 환율 일관성 유지 (처음이면 그 시장의 지금 환율)
@@ -528,7 +518,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       showToast(`이미 추가된 품목입니다. (중복 제외됨: ${duplicates}건)`, 'error');
     }
 
-    if (notFound.length > 0) alert(`다음 Article은 리스트에 없습니다:\n\n${notFound.join('\n')}\n\n(개발번호는 원가 견적을 저장한 개발 의뢰만 넣을 수 있어요)`);
+    if (notFound.length > 0) alert(`다음 Article은 리스트에 없습니다:\n\n${notFound.join('\n')}`);
   };
 
   const handleRemoveItemFromQuote = (index) => {
@@ -750,42 +740,6 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     return true;
   };
 
-  // [개발 의뢰 원가 견적 → 견적서 만들기 — 2026-10-06]
-  //  의뢰의 원가 견적으로 새 견적서를 시작: 바이어 = 의뢰 바이어, 기준 견적 품목 1개(Article = 개발번호, Spec = 견적서 품목명),
-  //  시장 구분·구간별 매출이익율·YD당 정액(원화)은 원가 견적 창에서 정한 값, 견적 환율 = 그 시장의 지금 공통 환율.
-  //  저장은 하지 않음 — 견적서 화면에서 확인 후 저장·PDF (저장 안 하고 나가면 '저장할까요?')
-  //  devReq.costQuote 는 방금 저장한 값을 넘겨받음 (목록의 의뢰 값은 서버에서 다시 받아올 때 바뀌어서)
-  //  반환: 시작했으면 true
-  const startQuoteFromDevRequest = (devReq) => {
-    const fabric = devQuoteToFabric(devReq);
-    if (!fabric) { showToast('원가 견적을 먼저 저장해 주세요.', 'error'); return false; }
-    const cq = devReq.costQuote;
-    const marketType = cq.marketType === 'export' ? 'export' : 'domestic';
-    const rate = currentRateFor(marketType);
-    // 원가 견적에 예전 800YD 이익율·정액이 저장돼 있으면 700YD로 이어받음 (새 견적서는 늘 지금 구간)
-    const bulk = toQuoteTierRate(moveRetiredTierKeys(cq.marginRate));
-    const item = createQuoteItem(fabric, { rate, marketType, marginRate: bulk });
-    setQuoteInput({
-      ...makeBlankQuote(),
-      buyerName: devReq.buyerName || '',
-      marketType,
-      currency: currencyOf(marketType),
-      exchangeRate: rate,
-      bulkMarginRate: bulk,
-      marginAdd: toQuoteTierAdd(moveRetiredTierKeys(cq.marginAdd), (k) => defaultTierAdd(k, 'KRW')),
-      marginAddCurrency: 'KRW',
-      items: [item],
-    });
-    const warns = item.costWarnings || [];
-    showToast(
-      warns.length > 0
-        ? `${fabric.article} 견적서를 만들었어요. ⚠ 원가 확인 필요 — ${warns[0]}`
-        : `${fabric.article} 견적서를 만들었어요. 구간·마진을 확인하고 저장한 뒤 PDF·엑셀로 보내 주세요.`,
-      warns.length > 0 ? 'error' : 'success'
-    );
-    return true;
-  };
-
   // [신규] 현재 작성 중인 견적서를 비우고 새 견적서 시작
   // 작성 중 내용이 있으면 확인 후 초기화 (수정/복제 모드의 id·createdAt 도 함께 제거됨 → 신규 저장으로 동작)
   // skipConfirm=true : 워크스페이스의 변경사항 가드가 이미 처리했을 때 훅 자체 confirm 생략
@@ -903,6 +857,5 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     handleCopyToCustom, handleAddCustomFabric, handleCustomItemChange, handleRemoveCustomItems, handleCustomExcludeChange,
     previewRunningRow, handleSaveRunningRow, handleReleaseRunningRow,
     handleNewQuote, handleSaveQuote, handleDeleteQuote, handleDuplicateQuote,
-    startQuoteFromDevRequest,
   };
 };

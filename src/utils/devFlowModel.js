@@ -2,7 +2,7 @@
 // 개발 흐름 (개발 의뢰 → 설계서 → 생산 현황 샘플 → 아이템화 / Drop) — 화면과 무관한 순수 함수
 //  개발 고도화 (대표님 요청 2026-11-24 '개발 고도화 좀 시켜줘' → 1·2단계)
 //   · 샘플 진행 줄: EZ-TEX 를 등록해 생산 현황으로 간 건도 개발/설계 현황에 계속 보이게 (생산 상황 · 납기 · D-day)
-//   · 견적 회신 대기 N일 (원가 견적을 내고 '대기 중'인 의뢰)
+//   · 바이어 회신 대기 N일 ('대기 중'인 의뢰 — 2026-11-29부터 원가 견적 없이 '대기 중'에 들어간 날부터)
 //   · 개발 통계: 의뢰 → 아이템화 걸린 날 · 아이템화/Drop 비율 · Drop 사유별 · 바이어별
 // ============================================================
 import { COLOR_STAGES } from '../constants/production';
@@ -72,14 +72,13 @@ export const qcActualOf = (d) => {
 /** 샘플 오더가 끝났는지 (완료 — 아이템화 대기 · Drop) → 납기 지연·임박으로 안 셈 */
 export const isSampleOrderDone = (order) => order?.status === 'completed';
 
-// ── 견적 회신 대기 ──
-//  원가 견적을 저장하면 의뢰가 '대기 중'(바이어 결정 대기)으로 감 → 그때부터 며칠째인지
-//  반환 { days, since, tone } (대기 중이 아니거나 원가 견적이 없으면 null)
+// ── 바이어 회신 대기 ──
+//  의뢰가 '대기 중'(분석 완료 — 바이어 결정 대기)에 들어간 날부터 며칠째인지
+//  반환 { days, since, tone } (대기 중이 아니면 null)
+//  (2026-11-24 ~ 11-29 에는 원가 견적을 저장한 의뢰만, 원가 견적 저장일도 봤음 — 원가 견적을 없애면서 '대기 중' 들어간 날만)
 export const replyWaitOf = (dev, today = new Date()) => {
-  if (!dev || dev.status !== 'hold' || !dev.costQuote) return null;
-  //  '대기 중'에 들어간 날과 원가 견적을 (다시) 저장한 날 중 늦은 날부터 — 견적을 늦게 보내거나 고쳐 다시 보내면 그날부터 셈
-  //  (디버깅 2026-11-24: 예전엔 '대기 중' 들어간 날만 봐서 견적을 보낸 날에 벌써 '회신 대기 23일'이 떴음)
-  const since = [dev.statusEnteredAt?.hold, dev.costQuote.updatedAt].filter(Boolean).sort().pop() || dev.updatedAt || '';
+  if (!dev || dev.status !== 'hold') return null;
+  const since = dev.statusEnteredAt?.hold || dev.updatedAt || '';
   const days = daysBetween(since, today);
   if (days == null || days < 0) return null;
   const tone = days >= 14 ? 'red' : days >= 7 ? 'amber' : 'slate';
@@ -277,7 +276,7 @@ export const DEV_STAGE_SECTIONS = [
   { key: 'analyzing', label: '분석 중',     group: 'dev',   dueLabel: '분석 마감',
     hint: "맞는 원사 · 편직기 · 단가 검토 — [분석 완료]를 누르면 '대기 중'으로" },
   { key: 'hold',      label: '대기 중',     group: 'dev',   dueLabel: '샘플 납기',
-    hint: "개발 진행 여부를 기다리는 중 (원가 견적을 보냈으면 '회신 대기 N일') — [개발 확정]을 누르면 '개발 확정'으로" },
+    hint: "바이어의 개발 진행 여부를 기다리는 중 ('회신 대기 N일') — [개발 확정]을 누르면 '개발 확정'으로" },
   { key: 'confirmed', label: '개발 확정',   group: 'dev',   dueLabel: '샘플 납기',
     hint: "개발하기로 정했고 설계서는 아직 — [설계 시작]으로 설계서를 저장하면 '설계서 작성'으로" },
   { key: 'draft',     label: '설계서 작성', group: 'sheet', dueLabel: '샘플 납기',

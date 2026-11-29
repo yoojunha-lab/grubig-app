@@ -86,7 +86,7 @@ export const toQuoteTierAdd = (val, fallback, keys = QUOTE_TIER_KEYS) =>
 
 /**
  * 예전 구간 키를 그 자리의 지금 구간 키로 옮김 (예: { '800': 22 } → { '700': 22 }) — 지금 구간 값이 이미 있으면 그 값 그대로.
- * 개발 의뢰 원가 견적처럼 예전 값을 보존하지 않고 늘 지금 구간으로 계산하는 곳에서 씀 (예전 견적은 upgradeQuoteTiers)
+ * 견적을 지금 구간으로 바꿀 때(upgradeQuoteTiers) 씀 (예전엔 개발 의뢰 원가 견적 이어받기에도 — 2026-11-29 원가 견적을 없앰)
  */
 export const moveRetiredTierKeys = (obj) => {
   if (!obj || typeof obj !== 'object') return obj;

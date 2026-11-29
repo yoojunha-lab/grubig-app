@@ -504,7 +504,7 @@ const App = () => {
     yarnInput, setYarnInput, editingYarnId,
     handleSaveYarn, handleEditYarn, handleDeleteYarn, resetYarnForm,
     handleAddSupplier, handleRemoveSupplier, handleSupplierChange, handleDeleteHistoryItem
-  } = useYarn(yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFromCloud, showToast, designSheets, costSettings, tempDesignSheets, devRequests);
+  } = useYarn(yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFromCloud, showToast, designSheets, costSettings, tempDesignSheets);
 
   const {
     quoteInput, setQuoteInput, handleQuoteSettingChange, handleRecalcQuote, createQuoteItem,
@@ -514,18 +514,8 @@ const App = () => {
     handleRemoveItemFromQuote, handleRemoveItemsFromQuote,
     handleCopyToCustom, handleAddCustomFabric, handleCustomItemChange, handleRemoveCustomItems, handleCustomExcludeChange,
     previewRunningRow, handleSaveRunningRow, handleReleaseRunningRow,
-    handleNewQuote, handleSaveQuote, handleDeleteQuote, handleDuplicateQuote,
-    startQuoteFromDevRequest
-  } = useQuotation(savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty, devRequests);
-
-  // 개발 의뢰 [원가 견적 → 견적서 만들기] — 새 견적서를 채우고 견적서 화면(작성 칸)으로 바로 이동
-  //  (견적서 메뉴는 평소엔 목록부터 열리므로, 이번 한 번만 작성 칸으로 열라고 알려 줌)
-  const [quoteStartMode, setQuoteStartMode] = useState(null);
-  const handleStartQuoteFromDev = (devReq) => {
-    if (!startQuoteFromDevRequest(devReq)) return;
-    setQuoteStartMode('form');
-    setActiveTab('quotation');
-  };
+    handleNewQuote, handleSaveQuote, handleDeleteQuote, handleDuplicateQuote
+  } = useQuotation(savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty);
 
   // ⚓️ 설계서 시스템 훅
   const {
@@ -534,7 +524,7 @@ const App = () => {
     handleSaveDevRequest, handleEditDevRequest, handleDeleteDevRequest,
     resetDevForm, generateDevOrderNo, createDesignSheetFromDev,
     updateDevStatus, linkAndConfirm, getBlankDevInput,
-    dropDevRequest, saveDevCostQuote
+    dropDevRequest
   } = useDevRequest(devRequests, saveDocToCloud, deleteDocFromCloud, showToast, designSheets, savedQuotes);
 
   // 아이템화 시 원단 자동 등록용 함수
@@ -1411,8 +1401,6 @@ const App = () => {
         {(activeTab === 'quotation' || activeTab === 'quoteHistory') && (
           <QuotationWorkspacePage
             navGuardRef={navGuardRef}
-            initialMode={quoteStartMode}
-            onInitialModeUsed={() => setQuoteStartMode(null)}
             // ── 작성 폼(QuotationPage)용 ──
             quoteInput={quoteInput}
             setQuoteInput={setQuoteInput}
@@ -1579,19 +1567,8 @@ const App = () => {
             generateDevOrderNo={generateDevOrderNo}
             setIsBuyerModalOpen={setIsBuyerModalOpen}
             setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
-            // 원가 견적 (개발 의뢰) — 원단과 같은 원가 엔진, 견적서와 같은 판매가 계산
-            savedQuotes={savedQuotes}
-            yarnSelectOptions={yarnSelectOptions}
-            yarnLibrary={yarnLibrary}
-            costSettings={costSettings}
-            onOpenCostSettings={openCostSettings}
-            exchangeRates={exchangeRates}
-            calculateCost={calculateCost}
-            createQuoteItem={createQuoteItem}
-            saveDevCostQuote={saveDevCostQuote}
             dropDevWithSheet={dropDevWithSheet}
             restoreFromDrop={restoreFromDrop}
-            onStartQuoteFromDev={handleStartQuoteFromDev}
             {...partnerBag}
           />
         )}
@@ -1769,7 +1746,6 @@ const App = () => {
             designSheets={designSheets}
             mainDetails={mainDetails}
             devRequests={devRequests}
-            savedQuotes={savedQuotes}
             sheetActions={{
               open: openSheetEditor,
               itemize: (sheetId) => setStage(sheetId, 'articled', { confirmed: true }), // 확인 창은 생산 현황에서 이미 띄움

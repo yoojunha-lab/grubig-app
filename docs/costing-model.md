@@ -59,7 +59,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 원가 표 (원단 등록·수정 · 설계서 · 가설계서 같은 표) · 원가 설정 미리보기 | 300·500·**700**·1,000·3,000·5,000YD (`COST_DISPLAY_TIERS` `tier700`) |
 | 견적서 기준 견적 | 구간 `700` — 기본 이익율·정액은 800YD 값 그대로 **23% · 1,500원** (대표님 지정). 견적서 표시 기본값 500·**700**·1,000·3,000YD |
 | 별도 견적·러닝 생지 이익율 빈칸 | 수량이 속한 구간 → **700~999YD는 700YD 구간**(예전: 700~799YD는 500YD 구간 25%) |
-| 개발 의뢰 원가 견적 | 판매가 미리보기 6구간 700YD. 저장된 원가 견적의 800YD 이익율·정액은 700YD로 이어받음 (창은 열 때마다 지금 원가·지금 구간) |
+| 개발 의뢰 원가 견적 | 판매가 미리보기 6구간 700YD. 저장된 원가 견적의 800YD 이익율·정액은 700YD로 이어받음 (창은 열 때마다 지금 원가·지금 구간) — **원가 견적은 2026-11-29 없앰 (§5-C)** |
 | 가설계서 판매가 시뮬레이션 · 원단 목록 | 바뀐 것 없음 (원래 1K/3K/5K만) — 가설계서는 2026-11-24부터 견적서와 같은 6구간 (§5-D) |
 
 - 700YD와 800YD는 수량이 달라 원가가 다름: 편직 정액·운임·이화학의 YD당 몫(÷ 수량)과 염색 최소 청구뿐 아니라,
@@ -269,7 +269,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 - **견적 환율** (`quote.exchangeRate`, 2026-10-03): 견적마다 계산에 쓴 환율을 저장. 공통 환율(§5-A)을 바꿔도
   **열려 있는 견적·저장된 견적 모두 그대로** (예전엔 공통 환율을 바꾸면 열려 있는 견적이 저절로 다시 계산됐음 → 없앰).
   - 견적 환율은 **그 견적 시장의 공통 환율**로 정함 — 내수 견적 = 내수 환율, 수출 견적 = 수출 환율 (2026-10-07, §5-A).
-    처음 품목을 넣을 때·다시 계산·복제·원가 견적의 [견적서 만들기] 모두 같은 규칙 (`useQuotation.currentRateFor`).
+    처음 품목을 넣을 때·다시 계산·복제 모두 같은 규칙 (`useQuotation.currentRateFor`). (예전 원가 견적의 [견적서 만들기]도 — 2026-11-29 없앰)
   - 견적서 Rate 칸은 견적 환율을 보여주고, 그 시장의 공통 환율과 다르면 주황색 + '지금 수출 환율 ₩X'(내수면 '지금 내수 환율').
   - 품목을 새로 넣으면 그 견적 환율로 계산 (한 견적 안 환율 통일).
 - **[현재 원가로 다시 계산]** 버튼 (견적 품목 리스트 위): 확인 창(적용 환율 전 → 후)을 띄운 뒤 모든 품목을
@@ -302,7 +302,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
   | 환율 | 쓰이는 곳 |
   |---|---|
   | **내수 환율** | 달러로 사는 원사 → 원화: 내수 원가·원사 라이브러리 내수 단가·내수 견적 (원화로만 사는 원사면 내수 원가에 영향 없음) |
-  | **수출 환율** | 원화 원가 → 달러: 수출 원가·수출 견적·설계서/가설계서 수출 보기·원가 견적의 $ 환산 (달러 원사는 수출 환율로 원화 → 다시 달러라 달러 단가 그대로) |
+  | **수출 환율** | 원화 원가 → 달러: 수출 원가·수출 견적·설계서/가설계서 수출 보기의 $ 환산 (달러 원사는 수출 환율로 원화 → 다시 달러라 달러 단가 그대로) |
 
   원가 엔진은 `ctx.exchangeRate = { domestic, export }`를 받아 내수 절반·수출 절반을 각 환율로 계산 (`costModel.resolveRates`).
   숫자 하나를 주면 내수·수출 같은 환율 (견적 환율처럼 한 시장만 쓰는 곳). 화면은 `helpers.rateForMarket(exchangeRates, 시장)`으로 고름.
@@ -460,7 +460,23 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 - 견적 목록에서 **지금 열려 있는 견적을 다시 누르면 아무 일도 없음** (2026-10-06 — 예전엔 저장 전 내용으로 다시 불러와 고친 내용이 사라지고,
   다음 저장 때 옛 내용으로 덮어쓸 수 있었음).
 
-### 5-C. 개발 의뢰 원가 견적 (대표님 요청, 2026-10-06)
+### 5-C. 개발 의뢰 원가 견적 (대표님 요청, 2026-10-06) — **없앰 (대표님 요청 2026-11-29 "원가견적 기능은 없애자")**
+
+> **지금 (2026-11-29~)**: 개발/설계 현황 의뢰 줄의 **[원가 견적]** 버튼·창, '예상'·'견적' 가격 배지(의뢰 줄·Drop 창·보관함·생산 현황 Drop 창),
+> [견적서 만들기], 견적서 Article 칸에 개발번호 넣기, [설계 시작] 때 원가 견적 스펙 이어받기, 저장하면 '대기 중' 자동,
+> 원사 지울 때 '원가 견적에서 씀' 확인을 **모두 없앰**. 남은 것: **Drop 사유**(아래 'Drop 사유' 그대로) · Drop 창·보관함의 **타겟 단가**.
+>
+> | 정한 것 (대표님 OK) | 어떻게 |
+> |---|---|
+> | 이미 저장된 원가 견적 | **지우지 않음** — 의뢰 문서 `costQuote`에 그대로 남음 (의뢰 수정 저장도 기존 문서를 깔고 얹어서 안 지워짐). 화면·계산에서 안 씀 |
+> | 원가 견적으로 이미 만든 견적서 | 그대로 열리고 PDF·엑셀 됨. 그 개발 품목(`sourceType: 'devRequest'`, '개발' 배지)은 원단 리스트에 없어서 **삭제된 원단과 같음** — 단가 그대로, [현재 원가로 다시 계산]·복제 때 '삭제된 원단 N개는 그대로' |
+> | '회신 대기 N일' | 원가 견적이 있어야만 떴음 → **'대기 중'에 들어간 날부터** 셈 (`devFlowModel.replyWaitOf`) |
+> | '대기 중'으로 넘기기 | 원가 견적 저장 자동 → 이제 [분석 완료] 버튼·단계 고르기로만 |
+> | 개발번호 채번 | 그대로 — 견적서 품목 Article에 쓰인 개발번호도 '쓴 번호'로 봄 (`generateDevOrderNo`) |
+>
+> 지운 파일: `utils/devQuoteModel.js` · `components/dashboard/DevCostQuoteModal.jsx` · `DevQuoteBadge.jsx`.
+> `DEV_QUOTE_SOURCE`('devRequest')는 `components/quote/QuoteParts.jsx`로 옮김 (예전 견적서의 '개발' 배지용).
+> 아래는 **예전 기록** (2026-10-06 ~ 11-29).
 
 바이어가 개발 전에 가격부터 보고 진행 여부를 정하는 경우(비싸면 Drop — 모든 의뢰는 아님).
 개발/설계 현황 → 개발 의뢰 현황 줄의 **[원가 견적]** (PC·모바일). 계산은 원단·견적서와 **같은 엔진·같은 판매가 계산**.
@@ -563,7 +579,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 엑셀 업로드 칸 읽기 | `src/utils/excelIO.js` — `readFirstSheetRows`, `parseNumCell`, `parsePercentCell`, `parseYesCell`·`parseNoCell`, `parseCurrencyCell` |
 | 견적 구간·기본 마진 | `src/constants/quote.js` — `QUOTE_TIERS`(key·costKey·수량·묶음·기본 이익율/정액), `DEFAULT_SHOWN_TIERS`, `RETIRED_QUOTE_TIERS`(예전 구간 — 800YD, `replacedBy: '700'`) |
 | 견적 계산 (순수 함수) | `src/utils/quoteModel.js` — `calcQuotePrice`, `calcCustomQuotePrice`, `computeBaseFromParts`, `normalizeQuote`, `getShownTiers`, `tierForQty`, `validateQuoteForExport`(출력 전 확인), `buildQuoteTerms`·`quotePriceBasis`·`quoteValidUntilLine`·`quoteTermsLang`(견적서 문구 — 내수는 약관만 한글) 등 |
-| 견적마다 구간 (예전 800YD 견적 보존) | `quoteModel.js` 1-A — `ALL_QUOTE_TIERS`(지금 + 예전 구간, 수량 순), `getQuoteTiers`·`getQuoteTierKeys`(그 견적의 구간), `usesRetiredTiers`·`getRetiredTiersInUse`(예전 견적 판단 — 견적서 표시·구간 이익율·YD당 정액에 800 값이 있고 700 값이 없음), `upgradeQuoteTiers`(다시 계산 전에 800 → 700 옮기기), `describeTierUpgrade`(안내 문구), `customRateChangesOnUpgrade`·`describeCustomRateChanges`(이익율 빈칸 별도 견적 줄의 이익율 변화 안내), `moveRetiredTierKeys`(원가 견적 이어받기) / `useQuotation.js` — 다시 계산·시장 전환·복제에서 upgrade(안내 말 `tierUpgradeAsk`·`tierUpgradeDone`·`tierUpgradeMissing`), 구간 칸·버튼·원단 추가는 그 견적의 구간 / `QuotationPage.jsx` 안내 띠 |
+| 견적마다 구간 (예전 800YD 견적 보존) | `quoteModel.js` 1-A — `ALL_QUOTE_TIERS`(지금 + 예전 구간, 수량 순), `getQuoteTiers`·`getQuoteTierKeys`(그 견적의 구간), `usesRetiredTiers`·`getRetiredTiersInUse`(예전 견적 판단 — 견적서 표시·구간 이익율·YD당 정액에 800 값이 있고 700 값이 없음), `upgradeQuoteTiers`(다시 계산 전에 800 → 700 옮기기), `describeTierUpgrade`(안내 문구), `customRateChangesOnUpgrade`·`describeCustomRateChanges`(이익율 빈칸 별도 견적 줄의 이익율 변화 안내), `moveRetiredTierKeys`(upgrade 안에서 씀) / `useQuotation.js` — 다시 계산·시장 전환·복제에서 upgrade(안내 말 `tierUpgradeAsk`·`tierUpgradeDone`·`tierUpgradeMissing`), 구간 칸·버튼·원단 추가는 그 견적의 구간 / `QuotationPage.jsx` 안내 띠 |
 | 견적서 화면·출력 | `src/pages/QuotationPage.jsx`(기준/별도 칸) + `src/components/quote/QuoteParts.jsx`(공용 부품), `src/components/quote/PDFRenderer.jsx`(kind: standard/special), `src/hooks/domains/useQuoteExport.js` — `handleDownloadPDF`·`handleDownloadQuoteExcel(quote, kind)`(인쇄할 견적은 `pdfQuote`로 따로) |
 | M 견적서 (견적서 단위 YD / M) | `quoteModel.js` 6절 — `quoteUnit`·`isMeterQuote`, 환산 `toUnitPrice`·`toUnitQty`·`toUnitMcq`·`toUnitWeight`·`splitToUnit`, 단가 글자·총액 `formatUnitPrice`·`calcUnitAmount`, 개발 의뢰 '견적' 배지 M 안내 `devQuoteModel.getDevQuoteBadge`, M로 넣은 수량 → YD `fromUnitQty`, 별도 견적 줄 수량·컬러별 수량 `rowUnitQty`·`rowUnitSplit`(러닝 생지 `running.colorQtysM` — `normalizeRunning`이 맞을 때만 남김), 구간 이름 `tierUnitLabel`, `RunningGreigeModal.jsx`(컬러별 수량 M 입력 → YD), `useQuotation.js` `addCustomRows`(300M 시작)·`handleReleaseRunningRow`(M 합계 유지), 약관 `TERMS_TEXT.perUnit`·`specialUneven(unit)`·`tierLabels(tiers, unit)` / `PDFRenderer.jsx`·`useQuoteExport.js`(`quoteFilePrefix`) / `QuotationPage.jsx` [YD \| M] 버튼·'→ /M' 미리보기 / `QuoteParts.MeterUnitBadge`·`ExportButtons unit` / `QuoteHistoryPage.jsx`·`QuotationWorkspacePage.jsx` 'M' 표시 / `useQuotation.makeBlankQuote` `priceUnit: 'YD'` |
 | 러닝 생지 견적 (계산) | `costModel.js` — `computeCostAtQty` 옵션 `greigeQty`(생지 짠 수량)·`colorQtys`(컬러별 수량), 결과 `running`(생지 짤 때 kg·편직비)·`dye.perColor`, `normalizeColorQtys` / `quoteModel.js` 4-A — `normalizeRunning`·`isRunningRow`·`customRowCostOpts`·`sumColorQtys`·`formatColorSplit`·`validateRunning`, 약관 `specialStated` |
@@ -580,9 +596,9 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 실시간 환율 (참고용) | `src/hooks/useMarketRate.js` (서비스·주기·네이버 바로가기) → `Sidebar.jsx` 환율 칸 옆 |
 | 가설계서 판매가 · 가견적서 (§5-D) | `src/utils/tempQuoteModel.js` — 시장 `tempMarket`, 6구간 이익율·정액 `toTempTierRate`·`toTempTierAdd`(예전 1k/3k/5k 빈칸 0 · 새 구간 견적서 기본값), 새 양식 `makeTempQuoteDefaults`·판매가 칸 맞춤 `normalizeTempQuoteFields`(`buildTempQuote`도 이걸로), 제외 `tempExclude`·뺀 항목 이름 `tempExcludeLabel`, 유효기간 기본 `TEMP_DEFAULT_VALIDITY`, 견적서 모양 `buildTempQuoteItem`·`buildTempQuote`(→ `calcQuotePrice`·PDF·엑셀 그대로), 판매가 `tempSellPrice`, 막는 사유 `validateTempSheetForQuote`, 파일 이름 `tempQuoteFileName` / `src/components/design-sheet/TempQuotePanel.jsx`(판매가 표·제외 버튼·가견적서 표시·Spec·유효기간 + `TempMarketToggle` 원가 표 머리줄) / `DesignSheetPage.jsx` 가설계서면 원가 표 `sheetViewMode` = 그 시장 / `TempDesignSheetListPage.jsx` 목록 시장·제외 표시·[PDF]·[엑셀] `exportTempQuote` / `useQuoteExport.js` `opts`(`docLabel`·`extraErrors`·`fileName`) · 파일 이름 글자 `helpers.safeFilePart`(견적서·가견적서 같이) / `useTempDesignSheet.js` 새 칸 · 빈 양식 `makeBlankTempInput` · 저장된 가설계서 → 편집 창 값 `toEditableTempInput`(목록 판매가·[PDF]·[엑셀]도 이 값 — 편집 창과 같은 값) |
 | 원가 칸 초기값 (원단·설계서·가설계서 새 양식) | `src/utils/costFields.js` — `makeInitialCostFields()` |
-| 개발 의뢰 원가 견적 (순수 함수) | `src/utils/devQuoteModel.js` — 양식(`makeBlankDevCostQuote`·`toDevCostQuoteForm`·`normalizeDevQuoteForm`), 원단 모양 변환(`devQuoteToFabric`·`toEngineYarns`·`cleanDevQuoteYarns`), 저장 전 확인(`validateDevCostQuote`), 미리보기·저장값(`makeDevPreviewQuote`·`buildDevQuoteSnapshot`), 견적서 연결·배지(`indexDevQuotes`·`findDevQuotes`·`getDevQuoteBadge`), 설계서 이어받기(`devQuoteToSheetFields`) |
-| 원가 견적 창 · Drop 사유 창 · 배지 | `src/components/dashboard/DevCostQuoteModal.jsx`(+ 원사 한 칸 `YarnSlotRow`·판매가 미리보기 `PricePreview`), `DevDropModal.jsx`, 공용 배지 `DevQuoteBadge.jsx` / 보관함 사유별 보기 `DevArchiveModal.jsx` / 사유 목록 `constants/common.js` `DEV_DROP_REASONS` / 짧은 날짜 `helpers.formatMonthDay` |
-| 원가 견적 저장·Drop·설계서 이어받기·견적서 만들기 | `useDevRequest.js` — `saveDevCostQuote`(+ '대기 중' 자동)·`dropDevRequest`·`createDesignSheetFromDev` / `useDesignSheet.initFromDevRequest` / `useQuotation.js` — `startQuoteFromDevRequest`·`findFabric`(개발 의뢰도 찾음) / `App.jsx` `handleStartQuoteFromDev` + `QuotationWorkspacePage` `initialMode` |
+| ~~개발 의뢰 원가 견적 (순수 함수)~~ 없앰 2026-11-29 | (지움) `src/utils/devQuoteModel.js` — 양식(`makeBlankDevCostQuote`·`toDevCostQuoteForm`·`normalizeDevQuoteForm`), 원단 모양 변환(`devQuoteToFabric`·`toEngineYarns`·`cleanDevQuoteYarns`), 저장 전 확인(`validateDevCostQuote`), 미리보기·저장값(`makeDevPreviewQuote`·`buildDevQuoteSnapshot`), 견적서 연결·배지(`indexDevQuotes`·`findDevQuotes`·`getDevQuoteBadge`), 설계서 이어받기(`devQuoteToSheetFields`) |
+| Drop 사유 창 (원가 견적 창 · 배지는 2026-11-29 없앰) | `DevDropModal.jsx`(타겟 단가) / 보관함 사유별 보기 `DevArchiveModal.jsx` / 사유 목록 `constants/common.js` `DEV_DROP_REASONS` / 짧은 날짜 `helpers.formatMonthDay` |
+| Drop · 설계 시작 | `useDevRequest.js` — `dropDevRequest`·`createDesignSheetFromDev` / `useDesignSheet.initFromDevRequest` (원가 견적 저장 `saveDevCostQuote`·견적서 만들기 `startQuoteFromDevRequest`·`handleStartQuoteFromDev`·`initialMode`·`findFabric`의 개발 의뢰 찾기는 2026-11-29 없앰) |
 
 ---
 
@@ -608,6 +624,4 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 - 설계서 변경 이력에는 가공 유형이 id(`span` 등)로 남는다 — 화면 표시 개선 여지.
 - **러닝 생지 견적 확장 여지** (§5-B): 생지 짠 수량을 kg로도 넣기(편직처 기록이 kg일 때), 생지 재고(남은 양) 관리와 연결,
   같은 원단 일반 줄·러닝 생지 줄을 나란히 두고 비교하기 — 지금은 창 안의 '기준원가 비교'로 봄 (같은 원단은 한 줄만 규칙).
-- **원가 견적 창 개선 여지** (§5-C): '비슷한 원단·설계서에서 스펙 불러오기'(개발 의뢰가 기존 Article의 변형일 때 시작값 —
-  설계서 쪽은 2026-11-11 [설계서 불러오기]로 됨, 원가 견적 창에는 아직 없음),
-  타겟 단가(의뢰의 글자 칸 '$3.50/yd' 등)를 숫자로 읽어 판매가와 자동 비교 — 지금은 글자 그대로 옆에 보여 줌.
+- (예전 '원가 견적 창 개선 여지'는 원가 견적을 없애면서 지움 — 2026-11-29)

@@ -4,7 +4,6 @@ import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../../constants/
 import { makeInitialCostFields } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById } from '../../utils/helpers';
-import { devQuoteToSheetFields } from '../../utils/devQuoteModel';
 import { feederSummary, sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange } from '../../utils/sheetHistory';
 import { settleConfirms, finalSpecError, widthOrderError } from '../../utils/sheetSpec';
 import { devArticledPatch, devReopenDoc } from '../../utils/devFlowModel';
@@ -53,7 +52,7 @@ const normalizeSheetSpec = (sheet, initial) => ({
 });
 
 // 스펙 칸에 빈 양식과 다른 값이 있는지 — 기존 설계서 불러오기 전 '덮어쓸까요?' 확인용
-//  (원가 견적에서 이어받은 값·직접 적은 값이 있으면 true)
+//  (직접 적은 값이 있으면 true — 예전엔 개발 의뢰 원가 견적에서 이어받은 값도)
 const SPEC_KEYS = ['yarns', 'knitting', 'dyeing', 'finishing', 'costInput'];
 const hasSpecInput = (input, initial) =>
   SPEC_KEYS.some(k => JSON.stringify(input?.[k] ?? null) !== JSON.stringify(initial[k] ?? null));
@@ -993,7 +992,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     }
     const initial = getInitialSheetInput();
     const label = sheetSourceLabel(source);
-    // 원가 견적에서 이어받은 값이나 직접 적은 스펙이 있으면 덮어쓰기 전에 물어봄
+    // 직접 적은 스펙이 있으면 덮어쓰기 전에 물어봄
     if (hasSpecInput(sheetInput, initial) && !window.confirm(
       `'${label}' 설계서의 스펙(원사·편직·염가공·후가공·원가 칸)을 불러올까요?\n\n` +
       `지금 적혀 있는 스펙은 불러온 값으로 바뀌어요. (개발번호·납기 등 번호 칸은 그대로)`
@@ -1001,7 +1000,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
     const spec = normalizeSheetSpec(source, initial);
     setSheetInput(prev => {
-      // 원단명: 비었거나, 앞서 불러온 설계서 이름 그대로면(손대지 않음) 이번 설계서 이름으로 — 직접 적은 이름·원가 견적 품목명은 그대로
+      // 원단명: 비었거나, 앞서 불러온 설계서 이름 그대로면(손대지 않음) 이번 설계서 이름으로 — 직접 적은 이름은 그대로
       const prevName = String(prev.fabricName || '').trim();
       const prevSource = prev.copiedFrom?.sheetId
         ? (designSheets || []).find(s => String(s.id) === String(prev.copiedFrom.sheetId))
@@ -1099,31 +1098,17 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   };
 
   // 개발 의뢰에서 설계서로 연동 시 초기값 세팅 (buyerName 제거 — 의뢰에서 참조)
+  //  (2026-10-06 ~ 11-29 에는 개발 의뢰 원가 견적의 예상 스펙도 채웠음 — 원가 견적을 없애면서 뺌. 비슷한 원단은 [설계서 불러오기])
   const initFromDevRequest = (devData) => {
     const initial = getInitialSheetInput();
-    // [원가 견적 이어받기 — 2026-10-06] 개발 의뢰에서 원가 견적을 냈으면 그 예상 스펙
-    //  (원사·폭·GSM·편직/염가공 조건·위험마진, 견적서 품목명 → 원단명)을 설계서에 채움
-    const fromQuote = devQuoteToSheetFields(devData.costQuote, initial);
     setSheetInput({
       ...initial,
-      ...(fromQuote ? fromQuote.fields : {}),
       devOrderNo: devData.devOrderNo || '',
       devRequestId: devData.devRequestId || null,
       deadline: devData.sampleDeadline || ''  // 샘플 생산 납기 자동 연동
     });
     setEditingSheetId(null);
     loadedLinksRef.current = null;
-    if (!fromQuote) return;
-    // 직접 입력한 원사는 설계서에 단가 칸이 없어 원사 칸이 비어 있음 → 라이브러리 원사를 골라야 원가가 계산됨
-    if (fromQuote.manualNames.length > 0) {
-      alert(
-        `원가 견적 때 넣은 스펙(원사 비율·폭·GSM·편직/염가공 조건)을 설계서에 채웠어요.\n\n` +
-        `직접 입력한 원사 ${fromQuote.manualNames.length}개(${fromQuote.manualNames.join(', ')})는 ` +
-        `설계서에서 라이브러리 원사를 골라야 원가가 계산돼요 (지금은 그 칸 재료비 0원).`
-      );
-    } else {
-      showToast('원가 견적 때 넣은 스펙(원사·폭·GSM·편직/염가공 조건)을 설계서에 채웠어요.', 'success');
-    }
   };
 
   // 생산 현황 신제품 샘플 오더 → 새 설계서 (⋯ 메뉴 [새 설계서 작성] — 대표님 요청 2026-10-19

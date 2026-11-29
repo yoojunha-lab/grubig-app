@@ -44,13 +44,13 @@ export const LabdipChip = ({ summary }) => (summary?.total
       title={`이 개발 건으로 의뢰한 L/D ${summary.ldNos?.join(', ') || ''} — 생산 ▾ LAB-DIP에서 봐요`}>L/D {summary.label}</span>
   : null);
 
-/** 견적 회신 대기 N일 배지 (원가 견적을 내고 '대기 중'인 의뢰) */
+/** 바이어 회신 대기 N일 배지 ('대기 중'인 의뢰 — 들어간 날부터) */
 export const ReplyWaitChip = ({ dev }) => {
   const w = replyWaitOf(dev);
   if (!w) return null;
   return (
     <span className={`inline-flex items-center gap-0.5 w-fit text-[9px] font-bold px-1.5 py-0.5 rounded border ${REPLY_WAIT_CLS[w.tone]}`}
-      title={`원가 견적을 보내고 바이어 회신을 기다린 지 ${w.days}일 (7일부터 노랑 · 14일부터 빨강)`}>
+      title={`'대기 중'으로 넘어가 바이어 회신을 기다린 지 ${w.days}일 (7일부터 노랑 · 14일부터 빨강)`}>
       <MessageSquareMore className="w-2.5 h-2.5" /> 회신 대기 {w.days === 0 ? '오늘' : `${w.days}일`}
     </span>
   );

@@ -16,7 +16,7 @@ import {
  *  계산 규칙: utils/tempQuoteModel.js · docs/costing-model.md §5-D
  */
 
-// 판매가 표 — 항목 칸 + 6구간 칸 (개발 의뢰 원가 견적의 판매가 미리보기와 같은 모양)
+// 판매가 표 — 항목 칸 + 6구간 칸
 //  설계서 둘째 장 폭(1280px 화면에서 약 490px)에 가로 스크롤 없이 들어가게 칸을 좁게
 const PRICE_GRID = { gridTemplateColumns: `minmax(78px, 1.1fr) repeat(${QUOTE_TIERS.length}, minmax(0, 1fr))` };
 // 묶음(2컬러 기준 / MCQ 충족 기준)이 바뀌는 첫 칸에 굵은 왼쪽 선

@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { todayLocalISO } from '../../utils/helpers';
-import { validateDevCostQuote } from '../../utils/devQuoteModel';
 import { DEV_DROP_REASONS } from '../../constants/common';
 
 // GRUBIG ERP - 바이어 R&D 개발 의뢰 관리 훅
 // 상태: pending(대기) → analyzing(분석) → confirmed(개발투입확정, 설계서 저장 시 자동) / rejected(미진행)
 //
-// [원가 견적 — 대표님 요청 2026-10-06] 바이어가 개발 전에 가격부터 보는 경우 (비싸면 Drop)
-//  · 의뢰 문서의 costQuote 에 예상 스펙·마진·저장 시점 판매가(snapshot)를 저장 (utils/devQuoteModel.js)
-//  · 저장하면 '의뢰 접수·분석 중' 의뢰는 '대기 중'(바이어 결정 대기)으로 (대표님 결정)
+// [원가 견적 — 2026-10-06 만듦 → 2026-11-29 대표님 요청으로 없앰] 예전에 저장한 costQuote 는 의뢰 문서에 그대로 남지만 화면·계산에서 안 씀
 //  · Drop 은 사유(dropReason)·메모(dropMemo)와 같이 — 복원하면 사유는 지움
 //  · 의뢰 문서는 통째로 덮어써서 저장(setDoc)되므로, 저장할 때는 항상 기존 문서를 먼저 깔고 바꿀 값만 얹음
 //
@@ -158,8 +155,7 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
   };
 
   // 반환값: true=삭제 완료 / false=가드 차단·취소·실패 (호출부에서 모달 닫기 판단에 사용)
-  //  options.linkedQuoteCount: 이 의뢰로 만든 견적서 수 — 있으면 확인 창에 알려 줌
-  const handleDeleteDevRequest = async (id, { linkedQuoteCount = 0 } = {}) => {
+  const handleDeleteDevRequest = async (id) => {
     const devReq = (devRequests || []).find(d => d.id === id);
 
     // [방어] 설계서가 연결된 의뢰는 삭제 차단 — 고아 설계서 발생 방지
@@ -176,8 +172,6 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
     const droppedSheets = (designSheets || []).filter(s => s.devRequestId === id && s.status === 'dropped');
 
     const notes = [];
-    if (devReq?.costQuote) notes.push('이 의뢰의 원가 견적도 같이 지워져요.');
-    if (linkedQuoteCount > 0) notes.push(`이 의뢰로 만든 견적서가 ${linkedQuoteCount}건 있어요. 견적서는 남지만, 그 품목은 [현재 원가로 다시 계산]을 할 수 없게 돼요 (단가는 그대로).`);
     if (droppedSheets.length > 0) notes.push(`Drop된 설계서 ${droppedSheets.length}개가 이 의뢰를 가리키고 있어요. 그 설계서는 남고 의뢰 연결만 풀려요 (복원하면 자체개발로 보여요).`);
     const label = devReq?.devOrderNo ? ` '${devReq.devOrderNo}'` : '';
     if (!window.confirm(`정말로 이 개발 의뢰${label}를 삭제하시겠습니까? (복구할 수 없습니다)${notes.length ? `\n\n· ${notes.join('\n· ')}` : ''}`)) return false;
@@ -190,13 +184,11 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
     return true;
   };
 
-  // 설계서 작성 시 전달할 데이터
-  //  costQuote: 원가 견적을 냈으면 그 예상 스펙을 설계서에 이어받음 (useDesignSheet.initFromDevRequest)
+  // 설계서 작성 시 전달할 데이터 (원가 견적 스펙 이어받기는 2026-11-29 원가 견적을 없애면서 뺌 — 비슷한 설계서는 [설계서 불러오기])
   const createDesignSheetFromDev = (devReq) => ({
     devOrderNo: devReq.devOrderNo,
     devRequestId: devReq.id,
-    sampleDeadline: devReq.targetSpec?.sampleDeadline || '',
-    costQuote: devReq.costQuote || null
+    sampleDeadline: devReq.targetSpec?.sampleDeadline || ''
   });
 
   // 상태 변경 (드롭다운·다음 단계 버튼·보관함 복원)
@@ -285,30 +277,6 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
     return true;
   };
 
-  // 원가 견적 저장 (개발 의뢰 원가 견적 창)
-  //  · 저장을 막는 사유(혼용률 ≠ 100% · 원사·단가 없는 칸 · 외폭·내폭·GSM 빈칸)가 있으면 저장하지 않음 (validateDevCostQuote)
-  //  · 대표님 결정: 저장하면 '의뢰 접수·분석 중' 의뢰는 '대기 중'(분석 완료, 바이어 결정 대기)으로. 개발 확정은 그대로
-  //  반환: 저장한 원가 견적(costQuote) / 막힘·실패면 false — '견적서 만들기'는 이 값으로 바로 견적서를 만듦
-  //   (목록의 의뢰 값은 서버에서 다시 받아올 때 바뀌므로, 저장 직후엔 아직 옛 값일 수 있음)
-  const saveDevCostQuote = async (devReqId, quote, user) => {
-    const devReq = (devRequests || []).find(d => d.id === devReqId);
-    if (!devReq) { showToast('개발 의뢰를 찾지 못했어요. 목록을 다시 열고 해 주세요.', 'error'); return false; }
-    const errors = validateDevCostQuote(quote);
-    if (errors.length > 0) { showToast(errors[0], 'error'); return false; }
-    const now = new Date().toISOString();
-    const costQuote = { ...quote, updatedAt: now, updatedBy: user?.email || '' };
-    const toHold = devReq.status === 'pending' || devReq.status === 'analyzing';
-    const ok = await saveDocToCloud('devRequests', {
-      ...devReq,
-      costQuote,
-      ...(toHold ? { status: 'hold', statusEnteredAt: { ...(devReq.statusEnteredAt || {}), hold: now } } : {}),
-      updatedAt: now
-    });
-    if (ok === false) return false;
-    showToast(toHold ? "원가 견적을 저장했어요. 의뢰 단계를 '대기 중'(바이어 결정 대기)으로 바꿨어요." : '원가 견적을 저장했어요.', 'success');
-    return costQuote;
-  };
-
   // 설계서 저장 시 자동 확정 (연결 + confirmed 전환)
   // 설계서가 저장되면 이 함수가 호출 → 의뢰를 자동 '개발투입확정'으로
   //  Drop(미진행)된 의뢰는 건드리지 않음 — 되살리는 건 [복원]으로만 (Drop된 설계서를 열어 저장했다고
@@ -342,7 +310,7 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
     handleSaveDevRequest, handleEditDevRequest, handleDeleteDevRequest,
     resetDevForm, generateDevOrderNo, createDesignSheetFromDev,
     updateDevStatus, linkAndConfirm,
-    dropDevRequest, saveDevCostQuote,
+    dropDevRequest,
     getBlankDevInput: getInitialDevInput, // 저장 안 한 변경 확인용 빈 양식 (새 의뢰 기준)
   };
 };

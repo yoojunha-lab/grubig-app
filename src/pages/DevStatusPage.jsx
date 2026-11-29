@@ -1,13 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Activity, Edit2, FileText, Plus, Search, Printer, Archive, ArrowRight, XCircle, Flame, Hourglass, Sparkles, ClipboardList, Info, ChevronDown, ChevronUp, ChevronRight, CalendarClock, Link2, Unlink, Calculator, Trash2, CheckCircle2, PackageCheck, Factory, MessageSquareMore } from 'lucide-react';
+import { Activity, Edit2, FileText, Plus, Search, Printer, Archive, ArrowRight, XCircle, Flame, Hourglass, Sparkles, ClipboardList, Info, ChevronDown, ChevronUp, ChevronRight, CalendarClock, Link2, Unlink, Trash2, PackageCheck, Factory, MessageSquareMore } from 'lucide-react';
 import { DEV_REQUEST_STATUS_LABELS, DEV_REQUEST_STATUS_BADGE_CLS } from '../constants/common';
 import { PendingProgressBar } from '../components/design-sheet/PendingProgressBar';
 import { DevRequestFormModal } from '../components/dashboard/DevRequestFormModal';
 import { DevArchiveModal } from '../components/dashboard/DevArchiveModal';
 import { DevRequestPrintSheet } from '../components/dashboard/DevRequestPrintSheet';
-import { DevCostQuoteModal } from '../components/dashboard/DevCostQuoteModal';
 import { DevDropModal } from '../components/dashboard/DevDropModal';
-import { DevQuoteBadge } from '../components/dashboard/DevQuoteBadge';
 import { DevSampleProgress } from '../components/dashboard/DevSampleProgress';
 import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
 import { DevStageBar } from '../components/dashboard/DevStageBar';
@@ -18,7 +16,6 @@ import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
-import { getDevQuoteBadge, indexDevQuotes } from '../utils/devQuoteModel';
 import { formatMonthDay, compareArticle } from '../utils/helpers';
 import { sheetKnitAlarm, resolveKnitConfig } from '../utils/knitFactoryModel';
 
@@ -129,26 +126,6 @@ const formatStageEntry = (iso) => {
   return `${formatMonthDay(iso)} · ${days === 0 ? '오늘' : `${days}일째`}`;
 };
 
-// [원가 견적] 버튼 — 원가 견적을 저장한 의뢰는 초록 바탕 + ✔ (대표님 요청 2026-10-06: 원가 견적이 필요 없는 의뢰도 있어서
-//  해 준 의뢰를 버튼만 보고 알 수 있게). 마우스를 올리면 저장 날짜·이 의뢰로 만든 견적서 건수. 누르면 원가 견적 창 (다시 보기·고치기)
-const CostQuoteButton = ({ devReq, quoteCount = 0, onClick, size = 'sm' }) => {
-  const done = !!devReq?.costQuote;
-  const savedAt = formatMonthDay(devReq?.costQuote?.updatedAt);
-  const title = done
-    ? `원가 견적 완료${savedAt ? ` · ${savedAt} 저장` : ''}${quoteCount > 0 ? ` (견적서 ${quoteCount}건)` : ' (견적서는 아직 없음)'} — 눌러서 보기·고치기 / 견적서 만들기`
-    : '예상 스펙으로 원가·판매가 계산 (바이어가 가격부터 볼 때)';
-  const sizeCls = size === 'md' ? 'gap-1 px-2 py-1.5 text-[11px] justify-center' : 'gap-1 px-2 py-0.5 text-[10px]';
-  const toneCls = done
-    ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 shadow-sm'
-    : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50';
-  const Icon = done ? CheckCircle2 : Calculator;
-  return (
-    <button onClick={onClick} title={title} className={`flex items-center font-bold rounded border ${sizeCls} ${toneCls}`}>
-      <Icon className="w-3 h-3" /> 원가 견적
-    </button>
-  );
-};
-
 // 목록 줄의 🗑 (영구 삭제 — 복구 불가, 보관만 하려면 Drop) — 개발 의뢰·설계서 공통
 //  PC 표는 아이콘만 (sm), 모바일 카드는 '삭제' 글자까지 (md)
 const RowDeleteButton = ({ onClick, title, size = 'sm' }) => (size === 'md' ? (
@@ -212,7 +189,7 @@ const EztexRegister = ({ sheet, onSubmit, size = 'sm' }) => {
  * 개발/설계 현황 — 리스트형 대시보드
  * - 개발 의뢰 현황 한 표 (대표님 요청 2026-10-10 — 예전 '설계서 진행 현황' 표를 합침). 한 줄 = 개발 건 하나 (위 row 설명)
  *   · 의뢰: 의뢰 접수 → 분석 → 대기 → 개발 확정 → [설계 시작]
- *   · [원가 견적] 예상 스펙으로 원가·판매가 계산 → 저장 / [견적서 만들기] (대표님 요청 2026-10-06 — 가격 보고 개발 여부를 정하는 바이어)
+ *   · ([원가 견적] — 예상 스펙으로 원가·판매가 계산 — 은 2026-11-29 대표님 요청으로 없앰. 저장된 costQuote 는 의뢰 문서에 그대로 남음)
  *   · 설계서가 있는 줄: 설계서 단계 · [설계서 열기] · EZ-TEX O/D NO. [등록] → '샘플 진행' + 생산 현황 샘플 오더 → 이 표에서 빠짐
  *     (useDesignSheet.registerEztexOrderNo). 번호만 있고 오더가 없는 예전 설계서는 [생산 현황에 올리기]
  *   · [Drop] 의뢰 줄 = 사유와 같이 (설계서가 있으면 설계서도 같이 Drop — 대표님 결정) / 자체개발 줄 = 설계서 Drop (보관함, 복원 가능)
@@ -233,16 +210,8 @@ export const DevStatusPage = ({
   setIsDesignSheetModalOpen,
   partners = [], savePartner, deletePartner, makeEmptyPartner,   // 거래처 선택
   getBlankDevInput,   // 새 의뢰의 빈 양식 (저장 안 한 변경 확인 기준)
-  // ── 원가 견적 (개발 의뢰) ──
-  savedQuotes = [],                       // 견적서 목록 — 이 의뢰로 만든 견적서·목록 배지
-  yarnSelectOptions = [], yarnLibrary = [],
-  costSettings = null, onOpenCostSettings,
-  exchangeRates = null,                   // 공통 환율 두 칸 { domestic, export } — 원가 견적 창이 고른 시장의 환율을 씀
-  calculateCost, createQuoteItem,         // 원단과 같은 원가 엔진 · 견적서 품목 계산
-  saveDevCostQuote,                       // (devReqId, costQuote, user) => 저장한 costQuote | false
   dropDevWithSheet,                       // (devReqId, sheetId|null, reason, memo) => boolean — 의뢰 Drop (설계서가 있으면 같이, App)
   restoreFromDrop,                        // (sheetId) => 설계서 복원 — 보관함에서 같이 Drop된 의뢰를 복원할 때 설계서까지
-  onStartQuoteFromDev,                    // (원가 견적을 붙인 의뢰) => 견적서 화면으로
   // ── 샘플 진행 = 생산 현황 (대표님 요청 2026-10-10) ──
   registerEztexOrderNo,                   // (sheetId, 번호) → 저장 + '샘플 진행' + 생산 현황 샘플 오더
   productionOrders = [],                  // 생산 현황 오더 — 샘플 오더가 생긴 설계서는 이 표에서 빠짐
@@ -256,7 +225,6 @@ export const DevStatusPage = ({
   const knitCfg = knitConfig || resolveKnitConfig(null);
   const knitAlarmOf = (sheet) => (sheet ? sheetKnitAlarm(sheet.knitting, knitFactories, knitCfg) : '');
   const [showDevModal, setShowDevModal] = useState(false);
-  const [costQuoteDevId, setCostQuoteDevId] = useState(null); // 원가 견적 창을 연 의뢰 id
   const [dropTargetId, setDropTargetId] = useState(null);     // Drop 사유 창을 연 의뢰 id
   // 의뢰 등록/수정 창 — 닫기(X·취소·배경) 때 저장 안 한 변경이 있으면 '저장할까요?' (원단 편집과 같음)
   const [devLeavePending, setDevLeavePending] = useState(false);
@@ -302,24 +270,17 @@ export const DevStatusPage = ({
     return map;
   }, [productionOrders]);
 
-  // 의뢰별 견적서 { 의뢰 id → 그 의뢰로 만든 견적서[] (최근 순) } — 목록 배지·✔ 버튼·삭제 확인이 같이 씀
-  //  견적서가 바뀔 때만 한 번 만듦 (예전엔 줄마다·PC/모바일마다 전체 견적을 다시 훑었음 — 검색할 때마다)
-  const devQuoteIndex = useMemo(() => indexDevQuotes(savedQuotes), [savedQuotes]);
-  const quotesOfDev = (devReqId) => devQuoteIndex.get(String(devReqId)) || [];
-
   // 의뢰 수정 모달에서 삭제 (성공 시에만 모달 닫기 — 가드에 막히면 유지)
-  //  이 의뢰로 만든 견적서가 있으면 확인 창에 같이 알려 줌
   const handleModalDelete = async () => {
     if (!editingDevId || !handleDeleteDevRequest) return;
-    const ok = await handleDeleteDevRequest(editingDevId, { linkedQuoteCount: quotesOfDev(editingDevId).length });
+    const ok = await handleDeleteDevRequest(editingDevId);
     if (ok) setShowDevModal(false);
   };
 
   // 목록 줄의 [삭제] — 수정 창의 삭제와 같은 규칙 (설계서가 연결된 의뢰는 막힘, 복구 불가 확인)
   const handleRowDelete = async (devReq) => {
     if (!handleDeleteDevRequest) return;
-    const ok = await handleDeleteDevRequest(devReq.id, { linkedQuoteCount: quotesOfDev(devReq.id).length });
-    if (ok && costQuoteDevId === devReq.id) setCostQuoteDevId(null);
+    await handleDeleteDevRequest(devReq.id);
   };
 
   // '의뢰 연결' 후보: 아직 진행중 설계서에 연결되지 않은 (Drop 제외) 의뢰
@@ -429,12 +390,6 @@ export const DevStatusPage = ({
     [designSheets]
   );
   const archiveCount = rejectedDevReqs.length + inProductionDevs.length + articledSheets.length;
-
-  // 의뢰 줄마다 원가 견적 배지 ('견적'/'예상' · ⚠) — PC 표·모바일 카드가 같이 쓰므로 한 번만 계산
-  const devQuoteBadges = useMemo(
-    () => new Map(workRows.filter(r => r.dev).map(r => [r.dev.id, getDevQuoteBadge(r.dev, devQuoteIndex.get(String(r.dev.id)) || [])])),
-    [workRows, devQuoteIndex]
-  );
 
   // 요약 메트릭 (표의 개발 건 기준)
   //  지연 · 임박은 샘플 진행(생산 현황) 줄도 같이 셈 (2026-11-24). 담당자를 고르면 그 담당자 것만
@@ -657,8 +612,6 @@ export const DevStatusPage = ({
       updateDevStatus(devReq.id, 'rejected');
     }
   };
-  // 원가 견적 창 — 열린 의뢰는 최신 목록에서 다시 찾음 (저장하면 목록 값이 바뀜)
-  const costQuoteDev = costQuoteDevId ? (devRequests || []).find(d => d.id === costQuoteDevId) : null;
   const dropTargetDev = dropTargetId ? (devRequests || []).find(d => d.id === dropTargetId) : null;
   // Drop 하려는 의뢰가 쓰고 있는 설계서 (이 표에 있는 것 — 생산 현황으로 간 것·아이템화는 아님)
   const dropTargetSheet = dropTargetDev ? workRows.find(r => r.dev?.id === dropTargetDev.id)?.sheet || null : null;
@@ -935,7 +888,6 @@ export const DevStatusPage = ({
                       const enteredIso = rowEnteredAt(row);
                       const stageEntry = formatStageEntry(enteredIso);
                       const enteredDays = daysSince(enteredIso);
-                      const quoteBadge = d ? devQuoteBadges.get(d.id) : null;
                       const nextAction = d && !s ? nextStatusAction(d.status) : null;
                       return (
                         <tr key={row.key} className={`border-b border-slate-100 hover:bg-slate-50/50 transition-colors ${rowBg(urgency)}`}>
@@ -954,10 +906,9 @@ export const DevStatusPage = ({
                               </div>
                             )}
                             {knitAlarmOf(s) && <div className="mt-0.5"><span title={knitAlarmOf(s)} className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</span></div>}
-                            {(stageEntry || quoteBadge || labdipSummaryOf(row)) && (
+                            {(stageEntry || labdipSummaryOf(row)) && (
                               <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                                 {stageEntry && <span className="text-[9px] text-slate-400 font-medium">📅 {stageEntry}</span>}
-                                <DevQuoteBadge badge={quoteBadge} />
                                 <LabdipChip summary={labdipSummaryOf(row)} />
                               </div>
                             )}
@@ -1031,9 +982,6 @@ export const DevStatusPage = ({
                                   title={`다음 단계: ${nextAction.label}`}>
                                   <ArrowRight className="w-3 h-3"/> {nextAction.label}
                                 </button>
-                              )}
-                              {d && saveDevCostQuote && (
-                                <CostQuoteButton devReq={d} quoteCount={quotesOfDev(d.id).length} onClick={() => setCostQuoteDevId(d.id)} />
                               )}
                               {d && (
                                 <div className="relative">
@@ -1115,7 +1063,6 @@ export const DevStatusPage = ({
                   const days = daysSince(rowUpdatedAt(row));
                   const db = deadlineBadge(rowDeadline(row));
                   const nextAction = d && !s ? nextStatusAction(d.status) : null;
-                  const quoteBadge = d ? devQuoteBadges.get(d.id) : null;
                   return (
                     <div key={row.key} className="bg-white rounded-lg border border-slate-200 p-3 shadow-sm">
                       <div className="flex items-center justify-between mb-1.5">
@@ -1133,7 +1080,7 @@ export const DevStatusPage = ({
                       )}
                       {knitAlarmOf(s) && <p className="mb-0.5"><span title={knitAlarmOf(s)} className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</span></p>}
                       <p className="text-[11px] text-slate-500 mb-2"><RowBuyer row={row} /></p>
-                      {(quoteBadge || labdipSummaryOf(row)) && <div className="mb-2 flex flex-wrap gap-1.5"><DevQuoteBadge badge={quoteBadge} /><LabdipChip summary={labdipSummaryOf(row)} /></div>}
+                      {labdipSummaryOf(row) && <div className="mb-2 flex flex-wrap gap-1.5"><LabdipChip summary={labdipSummaryOf(row)} /></div>}
                       <div className="mb-2 flex items-center gap-2 flex-wrap">
                         <PendingProgressBar stageKey={s ? s.stage : devStageKey(d)} />
                         {db && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>}
@@ -1183,9 +1130,6 @@ export const DevStatusPage = ({
                           <button onClick={() => { markMove(row); updateDevStatus(d.id, nextAction.next); }} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded">
                             <ArrowRight className="w-3 h-3"/> {nextAction.label}
                           </button>
-                        )}
-                        {d && saveDevCostQuote && (
-                          <CostQuoteButton size="md" devReq={d} quoteCount={quotesOfDev(d.id).length} onClick={() => setCostQuoteDevId(d.id)} />
                         )}
                         {d && (
                           <div className="relative">
@@ -1300,30 +1244,10 @@ export const DevStatusPage = ({
           onKeepEditing={() => setDevLeavePending(false)}
         />
 
-        {/* 원가 견적 창 — 예상 스펙으로 원가·판매가 계산, 저장 / 견적서 만들기 */}
-        {costQuoteDev && (
-          <DevCostQuoteModal
-            key={costQuoteDev.id}
-            devReq={costQuoteDev}
-            onClose={() => setCostQuoteDevId(null)}
-            linkedQuotes={quotesOfDev(costQuoteDev.id)}
-            yarnSelectOptions={yarnSelectOptions}
-            yarnLibrary={yarnLibrary}
-            costSettings={costSettings}
-            onOpenCostSettings={onOpenCostSettings}
-            exchangeRates={exchangeRates}
-            calculateCost={calculateCost}
-            createQuoteItem={createQuoteItem}
-            onSave={(costQuote) => saveDevCostQuote(costQuoteDev.id, costQuote, user)}
-            onStartQuote={onStartQuoteFromDev}
-          />
-        )}
-
         {/* Drop 사유 창 — 설계서까지 쓴 의뢰면 설계서도 같이 Drop 된다는 안내 */}
         {dropTargetDev && (
           <DevDropModal
             devReq={dropTargetDev}
-            quoteInfo={getDevQuoteBadge(dropTargetDev, quotesOfDev(dropTargetDev.id))}
             sheet={dropTargetSheet}
             onClose={() => setDropTargetId(null)}
             onConfirm={confirmDrop}
@@ -1361,7 +1285,6 @@ export const DevStatusPage = ({
             articledSheets={articledSheets}
             designSheets={designSheets}
             devRequests={devRequests}
-            savedQuotes={savedQuotes}
             updateDevStatus={updateDevStatus}
             restoreSheet={restoreFromDrop}
             handleEditSheet={handleEditSheet}
