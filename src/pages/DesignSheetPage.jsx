@@ -843,7 +843,7 @@ export const DesignSheetPage = ({
             <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeRollKg || ''} onChange={e => handleSectionChange('knitting', 'greigeRollKg', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[10px] text-slate-400 shrink-0">kg</span></div>
           </SpecCell>
           <Th span={2}>편직 특이사항</Th>
-          <SpecCell {...specProps('knitting.remarks', 10, '!border-r-0')}><TTextarea value={sheetInput.knitting?.remarks || ''} onChange={e => handleSectionChange('knitting', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 메모 (두 줄 이상 입력 가능)..." className="pr-5" /></SpecCell>
+          <SpecCell {...specProps('knitting.remarks', 10, '!border-r-0')}><TTextarea value={sheetInput.knitting?.remarks || ''} onChange={e => handleSectionChange('knitting', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 메모 (두 줄 이상 입력 가능)..." className="pr-5 !min-h-[80px]" /></SpecCell>
         </div>
 
         {/* 편직 조직도 구조표 */}
@@ -968,8 +968,8 @@ export const DesignSheetPage = ({
           <Th span={1}>후가공 방법</Th>
           <SpecCell {...specProps('finishing.method', 3)}><TInput value={sheetInput.finishing?.method || ''} onChange={e => handleSectionChange('finishing', 'method', e.target.value)} readOnly={isFullyLocked} placeholder="세부방법 기재" className="pr-5" /></SpecCell>
 
-          <Th span={1}>염가공 메모</Th>
-          <SpecCell {...specProps('dyeing.remarks', 7)}><TInput value={sheetInput.dyeing?.remarks || ''} onChange={e => handleSectionChange('dyeing', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 메모..." className="pr-5" /></SpecCell>
+          <Th span={1} className="break-keep">염가공 특이사항</Th>
+          <SpecCell {...specProps('dyeing.remarks', 7)}><TTextarea value={sheetInput.dyeing?.remarks || ''} onChange={e => handleSectionChange('dyeing', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 메모 (두 줄 이상 입력 가능)..." className="pr-5 !min-h-[80px]" /></SpecCell>
         </div>
 
         {/* =========================================== */}
