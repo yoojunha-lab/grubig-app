@@ -1,4 +1,5 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
+import { escXml, encodeCellText, attrsOf, resolvePath, relsPathOf, parseRels } from '../xlsxXml';
 
 // ============================================================
 // 바이어 양식 엑셀 채우기 (공통 — 대표님 결정 2026-11-30: 바이어 양식은 받을 때마다 Claude 와 하나씩 넣음)
@@ -7,50 +8,20 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 //  · 체크박스: 엑셀 '양식 컨트롤' 체크박스 — 번호(shapeId, 양식마다 칸 지도에 적어 둠)로 찾아
 //    ctrlProps(새 엑셀이 읽는 곳)와 VML(예전 엑셀 · 다른 프로그램이 읽는 곳) 두 곳에 같이 체크
 //  · 브라우저 기능을 안 써서 Node 에서도 돌아감 (양식 칸 지도 검사)
-//  · 헹거 스티커 엑셀(utils/hangerStickerExcel.js)과 같은 방식 — 그쪽은 시트를 여러 장 복사, 이쪽은 한 장 그대로 채움
+//  · 헹거 스티커 엑셀(utils/hangerStickerExcel.js)과 같은 방식 · 같은 XML 함수(utils/xlsxXml.js)
+//    — 그쪽은 시트를 여러 장 복사, 이쪽은 한 장 그대로 채움
 // ============================================================
 
-const escXml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const unescXml = (s) => String(s)
-  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-  .replace(/&amp;/g, '&');
-// XML 에 넣을 수 없는 글자(제어 문자 등) 빼기 — 탭 · 줄 바꿈은 둠 / 엑셀이 '_x0041_' 모양을 다른 글자로 읽는 것 막기
-const isXmlChar = (c) => c === 0x9 || c === 0xA || c === 0xD
-  || (c >= 0x20 && c <= 0xD7FF) || (c >= 0xE000 && c <= 0xFFFD) || c >= 0x10000;
-const cellText = (s) => Array.from(String(s ?? '').replace(/\r\n?/g, '\n'))
-  .filter(ch => isXmlChar(ch.codePointAt(0)))
-  .join('')
-  .replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_');
-
-const attrsOf = (s) => {
-  const out = {};
-  for (const m of String(s).matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)) out[m[1]] = unescXml(m[2]);
-  return out;
-};
-const dirOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
-const resolvePath = (fromFile, target) => {
-  if (target.startsWith('/')) return target.slice(1);
-  const parts = dirOf(fromFile).split('/').filter(Boolean);
-  for (const seg of target.split('/')) {
-    if (seg === '..') parts.pop();
-    else if (seg && seg !== '.') parts.push(seg);
-  }
-  return parts.join('/');
-};
-const relsPathOf = (file) => {
-  const dir = dirOf(file);
-  return `${dir ? `${dir}/` : ''}_rels/${file.slice(file.lastIndexOf('/') + 1)}.rels`;
-};
-const parseRels = (xml) => [...xml.matchAll(/<Relationship\b([^>]*?)\/?>/g)].map(m => attrsOf(m[1]));
-
 // 칸 하나 바꾸기 — <c r="C4" s="189"/> → <c r="C4" s="189" t="inlineStr"><is><t>…</t></is></c>
+//  칸 주소는 끝이 정확히 맞아야 함 ("C1" 이 "C18" 에 붙지 않게 — 따옴표까지)
 const setCell = (xml, ref, value) => {
+  if (!/^[A-Z]{1,3}\d{1,7}$/.test(ref)) throw new Error(`칸 주소가 이상해요: ${ref}`);
   const re = new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`);
   const m = re.exec(xml);
   if (!m) throw new Error(`양식에 ${ref} 칸이 없어요.`);
   const attrs = attrsOf(m[1]);
   const style = attrs.s !== undefined ? ` s="${escXml(attrs.s)}"` : '';
-  const t = cellText(value);
+  const t = encodeCellText(value);
   const space = /^\s|\s$|\n/.test(t) ? ' xml:space="preserve"' : '';
   const next = `<c r="${ref}"${style} t="inlineStr"><is><t${space}>${escXml(t)}</t></is></c>`;
   return xml.slice(0, m.index) + next + xml.slice(m.index + m[0].length);
@@ -64,20 +35,13 @@ const setCtrlChecked = (xml, on) => {
 const setVmlChecked = (vml, shapeId, on) => {
   const re = new RegExp(`<v:shape\\b[^>]*\\bid="_x0000_s${shapeId}"[\\s\\S]*?</v:shape>`);
   const m = re.exec(vml);
-  if (!m) return { vml, found: false };
+  if (!m) return vml;
   let shape = m[0].replace(/\s*<x:Checked>[^<]*<\/x:Checked>/g, '');
   if (on) shape = shape.replace(/(\s*)<\/x:ClientData>/, '$1 <x:Checked>1</x:Checked>$1</x:ClientData>');
-  return { vml: vml.slice(0, m.index) + shape + vml.slice(m.index + m[0].length), found: true };
+  return vml.slice(0, m.index) + shape + vml.slice(m.index + m[0].length);
 };
 
-/**
- * 양식의 체크박스 목록 (칸 지도 만들 때 · 검사할 때) — [{ shapeId, name, ctrlPath }]
- */
-export const listFormCheckboxes = (templateBytes) => {
-  const ctx = openTemplate(templateBytes);
-  return [...ctx.controls.entries()].map(([shapeId, c]) => ({ shapeId, ...c }));
-};
-
+// 양식 열기 — 첫 시트 · 체크박스 목록 · VML 위치
 const openTemplate = (templateBytes) => {
   let files;
   try {
@@ -116,6 +80,12 @@ const openTemplate = (templateBytes) => {
   return { files, sheetPath, sheetXml, controls, vmlPath };
 };
 
+/** 양식의 체크박스 목록 (칸 지도 만들 때 · 검사할 때) — [{ shapeId, name, ctrlPath }] */
+export const listFormCheckboxes = (templateBytes) => {
+  const ctx = openTemplate(templateBytes);
+  return [...ctx.controls.entries()].map(([shapeId, c]) => ({ shapeId, ...c }));
+};
+
 /**
  * 양식 엑셀 채우기
  * @param {Uint8Array|ArrayBuffer} templateBytes 양식 xlsx
@@ -140,7 +110,7 @@ export const fillXlsxForm = (templateBytes, { cells = {}, checks = [] } = {}) =>
   ctx.controls.forEach((c, shapeId) => {
     const on = want.has(shapeId);
     if (ctx.files[c.ctrlPath]) out[c.ctrlPath] = strToU8(setCtrlChecked(strFromU8(ctx.files[c.ctrlPath]), on));
-    if (vml != null) vml = setVmlChecked(vml, shapeId, on).vml;
+    if (vml != null) vml = setVmlChecked(vml, shapeId, on);
   });
   if (vml != null) out[ctx.vmlPath] = strToU8(vml);
 

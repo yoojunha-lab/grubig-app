@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { X, Save, Printer, FlaskConical, Wand2, Plus, Minus, FileSpreadsheet, RotateCcw } from 'lucide-react';
+import { X, Save, Printer, FlaskConical, Plus, Minus, FileSpreadsheet, RotateCcw } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { useGuardedModal } from '../../hooks/useGuardedModal';
-import { INPUT, LABEL, Chip, Section } from './RequestParts';
+import { INPUT, LABEL, Chip, Section, BlendFillButton } from './RequestParts';
 import { BuyerFormSections } from './BuyerFormSections';
 import {
   KOTITI_ITEM_GROUPS, STANDARDS, SPEEDS, RESULT_BY, KC_TARGETS, KC_ITEMS,
-  compositionOf, checkedItemCount, lastRequestOfBuyer, articleKey, fabricOfArticle, sampleKeysOf, requestTestCount,
+  compositionOf, checkedItemCount, lastRequestOfBuyer, articleKey, fabricOfArticle, fabricOfRecord, sampleKeysOf, requestTestCount, makeSample,
 } from '../../utils/testReportModel';
 import {
   FORM_KOTITI, FORM_OTHER, FORM_CHOICES, TEST_LABS, buyerFormOf, defaultFormOfBuyer, makeBuyerFormData, lastRequestOfForm, formIdOf,
@@ -34,8 +34,9 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
     samples: [{ key: 'A', colorId: '', colorName: '', verdict: '' }],
     request: { ...initial.request, sampleName: '', composition: '', items: {}, extraItems: [], fromLast: null },
   } : null));
-  //  양식을 직접 골랐는지 — 안 골랐으면 오더(바이어)를 바꿀 때 그 바이어 기본 양식으로 (저장된 의뢰는 양식을 안 바꿈)
-  const [formTouched, setFormTouched] = useState(!isNew);
+  //  양식을 직접 골랐는지 — 안 골랐으면 오더(바이어)를 바꿀 때 그 바이어 기본 양식으로
+  //  저장된 의뢰 · 재투입 의뢰(불합격 의뢰의 양식 그대로)는 양식을 저절로 안 바꿈 (리팩토링 · 디버깅 2026-11-30)
+  const [formTouched, setFormTouched] = useState(!isNew || !!initial.request?.retestOf);
   const rq = rec.request || {};
   const formId = formIdOf(rec);
   const form = buyerFormOf(formId);
@@ -43,8 +44,9 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
   const otherRecords = useMemo(() => records.filter(r => r.id !== rec.id), [records, rec.id]);
 
   //  저장할 때 — 고른 양식이 아닌 칸(다른 양식으로 바꿨다 돌아온 흔적)은 뺌
-  const tidy = (r) => (buyerFormOf(formIdOf(r)) ? r : { ...r, request: { ...r.request, buyerForm: null } });
-  const { doSave, requestClose, dialogProps } = useGuardedModal(rec, { initial: blankBase, onSave: (print = false) => onSave(tidy(rec), { print }), onClose });
+  //  '저장할까요?' 비교도 이 모양으로 (리팩토링 · 디버깅 2026-11-30 — 코오롱 → KOTITI 로 돌아오기만 해도 '저장할까요?'가 떴음)
+  const tidy = (r) => (!r || buyerFormOf(formIdOf(r)) ? r : { ...r, request: { ...r.request, buyerForm: null } });
+  const { doSave, requestClose, dialogProps } = useGuardedModal(tidy(rec), { initial: tidy(blankBase), onSave: (print = false) => onSave(tidy(rec), { print }), onClose });
 
   const setRq = (patch) => setRec(prev => ({ ...prev, request: { ...prev.request, ...patch } }));
   const setItem = (key, patch) => setRec(prev => {
@@ -55,8 +57,8 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
   });
 
   const order = useMemo(() => orders.find(o => o.id === rec.orderId) || null, [orders, rec.orderId]);
-  const fabric = useMemo(() => (rec.fabricId && fabrics.find(f => String(f.id) === String(rec.fabricId)))
-    || fabricOfArticle(fabrics, rec.articleNo), [fabrics, rec.fabricId, rec.articleNo]);
+  //  원단 — 고른 원단 → Article (양식 엑셀 받기와 같은 규칙 — fabricOfRecord)
+  const fabric = useMemo(() => fabricOfRecord(fabrics, { fabricId: rec.fabricId, articleNo: rec.articleNo }), [fabrics, rec.fabricId, rec.articleNo]);
   const blend = fabric ? compositionOf(fabric, yarnLibrary) : '';
   const orderOptions = useMemo(() => orders
     .filter(o => o.orderNumber)
@@ -67,6 +69,7 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
 
   // 양식 바꾸기 — 시료 칸 수를 넘는 시료는 빼고, 바이어 양식이면 그 양식 칸을 새로(전에 적은 게 있으면 그대로)
   //  재투입 의뢰면 새 양식 칸에도 '재검사' + 불합격 항목 체크
+  //  기타 바이어 양식은 양식 이름 · 시험기관이 비었으면 그 바이어 지난 기타 양식 그대로 (리팩토링 · 디버깅 2026-11-30 — 오더로 바뀔 때 비어 있었음)
   const applyForm = (prev, id) => {
     const k = sampleKeysOf(id);
     const bf = buyerFormOf(id);
@@ -74,6 +77,10 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
       const made = makeBuyerFormData(id, { records: otherRecords, articleNo: prev.articleNo });
       return prev.request.retestOf?.failed ? bf.retestPatch(made, prev.request.retestOf.failed) : made;
     };
+    const lastOther = id === FORM_OTHER && !String(prev.request.formName || '').trim() ? lastRequestOfForm(otherRecords, FORM_OTHER, prev.buyerName) : null;
+    const otherPatch = id !== FORM_OTHER ? {}
+      : lastOther ? { formName: lastOther.request.formName || '', lab: lastOther.request.lab || prev.request.lab || 'KOTITI' }
+        : { lab: prev.request.lab || 'KOTITI' };
     return {
       ...prev,
       samples: (prev.samples || []).slice(0, k.length),
@@ -81,6 +88,7 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
         ...prev.request,
         form: id,
         buyerForm: bf ? (prev.request.buyerForm?.id === id ? prev.request.buyerForm : fresh()) : prev.request.buyerForm,
+        ...otherPatch,
       },
     };
   };
@@ -97,9 +105,12 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
   //  시료명 · 조성섬유 · 바이어는 비었거나 앞 오더가 채운 값 그대로면 새 오더 값으로 — 직접 고친 글자는 그대로
   //  (리팩토링 · 디버깅 2026-11-30 — 예전엔 오더를 바꿔도 앞 오더의 시료명 · 조성섬유 · 바이어가 남아 의뢰서에 찍혔음)
   //  양식을 직접 안 골랐으면 새 바이어의 기본 양식으로 (코오롱 오더 → 코오롱스포츠 양식)
+  //  같은 오더를 다시 고르면 그대로 (리팩토링 · 디버깅 2026-11-30 — 예전엔 재투입 시료 · 시료 줄 칸이 오더 앞 컬러로 바뀌었음)
+  //  기타 바이어 양식 이름 · 시험기관도 앞 바이어 지난 값 그대로면 새 바이어 값으로
   const pickOrder = (id) => {
     const o = orders.find(x => x.id === id) || null;
     setRec(prev => {
+      if ((o?.id || null) === (prev.orderId || null)) return prev;
       const prevOrder = orders.find(x => x.id === prev.orderId) || null;
       const prevFab = fabricOfArticle(fabrics, prev.articleNo);
       const art = articleKey(o?.articleNo || prev.articleNo);
@@ -109,6 +120,11 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
       const curForm = formIdOf(prev);
       const nextForm = formTouched ? curForm : defaultFormOfBuyer(otherRecords, buyerName);
       const k = sampleKeysOf(nextForm);
+      // 기타 바이어 양식 — 양식 이름이 비었거나 앞 바이어 지난 양식 이름 그대로면 새 바이어 지난 값으로
+      const otherNow = curForm === FORM_OTHER && nextForm === FORM_OTHER && buyerName !== prev.buyerName
+        ? { before: lastRequestOfForm(otherRecords, FORM_OTHER, prev.buyerName), after: lastRequestOfForm(otherRecords, FORM_OTHER, buyerName) } : null;
+      const otherPatch = otherNow && auto(prev.request.formName, otherNow.before?.request?.formName)
+        ? { formName: otherNow.after?.request?.formName || '', lab: otherNow.after?.request?.lab || prev.request.lab } : {};
       const next = {
         ...prev,
         orderId: o?.id || null,
@@ -116,12 +132,13 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
         articleNo: art,
         fabricId: fab?.id || o?.linkedFabricId || null,
         buyerName,
-        samples: (o?.colors || []).slice(0, k.length).map((c, i) => ({ key: k[i], colorId: c.id, colorName: c.name || '', verdict: '' })),
+        samples: (o?.colors || []).slice(0, k.length).map((c, i) => makeSample(k[i], c)),
         request: {
           ...prev.request,
           sampleName: auto(prev.request.sampleName, prev.articleNo) ? art : prev.request.sampleName,
           composition: auto(prev.request.composition, prevFab ? compositionOf(prevFab, yarnLibrary) : '')
             ? (fab ? compositionOf(fab, yarnLibrary) : '') : prev.request.composition,
+          ...otherPatch,
         },
       };
       return nextForm !== curForm ? applyForm(next, nextForm) : next;
@@ -133,13 +150,7 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
     const on = (prev.samples || []).some(s => s.colorId === color.id);
     const ids = on ? prev.samples.filter(s => s.colorId !== color.id).map(s => s.colorId) : [...prev.samples.map(s => s.colorId), color.id];
     const picked = (order?.colors || []).filter(c => ids.includes(c.id)).slice(0, k.length);
-    return {
-      ...prev,
-      samples: picked.map((c, i) => {
-        const was = (prev.samples || []).find(s => s.colorId === c.id);
-        return { key: k[i], colorId: c.id, colorName: c.name || '', verdict: '', ...(was?.formRow ? { formRow: was.formRow } : {}) };
-      }),
-    };
+    return { ...prev, samples: picked.map((c, i) => makeSample(k[i], c, (prev.samples || []).find(s => s.colorId === c.id))) };
   });
   // 오더 없이 컬러를 직접 적기 — 양식 칸 수만큼, 끝쪽 빈 칸만 뺌 (중간 칸을 비워도 뒤 칸의 A~ 는 그대로)
   const setSampleName = (idx, name) => setRec(prev => {
@@ -159,11 +170,19 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
       fromLast: { id: lastOfBuyer.id, label: [lastOfBuyer.articleNo, l.requestDate].filter(Boolean).join(' · ') },
     });
   };
-  // 바이어 양식 — 그 양식 지난 의뢰 체크 · 결제업체 등 다시 불러오기
+  // 바이어 양식 — 그 양식 지난 의뢰의 체크를 다시 불러오기 (빈 결제업체 · 참조 · 코팅 · 부위도 지난 값으로)
+  //  지금 적어 둔 글자 칸 · 시료 줄('모든 줄' 포함)은 그대로, 재투입 의뢰면 '재검사' 체크도 다시 (리팩토링 · 디버깅 2026-11-30 — 예전엔 다 지워졌음)
   const loadLastForm = () => {
     if (!form || !lastOfForm) return;
-    if (!window.confirm(`${form.short} 양식 체크 · 칸을 '${lastOfForm.articleNo}' 의뢰(${lastOfForm.request?.requestDate || ''}) 그대로 바꿀까요?\n시료 줄 칸은 그대로예요.`)) return;
-    setRq({ buyerForm: form.makeData({ last: lastOfForm, articleNo: rec.articleNo }) });
+    if (!window.confirm(`${form.short} 양식 체크를 '${lastOfForm.articleNo}' 의뢰(${lastOfForm.request?.requestDate || ''}) 그대로 바꿀까요?\n적어 둔 글자 칸 · 시료 줄은 그대로예요.`)) return;
+    setRec(prev => {
+      const cur = prev.request.buyerForm || {};
+      const made = form.makeData({ last: lastOfForm, articleNo: prev.articleNo });
+      const keepFilled = (base, mine) => ({ ...(base || {}), ...Object.fromEntries(Object.entries(mine || {}).filter(([, v]) => String(v ?? '').trim())) });
+      const merged = { ...cur, id: form.id, checks: made.checks, fields: keepFilled(made.fields, cur.fields), common: keepFilled(made.common, cur.common) };
+      const next = prev.request.retestOf?.failed ? form.retestPatch(merged, prev.request.retestOf.failed) : merged;
+      return { ...prev, request: { ...prev.request, buyerForm: next } };
+    });
   };
 
   const groupsOf = (side) => KOTITI_ITEM_GROUPS.filter(g => g.side === side);
@@ -296,11 +315,7 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
                   <div className="col-span-2">
                     <label className={LABEL}>조성섬유</label>
                     <input value={rq.composition || ''} onChange={e => setRq({ composition: e.target.value })} placeholder="예: 87%Merino Wool 13%Nylon" className={INPUT} />
-                    {blend && blend !== rq.composition && (
-                      <button type="button" onClick={() => setRq({ composition: blend })} className="mt-1 text-[10px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded px-1.5 py-0.5 hover:bg-violet-100 inline-flex items-center gap-1">
-                        <Wand2 className="w-3 h-3" /> 섬유 혼용률로 채우기 → {blend}
-                      </button>
-                    )}
+                    <BlendFillButton blend={blend} value={rq.composition} onFill={v => setRq({ composition: v })} />
                     {fabric && !blend && <p className="mt-1 text-[10px] text-amber-700">아이템 원사의 섬유 조성을 몰라서 자동으로 못 채워요 — 원사 라이브러리에서 넣어 주세요</p>}
                   </div>
                 </div>

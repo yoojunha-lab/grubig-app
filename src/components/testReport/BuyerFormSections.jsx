@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Wand2, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
-import { INPUT, LABEL, Chip, Section } from './RequestParts';
+import { ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
+import { INPUT, LABEL, Chip, Section, BlendFillButton } from './RequestParts';
 import { toggleFormCheck } from '../../utils/buyerForms';
 
 // ============================================================
@@ -117,11 +117,7 @@ export const BuyerFormSections = ({ form, rec, setRec, ctx = {}, blend = '' }) =
           <div className="col-span-2">
             <label className={LABEL}>제시 혼용율</label>
             <input value={rq.composition || ''} onChange={e => setRec(prev => ({ ...prev, request: { ...prev.request, composition: e.target.value } }))} placeholder="예: 59%Merino Wool 37%Nylon 4%PU" className={INPUT} />
-            {blend && blend !== rq.composition && (
-              <button type="button" onClick={() => setRec(prev => ({ ...prev, request: { ...prev.request, composition: blend } }))} className="mt-1 text-[10px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded px-1.5 py-0.5 hover:bg-violet-100 inline-flex items-center gap-1">
-                <Wand2 className="w-3 h-3" /> 섬유 혼용률로 채우기 → {blend}
-              </button>
-            )}
+            <BlendFillButton blend={blend} value={rq.composition} onFill={v => setRec(prev => ({ ...prev, request: { ...prev.request, composition: v } }))} />
           </div>
           {fieldsOf('info').slice(1).map(fieldInput)}
         </div>

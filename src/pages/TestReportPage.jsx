@@ -10,9 +10,9 @@ import { sampleVerdicts } from '../utils/kotitiReport';
 import {
   makeBlankTestRecord, recordForUploadedReport, makeBlankReport, makeFdsDoc, fdsIdOf, worstResultsOf,
   groupRecordsByArticle, resolveTestSettings, articleKey, fabricOfArticle, byRecentRecord,
-  requestLinkColors, resultLinkVerdicts, requestTestCount, makeRetestRecord,
+  requestLinkColors, resultLinkVerdicts, requestTestCount, makeRetestRecord, retestSourcesForColors, fabricOfRecord,
 } from '../utils/testReportModel';
-import { FORM_KOTITI, buyerFormOf, formIdOf, formLabelOf } from '../utils/buyerForms';
+import { FORM_KOTITI, buyerFormOf, formIdOf, formLabelOf, labOfRecord } from '../utils/buyerForms';
 import { downloadBuyerForm } from '../utils/buyerForms/download';
 import { todayLocalISO, compareArticle } from '../utils/helpers';
 import { getTrackStatus } from '../utils/orderModel';
@@ -70,11 +70,10 @@ export const TestReportPage = ({
     const colors = (order?.colors || []).filter(c => ids.includes(c.id));
     const fabric = fabricOfArticle(fabrics, order?.articleNo);
     //  고른 컬러가 모두 지금 '불합격'이고 그 불합격 성적서가 있으면 → 재투입 의뢰 (불합격 항목만 — 2026-11-30)
+    //  컬러마다 다른 성적서에서 불합격했으면 그 성적서들을 모두 합침 (retestSourcesForColors — 리팩토링 · 디버깅 2026-11-30)
     const allFail = colors.length > 0 && colors.every(c => getTrackStatus(c, 'testReport') === 'fail');
-    const source = allFail ? records
-      .filter(r => r.status === 'received' && r.orderId === order?.id && (r.samples || []).some(s => s.verdict === 'fail' && ids.includes(s.colorId)))
-      .sort(byRecentRecord)[0] : null;
-    if (source) return { rec: makeRetestRecord({ source, orders, fabrics, yarnLibrary, records, user, colorIds: ids }), isNew: true };
+    const sources = allFail ? retestSourcesForColors(records, order?.id, ids) : [];
+    if (sources.length) return { rec: makeRetestRecord({ sources, orders, fabrics, yarnLibrary, records, user, colorIds: ids }), isNew: true };
     return { rec: makeBlankTestRecord({ order, colors, fabric, yarnLibrary, records, user }), isNew: true };
   });
   const [reviewModal, setReviewModal] = useState(null);   // { rec, isNew }
@@ -123,6 +122,8 @@ export const TestReportPage = ({
     received: records.filter(r => r.status === 'received').length,
     all: records.length,
   }), [records]);
+  //  이미 재투입 의뢰를 만든 성적서 (같은 불합격으로 두 번 만들지 않게 — 버튼을 흐리게)
+  const retestedIds = useMemo(() => new Set(records.flatMap(r => [r.request?.retestOf?.id, ...(r.request?.retestOf?.ids || [])]).filter(Boolean)), [records]);
   const list = useMemo(() => records
     .filter(r => (tab === 'all' ? true : tab === 'pending' ? r.status !== 'received' : r.status === 'received'))
     .filter(matches)
@@ -151,7 +152,7 @@ export const TestReportPage = ({
   //  바이어 양식 엑셀 받기 — 의뢰자 정보 · 원단(제시중량)
   const downloadForm = async (r) => {
     try {
-      await downloadBuyerForm(r, { settings, fabric: fabricOfArticle(fabrics, r.articleNo) });
+      await downloadBuyerForm(r, { settings, fabric: fabricOfRecord(fabrics, r) }); // 창과 같은 원단 (고른 원단 → Article)
     } catch (err) {
       showToast(`양식 엑셀을 만들지 못했어요: ${err?.message || err}`, 'error');
     }
@@ -323,11 +324,12 @@ export const TestReportPage = ({
                 const fid = r.request ? formIdOf(r) : null;
                 const testN = r.request ? requestTestCount(r) : null;
                 const hasFail = r.status === 'received' && (r.samples || []).some(s => s.verdict === 'fail');
+                const lab = r.request ? labOfRecord(r) : '';
                 return (
                   <tr key={r.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => openRecord(r)}>
                     <td className="px-3 py-2">
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${st.cls}`}>{st.label}</span>
-                      {fid && fid !== FORM_KOTITI && <div className="mt-1"><span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-indigo-200 bg-indigo-50 text-indigo-700 whitespace-nowrap" title={r.request?.lab ? `시험기관 ${r.request.lab}` : ''}>{formLabelOf(r)} 양식</span></div>}
+                      {fid && fid !== FORM_KOTITI && <div className="mt-1"><span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-indigo-200 bg-indigo-50 text-indigo-700 whitespace-nowrap" title={lab ? `시험기관 ${lab}` : ''}>{formLabelOf(r)} 양식</span></div>}
                       {r.request?.retestOf && <div className="mt-1"><span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 whitespace-nowrap">재투입</span></div>}
                     </td>
                     <td className="px-2 py-2">
@@ -346,12 +348,14 @@ export const TestReportPage = ({
                     </td>
                     <td className="px-2 py-2 whitespace-nowrap text-[11px] text-slate-600">
                       {r.request?.requestDate || '-'} → {r.report?.issuedDate || <span className={wait >= 7 ? 'text-amber-700 font-bold' : 'text-slate-400'}>{wait != null ? `${wait}일째` : '-'}</span>}
-                      <div className="text-[10px] text-slate-400">{r.status === 'received' ? `결과 ${r.report?.sections?.length || 0}개` : testN != null ? `시험 ${testN}개` : (r.request?.lab ? `${r.request.lab} 투입` : '')}</div>
+                      <div className="text-[10px] text-slate-400">{r.status === 'received' ? `결과 ${r.report?.sections?.length || 0}개` : [testN != null ? `시험 ${testN}개` : '', fid !== FORM_KOTITI && lab ? `${lab} 투입` : ''].filter(Boolean).join(' · ')}</div>
                     </td>
                     <td className="px-2 py-2 font-mono text-[11px] text-slate-600">{r.report?.reportNo || '-'}</td>
                     <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
-                        {hasFail && <button onClick={() => openRetest(r)} title="불합격 컬러 · 불합격 항목만으로 다시 의뢰" className="px-2 py-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded flex items-center gap-1 hover:bg-red-100"><RotateCcw className="w-3 h-3" /> 재투입</button>}
+                        {hasFail && (retestedIds.has(r.id)
+                          ? <button onClick={() => { if (window.confirm('이 성적서로 만든 재투입 의뢰가 이미 있어요. 하나 더 만들까요?')) openRetest(r); }} title="재투입 의뢰를 이미 만들었어요" className="px-2 py-1 text-[11px] font-bold text-slate-500 bg-slate-50 border border-slate-200 rounded flex items-center gap-1 hover:bg-slate-100"><RotateCcw className="w-3 h-3" /> 재투입함</button>
+                          : <button onClick={() => openRetest(r)} title="불합격 컬러 · 불합격 항목만으로 다시 의뢰" className="px-2 py-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded flex items-center gap-1 hover:bg-red-100"><RotateCcw className="w-3 h-3" /> 재투입</button>)}
                         {fid === FORM_KOTITI && <button onClick={() => startPrint('request', r)} title="KOTITI 의뢰서 인쇄" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><Printer className="w-4 h-4" /></button>}
                         {fid && buyerFormOf(fid) && <button onClick={() => downloadForm(r)} title={`${formLabelOf(r)} 양식 엑셀 받기`} className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded"><FileSpreadsheet className="w-4 h-4" /></button>}
                         {r.status !== 'received' && <button onClick={() => pickPdf(r)} disabled={reading} title="이 의뢰의 성적서 PDF 올리기" className="px-2 py-1 text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded flex items-center gap-1 disabled:opacity-50"><Upload className="w-3 h-3" /> 성적서</button>}

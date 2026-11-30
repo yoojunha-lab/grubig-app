@@ -128,6 +128,19 @@ export const compositionOf = (fabric, yarnLibrary) => fabricFiberBlend(fabric?.y
 /** 같은 바이어의 가장 최근 KOTITI 기본 양식 의뢰 (시험 항목 · 규격 · 발급 조건을 미리 체크할 때 — 재투입 의뢰는 빼고) */
 export const lastRequestOfBuyer = (records, buyerName) => lastRequestOfForm(records, FORM_KOTITI, buyerName);
 
+/** 기록의 원단(아이템) — 고른 원단(fabricId) → Article 로 (의뢰서 창 · 양식 엑셀이 같은 원단을 보게 — 리팩토링 2026-11-30) */
+export const fabricOfRecord = (fabrics, rec) => (rec?.fabricId && (fabrics || []).find(f => String(f.id) === String(rec.fabricId)))
+  || fabricOfArticle(fabrics, rec?.articleNo);
+
+/**
+ * 시료 한 칸 — 바이어 양식 시료 줄 칸(formRow)은 전 시료(같은 컬러)에서 그대로 가져감
+ *  (리팩토링 2026-11-30 — 시료를 만드는 곳이 다섯 군데라 두 곳에서 formRow 가 빠졌었음)
+ */
+export const makeSample = (key, color, prev = null) => ({
+  key, colorId: color?.id || '', colorName: str(color?.name), verdict: '',
+  ...(prev?.formRow ? { formRow: { ...prev.formRow } } : {}),
+});
+
 /**
  * 빈 의뢰 (+ 미리 채움) — order · colors(생산 현황 컬러) · fabric(원단) · buyerName · records(지난 의뢰)
  *  form: 투입 양식 (비우면 그 바이어가 지난번에 쓴 양식 → 코오롱 바이어면 코오롱스포츠 양식 → KOTITI 기본 — utils/buyerForms)
@@ -139,7 +152,7 @@ export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, 
   const lastOther = formId === FORM_OTHER ? lastRequestOfForm(records, FORM_OTHER, buyer) : null;
   const article = articleKey(articleNo || fabric?.article || order?.articleNo);
   const keys = sampleKeysOf(formId);
-  const samples = (colors || []).slice(0, keys.length).map((c, i) => ({ key: keys[i], colorId: c.id || '', colorName: str(c.name), verdict: '' }));
+  const samples = (colors || []).slice(0, keys.length).map((c, i) => makeSample(keys[i], c));
   return {
     id: uid('tr'),
     status: 'requested',
@@ -152,8 +165,10 @@ export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, 
     request: {
       form: formId,
       buyerForm: buyerFormOf(formId) ? makeBuyerFormData(formId, { records, articleNo: article }) : null,
-      formName: str(lastOther?.request?.formName),  // 기타 바이어 양식 — 양식 이름 · 시험기관 (같은 바이어 지난번 그대로)
-      lab: str(lastOther?.request?.lab) || 'KOTITI',
+      //  기타 바이어 양식만 — 양식 이름 · 시험기관 (같은 바이어 지난번 그대로). 바이어 양식의 시험기관은 그 양식 체크(분석의뢰처)
+      //  (리팩토링 · 디버깅 2026-11-30 — 예전엔 모든 의뢰에 'KOTITI' 가 남아 코오롱 FITI 의뢰도 목록에 'KOTITI' 로 보였음)
+      formName: formId === FORM_OTHER ? str(lastOther?.request?.formName) : '',
+      lab: formId === FORM_OTHER ? (str(lastOther?.request?.lab) || 'KOTITI') : '',
       requestDate: todayLocalISO(),
       sampleName: article,
       brandName: '',
@@ -306,11 +321,15 @@ export const recordForUploadedReport = ({ parsed, fileName, records = [], orders
     ? JSON.parse(JSON.stringify(pending))
     : { ...makeBlankTestRecord({ order, fabric, articleNo: article, buyerName: order?.customer || '', user }), request: null };
   // 시료: 성적서 시료(A · B …) 기준 — 의뢰 때 고른 컬러가 있으면 그 컬러, 없으면 이름으로 오더 컬러 찾기
+  //  바이어 양식 시료 줄 칸(formRow)은 그 시료 그대로 — 재투입할 때 제품 코드 · 자재코드가 따라가게 (리팩토링 · 디버깅 2026-11-30)
   base.samples = parsedSamples.map(ps => {
     const prev = (pending?.samples || []).find(s => s.key === ps.key);
     const colorId = prev?.colorId || matchColorId(ps.name, order);
     const color = (order?.colors || []).find(c => c.id === colorId);
-    return { key: ps.key, colorId: colorId || '', colorName: color?.name || prev?.colorName || ps.name, reportColor: ps.name, verdict: '' };
+    return {
+      key: ps.key, colorId: colorId || '', colorName: color?.name || prev?.colorName || ps.name, reportColor: ps.name, verdict: '',
+      ...(prev?.formRow ? { formRow: { ...prev.formRow } } : {}),
+    };
   });
   base.status = 'received';
   base.report = report;
@@ -383,13 +402,14 @@ export const resultLinkVerdicts = (before, after, isNew) => {
 // ── 재투입 (불합격 받은 컬러 다시 의뢰 — 2026-11-30) ──
 /**
  * 성적서에서 불합격 받은 항목 — sampleKeys: 그 시료들(비우면 전부) · SUMMARY 비고 '(B), (E)' 로 시료를 가림
+ *  allKeys: 성적서 시료 목록 — 비고의 이름이 목록에 없으면(못 읽은 시료) 모든 시료로 봄 (자동 판정 sampleVerdicts 와 같은 규칙)
  *  반환 [{ key, name }] (key = TEST_CATALOG key, 목록에 없는 항목은 'x_이름')
  */
-export const failedItemsOf = (report, sampleKeys = []) => {
+export const failedItemsOf = (report, sampleKeys = [], allKeys = null) => {
   const want = new Set(sampleKeys || []);
   const out = new Map();
   (report?.summary || []).filter(r => r.verdict === 'fail').forEach(r => {
-    const named = [...str(r.remark).matchAll(/\(([A-Z])\)/g)].map(m => m[1]);
+    const named = [...str(r.remark).matchAll(/\(([A-Z])\)/g)].map(m => m[1]).filter(k => !allKeys || allKeys.includes(k));
     if (want.size && named.length && !named.some(k => want.has(k))) return;
     const cat = catalogOf(r.name);
     const key = cat?.key || `x_${squash(r.name)}`;
@@ -399,25 +419,65 @@ export const failedItemsOf = (report, sampleKeys = []) => {
 };
 
 /**
- * 재투입 의뢰 — 받은 성적서(source)에서 불합격 컬러만 시료로, 불합격 항목만 시험으로
+ * 컬러마다 가장 최근 성적서의 판정 — 생산 현황에서 고른 컬러로 재투입할 때 쓸 성적서들 (최근 것부터)
+ *  고른 컬러가 모두 '불합격'인 성적서가 있을 때만 — 다른 성적서에서 불합격 받은 컬러도 같이 (리팩토링 · 디버깅 2026-11-30 —
+ *  예전엔 가장 최근 성적서 한 장만 봐서 다른 성적서에서 불합격한 컬러가 재투입에서 빠졌음)
+ *  반환: 성적서 기록 목록 (재투입할 수 없으면 [])
+ */
+export const retestSourcesForColors = (records, orderId, colorIds) => {
+  if (!orderId || !(colorIds || []).length) return [];
+  const received = (records || []).filter(r => r.status === 'received' && r.orderId === orderId).sort(byRecentRecord);
+  const sources = [];
+  for (const cid of colorIds) {
+    const src = received.find(r => (r.samples || []).some(s => s.colorId === cid && (s.verdict === 'pass' || s.verdict === 'fail')));
+    const verdict = src?.samples.find(s => s.colorId === cid && (s.verdict === 'pass' || s.verdict === 'fail'))?.verdict;
+    if (verdict !== 'fail') return [];
+    if (!sources.includes(src)) sources.push(src);
+  }
+  return sources.sort(byRecentRecord);
+};
+
+/**
+ * 재투입 의뢰 — 받은 성적서에서 불합격 컬러만 시료로, 불합격 항목만 시험으로
+ *  · source: 성적서 한 장 / sources: 여러 장(생산 현황에서 컬러를 골라 온 경우 — 맨 앞 = 가장 최근, 양식 · 조건은 이것 기준)
  *  · 양식은 그 의뢰 양식 그대로 (의뢰 없이 올린 성적서면 바이어 기본 양식)
  *  · KOTITI 기본: 불합격 항목만 체크(지난 의뢰의 시험 방법 · 시료수 그대로), 목록에 없는 항목은 '기타 항목' 줄 · 발급 조건은 지난 의뢰 그대로
  *  · 바이어 양식: 그 양식의 재투입 규칙(코오롱스포츠 — '재검사' + 불합격 항목 체크) · 시료 줄 칸(제품 코드 · 자재코드 …)은 지난 의뢰 그대로
  *  · 생산 현황은 저장할 때 그 컬러가 '재투입'으로 (applyTestRequestToOrder — 불합격 다음이면 재투입)
+ *  colorIds: 이 컬러들만 (생산 현황 컬러 창 [시험 의뢰서 만들기]로 들어온 경우 — 비우면 불합격 컬러 전부)
  */
-//  colorIds: 이 컬러들만 (생산 현황 컬러 창 [시험 의뢰서 만들기]로 들어온 경우 — 비우면 불합격 컬러 전부)
-export const makeRetestRecord = ({ source, orders = [], fabrics = [], yarnLibrary = [], records = [], user = null, colorIds = null }) => {
-  const order = (orders || []).find(o => o.id === source?.orderId) || null;
-  const failedSamples = (source?.samples || []).filter(s => s.verdict === 'fail' && (!colorIds || colorIds.includes(s.colorId)));
-  const picked = failedSamples.length ? failedSamples : (source?.samples || []);
+export const makeRetestRecord = ({ source = null, sources = null, orders = [], fabrics = [], yarnLibrary = [], records = [], user = null, colorIds = null }) => {
+  const list = (sources && sources.length ? sources : [source]).filter(Boolean);
+  const main = list[0] || null;
+  const order = (orders || []).find(o => o.id === main?.orderId) || null;
+  // 불합격 시료 — 성적서마다, 같은 컬러는 최근 성적서 것 하나만
+  const failedBySource = list.map(src => ({
+    src,
+    samples: (src.samples || []).filter(s => s.verdict === 'fail' && (!colorIds || colorIds.includes(s.colorId))),
+  }));
+  const seen = new Set();
+  const failedSamples = failedBySource.flatMap(({ samples }) => samples).filter(s => {
+    const k = s.colorId || `n:${s.colorName}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const picked = failedSamples.length ? failedSamples : (main?.samples || []);
   const colors = picked.map(s => (order?.colors || []).find(c => c.id === s.colorId) || { id: s.colorId || '', name: s.colorName || s.reportColor || '' });
-  const fabric = fabricOfArticle(fabrics, source?.articleNo);
-  const prevRq = source?.request || null;
-  const formId = prevRq ? formIdOf(source) : defaultFormOfBuyer(records, source?.buyerName || order?.customer);
-  const rec = makeBlankTestRecord({ order, colors, fabric, articleNo: source?.articleNo, buyerName: source?.buyerName, yarnLibrary, records, user, form: formId });
+  const fabric = fabricOfRecord(fabrics, main);
+  const prevRq = main?.request || null;
+  const formId = prevRq ? formIdOf(main) : defaultFormOfBuyer(records, main?.buyerName || order?.customer);
+  const rec = makeBlankTestRecord({ order, colors, fabric, articleNo: main?.articleNo, buyerName: main?.buyerName, yarnLibrary, records, user, form: formId });
   const rq = rec.request;
-  const failed = failedItemsOf(source?.report, failedSamples.map(s => s.key));
-  rq.retestOf = { id: source?.id || '', reportNo: str(source?.report?.reportNo), items: failed.map(f => f.name), failed }; // failed: 창에서 양식을 바꿀 때 재검사 체크 다시
+  // 불합격 항목 — 성적서마다 그 성적서의 불합격 시료로 가려서 합침
+  const failedMap = new Map();
+  failedBySource.forEach(({ src, samples }) => {
+    if (!samples.length) return;
+    failedItemsOf(src.report, samples.map(s => s.key), (src.samples || []).map(s => s.key)).forEach(f => { if (!failedMap.has(f.key)) failedMap.set(f.key, f); });
+  });
+  const failed = [...failedMap.values()];
+  const reportNos = list.map(src => str(src.report?.reportNo)).filter(Boolean);
+  rq.retestOf = { id: main?.id || '', ids: list.map(src => src.id).filter(Boolean), reportNo: reportNos.join(', '), items: failed.map(f => f.name), failed }; // failed: 창에서 양식을 바꿀 때 재검사 체크 다시
   rq.fromLast = null;
   if (prevRq?.composition) rq.composition = prevRq.composition;
 
@@ -425,7 +485,7 @@ export const makeRetestRecord = ({ source, orders = [], fabrics = [], yarnLibrar
   const kotitiKeys = new Set(KOTITI_ITEMS.map(it => it.key));
   rq.items = Object.fromEntries(failed.filter(f => kotitiKeys.has(f.key)).map(f => [f.key, { ...(prevRq?.items?.[f.key] || {}), on: true }]));
   rq.extraItems = failed.filter(f => !kotitiKeys.has(f.key)).map(f => f.name);
-  if (prevRq && formIdOf(source) === FORM_KOTITI) {
+  if (prevRq && formIdOf(main) === FORM_KOTITI) {
     ['standards', 'originals', 'kcItems'].forEach(k => { if (Array.isArray(prevRq[k])) rq[k] = [...prevRq[k]]; });
     ['speed', 'resultBy', 'kcTarget', 'conformity', 'brandName', 'styleNo'].forEach(k => { if (prevRq[k] != null) rq[k] = prevRq[k]; });
     rq.kolas = !!prevRq.kolas;
@@ -438,13 +498,12 @@ export const makeRetestRecord = ({ source, orders = [], fabrics = [], yarnLibrar
     rq.buyerForm = form.retestPatch(base, failed);
   }
   if (formId === FORM_OTHER && prevRq) { rq.formName = str(prevRq.formName); rq.lab = str(prevRq.lab) || rq.lab; }
-  // 시료 줄 칸(바이어 양식) — 같은 컬러의 지난 값
-  rec.samples = rec.samples.map(s => {
-    const prev = (source?.samples || []).find(p => (s.colorId ? p.colorId === s.colorId : p.colorName === s.colorName));
-    return prev?.formRow ? { ...s, formRow: { ...prev.formRow } } : s;
-  });
+  // 시료 줄 칸(바이어 양식) — 같은 컬러의 지난 값 (성적서를 올릴 때도 formRow 가 남음 — recordForUploadedReport)
+  const allPrev = list.flatMap(src => src.samples || []);
+  rec.samples = rec.samples.map(s => makeSample(s.key, { id: s.colorId, name: s.colorName },
+    allPrev.find(p => (s.colorId ? p.colorId === s.colorId : p.colorName === s.colorName))));
   const colorText = colors.map(c => c.name).filter(Boolean).join(', ');
-  rec.memo = [`재투입 — ${str(source?.report?.reportNo) || '성적서'} 불합격${colorText ? ` (${colorText})` : ''}`, failed.length ? `불합격 항목: ${failed.map(f => f.name).join(', ')}` : '']
+  rec.memo = [`재투입 — ${reportNos.join(', ') || '성적서'} 불합격${colorText ? ` (${colorText})` : ''}`, failed.length ? `불합격 항목: ${failed.map(f => f.name).join(', ')}` : '']
     .filter(Boolean).join('\n');
   return rec;
 };

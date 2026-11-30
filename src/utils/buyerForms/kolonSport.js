@@ -184,6 +184,7 @@ export const KOLON_SPORT_FORM = {
     const checks = new Set(data?.checks || []);
     const inGroup = (g) => GROUPS.find(x => x.key === g).items.some(it => checks.has(it.key));
     if (!inGroup('lab')) return '분석의뢰처(KOTITI · FITI · KATRI · OTHER)를 골라 주세요.';
+    if (checks.has('lab:other') && !str(data?.fields?.otherLab).trim()) return 'OTHER 의뢰처 이름을 적어 주세요.';
     if (!GROUPS.filter(g => g.test).some(g => inGroup(g.key))) return '시험을 하나 이상 골라 주세요 — 원단 이화학 · 재검사 · 기능성 · KC ….';
     if (checks.has('inspect:retest') && !inGroup('retest')) return '재검사 항목(불합격 받은 항목)을 골라 주세요.';
     return '';
@@ -192,8 +193,9 @@ export const KOLON_SPORT_FORM = {
   /**
    * 재투입 — 불합격 항목(성적서 항목 key) → '재검사' + 재검사 항목 체크
    *  · 발급 조건 · 세탁 방법 · 품종 · 선택은 지난 의뢰 그대로, 시험(검사 구분 · 기능성 · KC · 유해물질 · GB)은 불합격 항목만
-   *  · 기능성 불합격(건조속도 · 흡수속도 · 자외선 · 투습도)은 지난 의뢰에서 체크했던 품종 칸만 다시
-   *  · 양식에 없는 항목은 '기타' 칸 글자로
+   *  · 기능성 불합격(건조속도 · 흡수속도 · 자외선 · 투습도)은 지난 의뢰에서 체크했던 품종 칸만 다시 ('전체'를 체크했던 칸이면 그 항목)
+   *  · 양식에 없는 항목은 '기타' 칸 글자로 — 다시 할 시험이 하나도 안 남으면(파열강도 · 스낵성만 불합격 등) 지난 검사 구분 그대로
+   *    (리팩토링 · 디버깅 2026-11-30 — 예전엔 '전체' 칸의 건조속도가 '양식에 없는 항목'으로 가고, 양식에 없는 항목만이면 저장이 막혔음)
    */
   retestPatch: (data, failed = []) => {
     const before = data?.checks || [];
@@ -202,15 +204,21 @@ export const KOLON_SPORT_FORM = {
     const mapped = [...new Set(failed.map(f => RETEST_OF_CATALOG[f.key]).filter(Boolean))];
     const chem = mapped.filter(k => k.startsWith('retest:'));
     const kc = mapped.filter(k => !k.startsWith('retest:'));
+    // 기능성 — 지난번에 체크한 품종 칸(그 항목 또는 '전체')에서 그 항목만
     const funcWant = new Set(failed.map(f => FUNC_OF_CATALOG[f.key]).filter(Boolean));
-    const func = before.filter(k => GROUP_OF_KEY.get(k)?.section === 'func' && funcWant.has(k.split(':')[1]));
+    const funcGroups = [...new Set(before.map(k => GROUP_OF_KEY.get(k)).filter(g => g?.section === 'func'))];
+    const func = funcGroups.flatMap(g => g.items
+      .filter(it => funcWant.has(it.key.split(':')[1]) && (before.includes(it.key) || before.includes(`${g.key}:all`)))
+      .map(it => it.key));
     const funcDone = new Set(func.map(k => k.split(':')[1]));
     const unmapped = failed.filter(f => !RETEST_OF_CATALOG[f.key] && !funcDone.has(FUNC_OF_CATALOG[f.key])).map(f => f.name);
     const note = unmapped.length ? `${RETEST_NOTE}${unmapped.join(', ')}` : '';
     const oldNote = str(data?.fields?.note).split(' / ').filter(s => s.trim() && !s.startsWith(RETEST_NOTE)).join(' / '); // 지난 재투입 글자는 빼고
+    const tests = [...(chem.length ? ['inspect:retest', ...chem] : []), ...kc, ...func];
+    const fallback = tests.length ? [] : before.filter(k => k.startsWith('inspect:') && k !== 'inspect:retest');
     return {
       ...data,
-      checks: [...keep, ...(chem.length ? ['inspect:retest', ...chem] : []), ...kc, ...func],
+      checks: [...keep, ...tests, ...(fallback.length ? fallback : (tests.length ? [] : ['inspect:fabric']))],
       fields: { ...(data?.fields || {}), note: [note, oldNote].filter(Boolean).join(' / ') },
     };
   },
@@ -237,7 +245,9 @@ export const KOLON_SPORT_FORM = {
     if (str(f.otherLab).trim() && (data.checks || []).includes('lab:other')) {
       cells.L14 = [`의뢰처: ${str(f.otherLab).trim()}`, cells.L14].filter(Boolean).join(' / ');
     }
-    (rec?.samples || []).slice(0, MAX_SAMPLES).forEach((s, i) => {
+    //  컬러도 그 줄 칸도 없는 빈 시료는 빼고 위에서부터 (리팩토링 · 디버깅 2026-11-30 — 예전엔 빈 시료 줄에 자재명만 찍혔음)
+    const rows = (rec?.samples || []).filter(s => str(s.colorName).trim() || Object.values(s.formRow || {}).some(v => str(v).trim()));
+    rows.slice(0, MAX_SAMPLES).forEach((s, i) => {
       const row = FIRST_ROW + i;
       ROW_FIELDS.forEach(d => {
         const v = d.fromSample ? str(s.colorName)

@@ -5,7 +5,7 @@ import { TrackEditor } from '../common/TrackEditor';
 import { SkipBar, SkippedPopover } from '../common/SkipBar';
 import { usePopoverSave } from '../common/usePopoverSave';
 import { BRAND_CONFIRM_STATUSES, TEST_REPORT_STATUSES } from '../../../constants/production';
-import { createStatusEvent, isConfirmSkipped } from '../../../utils/orderModel';
+import { createStatusEvent, isConfirmSkipped, getTrackStatus } from '../../../utils/orderModel';
 import { shortDate, todayYmd } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -187,12 +187,15 @@ export const ConfirmPopover = ({ order, color, anchorRect = null, onClose, onSav
             <span className="text-xs font-extrabold text-slate-700">시험성적서</span>
             <span className="text-[10px] text-slate-400">{t.needed ? '이 컬러는 시험성적서를 받아요' : '필요한 컬러만 체크'}</span>
           </label>
-          {/* 생산 ▾ 시험성적서로 — 이 오더 · 컬러로 KOTITI 시험 의뢰서 (2026-11-29). 저장 안 한 변경이 있으면 먼저 물음 */}
+          {/* 생산 ▾ 시험성적서로 — 이 오더 · 컬러로 시험 의뢰서 (2026-11-29). 저장 안 한 변경이 있으면 먼저 물음
+              양식은 바이어 기본 양식(KOTITI · 코오롱스포츠 …) · 지금 '불합격'이면 불합격 항목만으로 재투입 의뢰 (2026-11-30) */}
           {onMakeTestRequest && (
             <button type="button"
               onClick={() => { if (isDirty && !window.confirm('이 창에서 고친 내용은 저장하지 않고 시험 의뢰서로 넘어갈까요?')) return; onMakeTestRequest(); }}
               className="w-full px-2 py-1.5 rounded-lg border border-fuchsia-300 bg-white text-[11px] font-bold text-fuchsia-700 hover:bg-fuchsia-50">
-              시험 의뢰서 만들기 (KOTITI) → 저장하면 '발행중'
+              {getTrackStatus(color, 'testReport') === 'fail'
+                ? '재투입 의뢰서 만들기 → 저장하면 \'재투입\''
+                : '시험 의뢰서 만들기 → 저장하면 \'발행중\''}
             </button>
           )}
           {t.needed ? (
