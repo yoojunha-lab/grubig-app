@@ -3,7 +3,7 @@ import { DESIGN_STAGES, DEV_DROP_REASONS } from '../../constants/common';
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../../constants/costing';
 import { makeInitialCostFields } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
-import { todayLocalISO, yarnNameById } from '../../utils/helpers';
+import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange } from '../../utils/sheetHistory';
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 import { specFieldChanges, isReasonField } from '../../utils/sheetFieldLog';
@@ -81,6 +81,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   //  적다가 [취소]한 사유 — 다시 저장할 때 그대로 채워 둠 (설계서가 바뀌면 버림, 저장되면 지움)
   const reasonDraftRef = useRef({ sheetId: null, reasons: {} });
   const askSpecReasons = (sheetId, changes, firsts) => new Promise(resolve => {
+    // 앞서 띄운 창이 답 없이 남아 있으면 그 저장은 취소로 끝냄 (저장 두 번 누름 — 예전 창을 기다리다 저장이 영영 막히지 않게)
+    if (reasonResolveRef.current) reasonResolveRef.current(null);
     reasonResolveRef.current = resolve;
     const drafts = reasonDraftRef.current.sheetId === sheetId ? reasonDraftRef.current.reasons : {};
     setSpecReasonAsk({ id: Date.now(), changes, firsts, drafts });
@@ -752,16 +754,14 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
     // [칸 사유 — 대표님 요청 2026-11-30] 저장돼 있던 스펙 칸을 바꿨으면 칸마다 사유를 받아야 저장 (빈 칸에 처음 쓴 건 사유 없이)
     //  [취소]면 저장하지 않고 설계서 창 그대로 (적던 사유는 다음 저장 때 다시 채워 둠)
-    const editorName = user?.displayName || user?.email || '';
+    const editorName = editorNameOf(user);
     const specChanges = (!isNew && existing) ? specFieldChanges(existing, finalInput, { yarnName: yarnNameOfId }) : [];
     const reasonChanges = specChanges.filter(c => !c.first);
     let specReasons = {};
     if (reasonChanges.length) {
-      if (reasonResolveRef.current) return null; // 사유 창이 이미 떠 있음 (저장 두 번 누름)
       const answer = await askSpecReasons(editingSheetId, reasonChanges, specChanges.filter(c => c.first));
       if (!answer) return null;
-      specReasons = answer;
-      reasonDraftRef.current = { sheetId: editingSheetId, reasons: { ...answer } };
+      specReasons = answer; // (적은 사유는 answerSpecReasons 가 저장될 때까지 남겨 둠 — 아래 확인에서 멈춰도 다시 채움)
     }
 
     // [신규] stageEnteredAt: 신규는 현재 stage로 초기화, 기존은 보존
@@ -871,10 +871,11 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         }
       });
       // (원사 · 비율 · 조직도 피더 줄은 2026-11-30부터 ① 스펙 칸 — 칸마다 사유. 예전 이력의 'knitting.feeders' 요약 줄은 그대로 보임)
-      // 원가 · 번호 칸이 바뀌었는데 아래 사유 칸이 비었으면 한 번 물음 (예전엔 아무것도 안 바꿔도 물었음)
-      if (Object.keys(changedFields).length > 0 && !String(finalInput.changeReason || '').trim()) {
-        const names = Object.keys(changedFields).map(fieldLabel).join(', ');
-        if (!window.confirm(`원가 · 번호 칸이 바뀌었어요 (${names}).\n아래 '원가 · 번호 칸 변경 사유'가 비어 있어요.\n\n사유 없이 저장할까요?`)) {
+      // 원가 칸이 바뀌었는데 아래 사유 칸이 비었으면 한 번 물음 (예전엔 아무것도 안 바꿔도 물었음)
+      //  번호 칸(EZ-TEX · Article · 개발번호) · 납기는 등록 · 연장 같은 일의 순서라 묻지 않음 (적었으면 같이 남음)
+      const costKeys = Object.keys(changedFields).filter(k => k.startsWith('costInput.'));
+      if (costKeys.length > 0 && !String(finalInput.changeReason || '').trim()) {
+        if (!window.confirm(`원가 칸이 바뀌었어요 (${costKeys.map(fieldLabel).join(', ')}).\n아래 '원가 · 번호 칸 변경 사유'가 비어 있어요.\n\n사유 없이 저장할까요?`)) {
           return null;
         }
       }

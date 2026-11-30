@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Edit2, Trash2, History, RotateCcw } from 'lucide-react';
 import { num, roundUsd } from '../../utils/helpers';
 import { HistoryFieldLine, HistoryWho } from './HistoryFieldLine';
+import { historyReasonLabel } from './constants';
 import { STAGE_COLORS } from '../../constants/common';
 
 export const MobileSheetCard = ({
@@ -157,7 +158,7 @@ export const MobileSheetCard = ({
                           {new Date(entry.date).toLocaleString('ko-KR', { month: 'short', day: 'numeric' })}
                           <HistoryWho entry={entry} />
                         </p>
-                        {entry.reason && <p className="text-[9px] text-slate-600 bg-amber-50/50 px-1 py-0.5 rounded inline-block mb-1 italic">사유: {entry.reason}</p>}
+                        {entry.reason && <p className="text-[9px] text-slate-600 bg-amber-50/50 px-1 py-0.5 rounded inline-block mb-1 italic">{historyReasonLabel(entry)}: {entry.reason}</p>}
                         <div className="space-y-0.5">
                            {Object.entries(entry.fields || {}).map(([fieldKey, oldValue]) => (
                              <HistoryFieldLine key={fieldKey} fieldKey={fieldKey} oldValue={oldValue} entry={entry} size="xs" />

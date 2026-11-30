@@ -25,6 +25,7 @@ const KIND_CHIP = {
   first: { text: '처음 씀', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   legacy: { text: '처음 값', cls: 'bg-slate-50 text-slate-500 border-slate-200' },
   change: { text: '바꿈', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  refill: { text: '다시 씀', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   pending: { text: '저장 전', cls: 'bg-amber-50 text-amber-700 border-amber-300' },
 };
 
@@ -115,7 +116,7 @@ const Row = ({ it, many }) => {
         )}
       </div>
       <div className="mt-0.5 pl-0.5 break-all">
-        {it.kind === 'first' || it.kind === 'legacy'
+        {it.kind === 'first' || it.kind === 'legacy' || it.kind === 'refill'
           ? <span className="font-bold text-slate-800">{v(it.to)}</span>
           : (
             <>

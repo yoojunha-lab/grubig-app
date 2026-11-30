@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { clampNum, yarnNameById } from '../../utils/helpers';
+import { clampNum, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { calculateCostTiers, computeCostAtQty, resolveKnitKgRate, normalizeExtraCosts } from '../../utils/costModel';
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../../constants/costing';
 import { makeInitialCostFields } from '../../utils/costFields';
@@ -43,7 +43,7 @@ const clampField = (name, value) => {
 
 // costSettings: 원가 설정 (resolveCostSettings 결과 — 편직 정액·LOSS 구간·가공 유형·이화학·운임·외관검사)
 // exchangeRates: 화면 위 공통 환율 두 칸 { domestic: 내수 환율, export: 수출 환율 } (App에서 같은 값이면 같은 객체)
-export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes = [], costSettings = null) => {
+export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes = [], costSettings = null, user = null) => {
   const [editingFabricId, setEditingFabricId] = useState(null);
   const [expandedFabricId, setExpandedFabricId] = useState(null);
   const savingRef = useRef(false); // 저장 in-flight 가드 (빠른 더블클릭 중복 방지)
@@ -184,7 +184,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
           };
           // 설계서 변경 이력에도 남김 — '원단 관리에서 수정' (개발 고도화 3단계 2026-11-24, 예전엔 설계서 이력에 안 남았음)
           const yarnName = (yarnId) => yarnNameById(yarnLibrary, yarnId, (id) => `(지운 원사 ${id})`);
-          const entry = fabricSyncHistoryEntry({ before: linkedSheet, after: syncedSheet, yarnName, now: syncedSheet.updatedAt });
+          //  누가 고쳤는지도 (2026-11-30 — 설계서 칸 이력 🕘 에 '원단 관리에서 수정 · 누가')
+          const entry = fabricSyncHistoryEntry({ before: linkedSheet, after: syncedSheet, yarnName, by: editorNameOf(user), now: syncedSheet.updatedAt });
           if (entry) syncedSheet.changeHistory = [entry, ...(linkedSheet.changeHistory || [])];
           saveDocToCloud('designSheets', syncedSheet);
        }

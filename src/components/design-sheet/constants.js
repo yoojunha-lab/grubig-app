@@ -44,6 +44,12 @@ export const fieldLabel = (key) => {
   return y ? `원사${Number(y[1]) + 1}` : key;
 };
 
+/**
+ * 이력 한 건의 사유 한 줄 이름 — 칸마다 사유가 있는 새 이력(2026-11-30~)이면 그 한 줄은 원가 · 번호 칸 것
+ *  (스펙 칸 사유는 줄마다 HistoryFieldLine 이 보여 줌)
+ */
+export const historyReasonLabel = (entry) => (entry?.reasons ? '원가 · 번호 칸 사유' : '사유');
+
 // 저장할 때 사유 창 · 칸 이력 창의 칸 이름 — 설계서 화면에 보이는 이름 그대로 (2026-11-30)
 //  (변경 이력 목록은 실측 칸과 헷갈리지 않게 '내폭(Cost)'처럼 적지만, 설계서 칸 옆에서는 화면 이름이 알아보기 쉬움)
 const SPEC_FIELD_LABELS = {

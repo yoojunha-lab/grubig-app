@@ -39,7 +39,7 @@ const ReasonBox = ({ ask, onAnswer }) => {
   const reasonOf = (key) => String(typed[key] || '').trim() || all;
   const missing = ask.changes.filter(c => !specReasonOk(reasonOf(c.key)));
   const set = (key, value) => setTyped(prev => ({ ...prev, [key]: value }));
-  // 창에 적힌 칸별 사유 (취소해도 남겨 둠)
+  // 창에 적힌 칸별 사유 ('모두 같은 사유' 포함 — 취소해도 남겨 둠)
   const typedByKey = () => Object.fromEntries(ask.changes.map(c => [c.key, reasonOf(c.key)]).filter(([, v]) => v));
 
   const save = () => {
@@ -53,6 +53,8 @@ const ReasonBox = ({ ask, onAnswer }) => {
     answeredRef.current = true;
     onAnswer(null, typedByKey());
   };
+  // Enter = 저장 — 한글을 치는 중(글자 조합 중)의 Enter 는 글자 확정이라 저장하지 않음
+  const onEnter = (e) => { if (e.key === 'Enter' && !e.nativeEvent?.isComposing && e.keyCode !== 229) save(); };
 
   return (
     <ModalBackdrop className="fixed inset-0 z-[10020] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -69,7 +71,7 @@ const ReasonBox = ({ ask, onAnswer }) => {
           <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 mb-3">
             <label className="text-[11px] font-extrabold text-amber-800">모두 같은 사유 <span className="font-normal text-amber-700">(따로 안 적은 칸은 이 사유로)</span></label>
             <input ref={allRef} value={typed[ALL] || ''} onChange={e => set(ALL, e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') save(); }}
+              onKeyDown={onEnter}
               placeholder="예: 바이어 요청으로 폭 변경"
               className="mt-1 w-full border border-amber-300 bg-white rounded px-2 py-1.5 text-xs outline-none focus:ring-2 ring-amber-200" />
             <div className="flex flex-wrap gap-1 mt-1.5">
@@ -104,7 +106,7 @@ const ReasonBox = ({ ask, onAnswer }) => {
                     </td>
                     <td className="py-1">
                       <input value={typed[c.key] || ''} onChange={e => set(c.key, e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') save(); }}
+                        onKeyDown={onEnter}
                         placeholder={all ? `모두: ${all}` : '사유 (2글자 이상)'}
                         className={`w-full border rounded px-2 py-1 text-[11px] outline-none focus:ring-2 ring-blue-200 ${bad ? 'border-red-300 bg-red-50/40 placeholder:text-red-300' : 'border-slate-300 placeholder:text-slate-400'}`} />
                     </td>

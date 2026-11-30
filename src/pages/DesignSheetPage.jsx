@@ -14,6 +14,7 @@ import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTempla
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
 import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrderPanel';
 import { HistoryFieldLine, HistoryWho } from '../components/design-sheet/HistoryFieldLine';
+import { historyReasonLabel } from '../components/design-sheet/constants';
 import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor } from '../utils/devFlowModel';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo } from '../utils/sheetSpec';
@@ -55,21 +56,20 @@ const TSelect = ({ children, ...props }) => (
  * - 저장돼 있던 값을 바꾼 칸은 노란 테두리 (저장할 때 사유를 물어요)
  * - 가설계서(plain)는 일반 칸 (사유 · 이력 없음)
  *  field: { items, pending, keys } (DesignSheetPage.fieldInfo) — 없으면 버튼 없음
+ *  bg: 칸 바탕색 (생산 G/YD 처럼 따로 색을 준 칸) — 바꾼 칸은 노랑이 먼저
  */
-const SpecCell = ({ span = 1, className = "", plain, field, children }) => {
+const SpecCell = ({ span = 1, className = "", bg = 'bg-white', plain, field, children }) => {
   if (plain || !field) {
     return (
-      <div className={`bg-white border-r border-b border-slate-300 relative ${className}`} style={{ gridColumn: `span ${span}` }}>
+      <div className={`${bg} border-r border-b border-slate-300 relative ${className}`} style={{ gridColumn: `span ${span}` }}>
         {children}
       </div>
     );
   }
   const needsReason = field.pending.some(p => !p.first);
-  //  칸 색을 따로 준 칸(생산 G/YD 등)은 그 색 그대로
-  const tone = needsReason ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : (/\bbg-/.test(className) ? '' : 'bg-white');
   return (
     <div
-      className={`relative border-r border-b border-slate-300 ${tone} ${needsReason ? className.replace(/\bbg-\S+/g, '') : className}`}
+      className={`relative border-r border-b border-slate-300 ${needsReason ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : bg} ${className}`}
       style={{ gridColumn: `span ${span}` }}
     >
       {children}
@@ -377,13 +377,22 @@ export const DesignSheetPage = ({
     if (!storedSheet) return {};
     return Object.fromEntries(specFieldChanges(storedSheet, sheetInput, { yarnName: yarnNameForLog }).map(c => [c.key, c]));
   }, [storedSheet, sheetInput, yarnNameForLog]);
+  //  칸 이력은 저장돼 있는 설계서가 바뀔 때만 다시 만듦 (글자를 칠 때마다 칸 70여 개 × 이력을 다시 훑지 않게)
+  const timelineOf = React.useMemo(() => {
+    if (!storedSheet) return null;
+    const cache = new Map();
+    return (cellKey) => {
+      if (!cache.has(cellKey)) cache.set(cellKey, fieldTimeline(storedSheet, cellFieldKeys(cellKey), { yarnName: yarnNameForLog }));
+      return cache.get(cellKey);
+    };
+  }, [storedSheet, yarnNameForLog]);
   //  cellKey: 칸 이름 (칸 하나에 값 둘인 곳은 sheetFieldLog.CELL_FIELDS) → SpecCell 의 field
   const fieldInfo = (cellKey) => {
-    if (!storedSheet) return null;
+    if (!timelineOf) return null;
     const keys = cellFieldKeys(cellKey);
     return {
       keys,
-      items: fieldTimeline(storedSheet, keys, { yarnName: yarnNameForLog }),
+      items: timelineOf(cellKey),
       pending: keys.map(k => pendingByKey[k]).filter(Boolean),
     };
   };
@@ -623,7 +632,7 @@ export const DesignSheetPage = ({
           <Th span={1} className="bg-indigo-100 !border-b-indigo-200 text-indigo-900 justify-center text-[11px] !font-black">GSM</Th>
           <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '300' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th span={1} className="bg-indigo-100 !border-b-indigo-200 text-indigo-900 justify-center text-[11px] !font-black">생산 G/YD</Th>
-          <SpecCell {...specProps('costInput.costGYd', 1, 'bg-indigo-50')}>
+          <SpecCell {...specProps('costInput.costGYd', 1)} bg="bg-indigo-50">
             <TInput type="number" name="costGYd" value={sheetInput.costInput?.costGYd ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={theoreticalGYd > 0 ? num(theoreticalGYd) : ''} className="text-center font-mono font-black text-blue-700 text-sm placeholder:text-slate-400 placeholder:font-normal" />
           </SpecCell>
 
@@ -1040,7 +1049,7 @@ export const DesignSheetPage = ({
                   </p>
                   {entry.reason && (
                     <p className="text-[10px] text-slate-600 bg-amber-50 px-2 py-1 flex rounded mb-2 w-wrap">
-                      📝 {entry.reason}
+                      📝 {entry.reasons ? `${historyReasonLabel(entry)}: ` : ''}{entry.reason}
                     </p>
                   )}
                   <div className="space-y-0.5 mt-2 break-all w-wrap">

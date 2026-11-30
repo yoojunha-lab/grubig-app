@@ -287,3 +287,9 @@ export const yarnNameById = (yarnLibrary, yarnId, missing = '') => {
   if (!id) return '';
   return (yarnLibrary || []).find(y => String(y?.id) === id)?.name || (typeof missing === 'function' ? missing(id) : missing);
 };
+
+/**
+ * 설계서 변경 이력의 '누가' — 이름, 없으면 이메일 (칸 이력 🕘 창은 '@' 앞만 보여 줌)
+ *  설계서 저장 · 원단 관리 동기화 · 편직처 이름 바꾸기가 같이 씀 (2026-11-30)
+ */
+export const editorNameOf = (user) => String(user?.displayName || user?.email || '');

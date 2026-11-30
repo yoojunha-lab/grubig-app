@@ -34,7 +34,7 @@ import { useKnitFactory } from '../hooks/domains/useKnitFactory';
 import { useExcelIO } from '../hooks/domains/useExcelIO';
 import { useQuoteExport } from '../hooks/domains/useQuoteExport';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
-import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle } from '../utils/helpers';
+import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle, editorNameOf } from '../utils/helpers';
 import { resolveCostSettings } from '../utils/costModel';
 import { getOpenWork, applyOrderField } from '../utils/orderModel';
 import { devChangePlan, liveSheetOfDev } from '../utils/devFlowModel';
@@ -516,7 +516,7 @@ const App = () => {
     fabricInput, setFabricInput, editingFabricId, expandedFabricId, setExpandedFabricId,
     handleFabricChange, handleYarnSlotChange,
     handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm, calculateCost, calculateCostAtQty
-  } = useFabric(yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings);
+  } = useFabric(yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user);
 
   const {
     yarnInput, setYarnInput, editingYarnId,
@@ -923,7 +923,7 @@ const App = () => {
       knitting: { ...(s.knitting || {}), factory: newName },
       ...(s.knitLink ? { knitLink: { ...s.knitLink, factoryName: newName } } : {}),
       ...(withHistory && s.knitting?.factory !== newName
-        ? { changeHistory: [{ date: now, fields: { 'knitting.factory': s.knitting?.factory || '' }, reason: '편직처 이름 변경' }, ...(s.changeHistory || [])] } : {}),
+        ? { changeHistory: [{ date: now, fields: { 'knitting.factory': s.knitting?.factory || '' }, to: { 'knitting.factory': newName }, by: editorNameOf(user), reason: '편직처 이름 변경' }, ...(s.changeHistory || [])] } : {}),
       updatedAt: now,
     });
     const sheetDocs = designSheets.filter(s => sheetUsesFactory(s, id, oldName)).map(s => fixSheet(s, true)).filter(Boolean);
@@ -954,12 +954,13 @@ const App = () => {
       const s = list.find(x => x.id === p.sheet.id) || p.sheet;
       const knitting = { ...(s.knitting || {}) };
       const fields = {};
-      Object.entries(p.changes || {}).forEach(([k, [from, to]]) => { knitting[k] = to; fields[`knitting.${k}`] = from; });
+      const toFields = {};
+      Object.entries(p.changes || {}).forEach(([k, [from, to]]) => { knitting[k] = to; fields[`knitting.${k}`] = from; toFields[`knitting.${k}`] = to; });
       return {
         ...s,
         knitting,
         knitLink: { ...p.link, at: now },
-        ...(withHistory && Object.keys(fields).length ? { changeHistory: [{ date: now, fields, reason: '편직처 기계 현황에 맞춤' }, ...(s.changeHistory || [])] } : {}),
+        ...(withHistory && Object.keys(fields).length ? { changeHistory: [{ date: now, fields, to: toFields, by: editorNameOf(user), reason: '편직처 기계 현황에 맞춤' }, ...(s.changeHistory || [])] } : {}),
         updatedAt: now,
       };
     };
@@ -987,7 +988,7 @@ const App = () => {
         knitting: { ...(s.knitting || {}), machineType: s.knitting?.machineType === r.from ? r.to : s.knitting?.machineType },
         ...(s.knitLink?.type === r.from ? { knitLink: { ...s.knitLink, type: r.to } } : {}),
         ...(withHistory && s.knitting?.machineType === r.from
-          ? { changeHistory: [{ date: now, fields: { 'knitting.machineType': r.from }, reason: '기계 종류 이름 변경' }, ...(s.changeHistory || [])] } : {}),
+          ? { changeHistory: [{ date: now, fields: { 'knitting.machineType': r.from }, to: { 'knitting.machineType': r.to }, by: editorNameOf(user), reason: '기계 종류 이름 변경' }, ...(s.changeHistory || [])] } : {}),
         updatedAt: now,
       };
     };

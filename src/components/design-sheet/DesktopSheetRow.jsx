@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Edit2, Trash2, History } from 'lucide-react';
 import { num, roundUsd } from '../../utils/helpers';
 import { HistoryFieldLine, HistoryWho } from './HistoryFieldLine';
+import { historyReasonLabel } from './constants';
 
 export const DesktopSheetRow = ({
   sheet, 
@@ -172,7 +173,7 @@ export const DesktopSheetRow = ({
                         </p>
                         {entry.reason && (
                           <p className="text-[10px] text-slate-600 bg-amber-50/50 px-2 py-1 rounded inline-block mb-1.5 italic border border-amber-100/50">
-                            사유: {entry.reason}
+                            {historyReasonLabel(entry)}: {entry.reason}
                           </p>
                         )}
                         <div className="space-y-0.5 mt-1">

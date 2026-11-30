@@ -44,8 +44,9 @@ const BOOL_KEYS = new Set(['knitting.hasOpenWidth', 'knitting.isOpenWidth']);
 const YARN_RE = /^yarns\.(\d+)\.(yarnId|ratio)$/;
 const FEEDER_RE = /^knitting\.feeders\.(\d+)\.(yarnSlot|symbol|loopLength)$/;
 
+const REASON_FIELD_SET = new Set(REASON_FIELD_KEYS);
 /** 사유 칸인지 (원사 · 피더 줄 칸 포함) */
-export const isReasonField = (key) => REASON_FIELD_KEYS.includes(key) || YARN_RE.test(key) || FEEDER_RE.test(key);
+export const isReasonField = (key) => REASON_FIELD_SET.has(key) || YARN_RE.test(key) || FEEDER_RE.test(key);
 
 /**
  * 화면 칸 하나에 값이 둘인 곳 — 칸 이력 버튼은 둘 다 보여 줌
@@ -93,12 +94,13 @@ export const isEmptyFieldText = (key, text) => {
   return false;
 };
 
-/** 칸 값 → 이력에 남길 글자 (원사 칸은 원사 이름) */
+/** 칸 값 → 이력에 남길 글자 (원사 칸은 원사 이름 — 이름을 모르면 id) */
 const fieldRecordText = (input, key, yarnName) => {
   const value = fieldValue(input, key);
-  if (!value) return '';
-  if (/^yarns\.\d+\.yarnId$/.test(key)) return str(yarnName ? yarnName(input?.yarns?.[Number(YARN_RE.exec(key)[1])]?.yarnId) : '') || value;
-  return value;
+  if (!value || !yarnName) return value;
+  const y = YARN_RE.exec(key);
+  if (!y || y[2] !== 'yarnId') return value;
+  return str(yarnName(input?.yarns?.[Number(y[1])]?.yarnId)) || value;
 };
 
 /** 비교할 칸 목록 — 원사 4칸 · 두 설계서 중 긴 쪽의 피더 줄 */
@@ -134,7 +136,7 @@ export const specFieldChanges = (before, after, { yarnName } = {}) => {
 
 /**
  * 칸 이력 — 오래된 것부터 [{ key, kind, at, by, from, to, reason }]
- *  kind: 'first' 처음 씀 · 'change' 바꿈 · 'legacy' 처음 값 (이 기능 전에 쓴 값 — 누가 썼는지 기록 없음)
+ *  kind: 'first' 처음 씀 · 'change' 바꿈 · 'refill' 다시 씀 (비웠던 칸을 다시 채움) · 'legacy' 처음 값 (이 기능 전에 쓴 값 — 누가 썼는지 기록 없음)
  *  sheet: 저장돼 있는 설계서 · keys: 칸 이름들 (칸 하나에 값 둘이면 둘 다) · yarnName: 예전 값 글자용
  *  사유: 새 이력(2026-11-30~)은 칸마다 reasons[칸], 예전 이력은 그 저장의 사유 한 줄(reason — '원단 관리에서 수정' 등)
  */
@@ -155,14 +157,23 @@ export const fieldTimeline = (sheet, keys, { yarnName } = {}) => {
       }))
       .sort((p, q) => String(p.at).localeCompare(String(q.at)));
     const first = sheet.fieldFirst?.[key];
+    let started = false; // 이 칸의 처음 값이 이미 나왔는지 — 그 뒤 빈 칸에서 채운 건 '다시 씀'
     if (first) {
       items.push({ key, kind: 'first', at: first.at || '', by: first.by || '', from: '', to: str(first.value), reason: '' });
+      started = true;
     } else if (!own.length || !isEmptyFieldText(key, own[0].from)) {
       // 처음 쓴 기록이 없는 값 — 맨 처음 이력의 옛 값, 이력이 없으면 지금 값
       const start = own.length ? own[0].from : fieldRecordText(sheet, key, yarnName);
-      if (!isEmptyFieldText(key, start)) items.push({ key, kind: 'legacy', at: '', by: '', from: '', to: start, reason: '' });
+      if (!isEmptyFieldText(key, start)) {
+        items.push({ key, kind: 'legacy', at: '', by: '', from: '', to: start, reason: '' });
+        started = true;
+      }
     }
-    own.forEach(o => items.push({ ...o, kind: isEmptyFieldText(key, o.from) ? 'first' : 'change' }));
+    own.forEach(o => {
+      const fromEmpty = isEmptyFieldText(key, o.from);
+      items.push({ ...o, kind: fromEmpty ? (started ? 'refill' : 'first') : 'change' });
+      started = true;
+    });
   });
   // 칸 둘을 섞을 때도 시간 순 (처음 값(기록 없음)은 맨 앞)
   return items
