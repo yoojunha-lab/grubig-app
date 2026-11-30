@@ -1,12 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, Save, Printer, FlaskConical, Wand2, Plus, Minus } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
-import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
 import {
   KOTITI_ITEM_GROUPS, STANDARDS, SPEEDS, RESULT_BY, KC_TARGETS, KC_ITEMS, SAMPLE_KEYS,
-  compositionOf, checkedItemCount, lastRequestOfBuyer,
+  compositionOf, checkedItemCount, lastRequestOfBuyer, articleKey, fabricOfArticle,
 } from '../../utils/testReportModel';
 
 // ============================================================
@@ -39,15 +39,13 @@ const toggleIn = (list, v) => ((list || []).includes(v) ? (list || []).filter(x 
 
 export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics = [], yarnLibrary = [], records = [], onSave, onClose }) => {
   const [rec, setRec] = useState(() => JSON.parse(JSON.stringify(initial)));
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const savingRef = useRef(false);
   //  새 의뢰는 빈 양식 기준 — 오더 · 지난 의뢰에서 채운 내용도 저장 전이면 '저장할까요?' (팝업 창 규약 — terminology §4)
   const [blankBase] = useState(() => (isNew ? {
     ...initial, orderId: null, orderNo: '', articleNo: '', fabricId: null, buyerName: '',
     samples: [{ key: 'A', colorId: '', colorName: '', verdict: '' }],
     request: { ...initial.request, sampleName: '', composition: '', items: {}, extraItems: [], fromLast: null },
   } : null));
-  const guard = useUnsavedGuard(rec, true, { initial: blankBase });
+  const { doSave, requestClose, dialogProps } = useGuardedModal(rec, { initial: blankBase, onSave: (print = false) => onSave(rec, { print }), onClose });
   const rq = rec.request || {};
 
   const setRq = (patch) => setRec(prev => ({ ...prev, request: { ...prev.request, ...patch } }));
@@ -59,8 +57,8 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
   });
 
   const order = useMemo(() => orders.find(o => o.id === rec.orderId) || null, [orders, rec.orderId]);
-  const fabric = useMemo(() => fabrics.find(f => (rec.fabricId && String(f.id) === String(rec.fabricId))
-    || String(f.article || '').trim().toUpperCase() === String(rec.articleNo || '').trim().toUpperCase()) || null, [fabrics, rec.fabricId, rec.articleNo]);
+  const fabric = useMemo(() => (rec.fabricId && fabrics.find(f => String(f.id) === String(rec.fabricId)))
+    || fabricOfArticle(fabrics, rec.articleNo), [fabrics, rec.fabricId, rec.articleNo]);
   const blend = fabric ? compositionOf(fabric, yarnLibrary) : '';
   const orderOptions = useMemo(() => orders
     .filter(o => o.orderNumber)
@@ -68,23 +66,29 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
   const lastOfBuyer = lastRequestOfBuyer(records.filter(r => r.id !== rec.id), rec.buyerName);
 
   // 오더 고르기 — 컬러는 앞에서 5개까지 시료로 (나중에 체크로 바꿀 수 있음)
+  //  시료명 · 조성섬유 · 바이어는 비었거나 앞 오더가 채운 값 그대로면 새 오더 값으로 — 직접 고친 글자는 그대로
+  //  (리팩토링 · 디버깅 2026-11-30 — 예전엔 오더를 바꿔도 앞 오더의 시료명 · 조성섬유 · 바이어가 남아 의뢰서에 찍혔음)
   const pickOrder = (id) => {
     const o = orders.find(x => x.id === id) || null;
     setRec(prev => {
-      const art = String(o?.articleNo || prev.articleNo || '').trim();
-      const fab = fabrics.find(f => String(f.article || '').trim().toUpperCase() === art.toUpperCase()) || null;
+      const prevOrder = orders.find(x => x.id === prev.orderId) || null;
+      const prevFab = fabricOfArticle(fabrics, prev.articleNo);
+      const art = articleKey(o?.articleNo || prev.articleNo);
+      const fab = fabricOfArticle(fabrics, art);
+      const auto = (cur, prevAuto) => !String(cur || '').trim() || String(cur).trim() === String(prevAuto || '').trim();
       return {
         ...prev,
         orderId: o?.id || null,
         orderNo: o?.orderNumber || '',
         articleNo: art,
         fabricId: fab?.id || o?.linkedFabricId || null,
-        buyerName: prev.buyerName || o?.customer || '',
+        buyerName: auto(prev.buyerName, prevOrder?.customer) ? (o?.customer || prev.buyerName || '') : prev.buyerName,
         samples: (o?.colors || []).slice(0, SAMPLE_KEYS.length).map((c, i) => ({ key: SAMPLE_KEYS[i], colorId: c.id, colorName: c.name || '', verdict: '' })),
         request: {
           ...prev.request,
-          sampleName: prev.request.sampleName || art,
-          composition: prev.request.composition || (fab ? compositionOf(fab, yarnLibrary) : ''),
+          sampleName: auto(prev.request.sampleName, prev.articleNo) ? art : prev.request.sampleName,
+          composition: auto(prev.request.composition, prevFab ? compositionOf(prevFab, yarnLibrary) : '')
+            ? (fab ? compositionOf(fab, yarnLibrary) : '') : prev.request.composition,
         },
       };
     });
@@ -96,11 +100,11 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
     const picked = (order?.colors || []).filter(c => ids.includes(c.id)).slice(0, SAMPLE_KEYS.length);
     return { ...prev, samples: picked.map((c, i) => ({ key: SAMPLE_KEYS[i], colorId: c.id, colorName: c.name || '', verdict: '' })) };
   });
+  // 오더 없이 컬러를 직접 적기 — A~E 다섯 칸, 끝쪽 빈 칸만 뺌 (중간 칸을 비워도 뒤 칸의 A~E 는 그대로)
   const setSampleName = (idx, name) => setRec(prev => {
-    const list = [...(prev.samples || [])];
-    while (list.length <= idx) list.push({ key: SAMPLE_KEYS[list.length], colorId: '', colorName: '', verdict: '' });
-    list[idx] = { ...list[idx], colorName: name };
-    return { ...prev, samples: list.filter((s, i) => i <= idx || s.colorName) };
+    const list = SAMPLE_KEYS.map((key, i) => ({ key, colorId: '', colorName: '', verdict: '', ...(prev.samples || []).find(s => s.key === key), ...(i === idx ? { colorName: name } : {}) }));
+    while (list.length > 1 && !list[list.length - 1].colorName.trim()) list.pop();
+    return { ...prev, samples: list };
   });
   const loadLastItems = () => {
     if (!lastOfBuyer) return;
@@ -114,18 +118,6 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
     });
   };
 
-  const doSave = async (print = false) => {
-    if (savingRef.current) return false;
-    savingRef.current = true;
-    try {
-      const saved = await onSave(rec, { print });
-      if (saved) guard.rebase();
-      return !!saved;
-    } finally {
-      savingRef.current = false;
-    }
-  };
-  const requestClose = () => { if (guard.isDirty()) setConfirmOpen(true); else onClose(); };
 
   const groupsOf = (side) => KOTITI_ITEM_GROUPS.filter(g => g.side === side);
   const renderGroup = (g) => (
@@ -210,8 +202,9 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
                 <label className={LABEL}>Article</label>
                 <input list="tr-fabric-articles" value={rec.articleNo || ''} onChange={e => {
                   const art = e.target.value.toUpperCase();
-                  const fab = fabrics.find(f => String(f.article || '').trim().toUpperCase() === art.trim());
-                  setRec(prev => ({ ...prev, articleNo: art, fabricId: fab?.id || prev.fabricId || null, request: { ...prev.request, sampleName: (!prev.request.sampleName || prev.request.sampleName === prev.articleNo) ? art : prev.request.sampleName } }));
+                  //  원단은 그 Article 의 원단으로만 (예전엔 모르는 Article 을 적어도 앞 원단이 남아 섬유 혼용률을 엉뚱하게 제안했음)
+                  const fab = fabricOfArticle(fabrics, art);
+                  setRec(prev => ({ ...prev, articleNo: art, fabricId: fab?.id || null, request: { ...prev.request, sampleName: (!prev.request.sampleName || prev.request.sampleName === prev.articleNo) ? art : prev.request.sampleName } }));
                 }} className={`${INPUT} font-mono font-bold`} />
                 <datalist id="tr-fabric-articles">{fabrics.map(f => <option key={f.id} value={f.article}>{f.itemName}</option>)}</datalist>
               </div>
@@ -315,13 +308,7 @@ export const TestRequestModal = ({ initial, isNew = false, orders = [], fabrics 
           </div>
         </div>
       </div>
-      <UnsavedChangesDialog
-        open={confirmOpen}
-        message="시험 의뢰서에 저장하지 않은 내용이 있어요."
-        onSave={async () => { setConfirmOpen(false); if (await doSave(false)) onClose(); }}
-        onDiscard={() => { setConfirmOpen(false); onClose(); }}
-        onKeepEditing={() => setConfirmOpen(false)}
-      />
+      <UnsavedChangesDialog {...dialogProps} message="시험 의뢰서에 저장하지 않은 내용이 있어요." />
     </ModalBackdrop>
   );
 };

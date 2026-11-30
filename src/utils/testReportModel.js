@@ -14,6 +14,18 @@ import { calculateGYd, todayLocalISO } from './helpers';
 
 const str = (v) => String(v ?? '');
 const squash = (s) => str(s).replace(/\s+/g, '');
+
+/** Article 비교 키 — 띄어쓰기 빼고 대문자 ('pw1001a ' = 'PW1001A') — 목록 · 묶음 · FDS 가 모두 이 키로 (리팩토링 2026-11-30) */
+export const articleKey = (v) => squash(v).toUpperCase();
+/** 원단(아이템) 찾기 — Article 로 */
+export const fabricOfArticle = (fabrics, article) => {
+  const k = articleKey(article);
+  return k ? (fabrics || []).find(f => articleKey(f.article) === k) || null : null;
+};
+/** 기록의 날짜 (정렬용) — 발행일 → 의뢰일 → 만든 때 */
+export const recordDate = (r) => str(r?.report?.issuedDate || r?.request?.requestDate || r?.createdAt);
+/** 최근 기록부터 */
+export const byRecentRecord = (a, b) => recordDate(b).localeCompare(recordDate(a));
 const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // ── 의뢰서 시험 항목 (KOTITI 기본 양식 칸 순서 그대로) ──
@@ -116,7 +128,7 @@ export const lastRequestOfBuyer = (records, buyerName) => {
 /** 빈 의뢰 (+ 미리 채움) — order · colors(생산 현황 컬러) · fabric(원단) · buyerName · settings · records(같은 바이어 지난 의뢰) */
 export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, articleNo = '', buyerName = '', yarnLibrary = [], records = [], user = null } = {}) => {
   const last = lastRequestOfBuyer(records, buyerName || order?.customer);
-  const article = str(articleNo || fabric?.article || order?.articleNo).trim();
+  const article = articleKey(articleNo || fabric?.article || order?.articleNo);
   const samples = (colors || []).slice(0, SAMPLE_KEYS.length).map((c, i) => ({ key: SAMPLE_KEYS[i], colorId: c.id || '', colorName: str(c.name), verdict: '' }));
   return {
     id: uid('tr'),
@@ -173,14 +185,21 @@ export const testRecordError = (rec) => {
 };
 
 // ── 성적서 (읽은 PDF → 기록) ──
-const ARTICLE_RE = /^[A-Z]{2}\d{3,5}[A-Z0-9-]*$/;
-/** 읽은 성적서에서 Article 찾기 — 시료명 · Style Number · Item 중 'PW1001A' 처럼 생긴 것 (없으면 시료명) */
-export const articleOfParsed = (parsed) => {
-  const cands = [parsed?.sampleName, parsed?.styleNo, parsed?.itemName].map(s => squash(s).toUpperCase());
-  return cands.find(c => ARTICLE_RE.test(c)) || squash(parsed?.sampleName).toUpperCase() || '';
-};
-/** 파일 이름에서 오더 번호 'F-26M011 PW1001A (CHC, BEI).pdf' → 'F-26M011' */
+//  'PW1001A' 처럼 생긴 글자 — 앞뒤에 다른 글자가 붙어 있어도 ('PW1001A(WOOL JERSEY)' → PW1001A) · 오더 번호(F-26M011)는 빼고
+const ARTICLE_IN = /(?:^|[^A-Z0-9-])([A-Z]{2}\d{3,5}[A-Z]?(?:-\d{1,2})?)(?=$|[^A-Z0-9])/;
+const findArticle = (s) => ARTICLE_IN.exec(squash(s).toUpperCase())?.[1] || '';
+/** 오더 번호 찾기 'F-26M011 PW1001A (CHC, BEI).pdf' → 'F-26M011' (없으면 '') */
 export const orderNoFromFileName = (name) => (/(F-?\d{2}[MS]\d{3,4}(?:-\d+)?)/i.exec(str(name))?.[1] || '').toUpperCase().replace(/^F(?!-)/, 'F-');
+/**
+ * 읽은 성적서에서 Article 찾기 — 시료명 · Style Number · Item 중 'PW1001A' 처럼 생긴 것
+ *  시료명이 오더 번호(F-26S019-1 — 그루빅 예전 의뢰서)면 Article 이 아니므로 빈칸 (오더로 찾음 — recordForUploadedReport)
+ */
+export const articleOfParsed = (parsed) => {
+  const hit = [parsed?.article, parsed?.sampleName, parsed?.styleNo, parsed?.itemName].map(findArticle).find(Boolean);
+  if (hit) return hit;
+  const name = articleKey(parsed?.sampleName);
+  return name && !orderNoFromFileName(name) ? name : '';
+};
 
 // 컬러 이름 비교 키 — 'CHC(CHARCOAL)' → ['CHC', 'CHARCOAL']
 const colorKeys = (name) => {
@@ -188,15 +207,18 @@ const colorKeys = (name) => {
   const words = [squash(s.replace(/\(.*?\)/g, '')), ...[...s.matchAll(/\(([^)]*)\)/g)].map(m => squash(m[1]))];
   return [...new Set(words.filter(Boolean))];
 };
-/** 성적서 시료 → 오더 컬러 (이름이 같거나 한쪽이 다른 쪽을 포함) — 못 찾으면 '' */
+/**
+ * 성적서 시료 → 오더 컬러 — 이름이 같은 컬러를 먼저, 없을 때만 한쪽이 다른 쪽을 포함하는 컬러 (못 찾으면 '')
+ *  (리팩토링 · 디버깅 2026-11-30 — 예전엔 포함만 봐서 'BLUE' 가 NAVY BLUE 에 붙을 수 있었음)
+ */
 export const matchColorId = (sampleName, order) => {
   const keys = colorKeys(sampleName);
   if (!keys.length) return '';
-  const hit = (order?.colors || []).find(c => {
-    const ck = colorKeys(c.name);
-    return ck.some(a => keys.some(b => a === b || (a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a)))));
-  });
-  return hit?.id || '';
+  const colors = (order?.colors || []).map(c => ({ c, ck: colorKeys(c.name) }));
+  const exact = colors.find(({ ck }) => ck.some(a => keys.includes(a)));
+  if (exact) return exact.c.id;
+  const near = colors.filter(({ ck }) => ck.some(a => keys.some(b => a.length >= 3 && b.length >= 3 && (a.includes(b) || b.includes(a)))));
+  return near.length === 1 ? near[0].c.id : '';
 };
 
 /** 읽은 성적서 → report 칸 (PDF 를 다시 읽지 않아도 되게 표 내용까지) */
@@ -206,7 +228,9 @@ export const reportFromParsed = (parsed, fileName = '') => ({
   receivedDate: str(parsed?.receivedDate),
   issuedDate: str(parsed?.issuedDate),
   overall: str(parsed?.overall),
+  article: articleOfParsed(parsed),
   sampleName: str(parsed?.sampleName || parsed?.styleNo),
+  itemName: str(parsed?.itemName),
   buyer: str(parsed?.buyer),
   styleNo: str(parsed?.styleNo),
   colorText: str(parsed?.colorText),
@@ -222,8 +246,8 @@ export const reportFromParsed = (parsed, fileName = '') => ({
 
 /** 빈 성적서 (직접 입력 — 스캔본 · 다른 시험소) */
 export const makeBlankReport = () => ({
-  institute: 'KOTITI', reportNo: '', receivedDate: '', issuedDate: todayLocalISO(), overall: '',
-  sampleName: '', buyer: '', styleNo: '', colorText: '', composition: '', summary: [], sections: [], fileName: '', readAt: '',
+  institute: 'KOTITI', reportNo: '', receivedDate: '', issuedDate: todayLocalISO(), overall: '', article: '',
+  sampleName: '', itemName: '', buyer: '', styleNo: '', colorText: '', composition: '', summary: [], sections: [], fileName: '', readAt: '',
 });
 
 /**
@@ -231,18 +255,21 @@ export const makeBlankReport = () => ({
  *  반환 { record, matchedRequest(true면 기존 의뢰에 붙임) }
  */
 export const recordForUploadedReport = ({ parsed, fileName, records = [], orders = [], fabrics = [], user = null, target = null }) => {
-  const article = articleOfParsed(parsed) || squash(target?.articleNo).toUpperCase();
-  const orderNo = orderNoFromFileName(fileName);
+  //  오더 번호: 파일 이름 → 시료명(예전 의뢰서처럼 시료명에 오더 번호를 적은 경우)
+  const orderNo = orderNoFromFileName(fileName) || orderNoFromFileName(parsed?.sampleName);
+  const orderByNo = orderNo ? orders.find(o => articleKey(o.orderNumber) === orderNo) || null : null;
+  const article = articleOfParsed(parsed) || articleKey(orderByNo?.articleNo) || articleKey(target?.articleNo);
   //  target: 목록 줄의 [성적서 올리기]로 고른 의뢰 — 그 의뢰에 붙임 (Article 이 달라도)
   const pending = target || [...records]
-    .filter(r => r.status === 'requested' && article && squash(r.articleNo).toUpperCase() === article
-      && (!orderNo || !r.orderNo || squash(r.orderNo).toUpperCase() === orderNo))
+    .filter(r => r.status === 'requested' && article && articleKey(r.articleNo) === article
+      && (!orderNo || !r.orderNo || articleKey(r.orderNo) === orderNo))
     .sort((a, b) => str(b.createdAt).localeCompare(str(a.createdAt)))[0] || null;
-  const order = (pending?.orderId && orders.find(o => o.id === pending.orderId))
-    || (orderNo && orders.find(o => squash(o.orderNumber).toUpperCase() === orderNo)) || null;
-  const fabric = (fabrics || []).find(f => squash(f.article).toUpperCase() === article) || null;
+  const order = (pending?.orderId && orders.find(o => o.id === pending.orderId)) || orderByNo;
+  const fabric = fabricOfArticle(fabrics, article);
   const report = reportFromParsed(parsed, fileName);
-  const parsedSamples = parsed?.samples?.length ? parsed.samples : [{ key: 'A', name: '' }];
+  //  성적서 색상 칸을 못 읽었으면 의뢰 때의 시료(A~E) 그대로 (리팩토링 · 디버깅 2026-11-30 — 예전엔 A 하나만 남고 B~E 가 사라졌음)
+  const parsedSamples = parsed?.samples?.length ? parsed.samples
+    : (pending?.samples?.length ? pending.samples.map(s => ({ key: s.key, name: s.colorName })) : [{ key: 'A', name: '' }]);
   const base = pending
     ? JSON.parse(JSON.stringify(pending))
     : { ...makeBlankTestRecord({ order, fabric, articleNo: article, buyerName: order?.customer || '', user }), request: null };
@@ -255,7 +282,7 @@ export const recordForUploadedReport = ({ parsed, fileName, records = [], orders
   });
   base.status = 'received';
   base.report = report;
-  base.articleNo = base.articleNo || article;
+  base.articleNo = articleKey(base.articleNo) || article;
   base.orderId = base.orderId || order?.id || null;
   base.orderNo = base.orderNo || order?.orderNumber || orderNo;
   base.fabricId = base.fabricId || fabric?.id || null;
@@ -266,7 +293,8 @@ export const recordForUploadedReport = ({ parsed, fileName, records = [], orders
 
 // ── 생산 현황 컬러 '시험성적서' 기록 (useOrder.updateOrder 안에서) ──
 /** 의뢰 → 그 컬러들 '발행중'(불합격 다음이면 '재투입') — 이미 발행중 · 재투입이면 그대로. 체크 안 된 컬러는 시험성적서 체크도 */
-export const applyTestRequestToOrder = (order, colorIds, date = todayLocalISO()) => {
+export const applyTestRequestToOrder = (order, colorIds, dateIn = '') => {
+  const date = str(dateIn) || todayLocalISO(); // 빈 날짜('')도 오늘로 (기본값은 undefined 일 때만 들어감)
   let next = order;
   (colorIds || []).filter(Boolean).forEach(cid => {
     let color = (next.colors || []).find(c => c.id === cid);
@@ -282,7 +310,8 @@ export const applyTestRequestToOrder = (order, colorIds, date = todayLocalISO())
   return next;
 };
 /** 성적서 → 컬러마다 '합격'(전에 불합격이 있었으면 '재합격') · '불합격' — verdictByColor: { colorId: 'pass' | 'fail' } */
-export const applyTestResultToOrder = (order, verdictByColor, date = todayLocalISO()) => {
+export const applyTestResultToOrder = (order, verdictByColor, dateIn = '') => {
+  const date = str(dateIn) || todayLocalISO();
   let next = order;
   Object.entries(verdictByColor || {}).forEach(([cid, verdict]) => {
     if (verdict !== 'pass' && verdict !== 'fail') return;
@@ -302,6 +331,23 @@ export const verdictsByColor = (rec) => Object.fromEntries((rec?.samples || [])
   .filter(s => s.colorId && (s.verdict === 'pass' || s.verdict === 'fail'))
   .map(s => [s.colorId, s.verdict]));
 
+// ── 저장할 때 생산 현황에 남길 것 (다시 저장할 때는 바뀐 것만 — 리팩토링 · 디버깅 2026-11-30) ──
+const sampleColorIds = (rec) => (rec?.samples || []).map(s => s.colorId).filter(Boolean);
+/** 의뢰 저장 → '발행중'으로 할 컬러 — 새 의뢰 · 오더를 바꿨으면 모두, 아니면 새로 고른 컬러만 */
+export const requestLinkColors = (before, after, isNew) => {
+  const ids = sampleColorIds(after);
+  if (isNew || !before || before.orderId !== after.orderId) return ids;
+  const had = new Set(sampleColorIds(before));
+  return ids.filter(id => !had.has(id));
+};
+/** 성적서 저장 → 생산 현황에 남길 판정 — 새 성적서 · 오더를 바꿨으면 모두, 아니면 판정이 바뀌었거나 새로 이은 컬러만 */
+export const resultLinkVerdicts = (before, after, isNew) => {
+  const now = verdictsByColor(after);
+  if (isNew || !before || before.status !== 'received' || before.orderId !== after.orderId) return now;
+  const prev = verdictsByColor(before);
+  return Object.fromEntries(Object.entries(now).filter(([id, v]) => prev[id] !== v));
+};
+
 // ============================================================
 // 시험 항목 이름 (국문 · 영문 성적서 → 한 가지 이름) — 아이템별 결과 · FDS
 //  match: 공백 뺀 대문자 이름에 맞는 글자 / en: FDS 'Method' 칸 이름 / fds: FDS 에 기본으로 넣는지
@@ -318,8 +364,8 @@ export const TEST_CATALOG = [
   { key: 'skew', ko: '세탁 후 사행도', en: 'SKEWNESS AFTER WASHING', match: /사행도|SKEW/, fds: true },
   { key: 'torque', ko: '토킹', en: 'TORQUE AFTER WASHING', match: /토킹|TORQUE/, fds: true },
   { key: 'burst', ko: '파열강도', en: 'BURSTING STRENGTH', match: /파열강도|BURSTINGSTRENGTH/, fds: true },
-  { key: 'abrasion', ko: '마모강도', en: 'ABRASION RESISTANCE (MARTINDALE)', match: /^마모|^ABRASIONRESISTANCE/, fds: true },
-  { key: 'abrasionLoss', ko: '마모 감량률', en: 'WEIGHT LOSS AFTER ABRASION', match: /마모감량|WEIGHTLOSSAFTERABRASION/, fds: false },
+  { key: 'abrasionLoss', ko: '마모 감량률', en: 'WEIGHT LOSS AFTER ABRASION', match: /마모감량|WEIGHTLOSSAFTERABRASION/, fds: false, better: 'low' },
+  { key: 'abrasion', ko: '마모강도', en: 'ABRASION RESISTANCE (MARTINDALE)', match: /^마모(강도|저항)?(\(|$)|^ABRASIONRESISTANCE/, fds: true },
   { key: 'water', ko: '물견뢰도', en: 'COLORFASTNESS TO WATER', match: /^물견뢰도|COLOU?RFASTNESSTOWATER/, fds: false },
   { key: 'sublim', ko: '승화견뢰도', en: 'COLORFASTNESS TO SUBLIMATION', match: /승화견뢰도|SUBLIMATION|HOTPRESSING/, fds: false },
   { key: 'dimIron', ko: '다리미질에 의한 치수변화율', en: 'DIMENSIONAL CHANGE TO IRONING', match: /다리미질|STEAMPRESSING|IRONING/, fds: false, alias: { wale: 'length', course: 'width' } },
@@ -334,7 +380,7 @@ export const TEST_CATALOG = [
   { key: 'weight', ko: '중량', en: 'FABRIC WEIGHT', match: /^(질량|중량)|FABRICWEIGHT/, fds: false },
   { key: 'width', ko: '폭', en: 'FABRIC WIDTH', match: /^폭|FABRICWIDTH/, fds: false },
   { key: 'ph', ko: 'pH', en: 'PH', match: /^PH$/, fds: false },
-  { key: 'formaldehyde', ko: '폼알데하이드', en: 'FORMALDEHYDE', match: /포름알데히드|폼알데하이드|FORMALDEHYDE/, fds: false },
+  { key: 'formaldehyde', ko: '폼알데하이드', en: 'FORMALDEHYDE', match: /포름알데히드|폼알데하이드|FORMALDEHYDE/, fds: false, better: 'low' },
   { key: 'arylamine', ko: '아릴아민', en: 'ARYLAMINES', match: /아릴아민|ARYLAMINE|AZO/, fds: false },
 ];
 /** 성적서 항목 이름 → 목록 항목 (모르면 null) */
@@ -429,9 +475,12 @@ export const worstResultsOf = (records) => {
           const g = pctUnit ? null : gradeNumber(v);
           const isPct = pctUnit && p != null;
           if (!cur) { ent.details.set(kind.key, { key: kind.key, label: kind.label, raw: str(v), g: isPct ? null : g, p: isPct ? p : null }); return; }
-          // ±% 는 0에서 가장 먼 값 · 숫자(등급 · 강도 · 마모 횟수)는 가장 낮은 값 — 숫자가 아닌 값(검출안됨 …)은 처음(가장 최근) 값 그대로
-          if (isPct && cur.p != null) { if (Math.abs(p) > Math.abs(cur.p)) { cur.p = p; cur.raw = str(v); } return; }
-          if (!isPct && g != null && (cur.g == null || g < cur.g)) { cur.g = g; cur.raw = str(v); }
+          // ±% 는 0에서 가장 먼 값 · 숫자(등급 · 강도 · 마모 횟수)는 가장 낮은 값(낮을수록 좋은 항목 — 폼알데하이드 · 마모 감량률 — 은 가장 높은 값)
+          //  숫자가 아닌 값(검출안됨 · 빈칸 · '-')이 먼저 왔어도 숫자가 나오면 숫자로 (리팩토링 · 디버깅 2026-11-30)
+          if (isPct) { if (cur.p == null || Math.abs(p) > Math.abs(cur.p)) { cur.p = p; cur.raw = str(v); } return; }
+          if (g == null) return;
+          const worse = cat?.better === 'low' ? g > cur.g : g < cur.g;
+          if (cur.g == null || worse) { cur.g = g; cur.raw = str(v); }
         });
       });
     });
@@ -452,7 +501,7 @@ export const DEFAULT_FDS_CARE = ['MACHINE WASH COLD', 'DO NOT BLEACH', 'IRON ON 
 export const FDS_COLOR_GROUPS = ['MEDIUM COLORS', 'LIGHT COLORS', 'DARK COLORS', 'ALL COLORS'];
 
 /** FDS 문서 id — Article 마다 하나 */
-export const fdsIdOf = (articleNo) => `fds_${squash(articleNo).toUpperCase().replace(/[^A-Z0-9-]/g, '') || 'NOART'}`;
+export const fdsIdOf = (articleNo) => `fds_${articleKey(articleNo).replace(/[^A-Z0-9-]/g, '') || 'NOART'}`;
 
 /** FDS 일반 스펙 기본값 — 원단(아이템) · 원사 라이브러리 */
 export const fdsGeneralOf = (fabric, yarnLibrary) => {
@@ -490,7 +539,7 @@ export const fdsRowsFromResults = (results) => {
 /** 새 FDS (Article · 원단 · 성적서 결과 · 앞서 저장한 FDS 의 케어 문구) */
 export const makeFdsDoc = ({ articleNo, fabric = null, yarnLibrary = [], records = [], lastCare = null }) => ({
   id: fdsIdOf(articleNo),
-  articleNo: str(articleNo).toUpperCase(),
+  articleNo: articleKey(articleNo),
   fabricId: fabric?.id || null,
   general: fdsGeneralOf(fabric, yarnLibrary),
   colorGroup: 'MEDIUM COLORS',
@@ -504,13 +553,10 @@ export const makeFdsDoc = ({ articleNo, fabric = null, yarnLibrary = [], records
 export const groupRecordsByArticle = (records) => {
   const map = new Map();
   (records || []).forEach(r => {
-    const k = squash(r.articleNo).toUpperCase();
+    const k = articleKey(r.articleNo);
     if (!k) return;
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(r);
   });
-  return [...map.entries()].map(([articleNo, list]) => ({
-    articleNo,
-    records: list.sort((a, b) => str(b.report?.issuedDate || b.request?.requestDate || b.createdAt).localeCompare(str(a.report?.issuedDate || a.request?.requestDate || a.createdAt))),
-  })).sort((a, b) => a.articleNo.localeCompare(b.articleNo, 'en', { numeric: true }));
+  return [...map.entries()].map(([articleNo, list]) => ({ articleNo, records: list.sort(byRecentRecord) }));
 };

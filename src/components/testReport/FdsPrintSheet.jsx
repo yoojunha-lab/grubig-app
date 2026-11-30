@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { todayLocalISO } from '../../utils/helpers';
 
 // ============================================================
 // FDS 인쇄 — 그루빅 DATASHEET 'PRODUCT INFORMATION' 모양 (공유 드라이브 FDS/PW1012 DATASHEET 등 — B3, 2026-11-29)
@@ -103,7 +104,8 @@ export const FdsPrintSheet = ({ doc }) => {
 
         <div className="mt-5 pt-2 border-t border-slate-300 flex justify-between text-[9px] text-slate-500">
           <span>GRUBIG TRADING CO., LTD. · 3211, 126 Beolmal-ro, Dongan-gu, Anyang-si, Gyeonggi-do, Korea · T +82-31-389-2312</span>
-          <span>{String(doc.updatedAt || '').slice(0, 10)}</span>
+          {/* 이 PC 날짜로 (ISO 글자를 그냥 자르면 UTC 라 오전 9시 전 저장은 전날 — 리팩토링 · 디버깅 2026-11-30) */}
+          <span>{doc.updatedAt ? todayLocalISO(new Date(doc.updatedAt)) : todayLocalISO()}</span>
         </div>
       </div>
     </div>,

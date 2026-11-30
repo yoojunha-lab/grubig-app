@@ -9,9 +9,10 @@ import { FdsPrintSheet } from '../components/testReport/FdsPrintSheet';
 import { sampleVerdicts } from '../utils/kotitiReport';
 import {
   makeBlankTestRecord, recordForUploadedReport, makeBlankReport, makeFdsDoc, fdsIdOf, worstResultsOf,
-  groupRecordsByArticle, checkedItemCount, resolveTestSettings,
+  groupRecordsByArticle, checkedItemCount, resolveTestSettings, articleKey, fabricOfArticle, byRecentRecord,
+  requestLinkColors, resultLinkVerdicts,
 } from '../utils/testReportModel';
-import { todayLocalISO } from '../utils/helpers';
+import { todayLocalISO, compareArticle } from '../utils/helpers';
 
 // ============================================================
 // 생산 ▾ 시험성적서 (대표님 요청 2026-11-29 — docs/test-report.md)
@@ -61,7 +62,7 @@ export const TestReportPage = ({
     if (!pendingRequest) return null;
     const order = orders.find(o => o.id === pendingRequest.orderId) || null;
     const colors = (order?.colors || []).filter(c => (pendingRequest.colorIds || []).includes(c.id));
-    const fabric = fabrics.find(f => str(f.article).trim().toUpperCase() === str(order?.articleNo).trim().toUpperCase()) || null;
+    const fabric = fabricOfArticle(fabrics, order?.articleNo);
     return { rec: makeBlankTestRecord({ order, colors, fabric, yarnLibrary, records, user }), isNew: true };
   });
   const [reviewModal, setReviewModal] = useState(null);   // { rec, isNew }
@@ -113,14 +114,17 @@ export const TestReportPage = ({
   const list = useMemo(() => records
     .filter(r => (tab === 'all' ? true : tab === 'pending' ? r.status !== 'received' : r.status === 'received'))
     .filter(matches)
-    .sort((a, b) => str(b.report?.issuedDate || b.request?.requestDate || b.createdAt).localeCompare(str(a.report?.issuedDate || a.request?.requestDate || a.createdAt))),
+    .sort(byRecentRecord),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [records, tab, q]);
   const articleGroups = useMemo(() => {
     const groups = groupRecordsByArticle(records.filter(r => r.status === 'received'));
-    // FDS 만 저장된 Article 도 (성적서 없이 직접 만든 FDS)
-    fdsDocs.forEach(d => { if (!groups.some(g => g.articleNo === str(d.articleNo).toUpperCase())) groups.push({ articleNo: str(d.articleNo).toUpperCase(), records: [] }); });
-    return groups.filter(g => !q || g.articleNo.includes(q) || g.records.some(matches)).map(g => ({ ...g, results: worstResultsOf(g.records) }));
+    // FDS 만 저장된 Article 도 (성적서 없이 직접 만든 FDS) — 다 모은 뒤 Article 순서로 (PW1001 → PW1002 …)
+    fdsDocs.forEach(d => { const k = articleKey(d.articleNo); if (k && !groups.some(g => g.articleNo === k)) groups.push({ articleNo: k, records: [] }); });
+    return groups
+      .sort((a, b) => compareArticle(a.articleNo, b.articleNo))
+      .filter(g => !q || g.articleNo.includes(q) || g.records.some(matches))
+      .map(g => ({ ...g, results: worstResultsOf(g.records) }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [records, fdsDocs, q]);
 
@@ -130,10 +134,11 @@ export const TestReportPage = ({
     if (r.status === 'received') setReviewModal({ rec: r, isNew: false });
     else setRequestModal({ rec: r, isNew: false });
   };
+  //  Article 은 띄어쓰기 · 대소문자 없이 비교 (아이템별 결과 표와 같은 키 — 예전엔 'PW1001A ' 기록이 표엔 보이고 FDS 엔 안 들어갔음)
   const openFds = (articleNo) => {
-    const art = str(articleNo).toUpperCase();
-    const fabric = fabrics.find(f => str(f.article).trim().toUpperCase() === art) || null;
-    const recs = records.filter(r => str(r.articleNo).toUpperCase() === art);
+    const art = articleKey(articleNo);
+    const fabric = fabricOfArticle(fabrics, art);
+    const recs = records.filter(r => articleKey(r.articleNo) === art);
     const saved = fdsDocs.find(d => d.id === fdsIdOf(art));
     const lastCare = [...fdsDocs].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0]?.care || null;
     setFdsModal({ doc: saved || makeFdsDoc({ articleNo: art, fabric, yarnLibrary, records: recs, lastCare }), isNew: !saved, fabric, records: recs });
@@ -169,8 +174,9 @@ export const TestReportPage = ({
       setReading(false);
     }
   };
+  //  의뢰 없이 직접 넣는 성적서는 의뢰 칸 없음 (예전엔 빈 의뢰가 남아 목록에 오늘 의뢰일 · 빈 의뢰서 인쇄 버튼이 보였음)
   const openManualReport = (target = null, fileName = '') => {
-    const base = target ? JSON.parse(JSON.stringify(target)) : makeBlankTestRecord({ yarnLibrary, records, user });
+    const base = target ? JSON.parse(JSON.stringify(target)) : { ...makeBlankTestRecord({ yarnLibrary, records, user }), request: null };
     base.report = { ...makeBlankReport(), fileName };
     base.status = 'received';
     base.samples = (base.samples || []).map(s => ({ ...s, reportColor: s.colorName, verdict: '' }));
@@ -178,17 +184,19 @@ export const TestReportPage = ({
   };
 
   // ── 저장 ──
+  //  생산 현황에는 새 의뢰 · 새로 고른 컬러만 '발행중' / 새 성적서 · 판정이 바뀐 컬러만 합격 · 불합격 (testReportModel)
+  //  (리팩토링 · 디버깅 2026-11-30 — 예전엔 다시 저장할 때마다 모든 컬러에 또 기록해서 새 차수가 열리거나 닫혔음)
   const onSaveRequest = async (rec, { print }) => {
     // 저장하면 창을 닫음 ([저장하고 인쇄]는 닫고 바로 인쇄)
-    const saved = await saveRecord(rec, { linkRequest: true });
+    const saved = await saveRecord(rec, { linkRequest: requestLinkColors(requestModal?.rec, rec, !!requestModal?.isNew) });
     if (saved) {
       setRequestModal(null);
       if (print) startPrint('request', saved);
     }
     return saved;
   };
-  const onSaveReport = async (rec, { linkResult }) => {
-    const saved = await saveRecord(rec, { linkResult });
+  const onSaveReport = async (rec) => {
+    const saved = await saveRecord(rec, { linkResult: resultLinkVerdicts(reviewModal?.rec, rec, !!reviewModal?.isNew) });
     if (saved) setReviewModal(null);
     return saved;
   };
@@ -247,7 +255,7 @@ export const TestReportPage = ({
             <tbody className="divide-y divide-slate-100">
               {articleGroups.length === 0 && <tr><td colSpan={RESULT_COLS.length + 3} className="text-center text-slate-400 py-8">아직 받은 성적서가 없어요.</td></tr>}
               {articleGroups.map(g => {
-                const fabric = fabrics.find(f => str(f.article).trim().toUpperCase() === g.articleNo);
+                const fabric = fabricOfArticle(fabrics, g.articleNo);
                 const hasFds = fdsDocs.some(d => d.id === fdsIdOf(g.articleNo));
                 return (
                   <tr key={g.articleNo} className="hover:bg-slate-50">
@@ -314,7 +322,7 @@ export const TestReportPage = ({
                     <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         {r.request && <button onClick={() => startPrint('request', r)} title="KOTITI 의뢰서 인쇄" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><Printer className="w-4 h-4" /></button>}
-                        {r.status !== 'received' && <button onClick={() => pickPdf(r)} title="이 의뢰의 성적서 PDF 올리기" className="px-2 py-1 text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded flex items-center gap-1"><Upload className="w-3 h-3" /> 성적서</button>}
+                        {r.status !== 'received' && <button onClick={() => pickPdf(r)} disabled={reading} title="이 의뢰의 성적서 PDF 올리기" className="px-2 py-1 text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded flex items-center gap-1 disabled:opacity-50"><Upload className="w-3 h-3" /> 성적서</button>}
                         {r.status === 'received' && <button onClick={() => setReviewModal({ rec: r, isNew: false })} title="성적서 보기" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><FileCheck2 className="w-4 h-4" /></button>}
                         {r.articleNo && <button onClick={() => openFds(r.articleNo)} title="이 아이템 FDS" className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded"><FileText className="w-4 h-4" /></button>}
                         <button onClick={() => deleteRecord(r)} title="삭제" className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>

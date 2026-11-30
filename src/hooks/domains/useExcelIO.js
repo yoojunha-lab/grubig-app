@@ -281,13 +281,14 @@ export const useExcelIO = ({
           if (category && category !== String(yarn.category || '').toUpperCase()) { yarn.category = category; entry.changed = true; }
           const remarks = String(row.Remarks ?? '').trim();
           if (remarks && remarks !== String(yarn.remarks || '')) { yarn.remarks = remarks; entry.changed = true; }
-          // 섬유 조성 — 적었으면 읽어서 (합계 100%가 아니거나 못 읽으면 그 원사는 섬유 조성만 그대로 두고 안내)
+          // 섬유 조성 — 적었으면 읽어 둠 (합계 100%가 아니거나 못 읽으면 안내). 원사에 넣는 건 줄을 다 읽은 뒤 (아래)
+          //  백업 파일은 공급처마다 줄이 있어 같은 값이 여러 번 — 한 줄만 고쳐 올려도 고친 값이 들어가게 (리팩토링 · 디버깅 2026-11-30)
           const fiberCell = String(row.Fibers ?? '').trim();
           if (fiberCell) {
             const fibers = parseFibersText(fiberCell);
             const err = fibers ? fibersError(fibers) : '읽을 수 없는 글자';
             if (err) badFibers.add(`${name} (${fiberCell} — ${err})`);
-            else if (fibersText(fibers) !== fibersText(yarn.fibers)) { yarn.fibers = fibers; entry.changed = true; }
+            else (entry.fiberCells = entry.fiberCells || []).push(fibers);
           }
 
           // 수입사: Import 칸(Y·TRUE·O·예…)이거나 수입 국가를 적었으면. 기존 공급처는 Import 칸이 비면 그대로, N이면 국내로
@@ -351,6 +352,19 @@ export const useExcelIO = ({
           }
         });
 
+        // 섬유 조성 넣기 — 지금 값과 다른 칸(고친 칸)을 씀. 고친 값이 줄마다 다르면 첫 줄 값 + 안내
+        touched.forEach(entry => {
+          const cells = entry.fiberCells || [];
+          delete entry.fiberCells;
+          if (!cells.length) return;
+          const current = fibersText(entry.yarn.fibers);
+          const edited = [...new Map(cells.map(f => [fibersText(f), f])).entries()].filter(([t]) => t !== current);
+          if (!edited.length) return;
+          if (edited.length > 1) badFibers.add(`${entry.yarn.name} (줄마다 다름: ${edited.map(([t]) => t).join(' · ')} — 첫 값으로 넣었어요)`);
+          entry.yarn.fibers = edited[0][1];
+          entry.changed = true;
+        });
+
         // 기본 공급처가 하나도 없으면 첫 공급처 (새 원사, 또는 기본이 없던 기존 원사)
         touched.forEach(entry => {
           const sups = entry.yarn.suppliers;
@@ -367,7 +381,7 @@ export const useExcelIO = ({
         }
 
         if (badFibers.size > 0) {
-          sameNameNotes.push(`⚠️ 섬유 조성(Fibers) 칸을 읽지 못해 그 원사의 섬유 조성은 그대로 뒀어요 (예: 'Merino Wool 87 / Nylon 13', 합계 100%):\n${[...badFibers].join('\n')}`);
+          sameNameNotes.push(`⚠️ 섬유 조성(Fibers) 칸을 확인해 주세요 — 못 읽은 칸은 그 원사 섬유 조성을 그대로 뒀어요 (예: 'Merino Wool 87 / Nylon 13', 합계 100%):\n${[...badFibers].join('\n')}`);
         }
 
         const changedEntries = [...touched.values()].filter(en => en.changed);

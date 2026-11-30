@@ -1,8 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, Save, Printer, FileText, Plus, Minus, ArrowUp, ArrowDown, RotateCcw, Wand2 } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
-import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
 import { FDS_COLOR_GROUPS, fdsGeneralOf, fdsRowsFromResults, worstResultsOf } from '../../utils/testReportModel';
 
 // ============================================================
@@ -27,9 +27,11 @@ const GENERAL = [
 
 export const FdsEditorModal = ({ initial, isNew = false, fabric = null, yarnLibrary = [], records = [], onSave, onClose }) => {
   const [doc, setDoc] = useState(() => JSON.parse(JSON.stringify(initial)));
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const savingRef = useRef(false);
-  const guard = useUnsavedGuard(doc, true, { initial: isNew ? { ...initial, rows: [], general: {} } : null });
+  const { doSave, requestClose, dialogProps } = useGuardedModal(doc, {
+    initial: isNew ? { ...initial, rows: [], general: {} } : null,
+    onSave: (print = false) => onSave(doc, { print }),
+    onClose,
+  });
   const fromFabric = useMemo(() => (fabric ? fdsGeneralOf(fabric, yarnLibrary) : null), [fabric, yarnLibrary]);
   const received = records.filter(r => r.status === 'received' && r.report);
 
@@ -52,18 +54,6 @@ export const FdsEditorModal = ({ initial, isNew = false, fabric = null, yarnLibr
     setDoc(prev => ({ ...prev, general: { ...prev.general, fiberContent: fromFabric.fiberContent || prev.general.fiberContent, width: fromFabric.width || prev.general.width, weight: fromFabric.weight || prev.general.weight } }));
   };
 
-  const doSave = async (print = false) => {
-    if (savingRef.current) return false;
-    savingRef.current = true;
-    try {
-      const saved = await onSave(doc, { print });
-      if (saved) guard.rebase();
-      return !!saved;
-    } finally {
-      savingRef.current = false;
-    }
-  };
-  const requestClose = () => { if (guard.isDirty()) setConfirmOpen(true); else onClose(); };
 
   return (
     <ModalBackdrop className="fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 overflow-y-auto" onClose={requestClose}>
@@ -133,13 +123,7 @@ export const FdsEditorModal = ({ initial, isNew = false, fabric = null, yarnLibr
           </section>
         </div>
       </div>
-      <UnsavedChangesDialog
-        open={confirmOpen}
-        message="FDS에 저장하지 않은 내용이 있어요."
-        onSave={async () => { setConfirmOpen(false); if (await doSave(false)) onClose(); }}
-        onDiscard={() => { setConfirmOpen(false); onClose(); }}
-        onKeepEditing={() => setConfirmOpen(false)}
-      />
+      <UnsavedChangesDialog {...dialogProps} message="FDS에 저장하지 않은 내용이 있어요." />
     </ModalBackdrop>
   );
 };

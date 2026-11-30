@@ -558,7 +558,7 @@ const App = () => {
   } = useOrder(orders, saveDocToCloud, deleteDocFromCloud, showToast, user, productionStepDefs);
 
   // 생산 ▾ 시험성적서 — 의뢰 · 성적서 저장 + 생산 현황 컬러 '시험성적서' 기록 · FDS 저장 (2026-11-29)
-  const testReportHook = useTestReport({ saveDocToCloud, deleteDocFromCloud, showToast, user, orderActions });
+  const testReportHook = useTestReport({ saveDocToCloud, deleteDocFromCloud, showToast, user, orderActions, orders: productionOrders });
   // 생산 현황 컬러 '시험성적서' 창 [시험 의뢰서 만들기] → 시험성적서 화면으로 (그 오더 · 컬러로 의뢰서 창)
   const openTestRequestFromOrder = (order, color) => {
     if (!order?.id) return;

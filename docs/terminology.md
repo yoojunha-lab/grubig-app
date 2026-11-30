@@ -525,6 +525,7 @@
 - Drop 사유 창처럼 **고르는 칸만 있는 작은 창**도 고른 값이 있으면 닫기 전에 묻습니다 ('저장하고 나가기' = 그 처리 실행).
 - 저장·처리 버튼은 **처리 중 잠금**을 `useRef`로 겁니다 (화면 상태(useState)는 늦게 바뀌어 빠른 두 번 누름을 못 막음 — 견적서 저장 `savingRef`와 같은 방식).
   - 새 팝업은 `hooks/useUnsavedGuard.js`(열릴 때 값과 비교, `isDirty`·`rebase`) + `components/common/UnsavedChangesDialog.jsx`(확인창)로 만듭니다.
+    저장 잠금까지 한 번에 쓰려면 `hooks/useGuardedModal.js` (`doSave` · `requestClose` · `dialogProps` — 시험성적서 창 4개가 씀, 2026-11-30)
   - **새 문서는 빈 양식 기준** — 불러오기·의뢰에서 채운 내용도 저장 전이면 묻습니다. `id`·`createdAt`·`updatedAt`은 비교에서 뺌.
   - 설계서는 단계·연결·상태·이력처럼 **누르는 즉시 저장되는 칸**을 비교에서 뺌 (단계만 바꾸고 닫으면 묻지 않음).
   - 메인 디테일 '연속 작성' 저장 뒤 남겨 둔 Order/Article은 저장 안 한 변경이 아님 (`rebase`).

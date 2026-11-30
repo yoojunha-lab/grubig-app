@@ -65,10 +65,10 @@ export const qcActualOf = (d) => {
   return {
     gsm: numOf(last.finGsm) ?? numOf(first.finGsm) ?? numOf(d?.finGsm),
     width: numOf(last.finWidthFull) ?? numOf(first.finWidthFull) ?? numOf(d?.finWidthFull),
-    status: last.status || '',
     // 생지 실측 (메인/QC 시트 '생지 등록' — 전폭 · 중량 G/YD) — 설계서 생지 목표와 비교 (2026-11-29)
     greigeWidth: numOf(d?.greigeWidthFull),
     greigeWeight: numOf(d?.greigeGsm),
+    status: last.status || '',
     round: tests.length,
   };
 };

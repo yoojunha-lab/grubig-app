@@ -305,7 +305,12 @@ export const DesignSheetPage = ({
     return first ? { tone: 'hint', text: `스판 원사(${slotYarnLabel(first.slot)})가 있어요 — 스판 칸을 채워 주세요`, pick: first } : null;
   })();
   // 스판 칸 채우기 — 원사 종류(베어 · 커버링)에 맞춰 투입도 (투입을 이미 골랐으면 그대로)
-  const pickSpandexSlot = (slot, kind) => {
+  //  '스판 없음'으로 비우면 투입 · 드래프트도 비움 (리팩토링 · 디버깅 2026-11-30 — 예전엔 옛 값이 남아 이력 · 확인칸이 헷갈렸음)
+  const pickSpandexSlot = (slot, kind = spandexKindOfYarn(yarnOfSlotNo(slot))) => {
+    if (!slot) {
+      ['spandexSlot', 'spandexFeed', 'spandexFeedNote', 'spandexDraft'].forEach(f => handleSectionChange('knitting', f, ''));
+      return;
+    }
     handleSectionChange('knitting', 'spandexSlot', String(slot));
     if (!kn.spandexFeed && kind === 'covering') handleSectionChange('knitting', 'spandexFeed', 'covering');
   };
@@ -790,7 +795,7 @@ export const DesignSheetPage = ({
           {/* 스판 (2026-11-29) — 베어 스판이면 고른 기계의 스판장치를 확인 (위 알람) */}
           <Th span={2}>스판 원사</Th>
           <SpecCell {...specProps('knitting.spandexSlot', 2)}>
-            <TSelect value={spandexSlotNo} onChange={e => handleSectionChange('knitting', 'spandexSlot', e.target.value)} disabled={isFullyLocked} className="pr-5">
+            <TSelect value={spandexSlotNo} onChange={e => pickSpandexSlot(e.target.value)} disabled={isFullyLocked} className="pr-5">
               <option value="">스판 없음</option>
               {[1, 2, 3, 4].map(n => <option key={n} value={String(n)}>{slotYarnLabel(n)}</option>)}
             </TSelect>

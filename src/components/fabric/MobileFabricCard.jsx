@@ -21,6 +21,7 @@ export const MobileFabricCard = React.memo(({
   // exchangeRates — 화면에서 직접 쓰지 않지만 아래 memo 비교에 써서 환율이 바뀌면 다시 그림
 }) => {
   const c = useMemo(() => calculateCost(f), [f, calculateCost]);
+  const fiberLabel = useMemo(() => fabricFiberLabel(f, yarnLibrary), [f, yarnLibrary]);
   const sym = viewMode === 'domestic' ? '￦' : '$';
 
   return (
@@ -78,7 +79,7 @@ export const MobileFabricCard = React.memo(({
               <span className="font-extrabold shrink-0 text-blue-700">{y.ratio}%</span>
             </div>
           ))}
-          {fabricFiberLabel(f, yarnLibrary) && <div className="text-[10px] font-bold text-slate-600 px-0.5" title="섬유 혼용률 (원사 섬유 조성 × 비율)">{fabricFiberLabel(f, yarnLibrary)}</div>}
+          {fiberLabel && <div className="text-[10px] font-bold text-slate-600 px-0.5" title="섬유 혼용률 (원사 섬유 조성 × 비율)">{fiberLabel}</div>}
         </div>
 
         <div className="grid grid-cols-2 gap-2 mb-3">

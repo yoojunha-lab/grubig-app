@@ -1,8 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { X, Save, Settings2 } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
-import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
 
 // ============================================================
 // 시험 의뢰서 [⚙ 의뢰자 정보] — 신청자 · 세금계산서 칸 (회사 공통 — settings/general.testRequestSettings, 2026-11-29)
@@ -15,16 +15,8 @@ const INVOICE = [['name', '회사명'], ['bizNo', '사업자번호'], ['manager'
 
 export const TestSettingsModal = ({ initial, onSave, onClose }) => {
   const [v, setV] = useState(() => JSON.parse(JSON.stringify(initial)));
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const savingRef = useRef(false);
-  const guard = useUnsavedGuard(v, true);
+  const { doSave, requestClose, dialogProps } = useGuardedModal(v, { onSave: () => onSave(v), onClose });
   const set = (sec, k, val) => setV(prev => ({ ...prev, [sec]: { ...prev[sec], [k]: val } }));
-  const doSave = async () => {
-    if (savingRef.current) return false;
-    savingRef.current = true;
-    try { const ok = await onSave(v); if (ok) guard.rebase(); return ok; } finally { savingRef.current = false; }
-  };
-  const requestClose = () => { if (guard.isDirty()) setConfirmOpen(true); else onClose(); };
   const Fields = ({ sec, list }) => (
     <div className="grid grid-cols-2 gap-2">
       {list.map(([k, l]) => (
@@ -52,13 +44,7 @@ export const TestSettingsModal = ({ initial, onSave, onClose }) => {
           <button onClick={async () => { if (await doSave()) onClose(); }} className="px-5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg flex items-center gap-1"><Save className="w-3.5 h-3.5" /> 저장</button>
         </div>
       </div>
-      <UnsavedChangesDialog
-        open={confirmOpen}
-        message="의뢰자 정보에 저장하지 않은 내용이 있어요."
-        onSave={async () => { setConfirmOpen(false); if (await doSave()) onClose(); }}
-        onDiscard={() => { setConfirmOpen(false); onClose(); }}
-        onKeepEditing={() => setConfirmOpen(false)}
-      />
+      <UnsavedChangesDialog {...dialogProps} message="의뢰자 정보에 저장하지 않은 내용이 있어요." />
     </ModalBackdrop>
   );
 };

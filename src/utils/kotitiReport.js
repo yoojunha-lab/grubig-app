@@ -213,12 +213,11 @@ const parseSections = (pages) => {
       }
       // mode === 'rows'
       if (isHeaderLine(ln)) return;
+      //  시료 머리줄 — (A)(B) 다음에 (C)(D) 블록이 또 오면 그 아래 줄은 새 머리줄의 시료로 (리팩토링 · 디버깅 2026-11-30)
       if (isSampleHeader(ln)) {
-        if (!cols.samples.length) {
-          cols.samples = ln.segs.map(sg => ({ key: squash(sg.text).replace(/[()]/g, ''), x: sg.x }));
-          cur.samples = cols.samples.map(sp => sp.key);
-          cols.labelMax = Math.min(cols.labelMax, cols.samples[0].x - 40);
-        }
+        cols.samples = ln.segs.map(sg => ({ key: squash(sg.text).replace(/[()]/g, ''), x: sg.x }));
+        cols.samples.forEach(sp => { if (!cur.samples.includes(sp.key)) cur.samples.push(sp.key); });
+        cols.labelMax = Math.min(cols.labelMax, cols.samples[0].x - 40);
         return;
       }
       if (isNoteLine(ln)) { cur.notes.push(ln.text); return; }
@@ -286,16 +285,22 @@ export const parseKotitiReport = (pages) => {
  * SUMMARY → 시료마다 합격/불합격 — 불합격 항목의 비고에 '(A)' 처럼 시료가 적혀 있으면 그 시료만, 비어 있으면 모든 시료
  *  반환 { A: 'pass' | 'fail', … } (SUMMARY 가 없으면 종합 판정으로)
  */
+//  · 합격은 확실할 때만 — 종합 판정이 FAIL · N/A 거나, 판정을 못 읽은 줄이 있으면 불합격이 아닌 시료는 빈칸 (사람이 고름)
+//    (리팩토링 · 디버깅 2026-11-30 — 예전엔 SUMMARY 가 있으면 일단 모두 '합격'이라 FAIL 성적서도 합격으로 저장될 수 있었음)
 export const sampleVerdicts = (parsed) => {
   const keys = (parsed?.samples || []).map(s => s.key);
   const list = keys.length ? keys : ['A'];
-  const out = Object.fromEntries(list.map(k => [k, parsed?.overall === 'fail' ? 'fail' : parsed?.overall === 'pass' ? 'pass' : '']));
+  const overall = parsed?.overall || '';
   const rows = parsed?.summary || [];
-  if (!rows.length) return out;
-  list.forEach(k => { out[k] = 'pass'; });
-  rows.filter(r => r.verdict === 'fail').forEach(r => {
+  if (!rows.length) return Object.fromEntries(list.map(k => [k, overall === 'fail' || overall === 'pass' ? overall : '']));
+  const out = Object.fromEntries(list.map(k => [k, '']));
+  const failRows = rows.filter(r => r.verdict === 'fail');
+  failRows.forEach(r => {
     const named = [...str(r.remark).matchAll(/\(([A-Z])\)/g)].map(m => m[1]).filter(k => list.includes(k));
     (named.length ? named : list).forEach(k => { out[k] = 'fail'; });
   });
+  const allRead = rows.every(r => r.verdict === 'pass' || r.verdict === 'fail' || r.verdict === 'na');
+  const sure = allRead && overall !== 'na' && !(overall === 'fail' && !failRows.length);
+  if (sure) list.forEach(k => { if (!out[k]) out[k] = 'pass'; });
   return out;
 };

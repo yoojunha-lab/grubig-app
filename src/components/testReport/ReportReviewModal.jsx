@@ -1,31 +1,37 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, Save, FileCheck2, Plus, Minus, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
-import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
 import { sampleVerdicts } from '../../utils/kotitiReport';
-import { articleOfParsed, matchColorId, prettyText, SAMPLE_KEYS, verdictsByColor } from '../../utils/testReportModel';
+import { articleOfParsed, articleKey, matchColorId, prettyText, SAMPLE_KEYS } from '../../utils/testReportModel';
 
 // ============================================================
 // 성적서 확인 · 고치기 창 (B2 — 2026-11-29)
 //  · PDF 를 읽어 채운 값(성적서 번호 · 발행일 · 종합 판정 · 시료 · SUMMARY · 항목별 결과)을 보여 주고 고칠 수 있음
 //  · 시료마다 생산 현황 컬러를 고르면 저장할 때 그 컬러 '합격 · 불합격' 기록 (useTestReport)
 //  · 스캔본 · 다른 시험소는 [직접 입력] — 빈 성적서에 항목을 더해서
-//  props: initial(기록) · isNew · orders · fabrics · onSave(rec, { linkResult }) · onClose
+//  · 생산 현황에 무엇을 남길지(새 성적서 = 모두 · 다시 저장 = 판정이 바뀐 컬러만)는 화면이 정함 (TestReportPage — resultLinkVerdicts)
+//  props: initial(기록) · isNew · orders · onSave(rec) → 저장본 | null · onClose
 // ============================================================
 
 const INPUT = 'w-full border border-slate-300 rounded-lg px-2 py-1 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-300';
 const LABEL = 'block text-[11px] font-bold text-slate-500 mb-0.5';
 const VERDICTS = [['', '—'], ['pass', '합격'], ['fail', '불합격']];
-const verdictCls = (v) => (v === 'pass' ? 'text-emerald-700 bg-emerald-50 border-emerald-300' : v === 'fail' ? 'text-red-700 bg-red-50 border-red-300' : 'text-slate-500 bg-white border-slate-300');
+const verdictCls = (v) => (v === 'pass' ? 'text-emerald-700 bg-emerald-50 border-emerald-300' : v === 'fail' ? 'text-red-700 bg-red-50 border-red-300' : 'text-slate-600 bg-slate-100 border-slate-300');
+const OVERALLS = [['pass', 'PASS 합격'], ['fail', 'FAIL 불합격'], ['na', 'N/A'], ['', '없음']];
+// 고른 버튼 · 안 고른 버튼
+const pickCls = (on, v) => (on ? `${verdictCls(v)} ring-2 ring-offset-1 ring-teal-300` : 'bg-white border-slate-200 text-slate-400');
 
 export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave, onClose }) => {
   const [rec, setRec] = useState(() => JSON.parse(JSON.stringify(initial)));
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [openSec, setOpenSec] = useState(() => new Set());
-  const savingRef = useRef(false);
-  const guard = useUnsavedGuard(rec, true, { initial: isNew ? { ...initial, report: null, samples: [] } : null });
+  const { doSave, requestClose, dialogProps } = useGuardedModal(rec, {
+    initial: isNew ? { ...initial, report: null, samples: [] } : null,
+    onSave: () => onSave({ ...rec, status: 'received' }),
+    onClose,
+  });
   const rp = rec.report || {};
   const order = useMemo(() => orders.find(o => o.id === rec.orderId) || null, [orders, rec.orderId]);
   const orderOptions = useMemo(() => orders.filter(o => o.orderNumber)
@@ -36,8 +42,9 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
   }, [rp.sections, rec.samples]);
 
   // 성적서에 찍힌 Article 이 이 기록과 다르면 노랑 (다른 의뢰 줄에서 [성적서]를 눌렀을 때)
-  const reportArticle = rp.readAt ? articleOfParsed(rp) : '';
-  const articleMismatch = !!reportArticle && !!rec.articleNo && reportArticle !== String(rec.articleNo).trim().toUpperCase();
+  //  읽을 때 찾은 Article(rp.article — 영문 성적서는 Style Number · Item 에서)을 먼저 (예전엔 Item 을 안 남겨서 영문 성적서에 헛 안내)
+  const reportArticle = rp.readAt ? (rp.article || articleOfParsed(rp)) : '';
+  const articleMismatch = !!reportArticle && !!rec.articleNo && reportArticle !== articleKey(rec.articleNo);
   const setReport = (patch) => setRec(prev => ({ ...prev, report: { ...prev.report, ...patch } }));
   const setSample = (idx, patch) => setRec(prev => ({ ...prev, samples: prev.samples.map((s, i) => (i === idx ? { ...s, ...patch } : s)) }));
   const setSection = (si, patch) => setRec(prev => ({ ...prev, report: { ...prev.report, sections: prev.report.sections.map((s, i) => (i === si ? { ...s, ...patch } : s)) } }));
@@ -62,22 +69,12 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
   };
   const addSection = () => setReport({ sections: [...(rp.sections || []), { name: '새 항목', unit: '', method: '', samples: sampleKeys, notes: [], rows: [{ label: '', values: {}, standard: '' }] }] });
 
-  const doSave = async () => {
-    if (savingRef.current) return false;
-    savingRef.current = true;
-    try {
-      // 생산 현황에 결과를 남기는 때: 새 성적서 · 시료 판정이나 컬러가 바뀐 경우
-      const before = JSON.stringify(verdictsByColor(initial));
-      const after = JSON.stringify(verdictsByColor(rec));
-      const saved = await onSave({ ...rec, status: 'received' }, { linkResult: isNew || initial.status !== 'received' || before !== after });
-      if (saved) guard.rebase();
-      return !!saved;
-    } finally {
-      savingRef.current = false;
-    }
-  };
-  const requestClose = () => { if (guard.isDirty()) setConfirmOpen(true); else onClose(); };
   const toggleSec = (i) => setOpenSec(prev => { const n = new Set(prev); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  // 항목 빼기 — 펼침 표시도 같이 당김 (예전엔 번호로만 기억해서 빼면 다음 항목이 펼쳐졌음)
+  const removeSection = (si) => {
+    setReport({ sections: rp.sections.filter((_, j) => j !== si) });
+    setOpenSec(prev => new Set([...prev].filter(i => i !== si).map(i => (i > si ? i - 1 : i))));
+  };
 
   return (
     <ModalBackdrop className="fixed inset-0 z-[150] bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 overflow-y-auto" onClose={requestClose}>
@@ -89,7 +86,7 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
           {rp.readAt && <span className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5">PDF에서 읽음 — 확인해 주세요</span>}
           <div className="ml-auto flex gap-2">
             <button onClick={requestClose} className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1"><X className="w-3.5 h-3.5" /> 닫기</button>
-            <button onClick={doSave} className="px-4 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg flex items-center gap-1 shadow"><Save className="w-3.5 h-3.5" /> 저장</button>
+            <button onClick={() => doSave()} className="px-4 py-1.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg flex items-center gap-1 shadow"><Save className="w-3.5 h-3.5" /> 저장</button>
           </div>
         </div>
 
@@ -102,9 +99,9 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
             <div className="md:col-span-2">
               <label className={LABEL}>종합 판정 (OVERALL RATING)</label>
               <div className="flex gap-1">
-                {[['pass', 'PASS 합격'], ['fail', 'FAIL 불합격'], ['na', 'N/A'], ['', '없음']].map(([k, l]) => (
+                {OVERALLS.map(([k, l]) => (
                   <button key={k || 'none'} type="button" onClick={() => setReport({ overall: k })}
-                    className={`flex-1 px-1.5 py-1 rounded-lg border text-[11px] font-bold ${rp.overall === k ? verdictCls(k === 'na' ? '' : k).replace('bg-white', 'bg-slate-100') + ' ring-2 ring-offset-1 ring-teal-300' : 'bg-white border-slate-200 text-slate-400'}`}>{l}</button>
+                    className={`flex-1 px-1.5 py-1 rounded-lg border text-[11px] font-bold ${pickCls((rp.overall || '') === k, k)}`}>{l}</button>
                 ))}
               </div>
             </div>
@@ -152,7 +149,7 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
                       <div className="flex gap-1">
                         {VERDICTS.map(([k, l]) => (
                           <button key={k || 'none'} type="button" onClick={() => setSample(i, { verdict: k })}
-                            className={`px-2 py-0.5 rounded border text-[11px] font-bold ${s.verdict === k ? verdictCls(k) + ' ring-1 ring-offset-1 ring-teal-300' : 'bg-white border-slate-200 text-slate-400'}`}>{l}</button>
+                            className={`px-2 py-0.5 rounded border text-[11px] font-bold ${pickCls((s.verdict || '') === k, k)}`}>{l}</button>
                         ))}
                       </div>
                     </td>
@@ -227,7 +224,7 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
                         </table>
                         <div className="flex gap-2">
                           <button type="button" onClick={() => setSection(si, { rows: [...(sc.rows || []), { label: '', values: {}, standard: '' }] })} className="text-[10px] font-bold text-teal-700 flex items-center gap-0.5"><Plus className="w-3 h-3" /> 줄</button>
-                          <button type="button" onClick={() => { if (window.confirm(`'${prettyText(sc.name)}' 항목을 뺄까요?`)) setReport({ sections: rp.sections.filter((_, j) => j !== si) }); }} className="ml-auto text-[10px] font-bold text-red-500">항목 빼기</button>
+                          <button type="button" onClick={() => { if (window.confirm(`'${prettyText(sc.name)}' 항목을 뺄까요?`)) removeSection(si); }} className="ml-auto text-[10px] font-bold text-red-500">항목 빼기</button>
                         </div>
                       </div>
                     )}
@@ -243,13 +240,7 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
           </section>
         </div>
       </div>
-      <UnsavedChangesDialog
-        open={confirmOpen}
-        message="성적서에 저장하지 않은 내용이 있어요."
-        onSave={async () => { setConfirmOpen(false); if (await doSave()) onClose(); }}
-        onDiscard={() => { setConfirmOpen(false); onClose(); }}
-        onKeepEditing={() => setConfirmOpen(false)}
-      />
+      <UnsavedChangesDialog {...dialogProps} message="성적서에 저장하지 않은 내용이 있어요." />
     </ModalBackdrop>
   );
 };

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Plus, Minus, Wand2 } from 'lucide-react';
-import { FIBER_SUGGESTIONS, fiberTotal, fibersError, fibersText, guessFibersFromYarnName, normalizeFibers } from '../../utils/fiberContent';
+import { FIBER_SUGGESTIONS, fiberTotal, fibersError, fibersText, guessFibersFromYarnName, normalizeFibers, isCoveringYarnName } from '../../utils/fiberContent';
 
 // ============================================================
 // 원사 등록 · 수정 창의 '섬유 조성' 칸 (대표님 요청 2026-11-29 — 설계서 보강 A)
@@ -48,7 +48,7 @@ export const YarnFiberEditor = ({ yarnName, fibers, onChange }) => {
       {rows.length === 0 ? (
         <p className="text-[11px] text-slate-400 bg-slate-50 rounded-lg px-3 py-2">
           아직 안 적었어요. 이 원사가 들어간 원단은 섬유 혼용률이 '모름'으로 나와요.
-          {isCovering(yarnName) && ' 커버링사는 이름만으로 비율을 알 수 없어서 직접 적어 주세요 (예: Nylon 83 / PU 17).'}
+          {isCoveringYarnName(yarnName) && ' 커버링사는 이름만으로 비율을 알 수 없어서 직접 적어 주세요 (예: Nylon 83 / PU 17).'}
         </p>
       ) : (
         <div className="space-y-1.5">
@@ -78,4 +78,3 @@ export const YarnFiberEditor = ({ yarnName, fibers, onChange }) => {
   );
 };
 
-const isCovering = (name) => /COVER|커버링/i.test(String(name || ''));
