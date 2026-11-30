@@ -8,6 +8,7 @@
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../constants/costing';
 import { resolveKnitKgRate, normalizeExtraCosts } from './costModel';
 import { num } from './helpers';
+import { makeInitialCostFields } from './costFields';
 import { SHEET_ENUM_TEXT } from './sheetSpec';
 
 const str = (v) => String(v ?? '').trim();
@@ -21,6 +22,12 @@ export const defaultedCostValue = (ci, key) => {
   if (key === 'knitGrade') return c.knitGrade || DEFAULT_KNIT_GRADE_ID;
   if (key === 'knitKgRate') return resolveKnitKgRate(c);
   if (key === 'processType') return c.processType || DEFAULT_PROCESS_TYPE_ID;
+  //  저장된 설계서에 없는 칸(염가공료 · 마진 단계 등)은 화면이 채워 보여 주는 기본값 (디버깅 2026-11-30 —
+  //  예전엔 그런 설계서를 열어 아무것도 안 바꾸고 저장해도 '염가공료 (비어있음) → 8800' 헛 이력 · '원가 칸이 바뀌었어요' 확인이 떴음)
+  if (c[key] === undefined || c[key] === null) {
+    const initial = makeInitialCostFields();
+    if (key in initial) return initial[key];
+  }
   return c[key];
 };
 // 글자로 비교하는 원가 칸 (그 밖은 숫자)
