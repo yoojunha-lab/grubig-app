@@ -82,6 +82,8 @@ export const historyValueText = (key, value) => {
   // 고르는 칸 (스판 투입 · 염색 방식 · 프리세팅 — 2026-11-29) · 스판 원사 칸 번호
   if (SHEET_ENUM_TEXT[key]) return SHEET_ENUM_TEXT[key][str(value)] || str(value) || '(비어있음)';
   if (key === 'knitting.spandexSlot') return str(value) ? `Yarn #${str(value)}` : '(없음)';
+  // 조직도 피더 줄의 사용 원사 칸 (2026-11-30 — 칸마다 이력)
+  if (/^knitting\.feeders\.\d+\.yarnSlot$/.test(String(key))) return str(value) ? `Yarn #${str(value)}` : '(비어있음)';
   const s = str(value);
   return s || '(비어있음)';
 };

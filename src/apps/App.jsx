@@ -54,6 +54,7 @@ import { YarnLibraryPage } from '../pages/YarnLibraryPage';
 import { QuotationWorkspacePage } from '../pages/QuotationWorkspacePage';
 import { PDFRenderer } from '../components/quote/PDFRenderer';
 import { DesignSheetPage } from '../pages/DesignSheetPage';
+import { SpecReasonDialog } from '../components/design-sheet/SpecReasonDialog';
 import { DesignSheetListPage } from '../pages/DesignSheetListPage';
 import { DevStatusPage } from '../pages/DevStatusPage';
 import { MainDetailPage } from '../pages/MainDetailPage';
@@ -598,7 +599,8 @@ const App = () => {
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
     loadSheetAsTemplate, applyDevDeadlineToSheet,
-    saveSheetAndRegisterFabric, getBlankSheetInput
+    saveSheetAndRegisterFabric, getBlankSheetInput,
+    specReasonAsk, answerSpecReasons
   } = useDesignSheet(designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink);
 
   // 개발 의뢰 수정 저장 → 연결된 설계서 · 생산 현황 샘플 오더도 바꿀지 묻기 (개발 고도화 2026-11-24)
@@ -1746,6 +1748,8 @@ const App = () => {
           onDiscard={closeSheetEditor}
           onKeepEditing={() => setSheetLeavePending(false)}
         />
+        {/* 설계서 저장할 때 '바꾼 칸 사유' 창 — 저장 버튼 · 단계 이동 · 인쇄 · 원단 등록 · 닫을 때 저장 모두 (2026-11-30) */}
+        <SpecReasonDialog ask={specReasonAsk} onAnswer={answerSpecReasons} />
 
         {/* TAB: 설계서 목록 */}
         {activeTab === 'designList' && (

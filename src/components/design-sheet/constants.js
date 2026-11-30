@@ -30,11 +30,33 @@ export const FIELD_LABELS = {
   status: '상태',
 };
 
-/** 변경 이력 항목 이름 — 이름표에 없으면 원사 혼용률(yarns.0.ratio → '원사1 혼용률') 또는 키 그대로 */
+// 조직도 피더 줄 칸 (2026-11-30 — 칸마다 사유 · 이력: 'knitting.feeders.1.loopLength' → 'F2 루프장')
+const FEEDER_FIELD_LABELS = { yarnSlot: '사용 원사', symbol: '조직 부호', loopLength: '루프장' };
+
+/** 변경 이력 항목 이름 — 이름표에 없으면 원사 혼용률(yarns.0.ratio → '원사1 혼용률') · 피더 줄 칸('F2 루프장') 또는 키 그대로 */
 export const fieldLabel = (key) => {
   if (FIELD_LABELS[key]) return FIELD_LABELS[key];
   const m = /^yarns\.(\d+)\.ratio$/.exec(String(key));
   if (m) return `원사${Number(m[1]) + 1} 혼용률`;
+  const f = /^knitting\.feeders\.(\d+)\.(yarnSlot|symbol|loopLength)$/.exec(String(key));
+  if (f) return `F${Number(f[1]) + 1} ${FEEDER_FIELD_LABELS[f[2]]}`;
   const y = /^yarns\.(\d+)\.yarnId$/.exec(String(key));
   return y ? `원사${Number(y[1]) + 1}` : key;
+};
+
+// 저장할 때 사유 창 · 칸 이력 창의 칸 이름 — 설계서 화면에 보이는 이름 그대로 (2026-11-30)
+//  (변경 이력 목록은 실측 칸과 헷갈리지 않게 '내폭(Cost)'처럼 적지만, 설계서 칸 옆에서는 화면 이름이 알아보기 쉬움)
+const SPEC_FIELD_LABELS = {
+  'costInput.widthCut': '내폭', 'costInput.widthFull': '외폭', 'costInput.gsm': 'GSM', 'costInput.costGYd': '생산 G/YD',
+  'finishing.coursesPerInch': '코스(/inch)', 'finishing.walesPerInch': '웨일(/inch)',
+  'knitting.feederCount': '피더', 'dyeing.tenterWidth': '텐타 기계폭', 'dyeing.tenterTemp': '텐타 온도',
+  'finishing.factory': '후가공 업체', 'finishing.type': '후가공 종류', 'finishing.method': '후가공 방법',
+};
+export const specFieldLabel = (key) => {
+  if (SPEC_FIELD_LABELS[key]) return SPEC_FIELD_LABELS[key];
+  const r = /^yarns\.(\d+)\.ratio$/.exec(String(key));
+  if (r) return `Yarn #${Number(r[1]) + 1} 비율`;
+  const y = /^yarns\.(\d+)\.yarnId$/.exec(String(key));
+  if (y) return `Yarn #${Number(y[1]) + 1} 원사`;
+  return fieldLabel(key);
 };

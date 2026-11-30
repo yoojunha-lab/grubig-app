@@ -25,7 +25,7 @@
 | # | 화면 | 예전 | 지금 | 파일 |
 |---|---|---|---|---|
 | 1 | 메인/QC | 삭제가 실패해도 '삭제되었습니다' · Pass/Fail 바꾸기는 저장을 안 기다리고 성공 알림 · 엑셀 붙여넣기는 저장 전에 개수를 셈 · 한 장 저장은 중복 확인 없음 · 비고(`remarks`) 입력 칸 없음 | 삭제 · 판정 · 일괄 업로드 모두 **저장이 끝나고 성공했을 때만** 알림. 일괄 업로드는 `saveBatchToCloud`로 한 번에 (실패하면 0건 · 칸 그대로 · '저장 중…'). 한 장 저장도 **같은 Order · Article · 컬러 · LOT**가 있으면 "그래도 한 장 더?" 확인. **비고** 칸 (작성 창 · 목록 식별 칸 아래 두 줄) | `useMainDetail.js` (5번째 인자 `saveBatchToCloud`) · `MainDetailPage.jsx` · `MainDetailFormModal.jsx` |
-| 2 | 설계서 확인칸 | 초록으로 켠 뒤 값이 바뀌어도 초록 | **확인할 때 값을 같이 적어 둠**(`fieldConfirmValue`) → 값이 바뀌면 확인이 풀려 노랑 (되돌려도 노랑 — 다시 확인). 예전 설계서(확인 값이 안 적힌 확인)는 창을 열 때 값 기준. 칸 하나에 값 둘인 곳: 개폭(개폭선·오픈개폭) · 포속/오버피더 · 원사 비율(원사 + 비율) | `DesignSheetPage.jsx` (`confirmSnapshot`·`isConfirmedIn`·확인 풀기 effect) · `useDesignSheet.js` 빈 양식 |
+| 2 | 설계서 확인칸 (2026-11-30 없앰 → 아래 '설계서 칸 사유 · 칸 이력') | 초록으로 켠 뒤 값이 바뀌어도 초록 | **확인할 때 값을 같이 적어 둠**(`fieldConfirmValue`) → 값이 바뀌면 확인이 풀려 노랑 (되돌려도 노랑 — 다시 확인). 예전 설계서(확인 값이 안 적힌 확인)는 창을 열 때 값 기준. 칸 하나에 값 둘인 곳: 개폭(개폭선·오픈개폭) · 포속/오버피더 · 원사 비율(원사 + 비율) | `DesignSheetPage.jsx` (`confirmSnapshot`·`isConfirmedIn`·확인 풀기 effect) · `useDesignSheet.js` 빈 양식 |
 | 3 | 새 설계서 | 폭 58/56 · GSM 300이 미리 들어 있어 아무도 안 적어도 아이템화 통과 · 원단 300g 등록 가능 | **빈칸**(칸 안 '입력'). 원단 등록(`registerFabricFromSheet`)에서도 GSM · 내폭 · 외폭 빈칸이면 막음 (어디서 불러도) | `useDesignSheet.js` |
 | 4 | 설계서 | 저장된 · 아이템화된 설계서에도 [가설계서 불러오기] → 원단명 · 원사 · 원가 덮어쓰기 + 연결 원단까지 바뀜 | **새 설계서에서만** 보임 ([설계서 불러오기]와 같은 규칙) | `DesignSheetPage.jsx` |
 | 5 | 설계서 | 내폭 ≤ 외폭 확인 없음 (원단 관리엔 있음) | 저장 · 원단 등록 때 **내폭 > 외폭이면 막음** | `useDesignSheet.js` |
@@ -261,7 +261,7 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 | **스와치 칸** | 편직처용 · 염색소용 인쇄 | 목표 스펙 옆 점선 빈칸 |
 | 정리 | — | 화면에 칸이 없던 `actualData`(실측 데이터) 묶음은 새 설계서에 안 만듦 (예전 값 그대로, 이력 비교도 그대로) |
 
-- 빈 양식은 `utils/sheetSpec` `makeSheetKnitExtras` · `makeSheetDyeExtras` · `makeSheetFinishExtras` — 정식 설계서 · 가설계서 같이. 변경 이력 이름 `design-sheet/constants` · 값 글자(격 피더 · 선염 · Yarn #2)는 `sheetHistory.historyValueText` · 확인칸 짝(투입+직접 글자 · 프리세팅+온도)은 `sheetSpec.CONFIRM_COMBO`. 새 칸은 모두 '제 N판'에 들어감.
+- 빈 양식은 `utils/sheetSpec` `makeSheetKnitExtras` · `makeSheetDyeExtras` · `makeSheetFinishExtras` — 정식 설계서 · 가설계서 같이. 변경 이력 이름 `design-sheet/constants` · 값 글자(격 피더 · 선염 · Yarn #2)는 `sheetHistory.historyValueText` · 칸 하나에 값 둘(투입+직접 글자 · 프리세팅+온도)은 `sheetFieldLog.CELL_FIELDS` (2026-11-30 확인칸 없앰 — 예전 `sheetSpec.CONFIRM_COMBO`). 새 칸은 모두 '제 N판'에 들어감.
 - 파일: `utils/fiberContent.js`(섬유 조성 · 섬유 혼용률 · 스판 원사 알아보기) · `components/yarn/YarnFiberEditor.jsx` · `knitFactoryModel.sheetSpandexMachineState` · `sheetSpec`(빈 값 · 글자 · `feederRepeatInfo`) · `orderModel.fillOrderFromSheet` · `QcResultTable` `greige`.
 
 **확인한 것 (DEV 2026-11-29)**: 원사 목록 이름 아래 'Wool 100 · 섬유 조성 없음', POLY 75D [이름에서 채우기] → Polyester 100 저장. F-26D011 설계서 Yarn #1 F/60Nm SW/N 87/13(96) + #2 SPAN 40D(4) → 스판 원사 칸 자동 'Yarn #2', 섬유 혼용률 '84%Merino Wool(17.5mic) 12%Nylon 4%PU'. 격 피더 · 3.2배 · 생지 30" · 420g/yd · 25kg · 다이얼 1 0 1 1 · 선염 · 프리세팅 함 190℃ 40초 → 저장 → 다시 열어 값 그대로, 이력 '스판 투입: (비어있음) → 격 피더 (베어)' 등 11줄. 인쇄 편직처용 · 염색소용 제 2판(새 칸 · 스와치 칸). EZ-TEX F-26S099 등록 → 생산 현황 샘플 오더 '선염' · '프리세팅 대기 · 설계서: 프리세팅 190℃ 40초'. 예전 설계서 · 새 가설계서 열고 닫기 → '저장할까요?' 안 뜸. node: 섬유 혼용률(PW1012 76%×78/22 + 24%×83.3/16.7 = 59/37/4), 이름 추측 10가지, 리피트(3 → 96F 32번 / 5 → 1 남음), 스판장치 있음 · 없음 · 모름 · 다른 게이지. 콘솔 오류 없음 · `vite build` 통과.
@@ -270,6 +270,28 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 - 스판 원사를 '스판 없음'으로 비우면 투입 · 직접 적은 투입 · 드래프트도 같이 비움 (예전엔 옛 값이 남아 확인칸 · 이력에 헷갈리게 남았음). 칸에서 커버링사를 직접 골라도 투입 '커버링사' 자동 (예전엔 원사를 고를 때만)
 - 원사 엑셀 `Fibers`: 백업 파일은 공급처마다 줄이 있어서, 한 줄만 고쳐 올리면 아래쪽 옛 값 줄이 고친 값을 덮어썼음 → 지금 값과 다른(고친) 칸을 씀, 줄마다 고친 값이 다르면 첫 값 + 안내
 - 정리: 커버링사 알아보기는 `fiberContent.isCoveringYarnName` 한 곳 · 원사 이름 아래 섬유 조성 줄 단순화 · 모바일 원단 카드 섬유 혼용률 한 번만 계산
+
+## 설계서 칸 사유 · 칸 이력 (대표님 요청 2026-11-30 "더블 체크 버튼을 지우고, 처음에 한 번 쓰고 추후에 바꾸려면 사유를 쓰고 바꿀 수 있게 · 칸마다 누가 무슨 사유로 바꿨는지")
+
+담당자 확인칸(초록/노랑 체크 · `fieldConfirm` · `fieldConfirmValue` · `fieldMeta`)을 **없앰** → 칸마다 사유 · 이력.
+
+| 정한 것 | 내용 |
+|---|---|
+| 사유 받는 때 | **저장할 때 한 번에** (대표님 결정) — 칸은 그냥 고치고, 저장할 때 **저장돼 있던 값이 바뀐 칸**이 있으면 '바꾼 칸의 사유를 적어 주세요' 창. 칸마다 사유 2글자 이상 · 위 '모두 같은 사유' + 빠른 사유(바이어 요청 · 샘플 결과 반영 · 편직처 사정 · 염색소 사정 · 원사 바꿈 · 오타 고침). [취소] = 저장 안 함 (적던 사유는 다음 저장 때 다시 채움). 저장 버튼 · 단계 바 · 인쇄 · 원단 등록 · 닫을 때 '저장할까요?' 모두 같은 창 |
+| 처음 씀 | 빈 칸에 처음 쓴 값은 **사유 없이** '처음 씀'. 새 설계서는 처음 저장할 때 쓴 칸을 `fieldFirst { 칸: { at, by, value } }`에 (변경 이력에는 안 넣음 → '제 N판'에 안 셈). 고치는 중에 빈 칸을 채운 건 변경 이력(옛 값 '')으로 |
+| 칸 이력 버튼 | 칸 오른쪽 위 작은 🕘 — 값이 있거나 이력이 있는 칸만. 처음 씀(누가 · 언제 · 값) / 바꿈(옛 값 → 새 값 · 누가 · 언제 · 사유) / 처음 값(이 기능 전에 쓴 값 — 누가 썼는지 기록 없음) / 저장 전. 버튼 색: 노랑 = 저장할 때 사유를 물을 칸 · 초록 테두리 = 저장 전 처음 쓴 값 · 파랑 = 바뀐 적 있음. 저장 전 바뀐 칸은 **노란 테두리** |
+| 들어가는 칸 (1페이지 스펙) | 원단명 · 내폭 · 외폭 · GSM · 생산 G/YD · 코스 · 웨일 / Yarn #1~4 원사 · 비율 / 편직처 · 조직 · 기종 · 게이지 · 인치 · 침수 · 피더 · 스판 원사 · 투입(+직접) · 드래프트 · 개폭선 · 오픈개폭 · 생지 폭 · 생지 중량 · 롤 무게 · 편직 특이사항 · 침 배열(다이얼 · 실린더) / **조직도 피더 줄마다 사용 원사 · 조직 부호 · 루프장** ('F2 루프장' — 줄 번호 = 피더 자리라 줄을 지우면 아래 줄 칸들이 바뀐 걸로) / 염가공처 · 가공방법 · 염색 후 폭 · 텐타 기계폭 · 텐타 온도 · 포속 · 오버피더 · 염색 방식 · 프리세팅(+온도) · 염가공 특이사항 · 후가공 업체 · 종류 · 방법 |
+| 안 들어가는 칸 | 개발번호 · EZ-TEX NO · Article · 샘플 납기 · 등록 날짜(각자 흐름 — EZ-TEX 등록 · 납기 연장 사유) · **2페이지 원가 칸**(대표님 결정 — 아래 '원가 · 번호 칸 변경 사유' 한 줄. 원가 · 번호 칸이 바뀌었는데 비었을 때만 '사유 없이 저장할까요?' — 예전엔 아무것도 안 바꿔도 물었음) · 섬유 혼용률(자동 — 원사 · 비율 칸 이력으로) |
+| 다른 화면에서 바뀐 값 | 원단 관리 수정 · 편직처 이름 바꾸기 · 기계 현황에 맞춤은 사유 창 없이 지금처럼 자동 사유('원단 관리에서 수정' 등)로 칸 이력에 보임 |
+| 가설계서 | 그대로 (사유 · 이력 없음) |
+| 예전 설계서 | 예전 체크 기록은 안 쓰고 남겨 둠. 예전 이력(칸마다 사유가 없던 때)은 그 저장의 사유 한 줄을 칸 사유로 보여 줌 · 없으면 '사유 없음 (예전 기록)'. 예전 'knitting.feeders' 요약 줄은 변경 이력 목록에만 |
+
+- 비교 규칙 (`utils/sheetFieldLog.fieldValue`): 숫자 칸 '58' = 58.0, ''·0 = 빈 칸 / 참·거짓 칸 거짓 = 빈 칸 / 원사는 **id로** 비교(이름이 바뀌어도 같은 원사), 이력에는 원사 이름 / 원사가 없는 칸의 비율은 빈 칸(새 양식 첫 칸 100% 같은 기본값이 '처음 씀'에 안 들어감).
+- 변경 이력 한 건: `{ date, fields, to, by, reason(원가 · 번호 칸 사유), reasons: { 스펙 칸: 사유 } }` — `reasons`가 있으면 새 이력. 변경 이력 목록 줄에도 '사유: …' · '(처음 씀)'.
+- 가공방법 칸 두 줄 · 편직/염가공 특이사항 칸 높이 2배 (같은 날 대표님 요청).
+- 파일: `utils/sheetFieldLog.js`(칸 목록 · `specFieldChanges` · `fieldTimeline` · 빠른 사유) · `components/design-sheet/SpecReasonDialog.jsx`(저장할 때 사유 창 — App이 그림, z-[10020]) · `FieldHistoryButton.jsx`(🕘 · body 포털 창) · `useDesignSheet`(`specReasonAsk` · `answerSpecReasons` · 저장 때 사유 · `fieldFirst`) · `DesignSheetPage`(`SpecCell field` · `fieldInfo`) · `constants.specFieldLabel`(창에 보이는 칸 이름 · 'F2 루프장').
+
+**확인한 것 (2026-11-30)**: node 18가지 — 같은 값(58 vs 58.0 · 거짓 vs 없음) 변경 없음 · 외폭 58→60 사유 · 생지 폭 처음 씀 · F1 루프장 2.8→3.0 · 새 피더 줄 처음 씀 · 오픈개폭 끔 사유 · 원사 바꿈 이름 · 원사 없는 칸 비율 안 봄 · 빈 양식 처음 씀 0칸 · 칸 이력(처음 값(기록 없음) → 원단 관리에서 수정 / 바이어 요청 / fieldFirst / 개폭 두 값). DEV 미리보기: 체크 버튼 0개 · 처음 쓴 칸 노란 테두리 없음 · 원단명 바꾸면 노란 테두리 + 🕘 창 '처음 값 … / 저장 전 … 저장할 때 사유를 물어요' · 가공방법 두 줄(52px). `eslint src` · `vite build` 통과. **저장 버튼으로 사유 창 띄우기는 아직 화면에서 안 눌러 봄** (미리보기 저장 클릭이 막힘).
 
 ## 4단계 후보 (제안만)
 - **설계서 고도화 후보** (2026-11-29 — ②생지 규격 · ⑤혼용률 표기 자동은 위 '설계서 보강'으로 했음. ①목표 품질 기준은 대표님 결정으로 시험 의뢰서 → 성적서 → FDS 흐름(B)으로):
@@ -288,7 +310,7 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 |---|---|
 | 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` · 납기 연장 `dueKindOfRow` · `extendTargetsOf` · `extendDueError` · `extensionsOfRow` · `extensionLine` |
 | 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계별 칸 `rowsBySection` · 칸 접기 `folded` · 옮긴 줄 `movedFrom`) · `components/dashboard/DevStageBar.jsx`(단계 바로 가기 줄) · `DevExtendDueModal.jsx`(납기 연장 창) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
-| 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 확인칸 빈 양식 · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
+| 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 칸 사유(`specReasonAsk` · `fieldFirst` — 2026-11-30, 확인칸 대신) · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
 | 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `extendDevDeadline`(납기 연장), `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets)` |
 
 ## 확인한 것 (DEV 미리보기 2026-11-24)

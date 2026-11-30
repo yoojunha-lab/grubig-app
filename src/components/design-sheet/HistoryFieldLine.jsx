@@ -12,6 +12,9 @@ import { historyValueText } from '../../utils/sheetHistory';
 export const HistoryFieldLine = ({ fieldKey, oldValue, entry, size = 'sm' }) => {
   const hasTo = !!entry?.to && Object.prototype.hasOwnProperty.call(entry.to, fieldKey);
   const text = size === 'xs' ? 'text-[9px]' : 'text-[10px]';
+  // 칸마다 사유 (2026-11-30 — 스펙 칸은 저장할 때 칸마다 사유). 빈 칸에 처음 쓴 칸은 '처음 씀'
+  const reason = entry?.reasons ? String(entry.reasons[fieldKey] || '').trim() : '';
+  const first = !!entry?.reasons && !String(oldValue ?? '').trim();
   return (
     <div className={`flex flex-wrap items-baseline gap-1 ${text}`}>
       <span className="font-bold text-slate-500 shrink-0">{fieldLabel(fieldKey)}:</span>
@@ -20,6 +23,8 @@ export const HistoryFieldLine = ({ fieldKey, oldValue, entry, size = 'sm' }) => 
       {hasTo
         ? <span className="text-emerald-700 font-bold break-all">{historyValueText(fieldKey, entry.to[fieldKey])}</span>
         : <span className="text-emerald-600">바뀜</span>}
+      {reason && <span className="text-amber-800 bg-amber-50 rounded px-1">사유: {reason}</span>}
+      {!reason && first && <span className="text-emerald-600">(처음 씀)</span>}
     </div>
   );
 };

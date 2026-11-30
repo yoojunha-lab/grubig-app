@@ -1,10 +1,10 @@
 import React from 'react';
-import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, Check, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer } from 'lucide-react';
+import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History } from 'lucide-react';
 import { DesignStepper } from '../components/design/DesignStepper';
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
 import { MainDetailFormModal } from '../components/main-detail/MainDetailFormModal';
-import { num, calculateGYd, todayLocalISO } from '../utils/helpers';
+import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers';
 import { TempQuotePanel, TempMarketToggle } from '../components/design-sheet/TempQuotePanel';
 import { tempMarket } from '../utils/tempQuoteModel';
 import { computeCostAtQty, resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
@@ -16,10 +16,12 @@ import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrd
 import { HistoryFieldLine, HistoryWho } from '../components/design-sheet/HistoryFieldLine';
 import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor } from '../utils/devFlowModel';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
-import { confirmSnapshot, sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo } from '../utils/sheetSpec';
+import { sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo } from '../utils/sheetSpec';
 import { KnitMachinePickerModal } from '../components/knitFactory/KnitMachinePickerModal';
 import { matchSheetKnitting, sheetKnitAlarm, resolveKnitConfig, sheetSpandexMachineState } from '../utils/knitFactoryModel';
 import { fabricFiberBlend, spandexSlotsOf, spandexKindOfYarn } from '../utils/fiberContent';
+import { specFieldChanges, fieldTimeline, cellFieldKeys } from '../utils/sheetFieldLog';
+import { FieldHistoryButton } from '../components/design-sheet/FieldHistoryButton';
 
 // 편직 조직도 관련 부호
 const KNIT_SYMBOLS = ['︹', '︺', '︿', '﹀', '━', '┃', '╋', '○', '●', '◎', '△', '▽'];
@@ -47,61 +49,39 @@ const TSelect = ({ children, ...props }) => (
   </select>
 );
 
-// 변경 감사 툴팁 텍스트 만들기 (누가·언제·무엇→무엇)
-const buildAuditTip = (meta) => {
-  if (!meta) return '';
-  let when = '';
-  try {
-    when = new Date(meta.at).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  } catch { when = ''; }
-  const who = meta.byName || meta.by || '작성자';
-  const from = meta.from ? meta.from : '(비어있음)';
-  const to = meta.to ? meta.to : '(비어있음)';
-  return `✏ ${who} · ${when}\n${from} → ${to}`;
-};
-
 /**
- * [요청5] 담당자 작성 칸 — 편직 사양 / 염색·가공에서 사용
- * - 확인(초록) / 미확인(노랑) 색상 표시, 우상단 토글 버튼으로 전환
- * - 마우스오버 시 '누가·언제·무엇을 무엇으로' 변경했는지 감사 툴팁 표시
+ * 설계서 스펙 칸 (대표님 요청 2026-11-30 — 담당자 확인칸(초록/노랑 체크) 없앰)
+ * - 오른쪽 위 작은 🕘 = 칸 이력 (처음 씀 · 누가 · 언제 · 무슨 사유로 바꿨는지) — 값이 있거나 이력이 있는 칸만
+ * - 저장돼 있던 값을 바꾼 칸은 노란 테두리 (저장할 때 사유를 물어요)
+ * - 가설계서(plain)는 일반 칸 (사유 · 이력 없음)
+ *  field: { items, pending, keys } (DesignSheetPage.fieldInfo) — 없으면 버튼 없음
  */
-const SpecCell = ({ span = 1, className = "", confirmed, meta, onToggle, locked, plain, children }) => {
-  // 가설계서(plain) 모드: 확인 개념 없이 일반 칸(Td)처럼 렌더
-  if (plain) {
+const SpecCell = ({ span = 1, className = "", plain, field, children }) => {
+  if (plain || !field) {
     return (
       <div className={`bg-white border-r border-b border-slate-300 relative ${className}`} style={{ gridColumn: `span ${span}` }}>
         {children}
       </div>
     );
   }
-  const audit = buildAuditTip(meta);
-  const stateTip = confirmed ? '✔ 확인됨' : '미확인 (담당자 확인 필요)';
-  const title = audit ? `${stateTip}\n──────────\n${audit}` : stateTip;
+  const needsReason = field.pending.some(p => !p.first);
+  //  칸 색을 따로 준 칸(생산 G/YD 등)은 그 색 그대로
+  const tone = needsReason ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : (/\bbg-/.test(className) ? '' : 'bg-white');
   return (
     <div
-      className={`relative border-r border-b border-slate-300 group/spec ${confirmed ? 'bg-emerald-50/70' : 'bg-amber-50/40'} ${className}`}
+      className={`relative border-r border-b border-slate-300 ${tone} ${needsReason ? className.replace(/\bbg-\S+/g, '') : className}`}
       style={{ gridColumn: `span ${span}` }}
-      title={title}
     >
       {children}
-      {!locked && (
-        <button
-          type="button"
-          onClick={onToggle}
-          title={confirmed ? '확인 해제하기' : '확인 표시하기'}
-          className={`absolute top-0.5 right-0.5 z-20 w-4 h-4 rounded-full flex items-center justify-center border shadow-sm transition-colors ${confirmed ? 'bg-emerald-500 border-emerald-600 text-white' : 'bg-white border-amber-300 text-amber-300 hover:border-emerald-400 hover:text-emerald-500'}`}
-        >
-          <Check className="w-2.5 h-2.5" strokeWidth={3} />
-        </button>
-      )}
+      <FieldHistoryButton items={field.items} pending={field.pending} keys={field.keys} className="absolute top-0.5 right-0.5 z-20" />
     </div>
   );
 };
 
-// 편직/염색 섹션 제목 옆 '담당자 확인칸' 사용 안내 배지 (편직·염색 공용)
+// 편직/염색 섹션 제목 옆 '칸 이력' 안내 배지 (편직·염색 공용 — 2026-11-30 담당자 확인칸 대신)
 const SpecHint = () => (
   <span className="ml-1 inline-flex items-center gap-1 text-[9px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5">
-    담당자 확인칸 · 우상단 <span className="inline-flex w-3 h-3 items-center justify-center rounded-full bg-emerald-500 text-white"><Check className="w-2 h-2" strokeWidth={3} /></span> 클릭 · 마우스오버 시 변경이력
+    칸 오른쪽 위 <span className="inline-flex w-3 h-3 items-center justify-center rounded-full bg-white border border-slate-300 text-slate-400"><History className="w-2 h-2" strokeWidth={2.5} /></span> 이력 · 적혀 있던 칸을 바꾸면 저장할 때 사유
   </span>
 );
 
@@ -384,41 +364,37 @@ export const DesignSheetPage = ({
   };
   const toggleBool = (section, field) => handleSectionChange(section, field, !sheetInput[section]?.[field]);
 
-  // [요청5] 담당자 확인 칸 — 칸별 확인 여부 토글 + 공통 props 생성기
-  //  확인할 때 그 칸 값을 같이 적어 둠 (fieldConfirmValue) → 값이 바뀌면 확인이 풀려 다시 노랑 (2026-11-24)
-  //  예전 설계서(확인 값이 안 적힌 확인)는 창을 열 때 값 기준 — 열고 나서 바꾸면 풀림
-  const fieldMeta = sheetInput.fieldMeta || {};
-  const legacyConfirmRef = React.useRef({ id: null, values: {} });
-  const confirmBase = (input, key) => {
-    const saved = input.fieldConfirmValue?.[key];
-    if (saved !== undefined) return saved;
-    const sid = String(input.id || editingSheetId || '__new');
-    if (legacyConfirmRef.current.id !== sid) legacyConfirmRef.current = { id: sid, values: {} };
-    const vals = legacyConfirmRef.current.values;
-    if (!(key in vals)) vals[key] = confirmSnapshot(input, key);
-    return vals[key];
+  // [칸 사유 · 칸 이력 — 대표님 요청 2026-11-30] 담당자 확인칸(체크) 대신
+  //  · 칸 이력: 저장돼 있는 설계서의 변경 이력 · 처음 씀 (utils/sheetFieldLog.fieldTimeline)
+  //  · 저장 전 바뀐 값: 저장돼 있는 설계서 ↔ 지금 화면 (적혀 있던 칸을 바꿨으면 노란 테두리 — 저장할 때 사유 창)
+  //  가설계서 · 저장 전 새 설계서는 이력 없음
+  const storedSheet = React.useMemo(
+    () => (!isTempMode && editingSheetId ? (designSheets || []).find(s => s.id === editingSheetId) || null : null),
+    [isTempMode, editingSheetId, designSheets]
+  );
+  const yarnNameForLog = React.useCallback((yarnId) => yarnNameById(yarnLibrary, yarnId, (id) => `(지운 원사 ${id})`), [yarnLibrary]);
+  const pendingByKey = React.useMemo(() => {
+    if (!storedSheet) return {};
+    return Object.fromEntries(specFieldChanges(storedSheet, sheetInput, { yarnName: yarnNameForLog }).map(c => [c.key, c]));
+  }, [storedSheet, sheetInput, yarnNameForLog]);
+  //  cellKey: 칸 이름 (칸 하나에 값 둘인 곳은 sheetFieldLog.CELL_FIELDS) → SpecCell 의 field
+  const fieldInfo = (cellKey) => {
+    if (!storedSheet) return null;
+    const keys = cellFieldKeys(cellKey);
+    return {
+      keys,
+      items: fieldTimeline(storedSheet, keys, { yarnName: yarnNameForLog }),
+      pending: keys.map(k => pendingByKey[k]).filter(Boolean),
+    };
   };
-  const isConfirmedIn = (input, key) => !!input.fieldConfirm?.[key] && confirmBase(input, key) === confirmSnapshot(input, key);
-  const toggleFieldConfirm = (key) => {
-    if (isFullyLocked) return;
-    setSheetInput?.(prev => {
-      const on = !isConfirmedIn(prev, key);
-      const values = { ...(prev.fieldConfirmValue || {}) };
-      if (on) values[key] = confirmSnapshot(prev, key); else delete values[key];
-      return { ...prev, fieldConfirm: { ...(prev.fieldConfirm || {}), [key]: on }, fieldConfirmValue: values };
-    });
-  };
-  //  확인한 뒤 값이 바뀐 칸은 노랑으로 보이기만 하고, 실제로 확인을 푸는 건 저장할 때 (useDesignSheet → utils/sheetSpec.settleConfirms)
-  //  (디버깅 2026-11-24 — 예전엔 화면이 열릴 때 효과로 풀어서, 다른 곳이 바꾼 설계서를 열기만 해도 '저장 안 한 변경'이 생겼음)
   const specProps = (key, span = 1, className = '') => ({
     span,
     className,
-    confirmed: isConfirmedIn(sheetInput, key),
-    meta: fieldMeta[key],
-    onToggle: () => toggleFieldConfirm(key),
-    locked: isFullyLocked,
-    plain: isTempMode   // 가설계서에서는 확인 색/토글 비활성 (일반 칸으로 표시)
+    field: fieldInfo(key),
+    plain: isTempMode   // 가설계서는 일반 칸 (사유 · 이력 없음)
   });
+  // 칸 밖의 입력(침 배열)용 — 바꾼 값이면 노란 테두리
+  const reasonPending = (key) => !!pendingByKey[key] && !pendingByKey[key].first;
 
   const costData = getDesignCost?.(sheetInput) || null;
   // 이론 G/YD = GSM × 외폭 × 변환계수
@@ -647,9 +623,9 @@ export const DesignSheetPage = ({
           <Th span={1} className="bg-indigo-100 !border-b-indigo-200 text-indigo-900 justify-center text-[11px] !font-black">GSM</Th>
           <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '300' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th span={1} className="bg-indigo-100 !border-b-indigo-200 text-indigo-900 justify-center text-[11px] !font-black">생산 G/YD</Th>
-          <Td span={1} className="bg-indigo-50">
+          <SpecCell {...specProps('costInput.costGYd', 1, 'bg-indigo-50')}>
             <TInput type="number" name="costGYd" value={sheetInput.costInput?.costGYd ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={theoreticalGYd > 0 ? num(theoreticalGYd) : ''} className="text-center font-mono font-black text-blue-700 text-sm placeholder:text-slate-400 placeholder:font-normal" />
-          </Td>
+          </SpecCell>
 
           {/* 가공 후 밀도 (2026-11-29 — 바이어 FDS의 COURSES/IN · WALES/IN) */}
           <Th span={1} className="bg-indigo-50 text-indigo-900 justify-center">코스 (/inch)</Th>
@@ -684,9 +660,9 @@ export const DesignSheetPage = ({
           {[0, 1, 2, 3].map(idx => (
             <React.Fragment key={idx}>
               <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[10px] font-mono font-bold text-slate-400">Yarn #{idx + 1}</span></Td>
-              <Td span={isTempMode ? 6 : 8} className="p-1">
+              <SpecCell {...specProps(`yarns.${idx}.yarnId`, isTempMode ? 6 : 8, isTempMode ? 'p-1' : 'p-1 pr-6')}>
                 <SearchableSelect size="small" options={yarnSelectOptions} value={sheetInput.yarns?.[idx]?.yarnId || ''} onChange={(val) => pickYarn(idx, val)} placeholder="원사 검색..." disabled={isFullyLocked} />
-              </Td>
+              </SpecCell>
               <SpecCell {...specProps(`yarns.${idx}.ratio`, 2)}>
                 <TInput type="number" value={sheetInput.yarns?.[idx]?.ratio || ''} onChange={(e) => handleSheetYarnChange(idx, 'ratio', e.target.value)} readOnly={isFullyLocked} min="0" max="100" className="text-center font-bold font-mono text-blue-700 text-sm" placeholder="0" />
               </SpecCell>
@@ -861,14 +837,20 @@ export const DesignSheetPage = ({
           {/* 침 배열 · 리피트 (2026-11-29) — 리피트 = 피더 줄 수, 기계 피더가 리피트로 안 나눠떨어지면 노랑 */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-[10px]">
             <span className="font-extrabold text-slate-600">침 배열</span>
-            <label className="flex items-center gap-1 font-bold text-slate-500">다이얼
-              <input value={kn.needleDial || ''} onChange={e => handleSectionChange('knitting', 'needleDial', e.target.value)} readOnly={isFullyLocked}
-                placeholder="예: 1 0 1 1" className="w-28 border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-300" />
-            </label>
-            <label className="flex items-center gap-1 font-bold text-slate-500">실린더
-              <input value={kn.needleCylinder || ''} onChange={e => handleSectionChange('knitting', 'needleCylinder', e.target.value)} readOnly={isFullyLocked}
-                placeholder="예: 1 1 0 1" className="w-28 border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-300" />
-            </label>
+            {/* 침 배열도 칸 이력 · 사유 (2026-11-30) — 바꾼 값은 노란 테두리 */}
+            {[['needleDial', '다이얼', '예: 1 0 1 1'], ['needleCylinder', '실린더', '예: 1 1 0 1']].map(([f, name, ph]) => {
+              const info = fieldInfo(`knitting.${f}`);
+              const changed = reasonPending(`knitting.${f}`);
+              return (
+                <span key={f} className="flex items-center gap-1">
+                  <label className="flex items-center gap-1 font-bold text-slate-500">{name}
+                    <input value={kn[f] || ''} onChange={e => handleSectionChange('knitting', f, e.target.value)} readOnly={isFullyLocked}
+                      placeholder={ph} className={`w-28 border px-1.5 py-0.5 font-mono text-[11px] outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-300 ${changed ? 'border-amber-400 bg-amber-50 ring-1 ring-amber-300' : 'border-slate-300 bg-white'}`} />
+                  </label>
+                  {info && !isTempMode && <FieldHistoryButton items={info.items} pending={info.pending} keys={info.keys} />}
+                </span>
+              );
+            })}
             {repeatInfo.repeat > 0 && (
               <span className={`ml-auto font-bold px-1.5 py-0.5 rounded border ${repeatInfo.ok ? 'text-slate-600 bg-white border-slate-200' : 'text-amber-800 bg-amber-50 border-amber-300'}`}
                 title="리피트 = 조직도 피더 줄 수. 기계 피더 수가 리피트로 나눠떨어져야 조직이 한 바퀴에 맞아요">
@@ -890,13 +872,14 @@ export const DesignSheetPage = ({
             {feeders.map((feeder, idx) => (
               <React.Fragment key={idx}>
                 <Td span={1} className={`flex items-center justify-center cursor-pointer transition-colors ${selectedFeederIdx === idx ? 'bg-blue-100 ring-2 ring-inset ring-blue-400' : 'bg-slate-50 hover:bg-blue-50'}`} onClick={() => setSelectedFeederIdx(idx)}><span className={`text-[10px] font-mono font-bold ${selectedFeederIdx === idx ? 'text-blue-700' : 'text-slate-500'}`}>{idx + 1}{selectedFeederIdx === idx && ' ◄'}</span></Td>
-                <Td span={2}>
-                  <TSelect value={feeder.yarnSlot || ''} onChange={e => handleFeederChange(idx, 'yarnSlot', e.target.value)} disabled={isFullyLocked}>
+                {/* 피더 줄 칸도 칸마다 이력 · 사유 (2026-11-30 — 'F2 루프장') */}
+                <SpecCell {...specProps(`knitting.feeders.${idx}.yarnSlot`, 2)}>
+                  <TSelect value={feeder.yarnSlot || ''} onChange={e => handleFeederChange(idx, 'yarnSlot', e.target.value)} disabled={isFullyLocked} className="pr-5">
                     <option value="">-</option><option value="1">Yarn #1</option><option value="2">Yarn #2</option><option value="3">Yarn #3</option><option value="4">Yarn #4</option>
                   </TSelect>
-                </Td>
-                <Td span={6}><TInput value={feeder.symbol || ''} onChange={e => handleFeederChange(idx, 'symbol', e.target.value)} readOnly={isFullyLocked} placeholder="부호 나열" onFocus={() => setSelectedFeederIdx(idx)} className={`text-center font-mono text-sm tracking-widest ${selectedFeederIdx === idx ? 'text-blue-800 bg-blue-50/50' : 'text-slate-800'}`} /></Td>
-                <Td span={2}><TInput value={feeder.loopLength || ''} onChange={e => handleFeederChange(idx, 'loopLength', e.target.value)} readOnly={isFullyLocked} placeholder="L/L" className="text-center font-mono" /></Td>
+                </SpecCell>
+                <SpecCell {...specProps(`knitting.feeders.${idx}.symbol`, 6)}><TInput value={feeder.symbol || ''} onChange={e => handleFeederChange(idx, 'symbol', e.target.value)} readOnly={isFullyLocked} placeholder="부호 나열" onFocus={() => setSelectedFeederIdx(idx)} className={`text-center font-mono text-sm tracking-widest ${selectedFeederIdx === idx ? 'text-blue-800 bg-blue-50/50' : 'text-slate-800'}`} /></SpecCell>
+                <SpecCell {...specProps(`knitting.feeders.${idx}.loopLength`, 2)}><TInput value={feeder.loopLength || ''} onChange={e => handleFeederChange(idx, 'loopLength', e.target.value)} readOnly={isFullyLocked} placeholder="L/L" className="text-center font-mono pr-5" /></SpecCell>
                 <Td span={1} className="flex items-center justify-center">
                   {!isFullyLocked && <button onClick={() => removeFeeder(idx)} disabled={feeders.length <= 1} className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"><Minus className="w-3 h-3" /></button>}
                 </Td>
@@ -922,7 +905,8 @@ export const DesignSheetPage = ({
             </div>
           </SpecCell>
           <Th span={1}>가공방법</Th>
-          <SpecCell {...specProps('dyeing.processMethod', 3)}><TInput value={sheetInput.dyeing?.processMethod || ''} onChange={e => handleSectionChange('dyeing', 'processMethod', e.target.value)} readOnly={isFullyLocked} placeholder="릴렉스 → 텐타" className="pr-5" /></SpecCell>
+          {/* 가공방법은 두 줄 (대표님 요청 2026-11-30 — 한 줄이라 너무 작았음) */}
+          <SpecCell {...specProps('dyeing.processMethod', 3)}><TTextarea value={sheetInput.dyeing?.processMethod || ''} onChange={e => handleSectionChange('dyeing', 'processMethod', e.target.value)} readOnly={isFullyLocked} placeholder="릴렉스 → 텐타 (두 줄 이상 입력 가능)" className="pr-5" /></SpecCell>
 
           <Th span={1}>염색 후 폭</Th>
           <SpecCell {...specProps('dyeing.dyedWidth', 1)}><TInput value={sheetInput.dyeing?.dyedWidth || ''} onChange={e => handleSectionChange('dyeing', 'dyedWidth', e.target.value)} readOnly={isFullyLocked} placeholder="56인치" className="pr-5" /></SpecCell>
@@ -1033,8 +1017,9 @@ export const DesignSheetPage = ({
         {/* 메모 및 서명 영역 — [BUG-2] 가설계서 모드에서는 이력 관리 불필요하므로 숨김 */}
         {editingSheetId && !isTempMode && (
           <div className="mt-1.5 border-2 border-amber-300 bg-amber-50 px-3 py-1.5 relative mb-2">
-            <h4 className="absolute -top-2 left-4 bg-amber-50 px-2 text-[10px] font-extrabold text-amber-700 tracking-wider">※ 설계 변경 사유</h4>
-            <textarea value={sheetInput.changeReason || ''} onChange={e => handleSheetChange({ target: { name: 'changeReason', value: e.target.value } })} placeholder="수정 사유를 기재해 주세요 (이력 보관 시 필요)" className="w-full bg-transparent border-none outline-none text-xs text-amber-900 placeholder-amber-400/50 resize-none h-7 mt-1" />
+            {/* 스펙 칸(1페이지) 사유는 저장할 때 칸마다 따로 물어요 — 이 칸은 원가 · 번호 칸을 바꿨을 때 (2026-11-30) */}
+            <h4 className="absolute -top-2 left-4 bg-amber-50 px-2 text-[10px] font-extrabold text-amber-700 tracking-wider">※ 원가 · 번호 칸 변경 사유</h4>
+            <textarea value={sheetInput.changeReason || ''} onChange={e => handleSheetChange({ target: { name: 'changeReason', value: e.target.value } })} placeholder="원가 · 번호 칸을 바꿨으면 사유를 적어 주세요 (스펙 칸 사유는 저장할 때 칸마다 따로 물어요)" className="w-full bg-transparent border-none outline-none text-xs text-amber-900 placeholder-amber-400/50 resize-none h-7 mt-1" />
           </div>
         )}
 
