@@ -453,6 +453,10 @@
 | **아이템별 결과** | Article마다 항목별 가장 낮은 등급 (±%는 0에서 가장 먼 값) | `worstResultsOf` |
 | **FDS** | 그루빅 DATASHEET 'PRODUCT INFORMATION' (GENERAL · TECHNICAL DATA · CARE) — Article마다 하나 | Firestore `fabricDataSheets`, `FdsEditorModal` · `FdsPrintSheet` |
 | **컬러 그룹** | FDS TECHNICAL DATA 머리의 MEDIUM COLORS · LIGHT · DARK … | `fds.colorGroup` |
+| **투입 양식** | 의뢰서 창 맨 위 — KOTITI 기본 양식 · 등록된 바이어 양식(코오롱스포츠) · 기타 바이어 양식 (2026-11-30) | `request.form`, `utils/buyerForms` |
+| **바이어 양식** | 바이어가 준 시험 의뢰서 양식 — 등록된 것은 **양식 그대로 엑셀로 받기**, 안 된 것은 '기타 바이어 양식'(기록만). 새 양식은 Claude와 하나씩 넣음 | `request.buyerForm`, `BuyerFormSections` |
+| **모든 줄** | 바이어 양식 시료 줄에서 한 번 적으면 모든 시료에 들어가는 칸 (줄마다 다르면 그 줄에) | `buyerForm.common` · `samples[].formRow` |
+| **재투입** | 불합격 컬러 · 불합격 항목만으로 다시 의뢰 — 생산 현황 '재투입' 상태와 같은 말 (코오롱 양식은 '재검사' 체크) | `request.retestOf`, `makeRetestRecord` |
 
 > ⚠️ 생산 현황 '시험성적서' 상태(발행중 · 합격 · 불합격 · 재투입 · 재합격)는 원래 쓰던 말 그대로 — 의뢰 저장 = 발행중, 성적서 저장 = 합격/불합격(앞에 불합격이 있었으면 재합격).
 

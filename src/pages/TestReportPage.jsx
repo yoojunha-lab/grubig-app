@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlaskConical, Upload, Plus, Settings2, Printer, FileText, Trash2, Search, Loader2, FilePen, FileCheck2 } from 'lucide-react';
+import { FlaskConical, Upload, Plus, Settings2, Printer, FileText, Trash2, Search, Loader2, FilePen, FileCheck2, FileSpreadsheet, RotateCcw } from 'lucide-react';
 import { TestRequestModal } from '../components/testReport/TestRequestModal';
 import { ReportReviewModal } from '../components/testReport/ReportReviewModal';
 import { FdsEditorModal } from '../components/testReport/FdsEditorModal';
@@ -9,14 +9,19 @@ import { FdsPrintSheet } from '../components/testReport/FdsPrintSheet';
 import { sampleVerdicts } from '../utils/kotitiReport';
 import {
   makeBlankTestRecord, recordForUploadedReport, makeBlankReport, makeFdsDoc, fdsIdOf, worstResultsOf,
-  groupRecordsByArticle, checkedItemCount, resolveTestSettings, articleKey, fabricOfArticle, byRecentRecord,
-  requestLinkColors, resultLinkVerdicts,
+  groupRecordsByArticle, resolveTestSettings, articleKey, fabricOfArticle, byRecentRecord,
+  requestLinkColors, resultLinkVerdicts, requestTestCount, makeRetestRecord,
 } from '../utils/testReportModel';
+import { FORM_KOTITI, buyerFormOf, formIdOf, formLabelOf } from '../utils/buyerForms';
+import { downloadBuyerForm } from '../utils/buyerForms/download';
 import { todayLocalISO, compareArticle } from '../utils/helpers';
+import { getTrackStatus } from '../utils/orderModel';
 
 // ============================================================
 // 생산 ▾ 시험성적서 (대표님 요청 2026-11-29 — docs/test-report.md)
-//  [+ 시험 의뢰서] KOTITI 기본 양식 인쇄 → [성적서 PDF 올리기] 결과 자동으로 읽기 → 생산 현황 합격/불합격 → [FDS] 그루빅 DATASHEET 인쇄
+//  [+ 시험 의뢰서] KOTITI 기본 양식 인쇄 · 바이어 양식(코오롱스포츠) 엑셀 · 기타 바이어 양식(기록만)
+//   → [성적서 PDF 올리기] 결과 자동으로 읽기 → 생산 현황 합격/불합격 → [FDS] 그루빅 DATASHEET 인쇄
+//  불합격 성적서 줄 [재투입] → 불합격 컬러 · 불합격 항목만으로 새 의뢰 (생산 현황 '재투입')
 //  탭: 결과 대기 · 성적서 받음 · 아이템별 결과(FDS) · 전체
 //  생산 현황 컬러 '시험성적서' 창 [시험 의뢰서 만들기] → 이 화면이 열리면서 그 오더 · 컬러로 의뢰서 창 (pendingRequest)
 // ============================================================
@@ -61,8 +66,15 @@ export const TestReportPage = ({
     // 생산 현황에서 [시험 의뢰서 만들기]로 들어온 경우 — 그 오더 · 컬러로 바로 열기
     if (!pendingRequest) return null;
     const order = orders.find(o => o.id === pendingRequest.orderId) || null;
-    const colors = (order?.colors || []).filter(c => (pendingRequest.colorIds || []).includes(c.id));
+    const ids = pendingRequest.colorIds || [];
+    const colors = (order?.colors || []).filter(c => ids.includes(c.id));
     const fabric = fabricOfArticle(fabrics, order?.articleNo);
+    //  고른 컬러가 모두 지금 '불합격'이고 그 불합격 성적서가 있으면 → 재투입 의뢰 (불합격 항목만 — 2026-11-30)
+    const allFail = colors.length > 0 && colors.every(c => getTrackStatus(c, 'testReport') === 'fail');
+    const source = allFail ? records
+      .filter(r => r.status === 'received' && r.orderId === order?.id && (r.samples || []).some(s => s.verdict === 'fail' && ids.includes(s.colorId)))
+      .sort(byRecentRecord)[0] : null;
+    if (source) return { rec: makeRetestRecord({ source, orders, fabrics, yarnLibrary, records, user, colorIds: ids }), isNew: true };
     return { rec: makeBlankTestRecord({ order, colors, fabric, yarnLibrary, records, user }), isNew: true };
   });
   const [reviewModal, setReviewModal] = useState(null);   // { rec, isNew }
@@ -104,7 +116,7 @@ export const TestReportPage = ({
 
   // ── 목록 ──
   const q = search.trim().toUpperCase();
-  const matches = (r) => !q || [r.articleNo, r.orderNo, r.buyerName, r.report?.reportNo, ...(r.samples || []).map(s => s.colorName)]
+  const matches = (r) => !q || [r.articleNo, r.orderNo, r.buyerName, r.report?.reportNo, r.request ? formLabelOf(r) : '', ...(r.samples || []).map(s => s.colorName)]
     .some(v => str(v).toUpperCase().includes(q));
   const counts = useMemo(() => ({
     pending: records.filter(r => r.status !== 'received').length,
@@ -133,6 +145,16 @@ export const TestReportPage = ({
   const openRecord = (r) => {
     if (r.status === 'received') setReviewModal({ rec: r, isNew: false });
     else setRequestModal({ rec: r, isNew: false });
+  };
+  //  불합격 성적서 → 재투입 의뢰 (불합격 컬러 · 불합격 항목만, 양식은 그 의뢰 양식 그대로)
+  const openRetest = (r) => setRequestModal({ rec: makeRetestRecord({ source: r, orders, fabrics, yarnLibrary, records, user }), isNew: true });
+  //  바이어 양식 엑셀 받기 — 의뢰자 정보 · 원단(제시중량)
+  const downloadForm = async (r) => {
+    try {
+      await downloadBuyerForm(r, { settings, fabric: fabricOfArticle(fabrics, r.articleNo) });
+    } catch (err) {
+      showToast(`양식 엑셀을 만들지 못했어요: ${err?.message || err}`, 'error');
+    }
   };
   //  Article 은 띄어쓰기 · 대소문자 없이 비교 (아이템별 결과 표와 같은 키 — 예전엔 'PW1001A ' 기록이 표엔 보이고 FDS 엔 안 들어갔음)
   const openFds = (articleNo) => {
@@ -187,11 +209,12 @@ export const TestReportPage = ({
   //  생산 현황에는 새 의뢰 · 새로 고른 컬러만 '발행중' / 새 성적서 · 판정이 바뀐 컬러만 합격 · 불합격 (testReportModel)
   //  (리팩토링 · 디버깅 2026-11-30 — 예전엔 다시 저장할 때마다 모든 컬러에 또 기록해서 새 차수가 열리거나 닫혔음)
   const onSaveRequest = async (rec, { print }) => {
-    // 저장하면 창을 닫음 ([저장하고 인쇄]는 닫고 바로 인쇄)
+    // 저장하면 창을 닫음 ([저장하고 인쇄]는 닫고 바로 인쇄 · 바이어 양식 [저장하고 엑셀 받기]는 닫고 엑셀)
     const saved = await saveRecord(rec, { linkRequest: requestLinkColors(requestModal?.rec, rec, !!requestModal?.isNew) });
     if (saved) {
       setRequestModal(null);
-      if (print) startPrint('request', saved);
+      if (print && formIdOf(saved) === FORM_KOTITI) startPrint('request', saved);
+      else if (print && buyerFormOf(formIdOf(saved))) await downloadForm(saved);
     }
     return saved;
   };
@@ -216,7 +239,7 @@ export const TestReportPage = ({
           <FlaskConical className="w-6 h-6 text-teal-600" />
           <div>
             <h2 className="text-xl font-extrabold text-slate-800">시험성적서</h2>
-            <p className="text-[11px] text-slate-500">KOTITI 시험 의뢰서 인쇄 → 성적서 PDF 올리기(결과 자동으로 읽기 · 생산 현황 합격/불합격) → FDS 인쇄</p>
+            <p className="text-[11px] text-slate-500">시험 의뢰서(KOTITI 인쇄 · 바이어 양식 엑셀) → 성적서 PDF 올리기(결과 자동으로 읽기 · 생산 현황 합격/불합격) → FDS 인쇄</p>
           </div>
         </div>
         <button onClick={() => setSettingsOpen(true)} className="px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg flex items-center gap-1"><Settings2 className="w-3.5 h-3.5" /> 의뢰자 정보</button>
@@ -297,9 +320,16 @@ export const TestReportPage = ({
               {list.map(r => {
                 const st = stateOf(r);
                 const wait = r.status !== 'received' ? daysSince(r.request?.requestDate) : null;
+                const fid = r.request ? formIdOf(r) : null;
+                const testN = r.request ? requestTestCount(r) : null;
+                const hasFail = r.status === 'received' && (r.samples || []).some(s => s.verdict === 'fail');
                 return (
                   <tr key={r.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => openRecord(r)}>
-                    <td className="px-3 py-2"><span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${st.cls}`}>{st.label}</span></td>
+                    <td className="px-3 py-2">
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${st.cls}`}>{st.label}</span>
+                      {fid && fid !== FORM_KOTITI && <div className="mt-1"><span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-indigo-200 bg-indigo-50 text-indigo-700 whitespace-nowrap" title={r.request?.lab ? `시험기관 ${r.request.lab}` : ''}>{formLabelOf(r)} 양식</span></div>}
+                      {r.request?.retestOf && <div className="mt-1"><span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 whitespace-nowrap">재투입</span></div>}
+                    </td>
                     <td className="px-2 py-2">
                       <div className="font-mono font-extrabold text-slate-800">{r.articleNo || '-'}</div>
                       <div className="text-[10px] text-slate-500">{r.buyerName}</div>
@@ -316,12 +346,14 @@ export const TestReportPage = ({
                     </td>
                     <td className="px-2 py-2 whitespace-nowrap text-[11px] text-slate-600">
                       {r.request?.requestDate || '-'} → {r.report?.issuedDate || <span className={wait >= 7 ? 'text-amber-700 font-bold' : 'text-slate-400'}>{wait != null ? `${wait}일째` : '-'}</span>}
-                      <div className="text-[10px] text-slate-400">{r.status === 'received' ? `결과 ${r.report?.sections?.length || 0}개` : `시험 항목 ${checkedItemCount(r.request)}개`}</div>
+                      <div className="text-[10px] text-slate-400">{r.status === 'received' ? `결과 ${r.report?.sections?.length || 0}개` : testN != null ? `시험 ${testN}개` : (r.request?.lab ? `${r.request.lab} 투입` : '')}</div>
                     </td>
                     <td className="px-2 py-2 font-mono text-[11px] text-slate-600">{r.report?.reportNo || '-'}</td>
                     <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
-                        {r.request && <button onClick={() => startPrint('request', r)} title="KOTITI 의뢰서 인쇄" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><Printer className="w-4 h-4" /></button>}
+                        {hasFail && <button onClick={() => openRetest(r)} title="불합격 컬러 · 불합격 항목만으로 다시 의뢰" className="px-2 py-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded flex items-center gap-1 hover:bg-red-100"><RotateCcw className="w-3 h-3" /> 재투입</button>}
+                        {fid === FORM_KOTITI && <button onClick={() => startPrint('request', r)} title="KOTITI 의뢰서 인쇄" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><Printer className="w-4 h-4" /></button>}
+                        {fid && buyerFormOf(fid) && <button onClick={() => downloadForm(r)} title={`${formLabelOf(r)} 양식 엑셀 받기`} className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded"><FileSpreadsheet className="w-4 h-4" /></button>}
                         {r.status !== 'received' && <button onClick={() => pickPdf(r)} disabled={reading} title="이 의뢰의 성적서 PDF 올리기" className="px-2 py-1 text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded flex items-center gap-1 disabled:opacity-50"><Upload className="w-3 h-3" /> 성적서</button>}
                         {r.status === 'received' && <button onClick={() => setReviewModal({ rec: r, isNew: false })} title="성적서 보기" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><FileCheck2 className="w-4 h-4" /></button>}
                         {r.articleNo && <button onClick={() => openFds(r.articleNo)} title="이 아이템 FDS" className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded"><FileText className="w-4 h-4" /></button>}
@@ -337,7 +369,7 @@ export const TestReportPage = ({
       )}
 
       {requestModal && (
-        <TestRequestModal key={requestModal.rec.id} initial={requestModal.rec} isNew={requestModal.isNew} orders={orders} fabrics={fabrics} yarnLibrary={yarnLibrary} records={records}
+        <TestRequestModal key={requestModal.rec.id} initial={requestModal.rec} isNew={requestModal.isNew} orders={orders} fabrics={fabrics} yarnLibrary={yarnLibrary} records={records} settings={settings}
           onSave={onSaveRequest} onClose={() => setRequestModal(null)} />
       )}
       {reviewModal && (

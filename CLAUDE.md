@@ -21,7 +21,7 @@
 | 기타 ▾ 헹거 스티커 (TAG 엑셀 양식 그대로 뽑기 — 아이템 필수·WIDTH·WEIGHT는 아이템 값 잠금(실제 G/YD), CATEGORY 고르기·CARE 체크([⚙ 설정] 목록), QR 그림 올리기(EZ-TEX 주소 읽기), 체크해서 여러 장 엑셀 다운로드) | `docs/hanger-sticker.md` (양식 칸 위치·QR 규칙·칸 규칙·설정·엑셀 만드는 법·확인한 것) |
 | 개발 ▾ 편직처 기계 현황 (예전 편직처 엑셀 — 목록(요약 막대·계열 거르기·정렬, 줄마다 편직처·기계 종류별(게이지·인치 줄 맞춤)·우리 작업/메모 — 연락처는 상세에만) → 상세 [← 목록으로], 기계 줄(종류는 [⚙ 기계 종류] 설정 — 계열도 직접·지금 꼽힌 가마·스판장치) + 보유 가마(같은 종류·인치끼리 돌려 씀), [기계로 찾기] 지금 꼽힘/가마 교체/근접, 카카오 [지도] 방문 순서·길찾기·[주소로 다시 찾기](직접 찍은 위치 → 적힌 주소), 엑셀은 Claude가 판단한 정리본(.json) 가져오기, 설계서 [기계 현황에서 고르기], 메모·확인일·우리 작업 이력 · [기계로 찾기] 피더 칸(96F · 근접 ±10% · 피더 모르는 기계도 보기) · [엑셀로 내보내기](편직처·기계·보유 가마·메모 시트) · 메모 종류 메모/방문/통화(방문·통화 → 확인일)) | `docs/knit-factory.md` (정한 것·화면·데이터·정리본 판단·확인한 것) |
 | 개발 ▾ 고도화 — 의뢰 → 설계서 → 샘플 → 아이템화 (메인/QC 저장 결과·비고·중복 확인, 설계서 확인칸 값 바뀌면 노랑·새 설계서 폭/GSM 빈칸·내폭≤외폭·가설계서 불러오기는 새 설계서만·아이템화 설계서 🗑 없음, 의뢰서 폭/중량·바이어 특이사항 칸, 원사 삭제 전 가설계서 확인, 개발/설계 현황 '샘플 진행 (생산 현황)' 표·지연/임박 합산, 의뢰 '아이템화 완료' 자동·원단 devSource, 개발 통계(의뢰→아이템화 %·일수·Drop 사유·바이어별), 의뢰 고치면 설계서·샘플 오더 납기/바이어 묻기, 회신 대기 N일·담당자 거르기 · 개발/설계 현황 단계별 칸(한 페이지 — 의뢰 접수·분석 중·대기 중·개발 확정·설계서 작성·샘플 진행, 바로 가기 줄·칸 접기·'← ○○에서'·샘플 진행 표 처음엔 접힘)·EZ-TEX 단계는 설계서 작성에 합침·납기 연장(지연·임박 [연장] — 새 납기·사유·같이 미뤄요·연장 N회) / 3단계: 설계서 인쇄(편직처용·염색소용, 원가 없이, 제 N판)·설계서 안 샘플 오더 칸(실측 vs 설계 ±5%)·메인/QC 생산 현황에서 고르기(오더·컬러·LOT)·상세창 메인/QC 결과·변경 이력 옛 값→새 값·원사 교체·피더·원단 관리 수정·가설계서 정식 전환됨·보관함 원사/바이어/GSM 찾기·정렬·Drop 사유·자체개발 Drop 사유) + 설계서 보강 (생지 목표(통/개폭·g/yd·롤)·스판(원사·투입 베어/커버링·드래프트 — 베어 스판만 스판장치 알람)·침 배열·리피트·염색 방식·프리세팅(→ 샘플 오더)·가공 후 밀도·인쇄 스와치 칸·원사 섬유 조성 → 섬유 혼용률 자동) | `docs/dev-flow.md` (정한 것·1단계 빈틈 표·2단계 ①~⑤·3단계 ①~⑩·단계별 칸·EZ-TEX 단계 합치기·설계서 보강·4단계 후보·파일·확인한 것) |
-| 생산 ▾ 시험성적서 (KOTITI 기본 시험 의뢰서 A4 인쇄 — 같은 바이어 지난 의뢰 항목 미리 체크·의뢰자 정보 · 성적서 PDF 자동 읽기(국문·영문 — pdfjs, PDF는 구글 드라이브) → 생산 현황 컬러 발행중·합격·불합격·재합격 · 아이템별 결과(가장 낮은 등급) · 그루빅 FDS(DATASHEET) 만들기·인쇄 · 생산 현황 컬러 창 [시험 의뢰서 만들기]) | `docs/test-report.md` (대표님 양식 위치·모양·정한 것·흐름·데이터·PDF 읽기 규칙·확인한 것·다음 후보) |
+| 생산 ▾ 시험성적서 (KOTITI 기본 시험 의뢰서 A4 인쇄 — 같은 바이어 지난 의뢰 항목 미리 체크·의뢰자 정보 · 성적서 PDF 자동 읽기(국문·영문 — pdfjs, PDF는 구글 드라이브) → 생산 현황 컬러 발행중·합격·불합격·재합격 · 아이템별 결과(가장 낮은 등급) · 그루빅 FDS(DATASHEET) 만들기·인쇄 · 생산 현황 컬러 창 [시험 의뢰서 만들기] · 투입 양식(KOTITI 기본 · 등록된 바이어 양식 — 코오롱스포츠 시험분석신청서 엑셀 그대로 채우기 · 기타 바이어 양식은 기록만 · 새 양식은 받을 때마다 Claude와 하나씩) · 재투입(불합격 컬러·항목만 — 코오롱은 '재검사')) | `docs/test-report.md` (대표님 양식 위치·모양·정한 것·흐름·데이터·PDF 읽기 규칙·확인한 것·다음 후보, 바이어 양식·재투입·새 양식 넣는 법은 §8) |
 | 생산 ▾ LAB-DIP (예전 영업 ▾ Lab-Dip 발송 — 공장 의뢰 + 바이어 발송 묶음: L/D NO. GB26023~(연도마다 001 · 2차 의뢰부터 GB26023-2 · -3 — 의뢰서·바이어 시트·파일 이름)·공장에 의뢰/바이어 발송만(EZ-TEX)·원단 ARTICLE·ITEM NAME·GSM·폭·울 종류(원사 SW → 슈퍼워시)·광원·PANTONE/바이어 스와치, 컬러마다 공장 진행중→L/D 도착→컨펌대기→컨펌·리젝(같은 번호 2차)·Drop, 진행중·컨펌대기중·완료 탭·공장/바이어 납기, 공장 의뢰서(바이어 안 찍힘)·바이어 시트(공장 안 찍힘), 예전 기록, 개발 건 연결(원단 없이 개발 의뢰·아이템화 전 설계서에서 ARTICLE·ITEM NAME·GSM·폭 — '개발 F-26D011' 칩·아이템화 → PW1060, 개발/설계 현황·설계서에 L/D 요약 배지)) | `docs/labdip.md` (요청·정한 것·흐름·번호·상태·인쇄 규칙·데이터·예전 기록·확인한 것, 개발 건 연결은 §13) |
 
 트리거 예시:
@@ -36,6 +36,7 @@
 - "개발 고도화·개발 메뉴 점검" / "메인/QC 저장·비고·중복" / "설계서 확인칸·폭/GSM 기본값·내폭 외폭·가설계서 불러오기" / "의뢰서 폭/중량·바이어 특이사항" / "원사 삭제 막기" / "샘플 진행 표·EZ-TEX 뒤에도 보기" / "의뢰 아이템화 완료·의뢰 닫기" / "개발 통계·Drop 비율·바이어별" / "의뢰 고치면 설계서·샘플 오더 납기" / "회신 대기('대기 중' 들어간 날부터)·담당자" / "설계서 인쇄·변경 이력·가설계서 전환(3단계)" → `docs/dev-flow.md` 먼저 읽고 작업 시작
 - "섬유 혼용률·섬유 조성·생지 폭/중량·스판 투입·드래프트·침 배열·리피트·염색 방식·프리세팅(설계서)·가공 후 밀도·스와치 칸" → `docs/dev-flow.md` '설계서 보강' 절 먼저 (용어는 `docs/terminology.md` §2-N)
 - "KOTITI·시험 의뢰서·성적서 PDF·성적서 읽기·FDS·DATASHEET·아이템별 결과·의뢰자 정보·품질 목표치" → `docs/test-report.md` 먼저 (용어 `docs/terminology.md` §2-O)
+- "바이어 양식·바이어 의뢰서·코오롱 시험분석신청서·새 양식 넣기·투입 양식·재투입·재검사" → `docs/test-report.md` §8 먼저
 - "피더로 찾기·편직처 엑셀 내보내기·방문 기록·통화 기록·확인일 자동" → `docs/knit-factory.md` 먼저
 - "편직처·편직처 기계·가마(지금/보유)·게이지로 편직처 찾기" / "기계 종류·계열" / "스판장치" / "편직처 지도·방문 순서·카카오맵 키" / "편직처 정리본 가져오기" / "설계서 기계 현황에서 고르기" / "편직처 메모·확인일" → `docs/knit-factory.md` 먼저 읽고 작업 시작
 - 라벨/용어를 바꾸거나 새 화면을 만들 때 → `docs/terminology.md` 를 먼저 확인하고 같은 기능은 같은 용어로 맞출 것
@@ -120,7 +121,7 @@ GRUBIG-APP/
 │   │   ├── cost/                # 원가 표·원가 설정·'원가 확인 필요' 경고 (CostBreakdownTable, CostSettingsModal + costSettingsForm·CostSettingsParts, CostWarnings)
 │   │   ├── sticker/             # 헹거 스티커 — StickerEditModal(입력 창: 아이템·CATEGORY·CARE 체크·잠긴 WIDTH/WEIGHT·QR 그림 올리기), StickerPreview(엑셀 칸 크기 그대로 미리보기), StickerSettingsModal(CATEGORY·CARE 목록)
 │   │   ├── knitFactory/         # 편직처 기계 현황 — KnitFactoryList(전체 목록 — 편직처·기계 종류별·우리 작업/메모 줄), KnitFactoryDetail(상세·메모·작업 이력), KnitMachineSearch(기계로 찾기 — 보기·고르기 공용), KnitMapView(카카오 지도·방문 순서·키 안내), KnitFactoryEditModal(입력 창 — 기계·보유 가마), KnitTypeSettingsModal(기계 종류·계열), KnitImportModal(정리본 가져오기), KnitMachinePickerModal(설계서 [기계 현황에서 고르기] — body 포털), KnitParts(종류 칩·게이지 칩·침수·확인일·목록 요약·KnitBlocks 기계 현황·지금 가마 바꾸기)
-│   │   ├── testReport/          # 시험성적서 — TestRequestModal(의뢰서 작성 창), KotitiRequestPrint(KOTITI 양식 A4 인쇄), ReportReviewModal(성적서 확인·고치기·직접 입력), FdsEditorModal(FDS 만들기·고치기), FdsPrintSheet(DATASHEET 인쇄), TestSettingsModal(의뢰자 정보)
+│   │   ├── testReport/          # 시험성적서 — TestRequestModal(의뢰서 작성 창 — 맨 위 투입 양식 고르기), BuyerFormSections(등록된 바이어 양식 칸 — 칸 지도대로), RequestParts(의뢰서 창 공용 부품), KotitiRequestPrint(KOTITI 양식 A4 인쇄), ReportReviewModal(성적서 확인·고치기·직접 입력), FdsEditorModal(FDS 만들기·고치기), FdsPrintSheet(DATASHEET 인쇄), TestSettingsModal(의뢰자 정보)
 │   │   ├── labdip/              # LAB-DIP — LabdipForm(작성 화면·진행 상황), LabdipColorCard(컬러 칸·[기록]·되돌리기·Drop), LabdipDialogs(L/D 도착·바이어 발송·결과·2차 의뢰 창), LabdipParts(단계 칩·[+ 새 L/D ▾]), LabdipRequestSheet(공장 의뢰서 인쇄), LabdipPrintSheet(바이어 시트 인쇄)
 │   │   └── domain/              # (도메인 컴포넌트 - 현재 비어있음)
 │   │
@@ -138,6 +139,7 @@ GRUBIG-APP/
 │   │   ├── sheetSpec.js         # 설계서 스펙 규칙 (확인칸 값·저장 때 정리 settleConfirms·최종 스펙 확인 finalSpecError·인쇄 판 번호 sheetRevision · 설계서 보강 빈 값 makeSheet*Extras·스판 투입·염색 방식·프리세팅 글자·리피트 feederRepeatInfo)
 │   │   ├── kotitiReport.js      # KOTITI 성적서 PDF 글자 → 내용 (국문·영문 — 표지·SUMMARY·항목별 결과, 시료별 판정 sampleVerdicts) — 순수 함수
 │   │   ├── kotitiPdf.js         # 브라우저 PDF → 글자 조각 (pdfjs-dist — 올릴 때만 불러옴)
+│   │   ├── buyerForms/          # 시험 의뢰서 바이어 양식 — index(투입 양식 목록·기본 양식·지난 의뢰) · kolonSport(코오롱스포츠 칸 지도) · fillXlsxForm(양식 엑셀 글자·체크박스 채우기 — Node에서도) · download(양식 파일 받기 — 브라우저)
 │   │   ├── testReportModel.js   # 시험성적서 (KOTITI 의뢰 항목·빈 의뢰·같은 바이어 지난 의뢰·성적서 → 기록·오더 컬러 찾기·생산 현황 발행중/합격/불합격 · 항목 이름 TEST_CATALOG·가장 낮은 등급 worstResultsOf · FDS 일반 스펙·TECHNICAL DATA 줄)
 │   │   ├── fiberContent.js      # 섬유 혼용률 (원사 섬유 조성 정리·확인·엑셀 글자 · 이름에서 추측 · 원단 섬유 혼용률 fabricFiberBlend '59%Merino Wool 37%Nylon 4%PU' · 스판 원사 알아보기 베어/커버링)
 │   │   ├── devFlowModel.js      # 개발 흐름 (+ 단계별 칸 DEV_STAGE_SECTIONS·devStageOf·devStageCounts·isSheetWithoutOrder · 납기 연장 extendTargetsOf·extendDueError·extensionsOfRow · QC 실측 qcActualOf·QC 찾기 qcDetailsFor·가설계서 정식 전환 promotedSheetsOfTemp·의뢰 아이템화/되돌리기 devArticledPatch·devReopenDoc·줄 글자 rowOdNo·rowTitle·rowBuyerName) (샘플 진행 줄 생산 상황·납기 / 회신 대기 N일 / 의뢰 결과·의뢰→아이템화 일수 / 개발 통계 / 의뢰 수정 → 설계서·샘플 오더 변경 계획)
@@ -155,7 +157,7 @@ GRUBIG-APP/
 │   │   ├── costing.js           # 원가 설정 기본값 (편직 정액·LOSS 구간·가공 유형·이화학·운임)
 │   │   └── quote.js             # 견적 구간(300~5,000YD)·기본 이익율/정액·기본 표시 구간
 │   │
-│   ├── assets/                  # 정적 자산 (hanger-sticker-template.xlsx = 헹거 스티커 양식 — 대표님 TAG.xlsx 첫 시트)
+│   ├── assets/                  # 정적 자산 (hanger-sticker-template.xlsx = 헹거 스티커 양식 — 대표님 TAG.xlsx 첫 시트 · buyer-forms/ = 바이어 시험 의뢰서 양식 원본(kolon-sport-test-request.xlsx))
 │   ├── App.css
 │   └── index.css
 │

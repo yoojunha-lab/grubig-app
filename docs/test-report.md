@@ -18,7 +18,7 @@
 | `Grubig FDS.xlsx` | 다운로드 | **Deckers(UGG · HOKA · TEVA) Material Sheet** — 혼용률 · 중량 · 폭 · 가격 · MCQ/MOQ · 리드타임 · 케어 · 품질 메모, 시트마다 Article |
 | `Ten Thousand FDS Form-2026_GRUBIG.xls` | 다운로드 | Ten Thousand FDS (옛 .xls) — FIBER CONTENT · GR/M2 · OZ/YD2 · 폭 · YARN SIZE · COURSES/IN · WALES/IN · 염색 방식 · 수축률 % · 가격 · MOQ · 인증 |
 
-→ **의뢰서도 FDS도 바이어마다 양식이 다름.** KOTITI 기본 의뢰서 · 그루빅 FDS부터 하고, 바이어 양식(코오롱 · Deckers · Ten Thousand)은 다음 단계.
+→ **의뢰서도 FDS도 바이어마다 양식이 다름.** KOTITI 기본 의뢰서 · 그루빅 FDS부터 하고, 바이어 양식은 **받을 때마다 Claude와 하나씩** 넣음 (§8 — 첫 양식 코오롱스포츠 시험분석신청서 2026-11-30).
 
 ## 2. 정한 것 (대표님 "추천대로 시작" 2026-11-29)
 
@@ -47,9 +47,9 @@
 
 | 어디 | 모양 |
 |---|---|
-| Firestore `testReports` | `{ id, status: 'requested' \| 'received', articleNo, fabricId, orderId, orderNo, buyerName, samples: [{ key: 'A'~'E', colorId, colorName, reportColor, verdict }], request: { requestDate, sampleName, brandName, styleNo, composition, standards[], kolas, speed, originals[], copies{}, resultBy, returnSample, kcTarget, kcItems[], conformity, items: { [항목 key]: { on, count, method, option } }, extraItems[], fromLast } \| null, report: { institute, reportNo, receivedDate, issuedDate, overall, sampleName, buyer, styleNo, colorText, composition, summary: [{ name, verdict, remark }], sections: [{ name, unit, method, samples[], rows: [{ label, values: { A, B \| result }, standard }], notes[] }], fileName, readAt } \| null, memo, createdAt, createdBy, updatedAt, updatedBy }` |
+| Firestore `testReports` | `{ id, status: 'requested' \| 'received', articleNo, fabricId, orderId, orderNo, buyerName, samples: [{ key: 'A'~'E'(바이어 양식 'A'~'H'), colorId, colorName, reportColor, verdict, formRow?(바이어 양식 시료 줄 칸 — §8) }], request: { form('kotiti' \| 'kolonSport' \| 'other' — 없으면 KOTITI), buyerForm?, formName?, lab?, retestOf?, requestDate, sampleName, brandName, styleNo, composition, standards[], kolas, speed, originals[], copies{}, resultBy, returnSample, kcTarget, kcItems[], conformity, items: { [항목 key]: { on, count, method, option } }, extraItems[], fromLast } \| null, report: { institute, reportNo, receivedDate, issuedDate, overall, sampleName, buyer, styleNo, colorText, composition, summary: [{ name, verdict, remark }], sections: [{ name, unit, method, samples[], rows: [{ label, values: { A, B \| result }, standard }], notes[] }], fileName, readAt } \| null, memo, createdAt, createdBy, updatedAt, updatedBy }` |
 | Firestore `fabricDataSheets` | `{ id: 'fds_<ARTICLE>', articleNo, fabricId, general: { fiberContent, description, width, weight, certifications, origin, minQty }, generalRemarks, colorGroup, rows: [{ id, key, method('이름\n(방법)'), detail, result, remark }], care[], note, updatedAt, updatedBy }` |
-| `settings/general.testRequestSettings` | `{ company: { name, ceo, manager, hp, tel, fax, email }, invoice: { name, bizNo, manager, email, hp } }` — 기본값 ㈜그루빅통상 · 031-389-2312 · 031-389-2315 |
+| `settings/general.testRequestSettings` | `{ company: { name, ceo, manager, hp, tel, fax, email, address(바이어 양식 '주소' 칸 — 2026-11-30) }, invoice: { name, bizNo, manager, email, hp } }` — 기본값 ㈜그루빅통상 · 031-389-2312 · 031-389-2315 |
 | 생산 현황 오더 | 컬러 `testReport.needed` · `events` (발행중 · 재투입 · 합격 · 불합격 · 재합격) — 원래 있던 칸 그대로 |
 
 ## 5. PDF 읽기 규칙 (`utils/kotitiReport.js` — 순수 함수, 브라우저 · node 둘 다)
@@ -91,5 +91,55 @@
 **확인한 것**: node 20가지(위 표의 상황 그대로) 모두 통과 · 실제 성적서 '샘플/메인' 17장 다시 읽기 — 결과 그대로, F-25M030 자동 판정 A 합격 · B 불합격 · C · D 합격 · E 불합격, 영문(종합 판정 없음) → 빈칸. 미리보기: 의뢰서에서 오더 F-26M020 → F-26M030 으로 바꾸니 시료명 · 바이어 · Article · 조성섬유 · 시료 칩이 새 오더로, 닫기 → '저장할까요?' → 저장 안 함, [성적서 직접 입력] Article ' pw2099 ' → 'PW2099' · 의뢰일 '-' · 인쇄 버튼 없음. 콘솔 오류 없음 · `eslint .` · `vite build` 통과.
 
 ## 7. 다음 후보 (제안만)
-- 바이어 양식 FDS — Deckers Material Sheet · Ten Thousand FDS(옛 .xls → .xlsx로 다시 저장해 주시면 헹거 스티커처럼 양식 그대로 채우기) · 코오롱스포츠 시험분석신청서(체크박스 120개 엑셀)
+- 바이어 양식 FDS — Deckers Material Sheet · Ten Thousand FDS(옛 .xls → .xlsx로 다시 저장해 주시면 헹거 스티커처럼 양식 그대로 채우기) — §8 '새 바이어 양식 넣는 법'과 같은 방식
 - 원단 관리 줄에 [FDS] · 시험 결과 배지 / 의뢰 '결과 대기 N일' 알림을 생산 현황 컬러 칸에도
+
+## 8. 바이어 양식 투입 · 코오롱스포츠 시험분석신청서 · 재투입 (2026-11-30)
+
+> 대표님: "성적서는 바이어가 전달준 투입 양식도 있어, 바이어 양식으로 투입할 때는 따로 투입하게 돼" → "AI 없이 알아서 인식?" → **"여기서 양식 새로 줄 때마다 너랑 업데이트할래"** → 브리핑 "OK, 시작"
+> 앱 안에서 양식을 알아보는 화면은 **만들지 않음** — 새 양식은 파일을 받아 Claude가 칸 지도를 코드로 넣음.
+
+### 정한 것
+
+| 질문 | 정한 것 |
+|---|---|
+| 투입 양식 | 의뢰서 창 맨 위 **[KOTITI 기본 양식 · 코오롱스포츠 · 기타 바이어 양식]** — 어느 양식이든 저장하면 생산 현황 '발행중', 성적서 · 합격/불합격 · FDS 는 똑같음 |
+| 기본 양식 | 그 바이어가 **지난번에 쓴 양식** → 이름이 맞는 등록 양식(코오롱 · KOLON → 코오롱스포츠) → KOTITI 기본. 새 의뢰에서 양식을 직접 고르기 전까지는 오더(바이어)를 바꾸면 따라 바뀜 |
+| 등록된 바이어 양식 | 바이어 **엑셀 양식 그대로**(글꼴 · 칸 · 로고 · 인쇄 설정) 글자 칸과 체크박스만 채워서 **[저장하고 엑셀 받기]** — 그대로 인쇄 · 메일 첨부. 목록 줄 엑셀 아이콘으로 다시 받기 |
+| 기타 바이어 양식 | 아직 등록 안 된 양식 — 양식 이름(지난 이름 고르기) · 시험기관(KOTITI · FITI · KATRI · KTR · 직접) · 투입일 · 메모만 기록. **시험 항목은 안 골라도 저장** (양식은 따로 써서 냄) |
+| 시료 수 | KOTITI 기본 5개(A~E) · 코오롱스포츠 8줄(A~H) · 기타 8개. 양식을 바꿔 칸이 모자라면 확인하고 뒤 시료를 뺌 |
+| 코오롱 기본값 | 신청자(업체명 · **주소** · 담당자 · 전화 · 이메일) = [의뢰자 정보] (주소 칸 새로) · 결제업체 비우면 회사명 · 제시 혼용율 = 섬유 혼용률 · 제시중량 비우면 원단 g/㎡ · 시료 줄 컬러 = 고른 컬러 · 자재명 비우면 Article · 제품 코드 · 차수 · 자재코드 · PO No. · 코팅 · 부위 = 직접 ('모든 줄' 한 번 → 모든 시료, 줄마다 다르면 그 줄에) |
+| 다음 코오롱 의뢰 | 지난 코오롱 의뢰의 체크(분석의뢰처 · 발급 · 세탁 방법 · 품종 · 선택 · 기능성 · KC …) · 결제업체 · 참조 · 코팅 · 부위를 미리 (재검사 체크 · 재투입 의뢰는 안 가져옴) · 같은 Article 이면 자재코드도. 처음이면 KOTITI · 보통 · 국문 · E-MAIL · 원단 이화학 · 손세탁/기계세탁 |
+| 저장 전 확인 | KOTITI — 시료명 · 시험 항목 / 코오롱 — Article · 분석의뢰처 · 시험 하나 이상(검사 구분 · 기능성 · KC · 유해물질 · GB) · '재검사'면 재검사 항목 / 기타 — Article · 양식 이름 |
+| **재투입** (추천해서 넣음) | 불합격 성적서 줄 **[재투입]** · 생산 현황 컬러 창 [시험 의뢰서 만들기]에서 고른 컬러가 모두 지금 '불합격'이면 → **불합격 컬러만 시료 · 불합격 항목만 시험**(SUMMARY 비고 '(B)'로 시료 가림). KOTITI — 불합격 항목만 체크(지난 시험 방법 그대로) · 목록에 없는 항목은 기타 줄 · 발급 조건 그대로. 코오롱 — **'재검사' + 재검사 항목**(치수변화율 · 세탁 · 물 · 마찰 · 땀 · 일광 · 땀일광 · 필링 · 혼용율 · 중량 · 인열강도) · pH → KC 재검사 · 기능성(건조 · 흡수 · 자외선 · 투습)은 지난번 체크한 품종 칸만 · 양식에 없는 항목은 '기타' 칸 글자 · 시료 줄 칸 그대로. 창 위 빨간 '재투입 — 성적서 번호 불합격 (항목)' · 메모 자동 · 저장하면 생산 현황 '재투입' |
+
+### 코오롱스포츠 시험분석신청서 칸 지도 (`utils/buyerForms/kolonSport.js`)
+
+- 양식 파일: `src/assets/buyer-forms/kolon-sport-test-request.xlsx` (= 대표님 `KS 시험의뢰서(24.07.15).xlsx` 그대로, 첫 시트 Sheet1 · 인쇄 영역 A1:N74)
+- 글자 칸: L2 신청일 · C4 업체명 · C5 주소 · C9 담당자 · C10 전화 · C11 이메일 · C12 참조 · L9 결제업체 · L10 제시 혼용율 · L12 제시중량 · L14 기타(OTHER 의뢰처 이름도) · H30 부본 '( n ) 부' · M40 선택 기타 내용 · B60 기능성 기타
+- 시료 줄 18~25행: C 제품 코드 · E 컬러 · F 차수 · G 자재코드 · I PO No. · L 자재명 · M 코팅여부 · N 부위
+- 체크박스 123개 중 **122개** 지도(번호 = 엑셀 shapeId) — 분석의뢰처 · 소요 시간 · 성적서 구분 · 발송 / I. 검사 구분 · 세탁 방법 · 품종(의류 11 · 장비/신발/잡화 13) · 선택 · 재검사 항목 11 / II. 기능성(품종 칸 7개) / III. KC(완제품 · 원단 · pH 재검사) / IV. 유해물질 4 / V. 중국 GB 4. 30행 N칸 이름 없는 1개(1227)는 양식 실수로 보고 안 씀
+- 안 채우는 칸: 접수번호(L7 — 시험소) · 다운 조성혼합률(L11)
+
+### 새 바이어 양식 넣는 법 (Claude 작업 순서)
+
+1. 대표님이 양식 파일(엑셀이면 .xlsx — 옛 .xls 는 .xlsx 로 다시 저장)을 주심
+2. 원본 그대로 `src/assets/buyer-forms/<이름>.xlsx`
+3. 칸 지도 파일 `src/utils/buyerForms/<양식>.js` — kolonSport.js 모양 그대로(`groups` 체크 묶음 · `fields` 글자 칸 · `rowFields` 시료 줄 · `makeData` · `error` · `retestPatch` · `toFill`). 체크박스 번호는 `listFormCheckboxes(양식)`로 뽑고 VML 글자 · 위치로 이름을 맞춤
+4. `utils/buyerForms/index.js` `BUYER_FORMS` · `download.js` `TEMPLATE_URLS` 에 한 줄씩 → 의뢰서 창 버튼 · 칸 · 엑셀이 저절로
+5. node로 `toFill` → `fillXlsxForm` 결과 확인(칸 글자 · 체크 수 · 지도에 없는 체크박스) + 대표님이 엑셀로 열어 확인
+- 엑셀 채우기는 `utils/buyerForms/fillXlsxForm.js` (공통) — 첫 시트 칸에 글자(칸 모양 그대로) · 체크박스는 ctrlProps(`checked="Checked"`)와 VML(`<x:Checked>1</x:Checked>`) 두 곳. 양식에 없는 칸 · 체크박스 번호면 오류로 알려 줌
+
+### 데이터 (추가)
+
+- `request.form` · `request.buyerForm: { id, checks: ['lab:kotiti', 'inspect:fabric', …], fields: { payer, ref, weight, note, otherLab, copies, optionNote, funcNote }, common: { productCode, round, materialCode, poNo, materialName, coating, part } }` · `samples[].formRow` (그 줄만 다른 값)
+- 기타 양식: `request.formName` · `request.lab`
+- 재투입: `request.retestOf: { id(불합격 성적서 기록), reportNo, items[이름], failed[{ key, name }] }`
+- 저장할 때 고른 양식이 아닌 칸(다른 양식으로 바꿨다 돌아온 흔적)은 `buyerForm: null`
+
+### 확인한 것 (2026-11-30)
+
+- node: 체크박스 지도 122개 = 양식 파일과 일치(빠진 번호 · 겹친 이름 없음) · 코오롱 바이어 → 코오롱 양식 · 시료 8개(A~H) · 지난 코오롱 의뢰 기억(재검사 빼고) · 기타 양식 '양식 이름' 확인 · 재투입(B · C 불합격 → B · C 만, 세탁 · 필링 → 재검사 체크, 건조속도 → 지난번 TB 칸, 스낵성 → 기타 글자) · KOTITI 재투입(불합격 항목만 · 시험 방법 · 규격 · 발급 그대로)
+- 미리보기: [+ 시험 의뢰서] → [코오롱스포츠] → 오더 F-26M020 → 시료 A~E · 자재명 'PW1024A' 자리 글자 · '모든 줄' 제품 코드 · 티셔츠류 → [저장하고 엑셀 받기] → 파일 `코오롱스포츠_시험분석신청서_PW1024A_F-26M020_2026-11-30.xlsx` (L2 날짜 · C4 회사 · C18 제품 코드 · E18~E22 컬러 · L18 PW1024A · L9 결제업체 · 체크 7개) · 목록 '코오롱스포츠 양식' 칩 · '시험 1개'. 불합격 PDF(F-25M030) 올리고 [재투입] → NAVY2 · BLUEGREEN · 일광 · 땀일광 체크 · 빨간 재투입 표시 → [코오롱스포츠]로 바꾸면 재검사 + 일광 · 땀일광 체크
+- 미리보기(macOS 미리 보기)로 글자 칸 위치 확인 — 양식 칸에 맞게 들어감
+- ⚠️ **실제 Excel 에서 체크박스(☑)가 보이는지는 아직 못 봄** (이 PC 화면 기록 권한이 꺼져 있어 Claude가 Excel 화면을 못 봄) → 대표님이 첫 파일을 열어 확인

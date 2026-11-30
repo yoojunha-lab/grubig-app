@@ -5,7 +5,7 @@ import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { useGuardedModal } from '../../hooks/useGuardedModal';
 import { sampleVerdicts } from '../../utils/kotitiReport';
-import { articleOfParsed, articleKey, matchColorId, prettyText, SAMPLE_KEYS } from '../../utils/testReportModel';
+import { articleOfParsed, articleKey, matchColorId, prettyText, SAMPLE_KEYS_MAX } from '../../utils/testReportModel';
 
 // ============================================================
 // 성적서 확인 · 고치기 창 (B2 — 2026-11-29)
@@ -60,7 +60,7 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
     }));
   };
   const addSample = () => setRec(prev => {
-    const key = SAMPLE_KEYS[(prev.samples || []).length];
+    const key = SAMPLE_KEYS_MAX[(prev.samples || []).length]; // 바이어 양식은 8개(A~H)까지
     return key ? { ...prev, samples: [...(prev.samples || []), { key, colorId: '', colorName: '', reportColor: '', verdict: '' }] } : prev;
   });
   const recalcVerdicts = () => {
@@ -124,7 +124,7 @@ export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave,
               <h4 className="text-xs font-extrabold text-slate-700">시료 · 판정 <span className="font-normal text-slate-400">— 컬러를 고른 시료는 저장할 때 생산 현황에 합격 · 불합격으로 남아요</span></h4>
               <div className="ml-auto flex gap-1.5">
                 {(rp.summary || []).length > 0 && <button type="button" onClick={recalcVerdicts} className="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-0.5 hover:bg-slate-100 flex items-center gap-1"><RotateCcw className="w-3 h-3" /> SUMMARY로 다시 판정</button>}
-                {(rec.samples || []).length < SAMPLE_KEYS.length && <button type="button" onClick={addSample} className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded px-2 py-0.5 hover:bg-teal-100 flex items-center gap-1"><Plus className="w-3 h-3" /> 시료</button>}
+                {(rec.samples || []).length < SAMPLE_KEYS_MAX.length && <button type="button" onClick={addSample} className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded px-2 py-0.5 hover:bg-teal-100 flex items-center gap-1"><Plus className="w-3 h-3" /> 시료</button>}
               </div>
             </div>
             <table className="w-full text-[12px]">

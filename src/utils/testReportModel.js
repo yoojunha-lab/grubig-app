@@ -1,6 +1,9 @@
 import { addColorTrackEvent, applyColorTracks, getTrackStatus } from './orderModel';
 import { fabricFiberBlend } from './fiberContent';
 import { calculateGYd, todayLocalISO } from './helpers';
+import {
+  FORM_KOTITI, FORM_OTHER, buyerFormOf, formIdOf, defaultFormOfBuyer, makeBuyerFormData, lastRequestOfForm, buyerFormTestCount,
+} from './buyerForms';
 
 // ============================================================
 // 시험 의뢰서 → 성적서 → FDS (대표님 요청 2026-11-29 — docs/test-report.md)
@@ -96,11 +99,17 @@ export const KC_ITEMS = [
   { key: 'inner', label: '내의류' }, { key: 'middle', label: '중의류' }, { key: 'outer', label: '외의류/침구류' },
   { key: 'leather', label: '천연가죽' }, { key: 'synLeather', label: '인조가죽' }, { key: 'fur', label: '천연모피' },
 ];
-export const SAMPLE_KEYS = ['A', 'B', 'C', 'D', 'E'];
+export const SAMPLE_KEYS = ['A', 'B', 'C', 'D', 'E'];            // KOTITI 기본 양식 — 한 장에 5개
+export const SAMPLE_KEYS_MAX = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']; // 바이어 양식 · 성적서 — 8개까지 (코오롱스포츠 양식 시료 줄 8개)
+/** 양식마다 시료 칸 — KOTITI 5개 · 등록된 바이어 양식은 그 양식 줄 수 · 기타 양식 8개 */
+export const sampleKeysOf = (formId) => {
+  if (!formId || formId === FORM_KOTITI) return SAMPLE_KEYS;
+  return SAMPLE_KEYS_MAX.slice(0, buyerFormOf(formId)?.maxSamples || SAMPLE_KEYS_MAX.length);
+};
 
-/** 회사 정보 기본값 (설정 [⚙ 의뢰자 정보]에서 고침 — settings/general.testRequestSettings) */
+/** 회사 정보 기본값 (설정 [⚙ 의뢰자 정보]에서 고침 — settings/general.testRequestSettings) — 주소는 바이어 양식(코오롱스포츠) 칸 */
 export const DEFAULT_TEST_SETTINGS = {
-  company: { name: '㈜그루빅통상', ceo: '', manager: '', hp: '', tel: '031-389-2312', fax: '031-389-2315', email: '' },
+  company: { name: '㈜그루빅통상', ceo: '', manager: '', hp: '', tel: '031-389-2312', fax: '031-389-2315', email: '', address: '' },
   invoice: { name: '㈜그루빅통상', bizNo: '', manager: '', email: '', hp: '' },
 };
 export const resolveTestSettings = (raw) => ({
@@ -116,20 +125,21 @@ export const sampleColorText = (samples) => (samples || [])
 /** 아이템(원단 · 설계서)의 섬유 혼용률 — KOTITI '조성섬유' 칸 (모르면 '') */
 export const compositionOf = (fabric, yarnLibrary) => fabricFiberBlend(fabric?.yarns, yarnLibrary).label;
 
-/** 같은 바이어의 가장 최근 의뢰 (시험 항목 · 규격 · 발급 조건을 미리 체크할 때) */
-export const lastRequestOfBuyer = (records, buyerName) => {
-  const key = squash(buyerName).toUpperCase();
-  if (!key) return null;
-  return [...(records || [])]
-    .filter(r => squash(r.buyerName).toUpperCase() === key && r.request?.items && Object.keys(r.request.items).length)
-    .sort((a, b) => str(b.createdAt).localeCompare(str(a.createdAt)))[0] || null;
-};
+/** 같은 바이어의 가장 최근 KOTITI 기본 양식 의뢰 (시험 항목 · 규격 · 발급 조건을 미리 체크할 때 — 재투입 의뢰는 빼고) */
+export const lastRequestOfBuyer = (records, buyerName) => lastRequestOfForm(records, FORM_KOTITI, buyerName);
 
-/** 빈 의뢰 (+ 미리 채움) — order · colors(생산 현황 컬러) · fabric(원단) · buyerName · settings · records(같은 바이어 지난 의뢰) */
-export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, articleNo = '', buyerName = '', yarnLibrary = [], records = [], user = null } = {}) => {
-  const last = lastRequestOfBuyer(records, buyerName || order?.customer);
+/**
+ * 빈 의뢰 (+ 미리 채움) — order · colors(생산 현황 컬러) · fabric(원단) · buyerName · records(지난 의뢰)
+ *  form: 투입 양식 (비우면 그 바이어가 지난번에 쓴 양식 → 코오롱 바이어면 코오롱스포츠 양식 → KOTITI 기본 — utils/buyerForms)
+ */
+export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, articleNo = '', buyerName = '', yarnLibrary = [], records = [], user = null, form = null } = {}) => {
+  const buyer = str(buyerName || order?.customer);
+  const formId = form || defaultFormOfBuyer(records, buyer);
+  const last = lastRequestOfBuyer(records, buyer);
+  const lastOther = formId === FORM_OTHER ? lastRequestOfForm(records, FORM_OTHER, buyer) : null;
   const article = articleKey(articleNo || fabric?.article || order?.articleNo);
-  const samples = (colors || []).slice(0, SAMPLE_KEYS.length).map((c, i) => ({ key: SAMPLE_KEYS[i], colorId: c.id || '', colorName: str(c.name), verdict: '' }));
+  const keys = sampleKeysOf(formId);
+  const samples = (colors || []).slice(0, keys.length).map((c, i) => ({ key: keys[i], colorId: c.id || '', colorName: str(c.name), verdict: '' }));
   return {
     id: uid('tr'),
     status: 'requested',
@@ -137,9 +147,13 @@ export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, 
     fabricId: fabric?.id || order?.linkedFabricId || null,
     orderId: order?.id || null,
     orderNo: str(order?.orderNumber),
-    buyerName: str(buyerName || order?.customer),
+    buyerName: buyer,
     samples: samples.length ? samples : [{ key: 'A', colorId: '', colorName: '', verdict: '' }],
     request: {
+      form: formId,
+      buyerForm: buyerFormOf(formId) ? makeBuyerFormData(formId, { records, articleNo: article }) : null,
+      formName: str(lastOther?.request?.formName),  // 기타 바이어 양식 — 양식 이름 · 시험기관 (같은 바이어 지난번 그대로)
+      lab: str(lastOther?.request?.lab) || 'KOTITI',
       requestDate: todayLocalISO(),
       sampleName: article,
       brandName: '',
@@ -171,17 +185,35 @@ export const makeBlankTestRecord = ({ order = null, colors = [], fabric = null, 
 export const checkedItemCount = (request) => Object.values(request?.items || {}).filter(v => v?.on).length
   + (request?.extraItems || []).filter(t => str(t).trim()).length;
 
+/** 목록에 보일 '시험 N개' — KOTITI 는 체크한 시험 항목, 바이어 양식은 고른 시험, 기타 양식은 셀 수 없음(null) */
+export const requestTestCount = (rec) => {
+  const formId = formIdOf(rec);
+  if (formId === FORM_KOTITI) return checkedItemCount(rec?.request);
+  const form = buyerFormOf(formId);
+  return form ? buyerFormTestCount(form, rec?.request?.buyerForm) : null;
+};
+
 /** 의뢰 저장 전 확인 — 문제가 있으면 알림 글자 */
 //  의뢰 없이 바로 올린 성적서(request 없음)는 Article 만 확인
+//  투입 양식마다 (2026-11-30): KOTITI 기본 — 시험 항목 하나 이상 / 바이어 양식 — 그 양식 규칙(분석의뢰처 · 시험) / 기타 양식 — 양식 이름만
 export const testRecordError = (rec) => {
   if (rec?.status === 'received') {
     if (!rec.report) return '성적서 내용이 비어 있어요.';
     if (!str(rec.articleNo).trim()) return 'Article을 적어 주세요. (아이템별 결과 · FDS가 Article로 묶여요)';
     return '';
   }
-  if (!str(rec?.request?.sampleName).trim()) return '시료명(Article)을 적어 주세요.';
-  if (!checkedItemCount(rec?.request)) return '시험 항목을 하나 이상 골라 주세요.';
-  return '';
+  const formId = formIdOf(rec);
+  if (formId === FORM_KOTITI) {
+    if (!str(rec?.request?.sampleName).trim()) return '시료명(Article)을 적어 주세요.';
+    if (!checkedItemCount(rec?.request)) return '시험 항목을 하나 이상 골라 주세요.';
+    return '';
+  }
+  if (!str(rec?.articleNo).trim()) return 'Article을 적어 주세요. (성적서 · FDS가 Article로 묶여요)';
+  if ((rec?.samples || []).length > sampleKeysOf(formId).length) return `이 양식은 시료가 ${sampleKeysOf(formId).length}개까지예요.`;
+  if (formId === FORM_OTHER) return str(rec?.request?.formName).trim() ? '' : '양식 이름을 적어 주세요. (예: Deckers 시험 의뢰서)';
+  const form = buyerFormOf(formId);
+  if (!form) return '등록되지 않은 양식이에요.';
+  return form.error(rec?.request?.buyerForm) || '';
 };
 
 // ── 성적서 (읽은 PDF → 기록) ──
@@ -348,6 +380,75 @@ export const resultLinkVerdicts = (before, after, isNew) => {
   return Object.fromEntries(Object.entries(now).filter(([id, v]) => prev[id] !== v));
 };
 
+// ── 재투입 (불합격 받은 컬러 다시 의뢰 — 2026-11-30) ──
+/**
+ * 성적서에서 불합격 받은 항목 — sampleKeys: 그 시료들(비우면 전부) · SUMMARY 비고 '(B), (E)' 로 시료를 가림
+ *  반환 [{ key, name }] (key = TEST_CATALOG key, 목록에 없는 항목은 'x_이름')
+ */
+export const failedItemsOf = (report, sampleKeys = []) => {
+  const want = new Set(sampleKeys || []);
+  const out = new Map();
+  (report?.summary || []).filter(r => r.verdict === 'fail').forEach(r => {
+    const named = [...str(r.remark).matchAll(/\(([A-Z])\)/g)].map(m => m[1]);
+    if (want.size && named.length && !named.some(k => want.has(k))) return;
+    const cat = catalogOf(r.name);
+    const key = cat?.key || `x_${squash(r.name)}`;
+    if (!out.has(key)) out.set(key, { key, name: cat?.ko || prettyText(r.name) });
+  });
+  return [...out.values()];
+};
+
+/**
+ * 재투입 의뢰 — 받은 성적서(source)에서 불합격 컬러만 시료로, 불합격 항목만 시험으로
+ *  · 양식은 그 의뢰 양식 그대로 (의뢰 없이 올린 성적서면 바이어 기본 양식)
+ *  · KOTITI 기본: 불합격 항목만 체크(지난 의뢰의 시험 방법 · 시료수 그대로), 목록에 없는 항목은 '기타 항목' 줄 · 발급 조건은 지난 의뢰 그대로
+ *  · 바이어 양식: 그 양식의 재투입 규칙(코오롱스포츠 — '재검사' + 불합격 항목 체크) · 시료 줄 칸(제품 코드 · 자재코드 …)은 지난 의뢰 그대로
+ *  · 생산 현황은 저장할 때 그 컬러가 '재투입'으로 (applyTestRequestToOrder — 불합격 다음이면 재투입)
+ */
+//  colorIds: 이 컬러들만 (생산 현황 컬러 창 [시험 의뢰서 만들기]로 들어온 경우 — 비우면 불합격 컬러 전부)
+export const makeRetestRecord = ({ source, orders = [], fabrics = [], yarnLibrary = [], records = [], user = null, colorIds = null }) => {
+  const order = (orders || []).find(o => o.id === source?.orderId) || null;
+  const failedSamples = (source?.samples || []).filter(s => s.verdict === 'fail' && (!colorIds || colorIds.includes(s.colorId)));
+  const picked = failedSamples.length ? failedSamples : (source?.samples || []);
+  const colors = picked.map(s => (order?.colors || []).find(c => c.id === s.colorId) || { id: s.colorId || '', name: s.colorName || s.reportColor || '' });
+  const fabric = fabricOfArticle(fabrics, source?.articleNo);
+  const prevRq = source?.request || null;
+  const formId = prevRq ? formIdOf(source) : defaultFormOfBuyer(records, source?.buyerName || order?.customer);
+  const rec = makeBlankTestRecord({ order, colors, fabric, articleNo: source?.articleNo, buyerName: source?.buyerName, yarnLibrary, records, user, form: formId });
+  const rq = rec.request;
+  const failed = failedItemsOf(source?.report, failedSamples.map(s => s.key));
+  rq.retestOf = { id: source?.id || '', reportNo: str(source?.report?.reportNo), items: failed.map(f => f.name), failed }; // failed: 창에서 양식을 바꿀 때 재검사 체크 다시
+  rq.fromLast = null;
+  if (prevRq?.composition) rq.composition = prevRq.composition;
+
+  // KOTITI 기본 칸 — 불합격 항목만
+  const kotitiKeys = new Set(KOTITI_ITEMS.map(it => it.key));
+  rq.items = Object.fromEntries(failed.filter(f => kotitiKeys.has(f.key)).map(f => [f.key, { ...(prevRq?.items?.[f.key] || {}), on: true }]));
+  rq.extraItems = failed.filter(f => !kotitiKeys.has(f.key)).map(f => f.name);
+  if (prevRq && formIdOf(source) === FORM_KOTITI) {
+    ['standards', 'originals', 'kcItems'].forEach(k => { if (Array.isArray(prevRq[k])) rq[k] = [...prevRq[k]]; });
+    ['speed', 'resultBy', 'kcTarget', 'conformity', 'brandName', 'styleNo'].forEach(k => { if (prevRq[k] != null) rq[k] = prevRq[k]; });
+    rq.kolas = !!prevRq.kolas;
+    rq.copies = { ...rq.copies, ...(prevRq.copies || {}) };
+  }
+  // 바이어 양식 — 그 양식 재투입 규칙
+  const form = buyerFormOf(formId);
+  if (form) {
+    const base = prevRq?.form === formId && prevRq.buyerForm ? JSON.parse(JSON.stringify(prevRq.buyerForm)) : rq.buyerForm;
+    rq.buyerForm = form.retestPatch(base, failed);
+  }
+  if (formId === FORM_OTHER && prevRq) { rq.formName = str(prevRq.formName); rq.lab = str(prevRq.lab) || rq.lab; }
+  // 시료 줄 칸(바이어 양식) — 같은 컬러의 지난 값
+  rec.samples = rec.samples.map(s => {
+    const prev = (source?.samples || []).find(p => (s.colorId ? p.colorId === s.colorId : p.colorName === s.colorName));
+    return prev?.formRow ? { ...s, formRow: { ...prev.formRow } } : s;
+  });
+  const colorText = colors.map(c => c.name).filter(Boolean).join(', ');
+  rec.memo = [`재투입 — ${str(source?.report?.reportNo) || '성적서'} 불합격${colorText ? ` (${colorText})` : ''}`, failed.length ? `불합격 항목: ${failed.map(f => f.name).join(', ')}` : '']
+    .filter(Boolean).join('\n');
+  return rec;
+};
+
 // ============================================================
 // 시험 항목 이름 (국문 · 영문 성적서 → 한 가지 이름) — 아이템별 결과 · FDS
 //  match: 공백 뺀 대문자 이름에 맞는 글자 / en: FDS 'Method' 칸 이름 / fds: FDS 에 기본으로 넣는지
@@ -364,6 +465,8 @@ export const TEST_CATALOG = [
   { key: 'skew', ko: '세탁 후 사행도', en: 'SKEWNESS AFTER WASHING', match: /사행도|SKEW/, fds: true },
   { key: 'torque', ko: '토킹', en: 'TORQUE AFTER WASHING', match: /토킹|TORQUE/, fds: true },
   { key: 'burst', ko: '파열강도', en: 'BURSTING STRENGTH', match: /파열강도|BURSTINGSTRENGTH/, fds: true },
+  { key: 'tear', ko: '인열강도', en: 'TEARING STRENGTH', match: /인열강도|TEARINGSTRENGTH/, fds: false },
+  { key: 'tensile', ko: '인장강도', en: 'TENSILE STRENGTH', match: /인장강도|TENSILESTRENGTH/, fds: false },
   { key: 'abrasionLoss', ko: '마모 감량률', en: 'WEIGHT LOSS AFTER ABRASION', match: /마모감량|WEIGHTLOSSAFTERABRASION/, fds: false, better: 'low' },
   { key: 'abrasion', ko: '마모강도', en: 'ABRASION RESISTANCE (MARTINDALE)', match: /^마모(강도|저항)?(\(|$)|^ABRASIONRESISTANCE/, fds: true },
   { key: 'water', ko: '물견뢰도', en: 'COLORFASTNESS TO WATER', match: /^물견뢰도|COLOU?RFASTNESSTOWATER/, fds: false },
