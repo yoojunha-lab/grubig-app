@@ -82,6 +82,33 @@ const rowEnteredAt = (row) => (row.sheet
 const rowCreatedAt = (row) => row.dev?.createdAt || row.sheet?.createdAt || '';
 const rowUpdatedAt = (row) => [row.dev?.updatedAt || row.dev?.createdAt, row.sheet?.updatedAt || row.sheet?.createdAt]
   .filter(Boolean).sort().pop() || '';
+// [정렬] 칸 순서대로 줄 정렬 — 개발 의뢰 현황 표 · 샘플 진행 표가 같이 씀 (새 배열을 돌려줌)
+//  샘플 진행 표도 같은 정렬을 따름 (대표님 요청 2026-12-03 'F-26D045를 맨 위로' — 예전엔 급한 순(지연 → 임박 → 납기))
+const sortDevRows = (rows, sortBy) => {
+  const sorted = [...rows];
+  if (sortBy === 'odno') {
+    // O/D No.(개발번호) 큰 번호가 위 — 최근 의뢰부터 (대표님 요청 2026-11-28 'F-26D016이 맨 밑으로', 예전엔 작은 번호가 위)
+    //  숫자는 크기대로 비교 (Article 순서와 같은 compareArticle). 번호 없는 건(자체개발 등)은 맨 뒤, 그 안에서는 최근 순
+    sorted.sort((a, b) => {
+      const na = rowOdNo(a);
+      const nb = rowOdNo(b);
+      if (!!na !== !!nb) return na ? -1 : 1;
+      if (na && nb) return compareArticle(nb, na);
+      return rowUpdatedAt(b).localeCompare(rowUpdatedAt(a));
+    });
+  } else if (sortBy === 'date') {
+    sorted.sort((a, b) => rowUpdatedAt(b).localeCompare(rowUpdatedAt(a)));
+  } else if (sortBy === 'buyer') {
+    // 자체개발(바이어 없음)은 뒤로
+    sorted.sort((a, b) => {
+      const ba = rowBuyerName(a);
+      const bb = rowBuyerName(b);
+      if (!!ba !== !!bb) return ba ? -1 : 1;
+      return ba.localeCompare(bb, 'ko');
+    });
+  }
+  return sorted;
+};
 // 설계서 줄의 [연결] / [해제]: 의뢰를 가리키지 않거나 그 의뢰가 없으면 연결, 아니면 해제
 const canLinkSheet = (row) => !row.sheet?.devRequestId || (!row.dev && !row.linkedDev);
 // 검색어 — 비었으면 모두 통과 (의뢰 + 설계서 칸)
@@ -365,10 +392,8 @@ export const DevStatusPage = ({
         })(),
       });
     });
-    // 급한 것부터 — 지연 · 임박 · 납기 빠른 순, 끝난 것(아이템화 대기)은 뒤로
-    const rank = { overdue: 0, urgent: 1, normal: 2 };
-    return rows.sort((a, b) => (a.done - b.done) || (rank[a.urgency] - rank[b.urgency])
-      || String(a.deadline || '9999').localeCompare(String(b.deadline || '9999')));
+    // 정렬은 아래 visibleSampleRows 에서 [정렬] 칸대로 (2026-12-03 — 예전엔 여기서 급한 순)
+    return rows;
   }, [devRequests, designSheets, sampleOrderBySheet, labdips]);
 
   // 담당자 목록 (거르기 칸) — 표 · 샘플 진행 줄의 의뢰 담당자
@@ -415,38 +440,15 @@ export const DevStatusPage = ({
   };
 
   // 검색 · 담당자 · 지연/임박/오늘 신규 거르기를 마친 줄 — 정렬 순서대로 (단계별 칸은 이걸 칸마다 나눔)
-  const visibleRows = useMemo(() => {
-    const sorted = workRows.filter(r => rowMatchesSearch(r, searchTerm)
-      && passesAssignee(assigneeFilter, r)
-      && passesPriorityFilter(priorityFilter, rowUrgency(r), { createdAt: rowCreatedAt(r) }));
-    if (devSortBy === 'odno') {
-      // O/D No.(개발번호) 큰 번호가 위 — 최근 의뢰부터 (대표님 요청 2026-11-28 'F-26D016이 맨 밑으로', 예전엔 작은 번호가 위)
-      //  숫자는 크기대로 비교 (Article 순서와 같은 compareArticle). 번호 없는 건(자체개발 등)은 맨 뒤, 그 안에서는 최근 순
-      sorted.sort((a, b) => {
-        const na = rowOdNo(a);
-        const nb = rowOdNo(b);
-        if (!!na !== !!nb) return na ? -1 : 1;
-        if (na && nb) return compareArticle(nb, na);
-        return rowUpdatedAt(b).localeCompare(rowUpdatedAt(a));
-      });
-    } else if (devSortBy === 'date') {
-      sorted.sort((a, b) => rowUpdatedAt(b).localeCompare(rowUpdatedAt(a)));
-    } else if (devSortBy === 'buyer') {
-      // 자체개발(바이어 없음)은 뒤로
-      sorted.sort((a, b) => {
-        const ba = rowBuyerName(a);
-        const bb = rowBuyerName(b);
-        if (!!ba !== !!bb) return ba ? -1 : 1;
-        return ba.localeCompare(bb, 'ko');
-      });
-    }
-    return sorted;
-  }, [workRows, searchTerm, assigneeFilter, priorityFilter, devSortBy]);
-  // 샘플 진행 줄 — 같은 검색 · 담당자 · 지연/임박 거르기 ('오늘 신규'는 의뢰 표만)
-  const visibleSampleRows = useMemo(() => sampleRows.filter(r => rowMatchesSearch(r, searchTerm)
+  const visibleRows = useMemo(() => sortDevRows(workRows.filter(r => rowMatchesSearch(r, searchTerm)
     && passesAssignee(assigneeFilter, r)
-    && (priorityFilter === 'all' || (priorityFilter !== 'newToday' && passesPriorityFilter(priorityFilter, r.urgency, {})))),
-  [sampleRows, searchTerm, assigneeFilter, priorityFilter]);
+    && passesPriorityFilter(priorityFilter, rowUrgency(r), { createdAt: rowCreatedAt(r) })), devSortBy),
+  [workRows, searchTerm, assigneeFilter, priorityFilter, devSortBy]);
+  // 샘플 진행 줄 — 같은 검색 · 담당자 · 지연/임박 거르기 ('오늘 신규'는 의뢰 표만) · 같은 [정렬] 칸 순서 (2026-12-03)
+  const visibleSampleRows = useMemo(() => sortDevRows(sampleRows.filter(r => rowMatchesSearch(r, searchTerm)
+    && passesAssignee(assigneeFilter, r)
+    && (priorityFilter === 'all' || (priorityFilter !== 'newToday' && passesPriorityFilter(priorityFilter, r.urgency, {})))), devSortBy),
+  [sampleRows, searchTerm, assigneeFilter, priorityFilter, devSortBy]);
 
   // ── 단계별 칸 (대표님 요청 2026-11-28 '한 페이지에서 각 단계를 나눠서 다 볼 수 있게') ──
   //  위 표 = 의뢰 접수 · 분석 중 · 대기 중 · 개발 확정 · 설계서 작성 칸 (정렬은 칸 안에서), 아래 표 = 샘플 진행
