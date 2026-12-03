@@ -12,7 +12,7 @@ import { LinkSheetDialog } from '../components/order/common/LinkSheetDialog';
 import { DevDropModal } from '../components/dashboard/DevDropModal';
 import {
   getDday, isDropClosed, getOpenWork, collectVendorOptions, resolveYieldSpec, isClosingPending,
-  getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel,
+  getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel, sheetArticleDiffers,
 } from '../utils/orderModel';
 import { PRESETTING_KEY, YARN_DYEING_KEY, ORDER_KIND_TODOS } from '../constants/production';
 import { todayYmd } from '../utils/orderCalculations';
@@ -198,6 +198,14 @@ export const OrderListPage = ({
   }, [sheetById, devById]);
   const isAwaiting = useCallback((o) => !!sheetInfoOf(o)?.awaiting, [sheetInfoOf]);
   const sheetLabelOf = (sheet) => formatSheetLabel(sheet);
+  // 설계서와 article# 가 다른 샘플 오더 → 위 'Article 다름' [설계서대로 맞추기] (대표님 결정 2026-12-03 — 설계서가 기준)
+  //  예전에 따로 고친 것 — 맞춘 뒤엔 설계서를 고칠 때 저절로 같이 감
+  const articleMismatches = useMemo(
+    () => orders
+      .map(o => ({ order: o, info: sheetInfoOf(o) }))
+      .filter(({ order, info }) => info && sheetArticleDiffers(order, info.sheet)),
+    [orders, sheetInfoOf]
+  );
 
   // ---------- 배색량 → 예상 YD 환산 원단 스펙 (gsm · 전폭) ----------
   //  ① 연결된 원단 → ② 오더에 저장된 값 → ③ 같은 Article 원단(대소문자·띄어쓰기 무시) → ④ 설계서 최종 스펙(샘플 오더)
@@ -404,12 +412,44 @@ export const OrderListPage = ({
     await actions.completeShippedOrders(targets.map(o => o.id));
   };
 
+  // [설계서대로 맞추기] — 설계서와 article# 가 다른 샘플 오더를 한 번에 설계서 Article 로 (대표님 결정 2026-12-03)
+  //  설계서 Article 이 비었으면 article# 도 빈칸 (대표님 결정 — 설계서가 기준). 위 요약에서 보는 오더(고른 [전체 · 메인 · 샘플])만
+  const handleAlignArticles = async () => {
+    const targets = articleMismatches.filter(m => typeTab.match(m.order));
+    if (!targets.length || !actions.alignSheetArticles) return;
+    const lines = targets.slice(0, 12).map(({ order, info }) => (
+      `· ${order.orderNumber}: ${order.articleNo || '(빈칸)'} → ${String(info.sheet.articleNo || '').trim() || '(빈칸)'}`
+    ));
+    if (targets.length > 12) lines.push(`… 외 ${targets.length - 12}건`);
+    if (!window.confirm(
+      `설계서와 article#가 다른 샘플 오더 ${targets.length}건을 설계서 Article대로 맞출까요?\n${lines.join('\n')}\n\n`
+      + '· 설계서 Article이 비어 있으면 article#도 빈칸이 돼요.\n'
+      + '· 바뀐 내용은 오더마다 변경 이력에 남아요.\n'
+      + '· 앞으로는 설계서에서 Article을 고치면 샘플 오더 article#도 저절로 따라와요.'
+    )) return;
+    await actions.alignSheetArticles(targets.map(m => m.info.sheet));
+  };
+
+  // ---------- 설계서 Article ↔ 샘플 오더 article# (대표님 결정 2026-12-03 — 설계서가 기준) ----------
+  //  설계서와 연결된 샘플 오더의 article# 는 설계서 Article 을 따라오기만 함 → 여기서는 못 고치고 설계서를 열어 줌
+  //  (현황표 · 상세창 칸은 잠겨 있어서 보통은 안 옴 — 다른 길로 고치려 할 때 막는 곳)
+  const askOpenSheetForArticle = (info, order) => {
+    const art = String(info.sheet.articleNo || '').trim();
+    if (window.confirm(
+      `'${order?.orderNumber || ''}'는 설계서와 연결된 샘플이라 article#가 설계서 Article을 따라와요 (지금 설계서 Article: ${art || '비어 있음'}).\n\n`
+      + '바꾸려면 설계서에서 Article을 고쳐 주세요 — 저장하면 여기도 같이 바뀌어요.\n설계서를 열까요?'
+    )) sheetActions?.open?.(info.sheet.id);
+    return false;
+  };
+
   // ---------- 오더 수정 (설계서 샘플 오더 규칙을 얹은 actions — 표·간트·상세창·모바일 공용) ----------
   //  오더상태: Drop 으로 닫힌 샘플을 다시 열려면 설계서 복원 / '완료'로 → completeOrder (재샘플 아이템 · 샘플 끝내기)
   //  order#: 설계서 샘플 오더면 설계서 EZ-TEX O/D NO.도 같이 바꿈 (번호가 어긋나지 않게 — 설계서 변경 이력에 남음)
+  //  article#: 설계서 샘플 오더면 못 고침 — 설계서 Article 에서 (2026-12-03)
   const setOrderField = async (id, field, value) => {
     const order = orders.find(o => o.id === id);
     const info = sheetInfoOf(order);
+    if (field === 'articleNo' && info) return askOpenSheetForArticle(info, order);
     if (field === 'status' && order && value !== order.status) {
       if (info?.dropped && value !== 'completed') {
         if (!sheetActions?.restore) return false;
@@ -427,6 +467,13 @@ export const OrderListPage = ({
       }
     }
     return ok;
+  };
+  // article# 칸에서 원단 보관함 원단 고르기 — 설계서 샘플 오더면 못 고름 (article# 는 설계서 Article 을 따라옴, 2026-12-03)
+  const setFabric = (id, fabric) => {
+    const order = orders.find(o => o.id === id);
+    const info = sheetInfoOf(order);
+    if (info) return askOpenSheetForArticle(info, order);
+    return actions.setFabric(id, fabric);
   };
   // 오더 삭제 — 설계서 샘플 오더면 지운 뒤 설계서가 어떻게 되는지 확인 창에 같이
   const deleteOrder = (id) => {
@@ -462,6 +509,7 @@ export const OrderListPage = ({
   const pageActions = {
     ...actions,
     setOrderField,
+    setFabric,
     deleteOrder,
     makeTestRequest: onMakeTestRequest,
     requestKindChange: (id) => setKindTarget({ orderId: id }),
@@ -543,8 +591,10 @@ export const OrderListPage = ({
       if (d < 0) overdue += 1;
       else if (d <= 7) dueSoon += 1;
     });
-    return { active, onHold, dueSoon, overdue, awaiting, closing, kindTodo };
-  }, [orders, typeTab, isAwaiting]);
+    // Article 다름 (2026-12-03) — 완료된 샘플 오더도 셈 (article# 는 끝난 뒤에도 설계서와 같아야)
+    const articleDiff = articleMismatches.filter(m => typeTab.match(m.order)).length;
+    return { active, onHold, dueSoon, overdue, awaiting, closing, kindTodo, articleDiff };
+  }, [orders, typeTab, isAwaiting, articleMismatches]);
 
   // ---------- 외주처 자동완성 (마스터 + 다른 오더에서 쓴 값) ----------
   const dyeVendorOptions = useMemo(
@@ -670,6 +720,16 @@ export const OrderListPage = ({
               value={stats.kindTodo.item}
               cls="bg-red-50 text-red-700 border-red-300"
               title="아이템을 아직 안 고른 재샘플 — article# 칸에서 원단 관리 아이템을 골라 주세요. 진행 중이면 골라야 완료돼요 (검색창에 '아이템 선택' — 완료된 오더는 [전체] 탭에서)"
+            />
+          )}
+          {/* Article 다름 = 설계서 샘플인데 article# 가 설계서 Article 과 다름 (예전에 따로 고친 것) → [설계서대로 맞추기] (2026-12-03) */}
+          {stats.articleDiff > 0 && (
+            <StatChip
+              label="Article 다름"
+              value={stats.articleDiff}
+              cls="bg-violet-50 text-violet-800 border-violet-300"
+              title="설계서와 연결된 샘플인데 생산 현황 article#가 설계서 Article과 달라요 — 샘플 article#는 설계서를 따라와요. [설계서대로 맞추기]로 한 번에 맞춰요 (설계서 Article이 비었으면 빈칸)"
+              action={{ label: '설계서대로 맞추기', onClick: handleAlignArticles, cls: 'bg-violet-600 hover:bg-violet-700' }}
             />
           )}
         </div>

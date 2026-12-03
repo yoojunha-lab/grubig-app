@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X, Package, Trash2, Plus, Search, Link2, RotateCcw,
   ClipboardList, Factory, Palette, History, FilePlus2, Pencil, Flag,
-  FileText, Award, XCircle, ClipboardCheck, Tags,
+  FileText, Award, XCircle, ClipboardCheck, Tags, Lock,
 } from 'lucide-react';
 import {
   ORDER_STEPS, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, PROCESS_THEME,
@@ -1250,6 +1250,8 @@ const OrderDetailBody = ({
   const itemMissing = isItemMissing(order); // 재샘플인데 아이템을 안 고름 → 완료 못 함
   const dropClosed = isDropClosed(order); // 설계서 Drop 으로 닫힌 샘플 → 머리에 'Drop'
   const statusLabel = dropClosed ? 'Drop (샘플)' : (ORDER_STATUSES.find(s => s.key === order.status)?.label || '진행중');
+  // article# 잠금 — 설계서와 연결된 샘플은 설계서 Article 을 따라옴 (대표님 결정 2026-12-03)
+  const articleSheet = !isDraft ? (sheetLink?.infoOf?.(order)?.sheet || null) : null;
 
   // ---------- 저장 헬퍼 ----------
   const setField = (field, value) => actions.setOrderField(order.id, field, value);
@@ -1416,15 +1418,37 @@ const OrderDetailBody = ({
                 label="article#"
                 hint={itemMissing
                   ? <span className="text-red-600 font-bold">재샘플 — 원단 관리의 기존 아이템을 골라 주세요 (고르기 전에는 완료할 수 없어요)</span>
-                  : undefined}
+                  : articleSheet
+                    ? '설계서 Article을 따라와요 — 바꾸려면 설계서에서 (저장하면 여기도 같이 바뀌어요)'
+                    : undefined}
               >
-                <ArticleInput
-                  value={order.articleNo}
-                  linked={!!order.linkedFabricId}
-                  savedFabrics={savedFabrics}
-                  onCommitText={t => setField('articleNo', t)}
-                  onPickFabric={handlePickFabric}
-                />
+                {articleSheet ? (
+                  <div className="flex items-center gap-1">
+                    <div
+                      className={`${INPUT_CLS} font-mono bg-slate-50 text-slate-700 flex items-center gap-1.5 min-h-[34px]`}
+                      title="설계서와 연결된 샘플 — article#는 설계서 Article을 따라와요"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                      <span className="truncate">{order.articleNo || <span className="text-slate-300 font-sans">비어 있음</span>}</span>
+                      {order.linkedFabricId && (
+                        <span className="ml-auto text-teal-500 shrink-0" title="원단 보관함 품번과 연결됨"><Link2 className="w-3.5 h-3.5" /></span>
+                      )}
+                    </div>
+                    {sheetLink?.open && (
+                      <button type="button" onClick={() => sheetLink.open(articleSheet.id)} className={`${BTN_SUB} shrink-0`}>
+                        <FileText className="w-3 h-3" /> 설계서 열기
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <ArticleInput
+                    value={order.articleNo}
+                    linked={!!order.linkedFabricId}
+                    savedFabrics={savedFabrics}
+                    onCommitText={t => setField('articleNo', t)}
+                    onPickFabric={handlePickFabric}
+                  />
+                )}
               </Field>
               <Field label="buyer">
                 <div className="flex items-center gap-1">

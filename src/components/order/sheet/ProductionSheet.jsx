@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Plus, Trash2, Search, Link2, RotateCcw, MoreHorizontal, Eye, EyeOff, ChevronDown, FileSpreadsheet, ListPlus, ClipboardCheck,
+  Plus, Trash2, Search, Link2, RotateCcw, MoreHorizontal, Eye, EyeOff, ChevronDown, FileSpreadsheet, ListPlus, ClipboardCheck, Lock,
 } from 'lucide-react';
 import {
   PROCESS_THEME, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, COLOR_STAGES,
@@ -766,6 +766,9 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
   // 설계서 샘플 오더 (연결 설계서 요약 — 없으면 null) · Drop 으로 닫힌 오더는 '완료' 대신 'Drop'
   const sheetInfo = ctx.sheetInfoOf(order);
   const dropClosed = isDropClosed(order);
+  // article# 잠금 — 설계서와 연결된 샘플은 설계서 Article 을 따라옴 (대표님 결정 2026-12-03). 칸을 누르면 설계서 창
+  const articleLocked = !isDraft && !!sheetInfo;
+  const openSheetForArticle = () => { if (sheetInfo) ctx.openSheet?.(sheetInfo.sheet.id); };
 
   // 고정 칸은 불투명 배경 필수 (가로 스크롤 내용이 비치지 않게)
   //  완료된 오더(마무리 끝 · Drop)는 줄 전체 회색 (대표님 요청 2026-10-14 — 칸 안 배지·드롭다운도 회색으로: tbody grayscale)
@@ -947,24 +950,40 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                   </div>
                 </td>
 
-                {/* ---------- article# (원단 보관함 자동완성) ---------- */}
+                {/* ---------- article# (원단 보관함 자동완성) ----------
+                    설계서 샘플 오더는 잠김 — 설계서 Article 을 따라옴, 누르면 설계서 창 (대표님 결정 2026-12-03) */}
                 <td
                   rowSpan={span}
                   data-sticky="1"
                   style={stickyStyle('articleNo')}
-                  onClick={focusInside}
-                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg}` })}
+                  onClick={articleLocked ? openSheetForArticle : focusInside}
+                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg} ${articleLocked ? 'cursor-pointer' : ''}` })}
                 >
-                  <CellText
-                    value={order.articleNo}
-                    navKey="articleNo"
-                    placeholder="article#"
-                    className="font-bold text-slate-800"
-                    suggest={ctx.suggestFabrics}
-                    suggestTitle="원단 보관함 품번 — ↑↓ 선택 · Enter 적용"
-                    onPick={item => ctx.pickFabric(order, item)}
-                    onCommit={v => setField('articleNo', v)}
-                  />
+                  {articleLocked ? (
+                    <CellAction
+                      navKey="articleNo"
+                      onActivate={openSheetForArticle}
+                      title={'설계서 Article을 따라와요 — 바꾸려면 설계서에서 (눌러서 설계서 열기)'}
+                    >
+                      <div className="px-1 py-0.5 border border-transparent rounded min-h-[20px] break-words [overflow-wrap:anywhere] font-bold text-slate-800">
+                        {order.articleNo || <span className="text-slate-300 font-normal">article#</span>}
+                      </div>
+                      <div className="px-1 inline-flex items-center gap-0.5 text-[9px] font-bold text-indigo-600">
+                        <Lock className="w-2.5 h-2.5" /> 설계서 따라옴
+                      </div>
+                    </CellAction>
+                  ) : (
+                    <CellText
+                      value={order.articleNo}
+                      navKey="articleNo"
+                      placeholder="article#"
+                      className="font-bold text-slate-800"
+                      suggest={ctx.suggestFabrics}
+                      suggestTitle="원단 보관함 품번 — ↑↓ 선택 · Enter 적용"
+                      onPick={item => ctx.pickFabric(order, item)}
+                      onCommit={v => setField('articleNo', v)}
+                    />
+                  )}
                   {order.linkedFabricId && (
                     <div
                       className="px-1 inline-flex items-center gap-0.5 text-[9px] font-bold text-teal-600"

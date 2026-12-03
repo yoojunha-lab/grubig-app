@@ -639,7 +639,7 @@ order { id, schemaVersion:8, orderNumber, articleNo, detail, customer, type, fin
 1. **EZ-TEX O/D NO. 등록 = 샘플 시작** — 개발/설계 현황 줄의 [등록] · 설계서 창에서 번호를 넣고 저장 (`useDesignSheet.registerEztexOrderNo` / `handleSaveSheet`)
    - 번호는 대문자로. 설계서 작성·EZ-TEX 단계면 **'샘플 진행'으로 자동 이동** (대표님 결정 ①)
    - 생산 현황에 **샘플 오더** (`useOrder.linkSampleOrderFromSheet`): order# = EZ-TEX O/D NO., 구분 샘플, detail = 원단명, buyer = 의뢰 바이어,
-     납기 = 설계서 납기, article# = 설계서 Article(원단 연결돼 있으면 연결도), 편직처·염색소·후가공처 = 설계서 값 (`orderModel.fillOrderFromSheet`)
+     납기 = 설계서 납기, article# = 설계서 Article(원단 연결돼 있으면 연결도 — 2026-12-03부터 늘 설계서를 따라옴, 아래 '설계서 Article → 샘플 오더 article#'), 편직처·염색소·후가공처 = 설계서 값 (`orderModel.fillOrderFromSheet`)
    - 같은 order# 오더가 이미 있으면 새로 안 만들고 **연결** (빈 칸만 채움). 연결된 오더가 있는데 번호를 고치면(예전 번호 그대로인 오더) **order#도 따라 바꿈**
    - **다른 설계서의 샘플 오더 번호면 막음** — 설계서도 저장하지 않음 (`checkEztexConflict`, 번호를 잘못 넣은 경우)
 2. **샘플 진행은 생산 현황에서** — 원사·편직·염가공 LOT·컨펌·출고·가납기 (메인 오더와 똑같이)
@@ -650,6 +650,21 @@ order { id, schemaVersion:8, orderNumber, articleNo, detail, customer, type, fin
    - Drop된 설계서는 아이템화·단계 이동·원단 등록이 막힘 ('먼저 복원') — 보관함에 있는 채로 아이템화되지 않게
    - 설계서 삭제 → 샘플 오더는 남고 연결만 풂 (`unlinkSheetOrder`)
    - 자세한 규칙은 아래 '샘플 흐름 점검·디버깅' 절
+
+### 설계서 Article → 샘플 오더 article# (대표님 결정 2026-12-03)
+> 대표님: "생산 현황에서 샘플 현황에서 ARTICLE#이 설계서를 따라와야 하는 거 아니야?" → **설계서에서만 고치기** · 이미 다른 건 **설계서대로 (설계서가 비었으면 생산 현황 값 지우기)**
+
+- 예전: EZ-TEX 등록 때 한 번만 복사 (그것도 이미 있던 오더면 빈 칸일 때만) → 그 뒤 설계서 · 생산 현황에서 따로 고쳐 서로 달라졌음
+- 지금: 설계서와 연결된 샘플 오더의 article# = **늘 설계서 Article** (비었으면 빈칸). 원단 연결은 설계서가 원단과 이어져 있으면 그 원단 /
+  아니면 오더에 걸린 원단이 같은 Article 일 때만 그대로 (`orderModel.applySheetArticle` — article 이 바뀌면 원단에서 온 gsm·전폭은 지움)
+- 따라오는 때 (`useOrder.syncSheetArticle` — 같으면 저장 안 함, 오더 변경 이력 '설계서 Article 따라옴'):
+  설계서 저장(`handleSaveSheet`) · EZ-TEX [등록] / [생산 현황에 올리기](`registerEztexOrderNo`) · 처음 연결(`fillOrderFromSheet` — 이미 있던 오더도 article# 는 설계서대로) ·
+  원단 관리에서 Article 수정 → 설계서 → 샘플 오더 (`useFabric` 마지막 인자 `onSheetSynced` — 그래서 App 에서 `useOrder` 를 `useFabric` 보다 먼저)
+- 생산 현황 article# 칸 **잠김** (설계서 샘플 오더만 — 메인 · 재샘플 · 설계서 없는 신제품은 그대로): 현황표 칸 '🔒 설계서 따라옴' + 누르면 설계서 창,
+  상세창은 잠긴 칸 + [설계서 열기]. 다른 길로 고치려 하면 `OrderListPage.setOrderField`·`setFabric` 이 막고 '설계서를 열까요?'
+- 이미 다른 것: 위 요약 **'Article 다름 N' [설계서대로 맞추기]** (`OrderListPage.handleAlignArticles` → `useOrder.alignSheetArticles`) — 확인 창에 'order#: 옛 → 새',
+  오더마다 이력 '설계서 Article에 맞춤'. 완료 · Drop 된 샘플도 셈 (고른 [전체 · 메인 · 샘플] 안에서)
+- 개발/설계 현황 '샘플 진행' 표 ARTICLE 칸도 설계서 Article (같은 날)
 
 ### 데이터
 - 오더 `linkedSheetId` = 설계서 id (**오더 쪽에만** 저장 — 설계서 → 오더는 `linkedSheetId`로 찾음, 양쪽 연결이 어긋날 일이 없게)

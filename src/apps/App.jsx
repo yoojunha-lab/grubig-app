@@ -511,12 +511,25 @@ const App = () => {
     }
   };
 
+  // ⚓️ 생산 오더(스케줄) 훅 — v8 엑셀형 현황표 (칸 단위 즉시 저장, 레거시 오더 자동 변환)
+  //  설계서 훅보다 먼저: 설계서 EZ-TEX 등록·아이템화·Drop 이 생산 현황 샘플 오더를 같이 바꾸도록 (sampleOrderLink)
+  //  원단 훅보다도 먼저 (2026-12-03): 원단 관리에서 Article 을 고쳐 설계서로 넘어가면 샘플 오더 article# 도 따라오게
+  const {
+    orders: productionOrders,
+    drafts: productionDrafts,
+    orderActions,
+    sheetOrderLink,
+  } = useOrder(orders, saveDocToCloud, deleteDocFromCloud, showToast, user, productionStepDefs);
+
   // ⚓️ 커스텀 도메인 훅 사용
   const {
     fabricInput, setFabricInput, editingFabricId, expandedFabricId, setExpandedFabricId,
     handleFabricChange, handleYarnSlotChange,
     handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm, calculateCost, calculateCostAtQty
-  } = useFabric(yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user);
+  } = useFabric(
+    yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user,
+    (sheet) => sheetOrderLink.syncSheetArticle(sheet, { note: '원단 관리 Article 수정 → 설계서 Article 따라옴' })
+  );
 
   const {
     yarnInput, setYarnInput, editingYarnId,
@@ -549,15 +562,6 @@ const App = () => {
   // 설계서 아이템화 → 원단 저장. 저장 성공 여부(true/false)를 돌려줘야 설계서가 '없는 원단'에 연결되지 않음
   const saveFabricFromSheet = (fabricData) => saveDocToCloud('fabrics', fabricData);
 
-  // ⚓️ 생산 오더(스케줄) 훅 — v8 엑셀형 현황표 (칸 단위 즉시 저장, 레거시 오더 자동 변환)
-  //  설계서 훅보다 먼저: 설계서 EZ-TEX 등록·아이템화·Drop 이 생산 현황 샘플 오더를 같이 바꾸도록 (sampleOrderLink)
-  const {
-    orders: productionOrders,
-    drafts: productionDrafts,
-    orderActions,
-    sheetOrderLink,
-  } = useOrder(orders, saveDocToCloud, deleteDocFromCloud, showToast, user, productionStepDefs);
-
   // 생산 ▾ 시험성적서 — 의뢰 · 성적서 저장 + 생산 현황 컬러 '시험성적서' 기록 · FDS 저장 (2026-11-29)
   const testReportHook = useTestReport({ saveDocToCloud, deleteDocFromCloud, showToast, user, orderActions, orders: productionOrders });
   // 생산 현황 컬러 '시험성적서' 창 [시험 의뢰서 만들기] → 시험성적서 화면으로 (그 오더 · 컬러로 의뢰서 창)
@@ -579,6 +583,8 @@ const App = () => {
       sheetExists,
     }),
     onArticled: (sheet, fabric) => sheetOrderLink.markSheetOrderArticled(sheet.id, fabric),
+    // 설계서 Article → 샘플 오더 article# (대표님 결정 2026-12-03 — 설계서가 기준, 생산 현황 article# 칸은 잠김)
+    onSheetArticle: (sheet) => sheetOrderLink.syncSheetArticle(sheet),
     onDropped: (sheet) => sheetOrderLink.closeSheetOrderOnDrop(sheet.id),
     onRestored: (sheet) => sheetOrderLink.reopenSheetOrder(sheet.id),
     onDeleted: (sheetId) => sheetOrderLink.unlinkSheetOrder(sheetId),

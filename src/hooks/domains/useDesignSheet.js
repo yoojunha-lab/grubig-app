@@ -16,6 +16,8 @@ import { devArticledPatch, devReopenDoc } from '../../utils/devFlowModel';
 //   checkEztexConflict(sheet, eztexNo)    → '' | 막는 까닭                         저장 전 확인 (다른 설계서의 샘플 오더 번호 등)
 //   onEztexRegistered(sheet, prevEztexNo) → { ok, action, orderNumber, message }  EZ-TEX O/D NO. 등록 → 샘플 오더 만들기·연결
 //   onArticled(sheet, fabric)             → { ok, changed, closed, orderNumber } | null  아이템화 → 샘플 오더 article# 연결 + 완료
+//   onSheetArticle(sheet)                 → { ok, changed, orderNumber, from, to } | null  설계서 Article → 샘플 오더 article#
+//                                            (대표님 결정 2026-12-03 — 설계서가 기준, 저장 · EZ-TEX 등록 뒤 늘 부름 · 같으면 그대로)
 //   onDropped(sheet) / onRestored(sheet)  → { ok, changed, orderNumber(, status) } | null
 //                                            Drop → 샘플 오더 'Drop'(완료 + Drop 표시) / 복원 → Drop 전 상태로
 //   onDeleted(sheetId)                    → { ok, orderNumber } | null           삭제 → 샘플 오더는 남기고 연결만 풂
@@ -260,6 +262,15 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     if (res.action === 'exists') return ` 생산 현황 샘플 오더(${res.orderNumber})와 연결돼 있어요.`;
     if (res.action === 'skipped') return ' (아이템화·Drop된 설계서라 생산 현황 샘플 오더는 만들지 않았어요)';
     return '';
+  };
+
+  // 설계서 Article → 샘플 오더 article# 결과 → 알림 뒤에 붙일 말 (바뀐 게 없으면 '')
+  const sheetArticleNote = (res) => {
+    if (!res || (res.ok && !res.changed)) return '';
+    if (!res.ok) return ` (생산 현황 샘플 오더(${res.orderNumber || '-'}) article#는 바꾸지 못했어요 — 생산 현황에서 확인해 주세요)`;
+    return res.to
+      ? ` 생산 현황 샘플 오더(${res.orderNumber}) article#도 ${res.to}(으)로 바꿨어요.`
+      : ` 생산 현황 샘플 오더(${res.orderNumber}) article#도 비웠어요 (설계서 Article이 비어 있어요).`;
   };
 
   // 아이템화·Drop·복원 결과 → 알림 뒤에 붙일 말 (done: '도 완료로 닫았어요.' 등 — '오더' 뒤에 붙는 말)
@@ -507,10 +518,12 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       syncOpenSheet(sheetId, fullPatch);
     }
     const res = await notifyOrder('onEztexRegistered', saved, changed ? prevNo : '');
+    // 이미 연결돼 있던 샘플 오더([생산 현황에 올리기])도 article# 는 설계서 Article 대로 (2026-12-03)
+    const artRes = res?.ok ? await notifyOrder('onSheetArticle', saved) : null;
     // 예) 'EZ-TEX O/D NO. F-26S046 등록 — '샘플 진행'으로 넘겼어요. 생산 현황에 샘플 오더(F-26S046)를 만들었어요.'
     const head = `EZ-TEX O/D NO. ${value}${changed ? ' 등록' : ''}`;
-    const rest = [toSampling ? `'샘플 진행'으로 넘겼어요.` : '', eztexOrderNote(res).trim()].filter(Boolean).join(' ');
-    showToast(rest ? `${head} — ${rest}` : head, res && !res.ok ? 'error' : 'success');
+    const rest = [toSampling ? `'샘플 진행'으로 넘겼어요.` : '', eztexOrderNote(res).trim(), sheetArticleNote(artRes).trim()].filter(Boolean).join(' ');
+    showToast(rest ? `${head} — ${rest}` : head, (res && !res.ok) || (artRes && !artRes.ok) ? 'error' : 'success');
     return strict ? !!res?.ok : true;
   };
 
@@ -957,11 +970,16 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
     // EZ-TEX O/D NO. 등록 → 생산 현황 샘플 오더 만들기·연결 (결과는 저장 알림에 붙임)
     const orderRes = eztexRegistered ? await notifyOrder('onEztexRegistered', itemToSave, prevEztex) : null;
+    // 설계서 Article → 생산 현황 샘플 오더 article# (대표님 결정 2026-12-03 — 설계서가 기준). 연결된 오더가 없거나 같으면 그대로
+    const articleRes = await notifyOrder('onSheetArticle', itemToSave);
 
     if (!opts.keepForm) resetSheetForm();
     const savedMsg = isNew ? '설계서가 저장되었습니다.' : '설계서가 수정되었습니다.';
     const stageMsg = autoSampling ? ` EZ-TEX O/D NO. 등록 — '샘플 진행'으로 넘겼어요.` : '';
-    showToast(`${savedMsg}${stageMsg}${eztexOrderNote(orderRes)}`, orderRes && !orderRes.ok ? 'error' : 'success');
+    showToast(
+      `${savedMsg}${stageMsg}${eztexOrderNote(orderRes)}${sheetArticleNote(articleRes)}`,
+      (orderRes && !orderRes.ok) || (articleRes && !articleRes.ok) ? 'error' : 'success'
+    );
     return itemToSave;
   };
 

@@ -2779,11 +2779,42 @@ export const getOpenWork = (order, stepDefs = DEFAULT_STEP_DEFS) => {
   return out;
 };
 
+// ── 설계서 Article ↔ 샘플 오더 article# (대표님 결정 2026-12-03 '생산 현황 샘플 article#이 설계서를 따라와야') ──
+//  설계서와 연결된 샘플 오더의 article# 는 설계서 Article 을 따라오기만 함 (설계서가 기준 — 생산 현황 article# 칸은 잠김)
+//  예전엔 EZ-TEX 등록 때 한 번만 복사돼서, 그 뒤 설계서 · 생산 현황에서 따로 고치면 서로 달라졌음
+/** article# 글자가 같은지 (대소문자 · 앞뒤 띄어쓰기 무시) */
+export const isSameArticle = (a, b) => sameName(a, b);
+/** 설계서와 연결된 샘플 오더의 article# 가 설계서 Article 과 다른지 — 생산 현황 'Article 다름' 칸 */
+export const sheetArticleDiffers = (order, sheet) => !!order && !!sheet && !sameName(order.articleNo, sheet.articleNo);
+/**
+ * 설계서 Article → 샘플 오더 article# (설계서 Article 이 비었으면 article# 도 빈칸)
+ *  원단 연결: 설계서가 원단과 연결돼 있으면 그 원단 / 아니면 오더에 이미 걸린 원단이 같은 Article 일 때만 그대로 / 그 밖엔 풂
+ *  article 이 바뀌면 예전 원단에서 온 gsm · 전폭은 지움 (applyOrderField 와 같은 규칙 — LOT 창에서 직접 넣은 스펙은 그대로)
+ */
+export const applySheetArticle = (order, sheet) => {
+  if (!order || !sheet) return order;
+  const article = str(sheet.articleNo).trim();
+  const keepLink = !!order.linkedFabricId && sameName(order.linkedFabricArticle || order.articleNo, article);
+  const fabricId = article ? (sheet.linkedFabricId || (keepLink ? order.linkedFabricId : null)) : null;
+  const next = {
+    ...order,
+    articleNo: article,
+    linkedFabricId: fabricId || null,
+    linkedFabricArticle: fabricId ? article : '',
+  };
+  if (!sameName(article, order.articleNo) && !order.specManual) {
+    next.gsm = null;
+    next.widthFull = null;
+  }
+  return next;
+};
+
 /**
  * 설계서 값으로 샘플 오더 칸 채우기 (구분 = 신제품 + 설계서 연결 — 설계서에서 오는 샘플은 모두 신제품, 2026-10-19)
  *  detail = 원단명 · buyer = 의뢰 바이어 · 납기 = 설계서 납기 · article# = 설계서 Article (원단이 연결돼 있으면 연결도)
  *  편직처 = 설계서 편직처 · 염색소 = 설계서 염색처 · 후가공처 = 설계서 후가공처
  *  onlyEmpty: 이미 있는 오더에 연결할 때 — 비어 있는 칸만 채움 (생산 현황에 적어 둔 값은 그대로)
+ *   단 article# 는 늘 설계서 Article 대로 (2026-12-03 — 설계서가 기준, 비었으면 빈칸)
  */
 export const fillOrderFromSheet = (order, sheet, { buyerName = '', onlyEmpty = false } = {}) => {
   if (!order || !sheet) return order;
@@ -2802,12 +2833,7 @@ export const fillOrderFromSheet = (order, sheet, { buyerName = '', onlyEmpty = f
     finalDueDate: take(order.finalDueDate, sheet.deadline),
     dyeVendor: take(order.dyeVendor, sheet.dyeing?.factory),
   };
-  const article = str(sheet.articleNo).trim();
-  if (article && !(onlyEmpty && str(order.articleNo).trim())) {
-    next.articleNo = article;
-    next.linkedFabricId = sheet.linkedFabricId || null;
-    next.linkedFabricArticle = sheet.linkedFabricId ? article : '';
-  }
+  next = applySheetArticle(next, sheet);
   [['knitting', sheet.knitting?.factory], ['finishing', sheet.finishing?.factory]].forEach(([key, vendor]) => {
     const cur = next.steps?.[key]?.vendor || '';
     const v = take(cur, vendor);

@@ -43,7 +43,8 @@ const clampField = (name, value) => {
 
 // costSettings: 원가 설정 (resolveCostSettings 결과 — 편직 정액·LOSS 구간·가공 유형·이화학·운임·외관검사)
 // exchangeRates: 화면 위 공통 환율 두 칸 { domestic: 내수 환율, export: 수출 환율 } (App에서 같은 값이면 같은 객체)
-export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes = [], costSettings = null, user = null) => {
+// onSheetSynced(sheet): 원단을 고쳐 연결된 설계서로 넘긴 뒤 — 설계서 Article → 생산 현황 샘플 오더 article# (App 이 오더 훅에 연결, 2026-12-03)
+export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes = [], costSettings = null, user = null, onSheetSynced = null) => {
   const [editingFabricId, setEditingFabricId] = useState(null);
   const [expandedFabricId, setExpandedFabricId] = useState(null);
   const savingRef = useRef(false); // 저장 in-flight 가드 (빠른 더블클릭 중복 방지)
@@ -188,6 +189,10 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
           const entry = fabricSyncHistoryEntry({ before: linkedSheet, after: syncedSheet, yarnName, by: editorNameOf(user), now: syncedSheet.updatedAt });
           if (entry) syncedSheet.changeHistory = [entry, ...(linkedSheet.changeHistory || [])];
           saveDocToCloud('designSheets', syncedSheet);
+          // 설계서 Article 이 바뀌었으면 생산 현황 샘플 오더 article# 도 (대표님 결정 2026-12-03 — 설계서가 기준)
+          if (onSheetSynced && String(syncedSheet.articleNo || '').trim() !== String(linkedSheet.articleNo || '').trim()) {
+            onSheetSynced(syncedSheet);
+          }
        }
     }
 
