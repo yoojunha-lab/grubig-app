@@ -36,6 +36,7 @@
 - "설계서 칸 사유·칸 이력·사유 쓰고 바꾸기·처음 씀·체크 버튼·누가 바꿨는지" → `docs/dev-flow.md` '설계서 칸 사유 · 칸 이력' 절 먼저
 - "개발 고도화·개발 메뉴 점검" / "메인/QC 저장·비고·중복" / "설계서 확인칸·폭/GSM 기본값·내폭 외폭·가설계서 불러오기" / "의뢰서 폭/중량·바이어 특이사항" / "원사 삭제 막기" / "샘플 진행 표·EZ-TEX 뒤에도 보기" / "의뢰 아이템화 완료·의뢰 닫기" / "개발 통계·Drop 비율·바이어별" / "의뢰 고치면 설계서·샘플 오더 납기" / "회신 대기('대기 중' 들어간 날부터)·담당자" / "설계서 인쇄·변경 이력·가설계서 전환(3단계)" → `docs/dev-flow.md` 먼저 읽고 작업 시작
 - "섬유 혼용률·섬유 조성·생지 폭/중량·스판 투입·드래프트·침 배열·리피트·염색 방식·프리세팅(설계서)·가공 후 밀도·스와치 칸" → `docs/dev-flow.md` '설계서 보강' 절 먼저 (용어는 `docs/terminology.md` §2-N)
+- "개발/설계 현황 글자 크기·두 표 모양 맞추기·ARTICLE 칸·[글자 크기] 버튼" → `docs/dev-flow.md` '두 표 모양 맞추기 · [글자 크기]' 절 먼저 (두 표 공용 모양은 `components/dashboard/devTableStyle.js`)
 - "KOTITI·시험 의뢰서·성적서 PDF·성적서 읽기·FDS·DATASHEET·아이템별 결과·의뢰자 정보·품질 목표치" → `docs/test-report.md` 먼저 (용어 `docs/terminology.md` §2-O)
 - "바이어 양식·바이어 의뢰서·코오롱 시험분석신청서·새 양식 넣기·투입 양식·재투입·재검사" → `docs/test-report.md` §8 먼저
 - "피더로 찾기·편직처 엑셀 내보내기·방문 기록·통화 기록·확인일 자동" → `docs/knit-factory.md` 먼저
@@ -91,6 +92,7 @@ GRUBIG-APP/
 │   │   ├── useGuardedModal.js          # 입력 팝업 공통 — 저장 중 잠금 + 닫을 때 '저장할까요?' (useUnsavedGuard 위에 — 시험성적서 창들)
 │   │   ├── useMarketRate.js            # 실시간 환율 (참고용 — 화면 위 내수·수출 환율 칸 옆)
 │   │   ├── useFitToViewport.js         # 스크롤 상자 높이를 화면에 남은 높이로 (생산 현황 현황표·간트 — 가로 스크롤바 늘 화면 맨 아래)
+│   │   ├── useZoomPref.js              # [글자 크기] 보통·크게·아주 크게 고르기 + 이 컴퓨터에 기억 (생산 현황·개발/설계 현황 — 버튼은 common/ZoomToggle)
 │   │   └── domains/                    # 도메인별 비즈니스 로직 훅
 │   │       ├── useDevRequest.js        # 개발 의뢰 CRUD + 상태 전이 + Drop 사유 (원가 견적은 2026-11-29 없앰 — 저장된 costQuote 는 문서에 남지만 안 씀)
 │   │       ├── useDesignSheet.js       # 설계서 CRUD + 단계 전이 + 원단 연동 + EZ-TEX 등록 → 생산 현황 샘플 오더 (sampleOrderLink) + Drop·복원 + 기존 설계서 불러오기 (loadSheetAsTemplate — 스펙만 복사, copiedFrom)
@@ -109,9 +111,9 @@ GRUBIG-APP/
 │   │       └── useQuotation.js         # 견적
 │   │
 │   ├── components/
-│   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?) 등)
+│   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?), ZoomToggle([글자 크기] '가 가 가') 등)
 │   │   ├── layout/              # Sidebar, LoginScreen
-│   │   ├── dashboard/           # 개발 의뢰 — DevRequestFormModal(폭/중량·바이어 특이사항 칸), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevSampleProgress(샘플 진행 (생산 현황) 표), DevStatsPanel(개발 통계), DevStageBar(개발/설계 현황 단계 바로 가기 줄 — 담당자 거르기 칸 포함), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요), DevRowParts(두 표 공용 — 바이어 칸·L/D 배지·회신 대기 배지), DevReqSummaryCard(현재 안 씀)
+│   │   ├── dashboard/           # 개발 의뢰 — DevRequestFormModal(폭/중량·바이어 특이사항 칸), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevSampleProgress(샘플 진행 (생산 현황) 표), DevStatsPanel(개발 통계), DevStageBar(개발/설계 현황 단계 바로 가기 줄 — 담당자 거르기 칸 포함), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요), DevRowParts(두 표 공용 — 바이어 칸·L/D 배지·회신 대기 배지), devTableStyle.js(두 표 공용 모양 — 글자 크기·칸 폭·칸 순서·버튼), DevReqSummaryCard(현재 안 씀)
 │   │   ├── order/               # 생산 현황 — sheet/(현황표·⋯ 메뉴·입력 창: Process·ProvisionalDue·GreigeOut(선염/후염·kg)·LotEditor(배색량·예상 YD·프리세팅)·ColorPopovers(컨펌·성적서)·Inspection(LOT별 1차·2차)·Ship·Closing(마무리)·StepManager(공정 추가)·Yarn(원사 — 사종 줄·재고 사용·원사염색)), gantt/(간트·GanttAddMenu [+]·GanttDateMenu 날짜 → 그 날에 넣기), common/(SheetLinkChips '설계서' 표시·SampleCloseDialog 샘플 끝내기·OrderKindChip 구분 표시·AddOrderMenu [+ 오더 추가 ▾]·OrderKindDialog 구분 바꾸기·LinkSheetDialog 작성 중인 설계서 연결·SkipBar 컨펌/외관검사 '안 함'(SkippedPopover 창)·SkipChip 회색 '안 함·재고 사용·생지 재고'·PopoverShell(저장할까요?)·StatusSelect 상태 드롭다운·TrackEditor 상태 기록·StepChip(PresettingChip·YarnDyeChip)·QcResultSection 상세창 '메인/QC 결과'), OrderDetailModal
 │   │   ├── design/              # DesignStepper (진행 단계 바)
 │   │   ├── main-detail/         # 메인/QC — MainDetailFormModal(작성 창·비고·저장 중 잠금), OrderLotPicker(생산 현황에서 고르기 — 오더·컬러·LOT, 폼 값 그대로), QcResultTable(QC 결과 표 — 설계서 칸·생산 현황 상세창 공용)

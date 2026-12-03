@@ -10,6 +10,8 @@ import { AddOrderMenu } from '../components/order/common/AddOrderMenu';
 import { OrderKindDialog } from '../components/order/common/OrderKindDialog';
 import { LinkSheetDialog } from '../components/order/common/LinkSheetDialog';
 import { DevDropModal } from '../components/dashboard/DevDropModal';
+import { ZoomToggle } from '../components/common/ZoomToggle';
+import { useZoomPref } from '../hooks/useZoomPref';
 import {
   getDday, isDropClosed, getOpenWork, collectVendorOptions, resolveYieldSpec, isClosingPending,
   getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel,
@@ -102,13 +104,7 @@ const DEFAULT_SORT = 'number_desc';
 const LS_SORT = 'grubig.production.sort';
 
 // [글자 크기] — 현황표 · 간트 전체(글자 · 칸 폭)를 엑셀 확대처럼 (대표님 요청 2026-12-03 '글씨가 작아서 잘 안 보여')
-//  처음엔 '크게', 마지막 선택을 이 컴퓨터가 기억. 모바일 카드는 그대로
-const ZOOMS = [
-  { key: 'normal', label: '보통',      short: '가', zoom: 1,    cls: 'text-[11px]' },
-  { key: 'large',  label: '크게',      short: '가', zoom: 1.15, cls: 'text-[13px]' },
-  { key: 'xlarge', label: '아주 크게', short: '가', zoom: 1.3,  cls: 'text-[15px]' },
-];
-const DEFAULT_ZOOM = 'large';
+//  처음엔 '크게', 마지막 선택을 이 컴퓨터가 기억 (hooks/useZoomPref · components/common/ZoomToggle — 개발/설계 현황과 공용). 모바일 카드는 그대로
 const LS_ZOOM = 'grubig.production.zoom';
 
 // 지금 보는 목록에 남겨 둔 오더가 없을 때 (useMemo 의존값이 매번 바뀌지 않게 하나만)
@@ -169,7 +165,7 @@ export const OrderListPage = ({
   const [statusTab, setStatusTab] = useState(() => (focusRequest ? 'all' : 'open'));
   const [typeFilter, setTypeFilter] = useState(() => (focusRequest ? 'all' : loadPref(LS_TYPE, TYPE_TABS, 'all')));
   const [sortKey, setSortKey] = useState(() => loadPref(LS_SORT, SORTS, DEFAULT_SORT));
-  const [zoomKey, setZoomKey] = useState(() => loadPref(LS_ZOOM, ZOOMS, DEFAULT_ZOOM)); // [글자 크기] (2026-12-03)
+  const { zoomKey, zoom, setZoomKey } = useZoomPref(LS_ZOOM, 'large'); // [글자 크기] (2026-12-03)
   // 이 화면에서 만든 새 줄 id (만든 순서) — 현황표가 정렬과 상관없이 한곳(내림차순이면 맨 위, 아니면 맨 아래)에 모아 둠
   //  → order# 를 넣어 저장되는 순간 정렬 자리로 튀어 가 입력하던 줄이 사라져 보이지 않게 (2026-11-08)
   //  정렬을 바꾸거나 다른 메뉴에 갔다 오면 비워져서 제자리로
@@ -649,12 +645,6 @@ export const OrderListPage = ({
     setView(v);
     savePref(LS_VIEW, v);
   };
-  // [글자 크기] (마지막 선택을 기억 — 2026-12-03)
-  const zoomMeta = ZOOMS.find(z => z.key === zoomKey) || ZOOMS[1];
-  const changeZoom = (k) => {
-    setZoomKey(k);
-    savePref(LS_ZOOM, k);
-  };
   // 새 줄 만들기 — 만든 순서를 기억 (현황표 새 줄 자리 — newRowIds)
   const addDraftRow = (kind) => {
     const id = actions.addDraftOrder(kind);
@@ -806,22 +796,7 @@ export const OrderListPage = ({
             ))}
           </div>
           {/* 글자 크기 — 보통 · 크게 · 아주 크게 (현황표 · 간트, 이 컴퓨터가 기억 — 2026-12-03) */}
-          <div className="hidden md:flex items-center bg-slate-100 rounded-lg p-0.5" role="group" aria-label="글자 크기">
-            {ZOOMS.map(z => (
-              <button
-                key={z.key}
-                type="button"
-                onClick={() => changeZoom(z.key)}
-                aria-pressed={zoomKey === z.key}
-                title={`글자 크기: ${z.label} — 현황표 · 간트의 글자와 칸이 같이 커져요 (이 컴퓨터가 기억해요)`}
-                className={`w-8 h-7 flex items-center justify-center rounded-md font-extrabold leading-none transition-all ${z.cls} ${
-                  zoomKey === z.key ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {z.short}
-              </button>
-            ))}
-          </div>
+          <ZoomToggle value={zoomKey} onChange={setZoomKey} where="현황표 · 간트" />
           {/* 메인 / 샘플 (샘플 = 신제품 + 재샘플 — 설계서 EZ-TEX 등록으로 만든 신제품 포함) */}
           <div className="flex bg-slate-100 rounded-lg p-0.5" role="group" aria-label="메인 / 샘플">
             {TYPE_TABS.map(t => (
@@ -902,7 +877,7 @@ export const OrderListPage = ({
             sheetLink={sheetLink}
             inspectVendorOptions={inspectVendorOptions}
             yarnHelpers={yarnHelpers}
-            zoom={zoomMeta.zoom}
+            zoom={zoom}
           />
         ) : (
           <ProductionSheet
@@ -927,7 +902,7 @@ export const OrderListPage = ({
             newRowIds={newRowIds}
             newRowsOnTop={!!sortMeta.newRowsOnTop}
             detailSpecOf={detailSpecOf}
-            zoom={zoomMeta.zoom}
+            zoom={zoom}
           />
         )}
         {/* 빈 목록 안내는 현황표가 (마무리 안 됨 보기도 — 2026-10-19 검토: 한 곳으로) */}

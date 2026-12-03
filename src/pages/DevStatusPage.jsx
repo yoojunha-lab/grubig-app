@@ -12,6 +12,9 @@ import { DevStageBar } from '../components/dashboard/DevStageBar';
 import { DevExtendDueModal } from '../components/dashboard/DevExtendDueModal';
 import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extendTargetsOf, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
 import { RowBuyer, LabdipChip, ReplyWaitChip } from '../components/dashboard/DevRowParts';
+import { DEV_TABLE_CLS, DEV_COL, DEV_T, DEV_CARD } from '../components/dashboard/devTableStyle';
+import { ZoomToggle } from '../components/common/ZoomToggle';
+import { useZoomPref } from '../hooks/useZoomPref';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
@@ -159,7 +162,7 @@ const formatStageEntry = (iso) => {
 //  PC 표는 아이콘만 (sm), 모바일 카드는 '삭제' 글자까지 (md)
 const RowDeleteButton = ({ onClick, title, size = 'sm' }) => (size === 'md' ? (
   <button onClick={onClick} title={title}
-    className="flex items-center justify-center gap-1 px-2 py-1.5 bg-white text-slate-500 text-[11px] font-bold rounded border border-slate-200">
+    className={`${DEV_CARD.btn} bg-white text-slate-500 border border-slate-200`}>
     <Trash2 className="w-3 h-3"/> 삭제
   </button>
 ) : (
@@ -185,7 +188,7 @@ const EztexRegister = ({ sheet, onSubmit, size = 'sm' }) => {
       placeholder={size === 'md' ? 'EZ-TEX O/D NO.' : 'EZ-TEX O/D'}
       defaultValue={sheet.eztexOrderNo || ''}
       onKeyDown={e => { if (e.key === 'Enter') onSubmit(sheet, e.currentTarget); }}
-      className={`border border-violet-200 bg-violet-50/40 rounded font-mono focus:bg-white focus:ring-2 ring-violet-200 outline-none placeholder:text-slate-300 ${cls}`}
+      className={`border border-violet-200 bg-violet-50/40 rounded font-mono focus:bg-white focus:ring-2 ring-violet-200 outline-none placeholder:text-slate-400 ${cls}`}
     />
   );
   const button = (cls) => (
@@ -207,8 +210,8 @@ const EztexRegister = ({ sheet, onSubmit, size = 'sm' }) => {
   }
   return (
     <span className="inline-flex items-center gap-1">
-      {input('w-[96px] px-2 py-0.5 text-[10px]')}
-      {button('px-2 py-0.5 text-[10px]')}
+      {input('w-[104px] px-2 py-0.5 text-[11px]')}
+      {button('px-2 py-0.5 text-[11px]')}
     </span>
   );
 };
@@ -269,6 +272,8 @@ export const DevStatusPage = ({
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [showGuide, setShowGuide] = useState(false);
+  // [글자 크기] 보통 · 크게 · 아주 크게 (2026-12-03 — 두 표 글자를 이미 한 단계 키워서 처음엔 '보통', 이 컴퓨터가 기억)
+  const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.devStatus.zoom', 'normal');
   const [devSortBy, setDevSortBy] = useState('odno');   // odno | date | buyer ('단계순'은 단계별 칸이 생겨서 뺌 — 2026-11-28)
   const [assigneeFilter, setAssigneeFilter] = useState(''); // 담당자 거르기 ('' 전체 · '__none' 담당자 없음 — 2026-11-24)
   const [linkTargetSheet, setLinkTargetSheet] = useState(null); // '의뢰 연결' 모달 대상 설계서
@@ -498,13 +503,13 @@ export const DevStatusPage = ({
     const from = mv.from;
     const label = devStageMeta(from)?.label || from;
     return (
-      <span className="inline-flex items-center w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap"
+      <span className={`${DEV_T.chip} bg-sky-50 text-sky-700 border-sky-200`}
         title={`방금 '${label}' 칸에서 옮겨 왔어요`}>← {label}에서</span>
     );
   };
   // 설계서 작성 칸의 예전 설계서 — 단계는 '샘플 진행'인데 생산 현황 오더가 없음 ([생산 현황에 올리기] 할 줄)
   const noOrderChip = (row) => (isSheetWithoutOrder(row) ? (
-    <span className="inline-flex items-center w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-amber-50 text-amber-800 border-amber-300 whitespace-nowrap"
+    <span className={`${DEV_T.chip} bg-amber-50 text-amber-800 border-amber-300`}
       title="단계는 '샘플 진행'인데 생산 현황 샘플 오더가 없어요 — [생산 현황에 올리기]를 누르면 오더가 생기고 아래 '샘플 진행' 표로 가요">생산 현황 오더 없음</span>
   ) : null);
   // ── 납기 연장 (대표님 요청 2026-11-28) — 지연 · 임박 줄에 [연장] → 연장 창 → App.extendDevDeadline ──
@@ -517,7 +522,7 @@ export const DevStatusPage = ({
     return (
     <button type="button" onClick={() => setExtendTarget({ row, shown })}
       title={`${urgency === 'overdue' ? '납기가 지났어요' : '납기가 3일 안이에요'} — 사유를 적고 납기를 미뤄요 (기록이 남아요)`}
-      className={`inline-flex items-center gap-0.5 w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${urgency === 'overdue' ? 'bg-white text-red-600 border-red-300 hover:bg-red-50' : 'bg-white text-orange-600 border-orange-300 hover:bg-orange-50'}`}>
+      className={`${DEV_T.chip} ${urgency === 'overdue' ? 'bg-white text-red-600 border-red-300 hover:bg-red-50' : 'bg-white text-orange-600 border-orange-300 hover:bg-orange-50'}`}>
       <CalendarClock className="w-2.5 h-2.5" /> 연장
     </button>
     );
@@ -527,7 +532,7 @@ export const DevStatusPage = ({
     const list = extensionsOfRow(row, dueKindOfRow(row));
     if (!list.length) return null;
     return (
-      <span className="inline-flex items-center gap-0.5 w-fit text-[9px] font-extrabold px-1.5 py-0.5 rounded border bg-sky-50 text-sky-700 border-sky-200 whitespace-nowrap cursor-help"
+      <span className={`${DEV_T.chip} bg-sky-50 text-sky-700 border-sky-200 cursor-help`}
         title={`처음 납기 ${list[0].from || '-'}\n${list.map(e => `· ${extensionLine(e)}`).join('\n')}`}>
         <CalendarClock className="w-2.5 h-2.5" /> 연장 {list.length}회
       </span>
@@ -555,14 +560,15 @@ export const DevStatusPage = ({
           ? <span className="w-3.5 h-3.5 shrink-0" />
           : (isFolded ? <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />)}
         <span className={`w-1 h-4 rounded-full shrink-0 ${empty ? 'bg-slate-200' : SECTION_BAR_CLS[sec.group]}`} aria-hidden="true" />
-        <span className={`text-xs font-extrabold ${empty ? 'text-slate-400' : 'text-slate-800'}`}>{sec.label}</span>
-        <span className={`text-[10px] font-extrabold px-1.5 rounded-full border ${empty ? 'bg-white text-slate-300 border-slate-200' : 'bg-white text-slate-600 border-slate-300'}`}>{c.count}건</span>
-        {c.overdue > 0 && <span className="text-[10px] font-extrabold px-1 rounded bg-red-500 text-white">지연 {c.overdue}</span>}
+        {/* 칸 머리 글자 — 두 표를 맞추며 한 단계 키움 (2026-12-03) */}
+        <span className={`text-sm font-extrabold ${empty ? 'text-slate-400' : 'text-slate-800'}`}>{sec.label}</span>
+        <span className={`text-[11px] font-extrabold px-1.5 rounded-full border ${empty ? 'bg-white text-slate-400 border-slate-200' : 'bg-white text-slate-600 border-slate-300'}`}>{c.count}건</span>
+        {c.overdue > 0 && <span className="text-[11px] font-extrabold px-1 rounded bg-red-500 text-white">지연 {c.overdue}</span>}
         {empty
-          ? <span className="text-[10px] text-slate-300">없음</span>
+          ? <span className="text-[11px] text-slate-400">없음</span>
           : <>
-              <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap" title="이 칸 줄의 납기 칸이 보여 주는 날짜">납기 = {sec.dueLabel}</span>
-              <span className={`text-[10px] text-slate-500 ${mobile ? 'basis-full pl-6' : 'truncate min-w-0'}`}>{sec.hint}</span>
+              <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap" title="이 칸 줄의 납기 칸이 보여 주는 날짜">납기 = {sec.dueLabel}</span>
+              <span className={`text-[11px] text-slate-500 ${mobile ? 'basis-full pl-6' : 'truncate min-w-0'}`}>{sec.hint}</span>
             </>}
       </button>
     );
@@ -685,7 +691,8 @@ export const DevStatusPage = ({
 
   return (
     <div>
-      <div className="space-y-6 print:hidden">
+      {/* [글자 크기] (대표님 요청 2026-12-03 '개발/설계 현황도 가독성') — 화면 전체를 엑셀 확대처럼 (PC만 · 팝업 창은 이 칸 밖이라 그대로) */}
+      <div className="space-y-6 print:hidden md:[zoom:var(--dev-zoom)]" style={{ '--dev-zoom': zoom }}>
         {/* 헤더 */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
@@ -696,6 +703,7 @@ export const DevStatusPage = ({
             <p className="text-xs text-slate-500 mt-0.5">의뢰 접수 → 설계서 작성 → EZ-TEX 등록까지 여기서, 샘플 진행·아이템화는 생산 현황(샘플)에서 관리합니다.</p>
           </div>
           <div className="flex flex-wrap gap-2 items-center">
+            <ZoomToggle value={zoomKey} onChange={setZoomKey} where="개발/설계 현황" />
             <div className="relative flex-1 min-w-[200px] md:max-w-[280px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
               <input
@@ -838,7 +846,7 @@ export const DevStatusPage = ({
                 개발 의뢰 현황
                 <span className="text-[11px] font-normal text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">{visibleRows.length}건</span>
               </h3>
-              <p className="text-[10px] text-slate-500 mt-0.5">단계별 칸 — 의뢰 접수 → 분석 중 → 대기 중 → 개발 확정 → 설계서 작성 (EZ-TEX 번호 [등록] → 아래 샘플 진행). 칸 머리를 누르면 접혀요</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">단계별 칸 — 의뢰 접수 → 분석 중 → 대기 중 → 개발 확정 → 설계서 작성 (EZ-TEX 번호 [등록] → 아래 샘플 진행). 칸 머리를 누르면 접혀요</p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <label className="text-[10px] text-slate-500 font-bold">정렬</label>
@@ -871,18 +879,19 @@ export const DevStatusPage = ({
             </div>
           ) : (
             <>
-              {/* 데스크톱 테이블 */}
+              {/* 데스크톱 테이블 — 아래 '샘플 진행' 표와 글자 크기 · 칸 순서 · 폭이 같음 (devTableStyle — 대표님 '싱크로나이즈' 2026-12-03) */}
               <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[1100px]">
+                <table className={DEV_TABLE_CLS}>
                   <thead>
-                    <tr className="bg-slate-100/70 text-[10px] uppercase font-extrabold text-slate-500 border-b border-slate-200 tracking-wider">
-                      <th className="px-2 py-1.5 border-r border-slate-200 w-[110px]">O/D No.</th>
-                      <th className="px-2 py-1.5 border-r border-slate-200 w-[120px]">바이어</th>
-                      <th className="px-2 py-1.5 border-r border-slate-200">품목명 · 설계서</th>
-                      <th className="px-2 py-1.5 border-r border-slate-200 w-[185px]">현재 단계</th>
-                      <th className="px-2 py-1.5 border-r border-slate-200 w-[115px]"
+                    <tr className={DEV_T.headRow}>
+                      <th className={`${DEV_T.th} ${DEV_COL.odNo}`}>O/D No.</th>
+                      <th className={`${DEV_T.th} ${DEV_COL.buyer}`}>바이어</th>
+                      <th className={`${DEV_T.th} ${DEV_COL.article}`} title="설계서의 Article 칸 (설계서가 없는 의뢰는 '-')">ARTICLE</th>
+                      <th className={DEV_T.th}>품목명 · 설계서</th>
+                      <th className={`${DEV_T.th} ${DEV_COL.stage}`}>현재 단계</th>
+                      <th className={`${DEV_T.th} ${DEV_COL.due}`}
                         title="의뢰 접수 · 분석 중 = 분석 마감, 그 뒤 = 샘플 납기 (설계서가 있으면 설계서 납기) — 칸 머리에 적혀 있어요">납기(경과)</th>
-                      <th className="px-2 py-1.5 w-[450px] text-right">관리</th>
+                      <th className={`${DEV_T.thLast} ${DEV_COL.actions}`}>관리</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -893,7 +902,7 @@ export const DevStatusPage = ({
                           {/* 칸 머리 (2026-11-28) — 누르면 접기 · 바로 가기 자리 */}
                           <tr id={`dev-stage-${sec.key}`} style={{ scrollMarginTop: 80 }}
                             className={`border-b border-slate-200 ${secRows.length ? SECTION_HEAD_CLS[sec.group] : 'bg-slate-50/40'}`}>
-                            <td colSpan={6} className="px-2 py-1.5">{sectionHead(sec)}</td>
+                            <td colSpan={7} className="px-2 py-1.5">{sectionHead(sec)}</td>
                           </tr>
                           {!folded.has(sec.key) && secRows.map(row => {
                       const { dev: d, sheet: s } = row;
@@ -905,30 +914,33 @@ export const DevStatusPage = ({
                       const enteredDays = daysSince(enteredIso);
                       const nextAction = d && !s ? nextStatusAction(d.status) : null;
                       return (
-                        <tr key={row.key} className={`border-b border-slate-100 hover:bg-slate-50/50 transition-colors ${rowBg(urgency)}`}>
-                          <td className="px-2 py-1.5 border-r border-slate-100 text-[11px] font-mono font-extrabold text-violet-700">
+                        <tr key={row.key} className={`${DEV_T.row} ${rowBg(urgency)}`}>
+                          <td className={`${DEV_T.td} ${DEV_T.odNo}`}>
                             {rowOdNo(row) || (d ? '-' : <span className="text-slate-500">자체</span>)}
                           </td>
-                          <td className="px-2 py-1.5 border-r border-slate-100 text-[11px] font-bold text-slate-700 truncate">
+                          <td className={`${DEV_T.td} ${DEV_T.buyer} truncate`}>
                             <RowBuyer row={row} />
                           </td>
-                          <td className="px-2 py-1.5 border-r border-slate-100 text-xs font-bold text-slate-800">
-                            <div className="truncate">{rowTitle(row)}</div>
+                          <td className={`${DEV_T.td} ${DEV_T.article} truncate`} title="설계서의 Article 칸">
+                            {String(s?.articleNo || '').trim() || <span className={DEV_T.empty}>-</span>}
+                          </td>
+                          <td className={`${DEV_T.td} ${DEV_T.title}`}>
+                            <div className={DEV_T.titleText} title={rowTitle(row)}>{rowTitle(row)}</div>
                             {showSheetName(row) && (
-                              <div className="flex items-center gap-1 text-[10px] font-semibold text-indigo-700 min-w-0" title="이 의뢰로 쓰는 설계서">
+                              <div className={DEV_T.sheetName} title="이 의뢰로 쓰는 설계서">
                                 <FileText className="w-3 h-3 shrink-0"/>
                                 <span className="truncate">{s.fabricName || '원단명 미입력'}</span>
                               </div>
                             )}
-                            {knitAlarmOf(s) && <div className="mt-0.5"><span title={knitAlarmOf(s)} className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</span></div>}
+                            {knitAlarmOf(s) && <div className="mt-0.5"><span title={knitAlarmOf(s)} className={`${DEV_T.chip} bg-red-50 text-red-700 border-red-200`}>⚠ 기계 현황에 없음</span></div>}
                             {(stageEntry || labdipSummaryOf(row)) && (
                               <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                                {stageEntry && <span className="text-[9px] text-slate-400 font-medium">📅 {stageEntry}</span>}
+                                {stageEntry && <span className={`${DEV_T.note} font-medium`}>📅 {stageEntry}</span>}
                                 <LabdipChip summary={labdipSummaryOf(row)} />
                               </div>
                             )}
                           </td>
-                          <td className="px-2 py-1.5 border-r border-slate-100">
+                          <td className={DEV_T.td}>
                             <div className="flex flex-col gap-1">
                               <PendingProgressBar stageKey={s ? s.stage : devStageKey(d)} />
                               {s ? (
@@ -936,7 +948,7 @@ export const DevStatusPage = ({
                                   value={s.stage}
                                   onChange={(e) => setStage?.(s.id, e.target.value)}
                                   title="설계서 단계 — EZ-TEX 번호를 [등록]하면 '샘플 진행'으로 자동으로 넘어가요 (EZ-TEX 단계는 설계서 작성에 합침)"
-                                  className="w-full max-w-[170px] text-[10px] font-bold border border-indigo-200 rounded px-1.5 py-0.5 bg-white hover:border-indigo-300 focus:ring-2 ring-indigo-200 outline-none cursor-pointer"
+                                  className={`${DEV_T.select} border-indigo-200 hover:border-indigo-300 ring-indigo-200`}
                                 >
                                   {DESIGN_STAGE_GUIDE.map(stage => (
                                     <option key={stage.key} value={stage.key} title={stage.desc}>{stage.label}</option>
@@ -947,7 +959,7 @@ export const DevStatusPage = ({
                                   value={d.status}
                                   onChange={(e) => { markMove(row, e.target.value); updateDevStatus?.(d.id, e.target.value); }}
                                   title="단계를 변경하려면 선택하세요"
-                                  className="w-full max-w-[170px] text-[10px] font-bold border border-slate-300 rounded px-1.5 py-0.5 bg-white hover:border-purple-300 focus:ring-2 ring-purple-200 outline-none cursor-pointer"
+                                  className={`${DEV_T.select} border-slate-300 hover:border-purple-300 ring-purple-200`}
                                 >
                                   {DEV_REQ_STAGE_GUIDE.map(st => (
                                     <option key={st.key} value={st.key} title={st.desc}>{st.label}</option>
@@ -960,43 +972,43 @@ export const DevStatusPage = ({
                               {noOrderChip(row)}
                             </div>
                           </td>
-                          <td className="px-2 py-1.5 border-r border-slate-100 text-xs">
+                          <td className={`${DEV_T.td} ${DEV_T.due}`}>
                             {dl ? (
                               <div className="flex flex-col gap-0.5">
-                                <span className="font-mono font-bold text-slate-700">{dl}</span>
+                                <span className={DEV_T.dueDate}>{dl}</span>
                                 {db
-                                  ? <span className={`inline-block w-fit text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>
-                                  : (enteredDays != null && <span className="text-[9px] text-slate-400">{enteredDays}일째</span>)}
+                                  ? <span className={`${DEV_T.badge} ${db.c}`}>{db.t}</span>
+                                  : (enteredDays != null && <span className={DEV_T.note}>{enteredDays}일째</span>)}
                                 {extendButton(row, dl, urgency)}
                                 {extensionChip(row)}
                               </div>
                             ) : (
                               <div className="flex flex-col gap-0.5">
-                                <span className="text-slate-400">{enteredDays != null ? `${enteredDays}일째` : '-'}</span>
+                                <span className={DEV_T.empty}>{enteredDays != null ? `${enteredDays}일째` : '-'}</span>
                                 {extensionChip(row)}
                               </div>
                             )}
                           </td>
-                          <td className="px-2 py-1.5">
+                          <td className={DEV_T.tdLast}>
                             <div className="flex gap-1 justify-end flex-wrap items-center">
                               {s ? (
                                 <>
                                   <EztexRegister sheet={s} onSubmit={handleEztexSubmit} />
                                   <button onClick={() => handleEditSheet?.(s)}
-                                    className="flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-bold rounded border border-indigo-200"
+                                    className={`${DEV_T.btn} bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200`}
                                     title="설계서 열기 (보기·수정)">
                                     <FileText className="w-3 h-3"/> 설계서 열기
                                   </button>
                                 </>
                               ) : d.status === 'confirmed' ? (
                                 <button onClick={() => { markMove(row, 'draft'); handleGoToSheet(d); }}
-                                  className="flex items-center gap-1 px-2 py-0.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded shadow-sm"
+                                  className={`${DEV_T.btn} bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm`}
                                   title="설계서 작성 시작">
                                   <ArrowRight className="w-3 h-3"/> 설계 시작
                                 </button>
                               ) : nextAction && (
                                 <button onClick={() => { markMove(row, nextAction.next); updateDevStatus(d.id, nextAction.next); }}
-                                  className="flex items-center gap-1 px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded shadow-sm"
+                                  className={`${DEV_T.btn} bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm`}
                                   title={`다음 단계: ${nextAction.label}`}>
                                   <ArrowRight className="w-3 h-3"/> {nextAction.label}
                                 </button>
@@ -1004,7 +1016,7 @@ export const DevStatusPage = ({
                               {d && (
                                 <div className="relative">
                                   <button onClick={() => setPrintMenuId(printMenuId === d.id ? null : d.id)}
-                                    className="flex items-center gap-1 px-2 py-0.5 bg-slate-50 text-slate-600 hover:bg-slate-100 text-[10px] font-bold rounded border border-slate-200"
+                                    className={`${DEV_T.btn} bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200`}
                                     title="의뢰서 인쇄 (편직처용 / 내부용)">
                                     <Printer className="w-3 h-3"/>
                                     <ChevronDown className="w-2.5 h-2.5"/>
@@ -1019,26 +1031,26 @@ export const DevStatusPage = ({
                               )}
                               {d && (
                                 <button onClick={() => openEditModal(d)}
-                                  className="flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-blue-600 hover:bg-blue-100 text-[10px] font-bold rounded border border-blue-200"
+                                  className={`${DEV_T.btn} bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200`}
                                   title="의뢰 수정">
                                   <Edit2 className="w-3 h-3"/> {s ? '의뢰 수정' : '수정'}
                                 </button>
                               )}
                               {s && (canLinkSheet(row) ? (
                                 <button onClick={() => { setLinkSearch(''); setLinkTargetSheet(s); }}
-                                  className="flex items-center gap-1 px-2 py-0.5 bg-violet-50 text-violet-600 hover:bg-violet-100 text-[10px] font-bold rounded border border-violet-200"
+                                  className={`${DEV_T.btn} bg-violet-50 text-violet-600 hover:bg-violet-100 border border-violet-200`}
                                   title="기존 개발 의뢰와 수동 연결">
                                   <Link2 className="w-3 h-3"/> 연결
                                 </button>
                               ) : (
                                 <button onClick={() => { markMove(row, 'confirmed'); unlinkSheetFromDevRequest?.(s.id); }}
-                                  className="flex items-center px-1.5 py-0.5 bg-slate-50 text-slate-500 hover:bg-slate-100 text-[10px] font-bold rounded border border-slate-200"
+                                  className={`${DEV_T.btn} !px-1.5 bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-200`}
                                   title="개발 의뢰 연결 해제 (설계서는 자체개발 줄로, 의뢰는 '개발 확정' 줄로 나뉘어요)">
                                   <Unlink className="w-3 h-3"/>
                                 </button>
                               ))}
                               <button onClick={() => (d ? handleDropDev(d) : handleDropSheet(s.id))}
-                                className="flex items-center gap-1 px-2 py-0.5 bg-red-50 text-red-600 hover:bg-red-100 text-[10px] font-bold rounded border border-red-200"
+                                className={`${DEV_T.btn} bg-red-50 text-red-600 hover:bg-red-100 border border-red-200`}
                                 title={d
                                   ? (s ? '의뢰와 설계서를 같이 Drop (사유 선택 — 보관함에 남음)' : '의뢰 Drop (미진행 — 보관함에 남음)')
                                   : '설계서 Drop (보관함으로 — 복원 가능)'}>
@@ -1066,8 +1078,8 @@ export const DevStatusPage = ({
                 </table>
               </div>
 
-              {/* 모바일 카드 */}
-              <div className="block md:hidden p-3 space-y-2 bg-slate-50">
+              {/* 모바일 카드 — 아래 '샘플 진행' 카드와 같은 크기 (devTableStyle) */}
+              <div className={DEV_CARD.list}>
                 {WORK_SECTIONS.map(sec => {
                   const secRows = rowsBySection.get(sec.key) || [];
                   return (
@@ -1082,26 +1094,31 @@ export const DevStatusPage = ({
                   const db = deadlineBadge(rowDeadline(row));
                   const nextAction = d && !s ? nextStatusAction(d.status) : null;
                   return (
-                    <div key={row.key} className="bg-white rounded-lg border border-slate-200 p-3 shadow-sm">
+                    <div key={row.key} className={DEV_CARD.box}>
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${s ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
+                        <span className={`${DEV_CARD.kindChip} ${s ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>
                           {row.kind === 'dev' ? '의뢰' : row.kind === 'both' ? '의뢰 · 설계서' : '자체개발 설계서'}
                         </span>
-                        <span className="text-[10px] text-slate-400">{days != null ? `${days}일 경과` : ''}</span>
+                        <span className={DEV_CARD.corner}>{days != null ? `${days}일 경과` : ''}</span>
                       </div>
-                      <p className="text-xs font-mono font-extrabold text-violet-700 mb-0.5">{rowOdNo(row) || (d ? '-' : '자체')}</p>
-                      <p className="text-sm font-bold text-slate-800 mb-0.5">{rowTitle(row)}</p>
+                      <p className={DEV_CARD.odNo}>
+                        {rowOdNo(row) || (d ? '-' : '자체')}
+                        {String(s?.articleNo || '').trim() && (
+                          <span className={DEV_CARD.article} title="설계서의 Article 칸"><span className={DEV_CARD.articleLabel}>ARTICLE</span>{String(s.articleNo).trim()}</span>
+                        )}
+                      </p>
+                      <p className={DEV_CARD.title}>{rowTitle(row)}</p>
                       {showSheetName(row) && (
-                        <p className="flex items-center gap-1 text-[11px] font-semibold text-indigo-700 mb-0.5">
+                        <p className={DEV_CARD.sheetName}>
                           <FileText className="w-3 h-3 shrink-0"/> {s.fabricName || '원단명 미입력'}
                         </p>
                       )}
-                      {knitAlarmOf(s) && <p className="mb-0.5"><span title={knitAlarmOf(s)} className="inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</span></p>}
-                      <p className="text-[11px] text-slate-500 mb-2"><RowBuyer row={row} /></p>
+                      {knitAlarmOf(s) && <p className="mb-0.5"><span title={knitAlarmOf(s)} className={`${DEV_T.chip} bg-red-50 text-red-700 border-red-200`}>⚠ 기계 현황에 없음</span></p>}
+                      <p className={DEV_CARD.buyer}><RowBuyer row={row} /></p>
                       {labdipSummaryOf(row) && <div className="mb-2 flex flex-wrap gap-1.5"><LabdipChip summary={labdipSummaryOf(row)} /></div>}
                       <div className="mb-2 flex items-center gap-2 flex-wrap">
                         <PendingProgressBar stageKey={s ? s.stage : devStageKey(d)} />
-                        {db && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${db.c}`}>{db.t}</span>}
+                        {db && <span className={`${DEV_CARD.badge} ${db.c}`}>{db.t}</span>}
                         {extendButton(row, rowDeadline(row), rowUrgency(row))}
                         {extensionChip(row)}
                         {d && !s && <ReplyWaitChip dev={d} />}
@@ -1112,7 +1129,7 @@ export const DevStatusPage = ({
                         <select
                           value={s.stage}
                           onChange={(e) => setStage?.(s.id, e.target.value)}
-                          className="mb-2 w-full text-[11px] font-bold border border-indigo-200 rounded px-2 py-1.5 bg-white"
+                          className={`${DEV_CARD.select} border-indigo-200`}
                         >
                           {DESIGN_STAGE_GUIDE.map(stage => (
                             <option key={stage.key} value={stage.key}>{stage.label}</option>
@@ -1122,7 +1139,7 @@ export const DevStatusPage = ({
                         <select
                           value={d.status}
                           onChange={(e) => { markMove(row, e.target.value); updateDevStatus?.(d.id, e.target.value); }}
-                          className="mb-2 w-full text-[11px] font-bold border border-slate-300 rounded px-2 py-1.5 bg-white"
+                          className={`${DEV_CARD.select} border-slate-300`}
                         >
                           {DEV_REQ_STAGE_GUIDE.map(st => (
                             <option key={st.key} value={st.key}>{st.label}</option>
@@ -1137,22 +1154,22 @@ export const DevStatusPage = ({
                       )}
                       <div className="flex flex-wrap gap-1.5">
                         {s ? (
-                          <button onClick={() => handleEditSheet?.(s)} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-indigo-50 text-indigo-700 text-[11px] font-bold rounded border border-indigo-200">
+                          <button onClick={() => handleEditSheet?.(s)} className={`${DEV_CARD.btn} flex-1 bg-indigo-50 text-indigo-700 border border-indigo-200`}>
                             <FileText className="w-3 h-3"/> 설계서 열기
                           </button>
                         ) : d.status === 'confirmed' ? (
-                          <button onClick={() => { markMove(row, 'draft'); handleGoToSheet(d); }} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-indigo-600 text-white text-[11px] font-bold rounded">
+                          <button onClick={() => { markMove(row, 'draft'); handleGoToSheet(d); }} className={`${DEV_CARD.btn} flex-1 bg-indigo-600 text-white`}>
                             <ArrowRight className="w-3 h-3"/> 설계 시작
                           </button>
                         ) : nextAction && (
-                          <button onClick={() => { markMove(row, nextAction.next); updateDevStatus(d.id, nextAction.next); }} className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded">
+                          <button onClick={() => { markMove(row, nextAction.next); updateDevStatus(d.id, nextAction.next); }} className={`${DEV_CARD.btn} flex-1 bg-emerald-600 text-white`}>
                             <ArrowRight className="w-3 h-3"/> {nextAction.label}
                           </button>
                         )}
                         {d && (
                           <div className="relative">
                             <button onClick={() => setPrintMenuId(printMenuId === d.id ? null : d.id)}
-                              className="flex items-center justify-center gap-1 px-2 py-1.5 bg-slate-50 text-slate-600 text-[11px] font-bold rounded border border-slate-200">
+                              className={`${DEV_CARD.btn} bg-slate-50 text-slate-600 border border-slate-200`}>
                               <Printer className="w-3 h-3"/> 인쇄
                             </button>
                             {printMenuId === d.id && (
@@ -1164,23 +1181,23 @@ export const DevStatusPage = ({
                           </div>
                         )}
                         {d && (
-                          <button onClick={() => openEditModal(d)} className="flex items-center justify-center gap-1 px-2 py-1.5 bg-blue-50 text-blue-600 text-[11px] font-bold rounded border border-blue-200">
+                          <button onClick={() => openEditModal(d)} className={`${DEV_CARD.btn} bg-blue-50 text-blue-600 border border-blue-200`}>
                             <Edit2 className="w-3 h-3"/> {s ? '의뢰 수정' : '수정'}
                           </button>
                         )}
                         {s && (canLinkSheet(row) ? (
                           <button onClick={() => { setLinkSearch(''); setLinkTargetSheet(s); }}
-                            className="flex items-center justify-center gap-1 px-2 py-1.5 bg-violet-50 text-violet-600 text-[11px] font-bold rounded border border-violet-200">
+                            className={`${DEV_CARD.btn} bg-violet-50 text-violet-600 border border-violet-200`}>
                             <Link2 className="w-3 h-3"/> 연결
                           </button>
                         ) : (
                           <button onClick={() => { markMove(row, 'confirmed'); unlinkSheetFromDevRequest?.(s.id); }}
-                            className="flex items-center justify-center gap-1 px-2 py-1.5 bg-slate-50 text-slate-500 text-[11px] font-bold rounded border border-slate-200">
+                            className={`${DEV_CARD.btn} bg-slate-50 text-slate-500 border border-slate-200`}>
                             <Unlink className="w-3 h-3"/> 해제
                           </button>
                         ))}
                         <button onClick={() => (d ? handleDropDev(d) : handleDropSheet(s.id))}
-                          className="flex items-center justify-center gap-1 px-2 py-1.5 bg-red-50 text-red-600 text-[11px] font-bold rounded border border-red-200">
+                          className={`${DEV_CARD.btn} bg-red-50 text-red-600 border border-red-200`}>
                           <XCircle className="w-3 h-3"/> Drop
                         </button>
                         {s ? (
@@ -1352,7 +1369,7 @@ export const DevStatusPage = ({
                       className="w-full text-left p-3 border border-slate-200 rounded-xl hover:border-violet-400 hover:bg-violet-50/50 transition-colors">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-mono font-extrabold text-violet-700">{d.devOrderNo || '-'}</span>
-                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${statusCls[d.status] || ''}`}>{statusLabels[d.status] || d.status}</span>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${statusCls[d.status] || ''}`}>{statusLabels[d.status] || d.status}</span>
                       </div>
                       <div className="text-sm font-bold text-slate-800 mt-0.5 truncate">{d.devItem || d.targetSpec?.composition || '품목명 미입력'}</div>
                       <div className="text-[11px] text-slate-500">{d.buyerName || '-'}</div>
@@ -1386,14 +1403,14 @@ const PrintModeMenu = ({ onSelect, onClose }) => (
         className="w-full text-left px-3 py-2.5 hover:bg-slate-50 border-b border-slate-100"
       >
         <div className="text-[11px] font-extrabold text-slate-800">편직처 전달용</div>
-        <div className="text-[9px] text-slate-400 mt-0.5">오더번호 · 원단명 · 스와치란</div>
+        <div className="text-[10px] text-slate-400 mt-0.5">오더번호 · 원단명 · 스와치란</div>
       </button>
       <button
         onClick={() => onSelect('internal')}
         className="w-full text-left px-3 py-2.5 hover:bg-slate-50"
       >
         <div className="text-[11px] font-extrabold text-slate-800">내부 전달용</div>
-        <div className="text-[9px] text-slate-400 mt-0.5">스와치란 · 의뢰 내용 전체</div>
+        <div className="text-[10px] text-slate-400 mt-0.5">스와치란 · 의뢰 내용 전체</div>
       </button>
     </div>
   </>
@@ -1423,7 +1440,7 @@ const SummaryCard = ({ icon: Icon, label, value, tone, active, onClick, subtext 
             <span className="text-[10px] font-bold text-slate-500">건</span>
           </div>
           <div className="text-[11px] font-bold text-slate-700 mt-0.5">{label}</div>
-          {subtext && <div className="text-[9px] text-slate-400 truncate">{subtext}</div>}
+          {subtext && <div className="text-[10px] text-slate-400 truncate">{subtext}</div>}
         </div>
       </div>
     </button>
