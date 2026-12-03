@@ -2784,14 +2784,23 @@ export const getOpenWork = (order, stepDefs = DEFAULT_STEP_DEFS) => {
 //   article# = 설계서 Article · detail = 설계서 원단명 · gsm · 전폭(widthFull) = 설계서 최종 스펙 (예상 YD 계산용)
 //  예전엔 EZ-TEX 등록 때 한 번만 복사돼서, 그 뒤 설계서 · 생산 현황에서 따로 고치면 서로 달라졌음
 //  같은 날 detail · 폭 · GSM 도 (대표님 요청 '생산 현황 Detail도 설계서에 있는 원단명, 폭, Gsm을 가지고 오게끔')
-/** article# 글자가 같은지 (대소문자 · 앞뒤 띄어쓰기 무시) */
-export const isSameArticle = (a, b) => sameName(a, b);
+//  빈 설계서 칸 (리팩토링 · 디버깅 2026-12-03 — 대표님 OK):
+//   · article# = 설계서가 비면 오더도 빈칸 (대표님 결정)
+//   · detail · gsm · 전폭 = 설계서에 값이 있을 때만 따라옴 — 비었으면 생산 현황 값 그대로
+//     (새 설계서는 폭 · GSM 이 빈칸으로 시작해서, 생산 현황에서 [새 설계서 작성]하면 오더 폭 · GSM 이 지워져 예상 YD 가 사라졌음)
 /** 설계서 최종 스펙 { widthCut, widthFull, gsm } (0 · 빈칸 = null) */
 export const sheetSpecOf = (sheet) => ({
   widthCut: positiveOrNull(sheet?.costInput?.widthCut),
   widthFull: positiveOrNull(sheet?.costInput?.widthFull),
   gsm: positiveOrNull(sheet?.costInput?.gsm),
 });
+/** 폭 · GSM 한 줄이 어디서 왔는지 (생산 현황 detail 둘째 줄 안내 — OrderListPage.detailSpecOf 의 source) */
+export const FABRIC_SPEC_SOURCE_LABELS = {
+  manual: 'LOT 창에서 직접 넣은 값',
+  sheet: '설계서 최종 스펙',
+  fabric: '원단 관리',
+  order: '오더에 저장된 값',
+};
 /**
  * 폭 · GSM 한 줄 — 생산 현황 detail 둘째 줄 (예: '56/58" · 220g', 외폭만 있으면 '58"')
  *  spec: { widthCut, widthFull, gsm } — 설계서(sheetSpecOf) · 원단 관리 원단 · 오더 값
@@ -2807,6 +2816,7 @@ export const formatFabricSpec = (spec) => {
 /**
  * 설계서와 연결된 샘플 오더가 설계서와 다른 칸 — 생산 현황 '설계서와 다름' 칸 · [설계서대로 맞추기] 확인 창
  *  반환: [{ key, label, from, to }] (같으면 [])
+ *  article# 는 늘 비교 (설계서가 비었는데 오더에 있으면 다름) / detail · gsm · 전폭은 설계서에 값이 있을 때만
  *  gsm · 전폭은 LOT 창에서 직접 넣은 스펙(specManual)이면 안 봄 (그건 오더 값이 우선)
  */
 export const sheetFieldDiffs = (order, sheet) => {
@@ -2816,22 +2826,25 @@ export const sheetFieldDiffs = (order, sheet) => {
   if (!sameName(order.articleNo, sheet.articleNo)) {
     out.push({ key: 'articleNo', label: 'article#', from: textOf(order.articleNo), to: textOf(sheet.articleNo) });
   }
-  if (textOf(order.detail) !== textOf(sheet.fabricName)) {
-    out.push({ key: 'detail', label: 'detail', from: textOf(order.detail), to: textOf(sheet.fabricName) });
+  const name = textOf(sheet.fabricName);
+  if (name && textOf(order.detail) !== name) {
+    out.push({ key: 'detail', label: 'detail', from: textOf(order.detail), to: name });
   }
   if (!order.specManual) {
     const spec = sheetSpecOf(sheet);
     const gsm = positiveOrNull(order.gsm);
     const full = positiveOrNull(order.widthFull);
-    if (gsm !== spec.gsm) out.push({ key: 'gsm', label: 'GSM', from: gsm ?? '', to: spec.gsm ?? '' });
-    if (full !== spec.widthFull) out.push({ key: 'widthFull', label: '외폭', from: full ?? '', to: spec.widthFull ?? '' });
+    if (spec.gsm !== null && gsm !== spec.gsm) out.push({ key: 'gsm', label: 'GSM', from: gsm ?? '', to: spec.gsm });
+    if (spec.widthFull !== null && full !== spec.widthFull) out.push({ key: 'widthFull', label: '외폭', from: full ?? '', to: spec.widthFull });
   }
   return out;
 };
 /**
- * 설계서 → 샘플 오더 article# · detail · gsm · 전폭 (설계서 칸이 비었으면 오더도 빈칸)
- *  원단 연결: 설계서가 원단과 연결돼 있으면 그 원단 / 아니면 오더에 이미 걸린 원단이 같은 Article 일 때만 그대로 / 그 밖엔 풂
- *  gsm · 전폭: 설계서 최종 스펙 — LOT 창에서 직접 넣은 스펙(specManual)은 그대로
+ * 설계서 → 샘플 오더 article# · detail · gsm · 전폭
+ *  article#: 설계서 Article (비었으면 빈칸). 원단 연결은 설계서가 원단과 연결돼 있으면 그 원단 /
+ *            아니면 오더에 이미 걸린 원단이 같은 Article 일 때만 그대로 / 그 밖엔 풂
+ *  detail: 설계서 원단명 — 비었으면 오더 값 그대로
+ *  gsm · 전폭: 설계서 최종 스펙 — 비었으면 오더 값 그대로, LOT 창에서 직접 넣은 스펙(specManual)도 그대로
  */
 export const applySheetFields = (order, sheet) => {
   if (!order || !sheet) return order;
@@ -2843,12 +2856,13 @@ export const applySheetFields = (order, sheet) => {
     articleNo: article,
     linkedFabricId: fabricId || null,
     linkedFabricArticle: fabricId ? article : '',
-    detail: str(sheet.fabricName).trim(),
   };
+  const name = str(sheet.fabricName).trim();
+  if (name) next.detail = name;
   if (!order.specManual) {
     const spec = sheetSpecOf(sheet);
-    next.gsm = spec.gsm;
-    next.widthFull = spec.widthFull;
+    if (spec.gsm !== null) next.gsm = spec.gsm;
+    if (spec.widthFull !== null) next.widthFull = spec.widthFull;
   }
   return next;
 };
@@ -2858,7 +2872,8 @@ export const applySheetFields = (order, sheet) => {
  *  detail = 원단명 · buyer = 의뢰 바이어 · 납기 = 설계서 납기 · article# = 설계서 Article (원단이 연결돼 있으면 연결도)
  *  편직처 = 설계서 편직처 · 염색소 = 설계서 염색처 · 후가공처 = 설계서 후가공처
  *  onlyEmpty: 이미 있는 오더에 연결할 때 — 비어 있는 칸만 채움 (생산 현황에 적어 둔 값은 그대로)
- *   단 article# · detail · gsm · 전폭은 늘 설계서대로 (2026-12-03 — 설계서가 기준, 비었으면 빈칸 · applySheetFields)
+ *   단 article# · detail · gsm · 전폭은 설계서대로 (2026-12-03 — 설계서가 기준 · applySheetFields:
+ *   article# 는 비었으면 빈칸, detail · gsm · 전폭은 설계서에 값이 있을 때만)
  */
 export const fillOrderFromSheet = (order, sheet, { buyerName = '', onlyEmpty = false } = {}) => {
   if (!order || !sheet) return order;

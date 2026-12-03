@@ -15,7 +15,7 @@ import {
   getProvisionalDueInfo, describeProvisionalDue, describeStepCurrent, isDropClosed, getGreigeState, collectVendorOptions,
   isPieceDyed, getClosingState, isClosingPending, isClosingOutstanding, isShippingDone,
   getYarnState, getYarnRowInfo, canUseYarnDyeing,
-  isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped,
+  isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, FABRIC_SPEC_SOURCE_LABELS,
 } from '../../../utils/orderModel';
 import { shortDate, fmtKg, todayYmd } from '../../../utils/orderCalculations';
 import { CellText, CellNumber, CellDate, CellCheck, CellAction } from './SheetCells';
@@ -753,6 +753,18 @@ const ClosingCell = ({ order, span, bg, ctx }) => {
   );
 };
 
+// 설계서 샘플 오더의 잠긴 칸 (article# · detail — 설계서를 따라옴, 누르면 설계서 창 — 2026-12-03)
+//  clamp: 긴 글자는 네 줄까지 (detail)
+const SheetLockedCell = ({ navKey, value, placeholder, onOpen, title, className = '', clamp = false }) => (
+  <CellAction navKey={navKey} onActivate={onOpen} title={title}>
+    <div className={`px-1 py-0.5 border border-transparent rounded min-h-[20px] break-words [overflow-wrap:anywhere] ${className}`}>
+      {value
+        ? (clamp ? <span className="line-clamp-4">{value}</span> : value)
+        : <span className="text-slate-400 font-normal">{placeholder}</span>}
+    </div>
+  </CellAction>
+);
+
 // ============================================================
 // 4. 오더 1개 = <tbody> 1개 (컬러 N줄). hover 시 오더 전체 옅은 teal
 // ============================================================
@@ -767,10 +779,10 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
   const sheetInfo = ctx.sheetInfoOf(order);
   const dropClosed = isDropClosed(order);
   // article# · detail 잠금 — 설계서와 연결된 샘플은 설계서 Article · 원단명을 따라옴 (대표님 결정 2026-12-03). 칸을 누르면 설계서 창
-  const articleLocked = !isDraft && !!sheetInfo;
-  const openSheetForArticle = () => { if (sheetInfo) ctx.openSheet?.(sheetInfo.sheet.id); };
-  // detail 둘째 줄 '내폭/외폭 · GSM' (2026-12-03)
-  const specLine = isDraft ? '' : (ctx.detailSpecOf?.(order) || '');
+  const sheetLocked = !isDraft && !!sheetInfo;
+  const openLinkedSheet = () => { if (sheetInfo) ctx.openSheet?.(sheetInfo.sheet.id); };
+  // detail 둘째 줄 '내폭/외폭 · GSM' (2026-12-03) — { text, source } | null (OrderListPage.detailSpecOf)
+  const spec = isDraft ? null : (ctx.detailSpecOf?.(order) || null);
 
   // 고정 칸은 불투명 배경 필수 (가로 스크롤 내용이 비치지 않게)
   //  완료된 오더(마무리 끝 · Drop)는 줄 전체 회색 (대표님 요청 2026-10-14 — 칸 안 배지·드롭다운도 회색으로: tbody grayscale)
@@ -958,20 +970,19 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                   rowSpan={span}
                   data-sticky="1"
                   style={stickyStyle('articleNo')}
-                  onClick={articleLocked ? openSheetForArticle : focusInside}
-                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg} ${articleLocked ? 'cursor-pointer' : ''}` })}
+                  onClick={sheetLocked ? openLinkedSheet : focusInside}
+                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg} ${sheetLocked ? 'cursor-pointer' : ''}` })}
                 >
                   {/* 잠긴 칸 표시 글자('설계서 따라옴')는 뺐어요 (대표님 요청 2026-12-03) — 마우스를 올리면 설명 */}
-                  {articleLocked ? (
-                    <CellAction
+                  {sheetLocked ? (
+                    <SheetLockedCell
                       navKey="articleNo"
-                      onActivate={openSheetForArticle}
-                      title={'설계서 Article을 따라와요 — 바꾸려면 설계서에서 (눌러서 설계서 열기)'}
-                    >
-                      <div className="px-1 py-0.5 border border-transparent rounded min-h-[20px] break-words [overflow-wrap:anywhere] font-bold text-slate-800">
-                        {order.articleNo || <span className="text-slate-400 font-normal">article#</span>}
-                      </div>
-                    </CellAction>
+                      value={order.articleNo}
+                      placeholder="article#"
+                      onOpen={openLinkedSheet}
+                      title="설계서 Article을 따라와요 — 바꾸려면 설계서에서 (눌러서 설계서 열기)"
+                      className="font-bold text-slate-800"
+                    />
                   ) : (
                     <CellText
                       value={order.articleNo}
@@ -1001,26 +1012,24 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
 
                 {/* ---------- detail ----------
                     설계서 샘플 오더는 잠김 — 설계서 원단명을 따라옴, 누르면 설계서 창 (대표님 요청 2026-12-03)
-                    둘째 줄 '내폭/외폭 · GSM' — 설계서 샘플은 설계서, 메인 등은 원단 관리 원단 (OrderListPage.detailSpecOf) */}
+                    둘째 줄 '내폭/외폭 · GSM' — 출처는 OrderListPage.detailSpecOf (LOT 직접 · 설계서 · 원단 관리 · 오더 값) */}
                 <td
                   rowSpan={span}
                   data-sticky="1"
                   style={stickyStyle('detail')}
-                  onClick={articleLocked ? openSheetForArticle : focusInside}
-                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg} ${articleLocked ? 'cursor-pointer' : ''}` })}
+                  onClick={sheetLocked ? openLinkedSheet : focusInside}
+                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg} ${sheetLocked ? 'cursor-pointer' : ''}` })}
                 >
-                  {articleLocked ? (
-                    <CellAction
+                  {sheetLocked ? (
+                    <SheetLockedCell
                       navKey="detail"
-                      onActivate={openSheetForArticle}
+                      value={order.detail}
+                      placeholder="detail"
+                      onOpen={openLinkedSheet}
                       title={`${order.detail || ''}\n설계서 원단명을 따라와요 — 바꾸려면 설계서에서 (눌러서 설계서 열기)`.trim()}
-                    >
-                      <div className="px-1 py-0.5 border border-transparent rounded min-h-[20px] break-words [overflow-wrap:anywhere] text-slate-700">
-                        {order.detail
-                          ? <span className="line-clamp-4">{order.detail}</span>
-                          : <span className="text-slate-400">detail</span>}
-                      </div>
-                    </CellAction>
+                      className="text-slate-700"
+                      clamp
+                    />
                   ) : (
                     <CellText
                       value={order.detail}
@@ -1032,12 +1041,12 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                       onCommit={v => setField('detail', v)}
                     />
                   )}
-                  {specLine && (
+                  {spec && (
                     <div
                       className="px-1 font-mono text-[10px] font-bold text-slate-500 whitespace-nowrap"
-                      title={sheetInfo ? '설계서 최종 스펙 (내폭/외폭 · GSM)' : '원단 관리 스펙 (내폭/외폭 · GSM)'}
+                      title={`내폭/외폭 · GSM — ${FABRIC_SPEC_SOURCE_LABELS[spec.source] || ''}`}
                     >
-                      {specLine}
+                      {spec.text}
                     </div>
                   )}
                 </td>

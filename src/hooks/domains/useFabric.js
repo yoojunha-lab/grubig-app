@@ -189,9 +189,10 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
           //  누가 고쳤는지도 (2026-11-30 — 설계서 칸 이력 🕘 에 '원단 관리에서 수정 · 누가')
           const entry = fabricSyncHistoryEntry({ before: linkedSheet, after: syncedSheet, yarnName, by: editorNameOf(user), now: syncedSheet.updatedAt });
           if (entry) syncedSheet.changeHistory = [entry, ...(linkedSheet.changeHistory || [])];
-          saveDocToCloud('designSheets', syncedSheet);
           // 생산 현황 샘플 오더도 설계서대로 — article# · detail(원단명) · 폭 · GSM (대표님 결정 2026-12-03 — 설계서가 기준)
-          onSheetSynced?.(syncedSheet);
+          //  설계서가 저장됐을 때만 (리팩토링 · 디버깅 2026-12-03 — 예전엔 설계서 저장이 실패해도 오더가 먼저 바뀌었음)
+          const sheetSaved = await saveDocToCloud('designSheets', syncedSheet);
+          if (sheetSaved !== false) onSheetSynced?.(syncedSheet);
        }
     }
 

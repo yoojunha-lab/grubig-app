@@ -240,17 +240,29 @@ export const OrderListPage = ({
   }, [fabricById, fabricByArticle, sheetById]);
 
   // ---------- detail 둘째 줄 '내폭/외폭 · GSM' (대표님 요청 2026-12-03) ----------
-  //  설계서 샘플 = 설계서 최종 스펙 / 그 밖(메인 등) = 연결된 원단 → 같은 Article 원단 → 오더에 저장된 값(LOT 창 등)
-  //  반환: '56/58" · 220g' | '' (현황표 · 상세창)
+  //  ① LOT 창에서 직접 넣은 스펙(specManual) — 예상 YD 가 실제로 쓰는 값
+  //  ② 설계서 샘플 = 설계서 최종 스펙 (값이 있을 때) ③ 연결된 원단 → 같은 Article 원단 ④ 오더에 저장된 값
+  //  반환: { text: '56/58" · 220g', source: 'manual' | 'sheet' | 'fabric' | 'order' } | null (현황표 · 상세창 — 글자 옆 출처 안내)
+  //  (리팩토링 · 디버깅 2026-12-03 — 예전엔 오더 값인데도 '원단 관리'라고 보였음)
   const detailSpecOf = useCallback((order) => {
-    if (!order) return '';
+    if (!order) return null;
+    const pick = (spec, source) => {
+      const text = formatFabricSpec(spec);
+      return text ? { text, source } : null;
+    };
+    const own = { widthFull: order.widthFull, gsm: order.gsm };
+    if (order.specManual) {
+      const manual = pick(own, 'manual');
+      if (manual) return manual;
+    }
     const sheet = order.linkedSheetId ? sheetById.get(order.linkedSheetId) || null : null;
-    if (sheet) return formatFabricSpec(sheetSpecOf(sheet));
+    const fromSheet = sheet ? pick(sheetSpecOf(sheet), 'sheet') : null;
+    if (fromSheet) return fromSheet;
     const artKey = String(order.articleNo || '').replace(/\s+/g, '').toLowerCase();
     const fabric = (order.linkedFabricId ? fabricById.get(order.linkedFabricId) : null)
       || (artKey ? fabricByArticle.get(artKey) : null);
-    if (fabric) return formatFabricSpec({ widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm });
-    return formatFabricSpec({ widthFull: order.widthFull, gsm: order.gsm });
+    const fromFabric = fabric ? pick({ widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm }, 'fabric') : null;
+    return fromFabric || pick(own, 'order');
   }, [sheetById, fabricById, fabricByArticle]);
 
   // ---------- 원사 창 (v11) — 제안 목록 + 오더 article# 원단의 원사 ----------
@@ -438,7 +450,7 @@ export const OrderListPage = ({
   };
 
   // [설계서대로 맞추기] — 설계서와 다른 샘플 오더(article# · detail · 폭 · GSM)를 한 번에 설계서 값으로 (대표님 결정 2026-12-03)
-  //  설계서 칸이 비었으면 오더도 빈칸 (대표님 결정 — 설계서가 기준). 위 요약에서 보는 오더(고른 [전체 · 메인 · 샘플])만
+  //  article# 는 설계서가 비었으면 빈칸 (대표님 결정), detail · 폭 · GSM 은 설계서에 값이 있을 때만. 위 요약에서 보는 오더(고른 [전체 · 메인 · 샘플])만
   const handleAlignSheet = async () => {
     const targets = sheetMismatches.filter(m => typeTab.match(m.order));
     if (!targets.length || !actions.alignSheetOrders) return;
@@ -449,7 +461,8 @@ export const OrderListPage = ({
     if (targets.length > 10) lines.push(`… 외 ${targets.length - 10}건`);
     if (!window.confirm(
       `설계서와 다른 샘플 오더 ${targets.length}건을 설계서대로 맞출까요?\n${lines.join('\n')}\n\n`
-      + '· article# = 설계서 Article · detail = 설계서 원단명 · GSM · 외폭 = 설계서 최종 스펙 (비어 있으면 빈칸)\n'
+      + '· article# = 설계서 Article (설계서가 비어 있으면 빈칸)\n'
+      + '· detail = 설계서 원단명 · GSM · 외폭 = 설계서 최종 스펙 (설계서에 값이 있을 때만)\n'
       + '· 바뀐 내용은 오더마다 변경 이력에 남아요.\n'
       + '· 앞으로는 설계서를 고치면 샘플 오더도 저절로 따라와요.'
     )) return;
@@ -464,7 +477,7 @@ export const OrderListPage = ({
     const src = what === 'detail' ? '원단명' : 'Article';
     const cur = String((what === 'detail' ? info.sheet.fabricName : info.sheet.articleNo) || '').trim();
     if (window.confirm(
-      `'${order?.orderNumber || ''}'는 설계서와 연결된 샘플이라 ${what}가 설계서 ${src}을 따라와요 (지금 설계서 ${src}: ${cur || '비어 있음'}).\n\n`
+      `'${order?.orderNumber || ''}'는 설계서와 연결된 샘플이에요. ${what} 칸은 설계서 ${src}을 따라와요 (지금 설계서 ${src}: ${cur || '비어 있음'}).\n\n`
       + `바꾸려면 설계서에서 ${src}을 고쳐 주세요 — 저장하면 여기도 같이 바뀌어요.\n설계서를 열까요?`
     )) sheetActions?.open?.(info.sheet.id);
     return false;
@@ -757,7 +770,7 @@ export const OrderListPage = ({
               label="설계서와 다름"
               value={stats.sheetDiff}
               cls="bg-violet-50 text-violet-800 border-violet-300"
-              title="설계서와 연결된 샘플인데 생산 현황 article# · detail · 폭 · GSM이 설계서와 달라요 — 샘플은 설계서를 따라와요. [설계서대로 맞추기]로 한 번에 맞춰요 (설계서 칸이 비었으면 빈칸)"
+              title="설계서와 연결된 샘플인데 생산 현황 article# · detail · 폭 · GSM이 설계서와 달라요 — 샘플은 설계서를 따라와요. [설계서대로 맞추기]로 한 번에 맞춰요 (article#는 설계서가 비면 빈칸 · detail · 폭 · GSM은 설계서에 값이 있을 때만)"
               action={{ label: '설계서대로 맞추기', onClick: handleAlignSheet, cls: 'bg-violet-600 hover:bg-violet-700' }}
             />
           )}

@@ -20,6 +20,7 @@ import {
   getYarnState, getYarnRowInfo, canUseYarnDyeing,
   getOrderKind, getOrderKindMeta, isItemMissing, isSheetMissing,
   isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, isSkipOn,
+  FABRIC_SPEC_SOURCE_LABELS,
 } from '../../utils/orderModel';
 import { PresettingChip } from './common/PresettingChip';
 import { YarnDyeChip } from './common/YarnDyeChip';
@@ -1252,9 +1253,10 @@ const OrderDetailBody = ({
   const dropClosed = isDropClosed(order); // 설계서 Drop 으로 닫힌 샘플 → 머리에 'Drop'
   const statusLabel = dropClosed ? 'Drop (샘플)' : (ORDER_STATUSES.find(s => s.key === order.status)?.label || '진행중');
   // article# · detail 잠금 — 설계서와 연결된 샘플은 설계서 Article · 원단명을 따라옴 (대표님 결정 2026-12-03)
-  const articleSheet = !isDraft ? (sheetLink?.infoOf?.(order)?.sheet || null) : null;
-  // detail 아래 '내폭/외폭 · GSM' (설계서 샘플 = 설계서 · 그 밖 = 원단 관리 — OrderListPage.detailSpecOf)
-  const specLine = !isDraft && detailSpecOf ? detailSpecOf(order) : '';
+  const lockedSheet = !isDraft ? (sheetLink?.infoOf?.(order)?.sheet || null) : null;
+  // detail 아래 '내폭/외폭 · GSM' — { text, source } | null (출처: LOT 직접 · 설계서 · 원단 관리 · 오더 값 — OrderListPage.detailSpecOf)
+  const spec = !isDraft && detailSpecOf ? detailSpecOf(order) : null;
+  const specHint = spec ? `폭 · GSM ${spec.text} (${FABRIC_SPEC_SOURCE_LABELS[spec.source] || ''})` : '';
 
   // ---------- 저장 헬퍼 ----------
   const setField = (field, value) => actions.setOrderField(order.id, field, value);
@@ -1421,24 +1423,24 @@ const OrderDetailBody = ({
                 label="article#"
                 hint={itemMissing
                   ? <span className="text-red-600 font-bold">재샘플 — 원단 관리의 기존 아이템을 골라 주세요 (고르기 전에는 완료할 수 없어요)</span>
-                  : articleSheet
+                  : lockedSheet
                     ? '설계서 Article을 따라와요 — 바꾸려면 설계서에서 (저장하면 여기도 같이 바뀌어요)'
                     : undefined}
               >
-                {articleSheet ? (
+                {lockedSheet ? (
                   <div className="flex items-center gap-1">
                     <div
                       className={`${INPUT_CLS} font-mono bg-slate-50 text-slate-700 flex items-center gap-1.5 min-h-[34px]`}
                       title="설계서와 연결된 샘플 — article#는 설계서 Article을 따라와요"
                     >
                       <Lock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                      <span className="truncate">{order.articleNo || <span className="text-slate-300 font-sans">비어 있음</span>}</span>
+                      <span className="truncate">{order.articleNo || <span className="text-slate-400 font-sans">비어 있음</span>}</span>
                       {order.linkedFabricId && (
                         <span className="ml-auto text-teal-500 shrink-0" title="원단 보관함 품번과 연결됨"><Link2 className="w-3.5 h-3.5" /></span>
                       )}
                     </div>
                     {sheetLink?.open && (
-                      <button type="button" onClick={() => sheetLink.open(articleSheet.id)} className={`${BTN_SUB} shrink-0`}>
+                      <button type="button" onClick={() => sheetLink.open(lockedSheet.id)} className={`${BTN_SUB} shrink-0`}>
                         <FileText className="w-3 h-3" /> 설계서 열기
                       </button>
                     )}
@@ -1475,17 +1477,17 @@ const OrderDetailBody = ({
               <Field
                 label="detail"
                 className="sm:col-span-2"
-                hint={articleSheet
-                  ? `설계서 원단명을 따라와요 — 바꾸려면 설계서에서${specLine ? ` · 폭 · GSM ${specLine} (설계서 최종 스펙)` : ''}`
-                  : specLine ? `폭 · GSM ${specLine} (원단 관리)` : undefined}
+                hint={lockedSheet
+                  ? `설계서 원단명을 따라와요 — 바꾸려면 설계서에서${specHint ? ` · ${specHint}` : ''}`
+                  : specHint || undefined}
               >
-                {articleSheet ? (
+                {lockedSheet ? (
                   <div
                     className={`${INPUT_CLS} bg-slate-50 text-slate-700 whitespace-pre-wrap min-h-[34px] flex items-start gap-1.5`}
                     title="설계서와 연결된 샘플 — detail은 설계서 원단명을 따라와요"
                   >
                     <Lock className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
-                    <span>{order.detail || <span className="text-slate-300">비어 있음</span>}</span>
+                    <span>{order.detail || <span className="text-slate-400">비어 있음</span>}</span>
                   </div>
                 ) : (
                   <TextInput multiline value={order.detail} placeholder="원단 디테일 (조직·혼용·중량 등)" onCommit={commitText('detail')} />

@@ -656,21 +656,33 @@ order { id, schemaVersion:8, orderNumber, articleNo, detail, customer, type, fin
 > 같은 날 후속: "생산 현황 Detail도 설계서에 있는 원단명, 폭, Gsm을 가지고 오게끔" → **원단명 + 아래 줄 폭·GSM** · **메인도 폭·GSM 보이기** · "Article#에 설계서따라옴 이거 지우자"
 
 - 예전: EZ-TEX 등록 때 한 번만 복사 (그것도 이미 있던 오더면 빈 칸일 때만) → 그 뒤 설계서 · 생산 현황에서 따로 고쳐 서로 달라졌음
-- 지금: 설계서와 연결된 샘플 오더 = **늘 설계서 값** (비었으면 빈칸) — `orderModel.applySheetFields`
-  · article# = 설계서 Article. 원단 연결은 설계서가 원단과 이어져 있으면 그 원단 / 아니면 오더에 걸린 원단이 같은 Article 일 때만 그대로
-  · detail = 설계서 원단명
-  · gsm · 전폭(widthFull) = 설계서 최종 스펙 (예상 YD 계산) — LOT 창에서 직접 넣은 스펙(`specManual`)은 그대로
+- 지금: 설계서와 연결된 샘플 오더 = **설계서 값** — `orderModel.applySheetFields`
+  · article# = 설계서 Article (**설계서가 비면 빈칸** — 대표님 결정). 원단 연결은 설계서가 원단과 이어져 있으면 그 원단 / 아니면 오더에 걸린 원단이 같은 Article 일 때만 그대로
+  · detail = 설계서 원단명 (**설계서에 값이 있을 때만** — 비었으면 생산 현황 값 그대로)
+  · gsm · 전폭(widthFull) = 설계서 최종 스펙 (예상 YD 계산 · **값이 있을 때만**) — LOT 창에서 직접 넣은 스펙(`specManual`)은 그대로
 - 따라오는 때 (`useOrder.syncFromSheet` — 같으면 저장 안 함, 오더 변경 이력 '설계서 따라옴'):
   설계서 저장(`handleSaveSheet`) · EZ-TEX [등록] / [생산 현황에 올리기](`registerEztexOrderNo`) · 처음 연결(`fillOrderFromSheet` — 이미 있던 오더도 이 4칸은 설계서대로) ·
   원단 관리 수정 → 설계서 → 샘플 오더 (`useFabric` 마지막 인자 `onSheetSynced` — 그래서 App 에서 `useOrder` 를 `useFabric` 보다 먼저). 설계서 훅 이름 `sampleOrderLink.onSheetFields`
 - 생산 현황 article# · detail 칸 **잠김** (설계서 샘플 오더만 — 메인 · 재샘플 · 설계서 없는 신제품은 그대로): 현황표 칸을 누르면 설계서 창 (잠금 표시 글자는 없음 — 마우스를 올리면 설명),
   상세창은 잠긴 칸 + [설계서 열기]. 다른 길로 고치려 하면 `OrderListPage.setOrderField`(articleNo · detail)·`setFabric` 이 막고 '설계서를 열까요?'
 - detail 둘째 줄 **'내폭/외폭 · GSM'** (예: `56/58" · 220g` — `orderModel.formatFabricSpec`, `OrderListPage.detailSpecOf`):
-  설계서 샘플 = 설계서 최종 스펙(`sheetSpecOf`) / 메인 등 = 연결된 원단 → 같은 Article 원단 → 오더에 저장된 값. 현황표 · 상세창(칸 아래 안내)
+  ① LOT 창 직접 입력 → ② 설계서 샘플 = 설계서 최종 스펙(`sheetSpecOf`, 값이 있을 때) → ③ 연결된 원단 → 같은 Article 원단 → ④ 오더에 저장된 값.
+  출처 글자는 `orderModel.FABRIC_SPEC_SOURCE_LABELS` (현황표 마우스 올리면 · 상세창 칸 아래 안내)
 - 이미 다른 것: 위 요약 **'설계서와 다름 N' [설계서대로 맞추기]** (`OrderListPage.handleAlignSheet` → `useOrder.alignSheetOrders`, 다른 칸은 `orderModel.sheetFieldDiffs`) —
   확인 창에 'order#: article# 옛 → 새 / detail 옛 → 새 / GSM …', 오더마다 이력 '설계서에 맞춤'. 완료 · Drop 된 샘플도 셈 (고른 [전체 · 메인 · 샘플] 안에서)
   (처음엔 'Article 다름' — 같은 날 detail · 폭 · GSM 까지 넓힘)
 - 개발/설계 현황 '샘플 진행' 표 ARTICLE 칸도 설계서 Article (같은 날)
+
+**리팩토링 · 디버깅 (대표님 "지금까지 수정한거 리팩토링/디버깅 해줘" 2026-12-03 → OK)** — 따로 리뷰어(에이전트)도 같이 봄
+- **찾은 버그 (고침)**: 원단(PW1001)을 골라 둔 설계서 없는 신제품에서 ⋯ [새 설계서 작성] → 저장하면 새 설계서는 폭 · GSM 이 빈칸이라
+  오더 폭 · GSM 까지 지워져 예상 YD 가 사라졌음 (알림도 없음) → detail · 폭 · GSM 은 **설계서에 값이 있을 때만** 따라옴 (위 '지금'). article# 는 그대로 빈칸 규칙
+- 원단 관리 저장 → 설계서 → 샘플 오더: 설계서 저장이 **성공했을 때만** 오더를 바꿈 (`useFabric` — 예전엔 설계서 저장이 실패해도 오더가 먼저 바뀌었음)
+- 폭 · GSM 줄 출처: 오더 값(LOT 창)인데도 '원단 관리'라고 보이던 것 → `detailSpecOf` 가 `{ text, source }` 를 돌려줌 (LOT 직접 · 설계서 · 원단 관리 · 오더 값)
+- 정리: 안 쓰는 `isSameArticle` 지움 · 잠긴 칸 두 개(article# · detail)를 `ProductionSheet.SheetLockedCell` 하나로 · 이름 `articleLocked → sheetLocked` · `articleSheet → lockedSheet`
+  · 확인 창 조사('detail가' → 'detail 칸은')
+- 확인: `eslint src` · `vite build` · node 30가지 (빈 설계서 · LOT 직접 · 원단 연결 유지/해제 · 대소문자 · 처음 연결 · 위 버그 장면 · 아이템화 뒤).
+  DEV: 폭 · GSM 출처 글자(설계서 최종 스펙 · 원단 관리 · LOT 창에서 직접 넣은 값) · [설계서대로 맞추기] 확인 창 새 문구 · 콘솔 오류 없음
+- 그대로 둔 것: 설계서 저장 때 예전에 따로 적어 둔 detail 이 확인 창 없이 설계서 원단명으로 바뀜 (설계서가 기준 — 저장 알림 · 오더 변경 이력에 남음)
 
 ### [글자 크기] (대표님 요청 2026-12-03 '생산 현황 글씨가 작아서 잘 안 보여')
 - 툴바 '가 가 가' = **보통 · 크게 · 아주 크게** (zoom 1 · 1.15 · 1.3, 처음엔 '크게', `grubig.production.zoom` 이 컴퓨터가 기억). 모바일 카드는 그대로
