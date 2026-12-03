@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Plus, Trash2, Search, Link2, RotateCcw, MoreHorizontal, Eye, EyeOff, ChevronDown, FileSpreadsheet, ListPlus, ClipboardCheck, Lock,
+  Plus, Trash2, Search, Link2, RotateCcw, MoreHorizontal, Eye, EyeOff, ChevronDown, FileSpreadsheet, ListPlus, ClipboardCheck,
 } from 'lucide-react';
 import {
   PROCESS_THEME, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, COLOR_STAGES,
@@ -307,7 +307,7 @@ const StepCell = ({ order, stepKey, span, bg, ctx }) => {
           <StockSkipChip stepKey={stepKey} />
         ) : used
           ? <StepSummary order={order} stepKey={stepKey} step={step} onStatus={s => ctx.actions.setStep(order.id, stepKey, { status: s })} />
-          : <span className="text-slate-300">+ 입력</span>}
+          : <span className="text-slate-400">+ 입력</span>}
       </CellAction>
     </td>
   );
@@ -348,7 +348,7 @@ const ProvisionalCell = ({ order, span, bg, ctx }) => {
             })}
           </div>
         ) : (
-          <span className="text-slate-300">+ 가납기</span>
+          <span className="text-slate-400">+ 가납기</span>
         )}
       </CellAction>
     </td>
@@ -408,7 +408,7 @@ const GreigeCell = ({ order, color, last, bg, ctx, span = 1 }) => {
       <CellAction navKey="greige" onActivate={open} title={`생지 출고 — ${piece ? '후염: 오더 전체 한 번에' : '컬러마다'} · 전체/부분 (클릭 또는 Enter)`}>
         {piece && <div className="mb-0.5 text-[9px] font-extrabold text-sky-700">후염 · 오더 전체</div>}
         {entries.length === 0
-          ? <span className="text-slate-300">+ 생지 출고</span>
+          ? <span className="text-slate-400">+ 생지 출고</span>
           : <GreigeLines entries={entries} onDone={onDone} max={piece ? 5 : 3} />}
         {st.doneKg ? <div className="text-[9px] font-mono opacity-70">출고 {fmtKg(st.doneKg)}kg</div> : null}
       </CellAction>
@@ -476,7 +476,7 @@ const LotCell = ({ order, color, last, bg, ctx }) => {
             )}
           </div>
         ) : (
-          <span className="text-slate-300">{canOpen ? '+ LOT 계획' : '-'}</span>
+          <span className="text-slate-400">{canOpen ? '+ LOT 계획' : '-'}</span>
         )}
       </CellAction>
     </td>
@@ -595,7 +595,7 @@ const InspectionCell = ({ order, color, last, bg, ctx }) => {
     <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${tone}` })}>
       <CellAction navKey="inspection" onActivate={open} title="외관검사 — LOT마다 1차·2차 (클릭 또는 Enter · 드롭다운은 바로 저장)">
         {lots.length === 0 ? (
-          <span className="text-[10px] text-slate-300" title="외관검사는 염가공 LOT마다 해요 — LOT를 먼저 만들어 주세요">LOT 먼저</span>
+          <span className="text-[10px] text-slate-400" title="외관검사는 염가공 LOT마다 해요 — LOT를 먼저 만들어 주세요">LOT 먼저</span>
         ) : (
           <div className="space-y-0.5">
             {shown.map(r => {
@@ -691,7 +691,7 @@ const YarnCell = ({ order, span, bg, ctx }) => {
           {!y.stock && y.items.length > shown.length && <div className="text-[9px] opacity-70">+사종 {y.items.length - shown.length}개 더</div>}
           {!y.greige && <YarnDyeChip order={order} />}
           {!y.used && (
-            <span className="text-slate-300">{canUseYarnDyeing(order) ? '+ 원사 · 원사염색' : '+ 원사'}</span>
+            <span className="text-slate-400">{canUseYarnDyeing(order) ? '+ 원사 · 원사염색' : '+ 원사'}</span>
           )}
         </div>
       </CellAction>
@@ -766,9 +766,11 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
   // 설계서 샘플 오더 (연결 설계서 요약 — 없으면 null) · Drop 으로 닫힌 오더는 '완료' 대신 'Drop'
   const sheetInfo = ctx.sheetInfoOf(order);
   const dropClosed = isDropClosed(order);
-  // article# 잠금 — 설계서와 연결된 샘플은 설계서 Article 을 따라옴 (대표님 결정 2026-12-03). 칸을 누르면 설계서 창
+  // article# · detail 잠금 — 설계서와 연결된 샘플은 설계서 Article · 원단명을 따라옴 (대표님 결정 2026-12-03). 칸을 누르면 설계서 창
   const articleLocked = !isDraft && !!sheetInfo;
   const openSheetForArticle = () => { if (sheetInfo) ctx.openSheet?.(sheetInfo.sheet.id); };
+  // detail 둘째 줄 '내폭/외폭 · GSM' (2026-12-03)
+  const specLine = isDraft ? '' : (ctx.detailSpecOf?.(order) || '');
 
   // 고정 칸은 불투명 배경 필수 (가로 스크롤 내용이 비치지 않게)
   //  완료된 오더(마무리 끝 · Drop)는 줄 전체 회색 (대표님 요청 2026-10-14 — 칸 안 배지·드롭다운도 회색으로: tbody grayscale)
@@ -803,7 +805,7 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
         // order# 입력 전 새 줄은 마무리 체크 없음 (저장도 안 된 줄이 자동 완료되지 않게)
         if (!first) return null;
         return isDraft
-          ? <td key="closing" rowSpan={span} className={cellCls({ thick: true, extra: plainBg })}><span className="text-[10px] text-slate-300">-</span></td>
+          ? <td key="closing" rowSpan={span} className={cellCls({ thick: true, extra: plainBg })}><span className="text-[10px] text-slate-400">-</span></td>
           : <ClosingCell key="closing" order={order} span={span} bg={plainBg} ctx={ctx} />;
       case 'dyeing':
         return <LotCell key="dyeing" order={order} color={color} last={last} bg={plainBg} ctx={ctx} />;
@@ -959,6 +961,7 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                   onClick={articleLocked ? openSheetForArticle : focusInside}
                   className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg} ${articleLocked ? 'cursor-pointer' : ''}` })}
                 >
+                  {/* 잠긴 칸 표시 글자('설계서 따라옴')는 뺐어요 (대표님 요청 2026-12-03) — 마우스를 올리면 설명 */}
                   {articleLocked ? (
                     <CellAction
                       navKey="articleNo"
@@ -966,10 +969,7 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                       title={'설계서 Article을 따라와요 — 바꾸려면 설계서에서 (눌러서 설계서 열기)'}
                     >
                       <div className="px-1 py-0.5 border border-transparent rounded min-h-[20px] break-words [overflow-wrap:anywhere] font-bold text-slate-800">
-                        {order.articleNo || <span className="text-slate-300 font-normal">article#</span>}
-                      </div>
-                      <div className="px-1 inline-flex items-center gap-0.5 text-[9px] font-bold text-indigo-600">
-                        <Lock className="w-2.5 h-2.5" /> 설계서 따라옴
+                        {order.articleNo || <span className="text-slate-400 font-normal">article#</span>}
                       </div>
                     </CellAction>
                   ) : (
@@ -999,23 +999,47 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                   </div>
                 </td>
 
-                {/* ---------- detail ---------- */}
+                {/* ---------- detail ----------
+                    설계서 샘플 오더는 잠김 — 설계서 원단명을 따라옴, 누르면 설계서 창 (대표님 요청 2026-12-03)
+                    둘째 줄 '내폭/외폭 · GSM' — 설계서 샘플은 설계서, 메인 등은 원단 관리 원단 (OrderListPage.detailSpecOf) */}
                 <td
                   rowSpan={span}
                   data-sticky="1"
                   style={stickyStyle('detail')}
-                  onClick={focusInside}
-                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg}` })}
+                  onClick={articleLocked ? openSheetForArticle : focusInside}
+                  className={cellCls({ thick: true, extra: `${STICKY} ${stickyBg} ${articleLocked ? 'cursor-pointer' : ''}` })}
                 >
-                  <CellText
-                    value={order.detail}
-                    navKey="detail"
-                    multiline
-                    clamp={4}
-                    placeholder="detail"
-                    className="text-slate-700"
-                    onCommit={v => setField('detail', v)}
-                  />
+                  {articleLocked ? (
+                    <CellAction
+                      navKey="detail"
+                      onActivate={openSheetForArticle}
+                      title={`${order.detail || ''}\n설계서 원단명을 따라와요 — 바꾸려면 설계서에서 (눌러서 설계서 열기)`.trim()}
+                    >
+                      <div className="px-1 py-0.5 border border-transparent rounded min-h-[20px] break-words [overflow-wrap:anywhere] text-slate-700">
+                        {order.detail
+                          ? <span className="line-clamp-4">{order.detail}</span>
+                          : <span className="text-slate-400">detail</span>}
+                      </div>
+                    </CellAction>
+                  ) : (
+                    <CellText
+                      value={order.detail}
+                      navKey="detail"
+                      multiline
+                      clamp={4}
+                      placeholder="detail"
+                      className="text-slate-700"
+                      onCommit={v => setField('detail', v)}
+                    />
+                  )}
+                  {specLine && (
+                    <div
+                      className="px-1 font-mono text-[10px] font-bold text-slate-500 whitespace-nowrap"
+                      title={sheetInfo ? '설계서 최종 스펙 (내폭/외폭 · GSM)' : '원단 관리 스펙 (내폭/외폭 · GSM)'}
+                    >
+                      {specLine}
+                    </div>
+                  )}
                 </td>
 
                 {/* ---------- buyer (직접 입력 + 거래처 검색) ---------- */}
@@ -1216,6 +1240,8 @@ export const ProductionSheet = ({
   closingView = false,      // '마무리 안 됨' 보기 — 공정 칸을 접고 출고 · 마무리 · 상태 칸을 color 바로 옆에 (OrderListPage, 2026-10-19)
   newRowIds = [],           // 이 화면에서 만든 새 줄 id (만든 순서 — OrderListPage, 정렬을 바꾸면 비워짐)
   newRowsOnTop = false,     // 새 줄을 맨 위에 (order# 내림차순) — 아니면 맨 아래
+  detailSpecOf = null,      // (order) => detail 둘째 줄 '56/58" · 220g' | '' (OrderListPage — 2026-12-03)
+  zoom = 1,                 // [글자 크기] 확대 배율 — 표 전체(글자 · 칸 폭)를 엑셀 확대처럼 (OrderListPage — 2026-12-03)
 }) => {
   const scrollRef = useRef(null);
   const stepDefs = useMemo(() => stepDefsProp || getStepDefs(customSteps), [stepDefsProp, customSteps]);
@@ -1372,7 +1398,8 @@ export const ProductionSheet = ({
       const b = box.getBoundingClientRect();
       const r = cell.getBoundingClientRect();
       if (!cell.dataset.sticky && window.matchMedia('(min-width: 768px)').matches) {
-        const hiddenLeft = b.left + LEFT_TOTAL - r.left;
+        // 고정 칸 폭도 [글자 크기] 배율만큼 (화면 위 크기 — 2026-12-03)
+        const hiddenLeft = b.left + LEFT_TOTAL * zoom - r.left;
         if (hiddenLeft > 0) box.scrollLeft -= hiddenLeft + 4;
       }
       const headH = box.querySelector('thead')?.getBoundingClientRect().height || 0;
@@ -1421,6 +1448,7 @@ export const ProductionSheet = ({
     addColorAfter,
     sheetInfoOf: (order) => sheetLink?.infoOf?.(order) || null,
     openSheet: sheetLink?.open || null,
+    detailSpecOf, // detail 둘째 줄 '내폭/외폭 · GSM' (2026-12-03)
     memoShown, // 메모 칸 (color 다음 · 오더kg 앞 — 2026-10-19)
     flowFirst: closingView, // '마무리 안 됨' 보기 — 출고 · 마무리 · 상태 칸을 color 바로 옆에
   };
@@ -1581,9 +1609,10 @@ export const ProductionSheet = ({
         className="overflow-auto overscroll-y-contain"
         style={{ maxHeight: fitHeight ?? 'calc(100vh - 220px)' }}
       >
+        {/* zoom = [글자 크기] (보통 · 크게 · 아주 크게 — 대표님 요청 2026-12-03 '글씨가 작아서 잘 안 보여') — 글자 · 칸 폭이 같이 커짐 */}
         <table
           className="table-fixed border-separate border-spacing-0 text-slate-700"
-          style={{ width: tableWidth, minWidth: tableWidth }}
+          style={{ width: tableWidth, minWidth: tableWidth, zoom }}
         >
           <colgroup>
             {columns.map(c => <col key={c.key} style={{ width: c.width }} />)}

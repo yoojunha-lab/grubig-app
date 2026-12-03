@@ -1191,6 +1191,7 @@ const OrderDetailBody = ({
   partners, savePartner, deletePartner, makeEmptyPartner,
   savedFabrics, onOpenLots, sheetLink = null, yieldSpecOf = null, yarnHelpers = null,
   mainDetails = [],   // 메인/QC 디테일 시트 — '메인/QC 결과' 칸 (2026-11-24)
+  detailSpecOf = null, // (order) => detail 아래 '56/58" · 220g' | '' (OrderListPage — 2026-12-03)
 }) => {
   const panelRef = useRef(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -1250,8 +1251,10 @@ const OrderDetailBody = ({
   const itemMissing = isItemMissing(order); // 재샘플인데 아이템을 안 고름 → 완료 못 함
   const dropClosed = isDropClosed(order); // 설계서 Drop 으로 닫힌 샘플 → 머리에 'Drop'
   const statusLabel = dropClosed ? 'Drop (샘플)' : (ORDER_STATUSES.find(s => s.key === order.status)?.label || '진행중');
-  // article# 잠금 — 설계서와 연결된 샘플은 설계서 Article 을 따라옴 (대표님 결정 2026-12-03)
+  // article# · detail 잠금 — 설계서와 연결된 샘플은 설계서 Article · 원단명을 따라옴 (대표님 결정 2026-12-03)
   const articleSheet = !isDraft ? (sheetLink?.infoOf?.(order)?.sheet || null) : null;
+  // detail 아래 '내폭/외폭 · GSM' (설계서 샘플 = 설계서 · 그 밖 = 원단 관리 — OrderListPage.detailSpecOf)
+  const specLine = !isDraft && detailSpecOf ? detailSpecOf(order) : '';
 
   // ---------- 저장 헬퍼 ----------
   const setField = (field, value) => actions.setOrderField(order.id, field, value);
@@ -1468,8 +1471,25 @@ const OrderDetailBody = ({
                 </div>
               </Field>
 
-              <Field label="detail" className="sm:col-span-2">
-                <TextInput multiline value={order.detail} placeholder="원단 디테일 (조직·혼용·중량 등)" onCommit={commitText('detail')} />
+              {/* detail — 설계서 샘플은 설계서 원단명을 따라옴 (잠김) · 아래 '내폭/외폭 · GSM' (대표님 요청 2026-12-03) */}
+              <Field
+                label="detail"
+                className="sm:col-span-2"
+                hint={articleSheet
+                  ? `설계서 원단명을 따라와요 — 바꾸려면 설계서에서${specLine ? ` · 폭 · GSM ${specLine} (설계서 최종 스펙)` : ''}`
+                  : specLine ? `폭 · GSM ${specLine} (원단 관리)` : undefined}
+              >
+                {articleSheet ? (
+                  <div
+                    className={`${INPUT_CLS} bg-slate-50 text-slate-700 whitespace-pre-wrap min-h-[34px] flex items-start gap-1.5`}
+                    title="설계서와 연결된 샘플 — detail은 설계서 원단명을 따라와요"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
+                    <span>{order.detail || <span className="text-slate-300">비어 있음</span>}</span>
+                  </div>
+                ) : (
+                  <TextInput multiline value={order.detail} placeholder="원단 디테일 (조직·혼용·중량 등)" onCommit={commitText('detail')} />
+                )}
               </Field>
 
               <Field label="납기">

@@ -323,7 +323,7 @@ const InlineEditor = ({
         )
       ) : (
         <div className={`${DISPLAY_CLS} ${multiline ? 'whitespace-pre-wrap' : ''} ${className} ${displayClassName}`}>
-          {text ? (display ?? text) : <span className="text-slate-300 font-normal">{placeholder}</span>}
+          {text ? (display ?? text) : <span className="text-slate-400 font-normal">{placeholder}</span>}
         </div>
       )}
       {items.length > 0 && (
@@ -503,7 +503,7 @@ export const CellDate = ({
         />
       ) : (
         <div className={`${DISPLAY_CLS} font-mono whitespace-nowrap ${className}`}>
-          {text ? fmtDate(text) : <span className="text-slate-300 font-normal font-sans">{placeholder}</span>}
+          {text ? fmtDate(text) : <span className="text-slate-400 font-normal font-sans">{placeholder}</span>}
         </div>
       )}
     </div>

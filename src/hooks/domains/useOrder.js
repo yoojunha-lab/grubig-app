@@ -9,7 +9,7 @@ import {
   applyYarn, addYarnOrderEvent,
   applyOrderKind, getOrderKind, getOrderKindMeta, isKindLocked, getCompleteCheck, completeHeldResample, applySkip,
   applyShipComplete, completeByShipping, isShippingDone, getClosingState,
-  applySheetArticle, isSameArticle,
+  applySheetFields, sheetFieldDiffs,
   summarizeOrderChange, isSameOrderContent, ORDER_SCHEMA_VERSION,
 } from '../../utils/orderModel';
 import { makeChangeLogEntry, appendChangeLog } from '../../utils/auditLog';
@@ -443,36 +443,33 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
     return { ok, orderNumber: o.orderNumber };
   };
 
-  // 설계서 Article → 연결된 샘플 오더 article# (대표님 결정 2026-12-03 — 설계서가 기준, 생산 현황 article# 칸은 잠김)
+  // 설계서 → 연결된 샘플 오더 article# · detail(원단명) · gsm · 전폭 (대표님 결정 2026-12-03 — 설계서가 기준, 생산 현황 칸은 잠김)
   //  설계서 저장 · EZ-TEX 등록 · 원단 관리 수정(→ 설계서) · 생산 현황 [설계서대로 맞추기]에서 부름. 같으면 저장 안 함
-  //  반환: null (연결된 오더 없음) | { ok, changed, orderNumber, from, to } — changed: article# 글자가 바뀌었는지 (알림용)
-  const syncSheetArticle = async (sheet, { note = '설계서 Article 따라옴' } = {}) => {
+  //  반환: null (연결된 오더 없음) | { ok, changed, orderNumber, diffs } — diffs: 바뀐 칸 [{ key, label, from, to }] (알림용)
+  const syncFromSheet = async (sheet, { note = '설계서 따라옴' } = {}) => {
     const o = findBySheet(sheet?.id);
     if (!o) return null;
-    const next = applySheetArticle(o, sheet);
-    const from = o.articleNo || '';
-    const to = next.articleNo || '';
-    const changed = !isSameArticle(from, to);
-    if (!changed && String(o.linkedFabricId || '') === String(next.linkedFabricId || '')) {
-      return { ok: true, changed: false, orderNumber: o.orderNumber, from, to };
-    }
-    const ok = await updateOrder(o.id, ord => applySheetArticle(ord, sheet), { note });
-    return { ok, changed, orderNumber: o.orderNumber, from, to };
+    const diffs = sheetFieldDiffs(o, sheet);
+    const next = applySheetFields(o, sheet);
+    const linkChanged = String(o.linkedFabricId || '') !== String(next.linkedFabricId || '');
+    if (!diffs.length && !linkChanged) return { ok: true, changed: false, orderNumber: o.orderNumber, diffs };
+    const ok = await updateOrder(o.id, ord => applySheetFields(ord, sheet), { note });
+    return { ok, changed: diffs.length > 0, orderNumber: o.orderNumber, diffs };
   };
 
-  // [설계서대로 맞추기] (생산 현황 위 'Article 다름' — 2026-12-03): 설계서와 article# 가 다른 샘플 오더를 한 번에 설계서 Article 로
+  // [설계서대로 맞추기] (생산 현황 위 '설계서와 다름' — 2026-12-03): 설계서와 다른 샘플 오더를 한 번에 설계서 값으로
   //  sheets: 맞출 설계서들 (부른 쪽이 고름 — 연결된 오더는 설계서 id 로 찾음). 한 건씩 저장 (변경 이력이 오더마다 남게)
-  const alignSheetArticles = async (sheets = []) => {
+  const alignSheetOrders = async (sheets = []) => {
     let done = 0;
     let failed = 0;
     for (const sheet of sheets) {
-      const res = await syncSheetArticle(sheet, { note: '설계서 Article에 맞춤' });
+      const res = await syncFromSheet(sheet, { note: '설계서에 맞춤' });
       if (!res) continue;
       if (!res.ok) failed += 1;
       else if (res.changed) done += 1;
     }
     const parts = [];
-    if (done) parts.push(`샘플 오더 ${done}건의 article#를 설계서 Article대로 맞췄어요.`);
+    if (done) parts.push(`샘플 오더 ${done}건을 설계서대로 맞췄어요 (article# · detail · 폭 · GSM).`);
     if (failed) parts.push(`${failed}건은 저장하지 못했어요.`);
     if (parts.length) showToast(parts.join(' '), failed ? 'error' : 'success');
     return { done, failed };
@@ -689,7 +686,7 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
       setLotInspections, addLotInspection, setClosing, completeShippedOrders, setSkip, setSkipItem,
       setYarn, addYarnEvent,
       addDraftOrder, setDraftKind, changeOrderKind, discardDraft, deleteOrder,
-      alignSheetArticles,
+      alignSheetOrders,
     },
     // 설계서 ↔ 샘플 오더 (App 이 설계서 훅 · 원단 훅에 연결)
     sheetOrderLink: {
@@ -699,7 +696,7 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
       closeSheetOrderOnDrop,
       reopenSheetOrder,
       unlinkSheetOrder,
-      syncSheetArticle,
+      syncFromSheet,
     },
   };
 };

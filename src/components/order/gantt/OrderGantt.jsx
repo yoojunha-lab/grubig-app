@@ -463,6 +463,9 @@ const GanttUnderlay = ({ layout }) => (
 export const OrderGantt = ({
   orders = [], actions, masters = {}, stepDefs, onOpenDetail, onOpenLots, sheetLink = null, inspectVendorOptions = null,
   yarnHelpers = null, // 원사 창 { popoverProps(order) — 제안 목록 · 원단 원사 } (OrderListPage)
+  // [글자 크기] 확대 배율 (보통 1 · 크게 · 아주 크게 — 대표님 요청 2026-12-03). 본문 전체를 확대하므로
+  //  스크롤 위치 · 누른 위치 → 날짜 칸 계산은 화면 px ÷ zoom = 그림 px 로 바꿔서 씀
+  zoom = 1,
 }) => {
   const today = todayYmd();
   const [hideWeekends, setHideWeekends] = useState(loadHideWeekends);
@@ -483,13 +486,13 @@ export const OrderGantt = ({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return undefined;
-    const measure = () => setViewCols(Math.max(0, Math.ceil((el.clientWidth - LABEL_W) / DAY_W)));
+    const measure = () => setViewCols(Math.max(0, Math.ceil((el.clientWidth / zoom - LABEL_W) / DAY_W)));
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [hasOrders]);
+  }, [hasOrders, zoom]);
 
   // 처음엔 오늘 칸이 왼쪽에서 세 번째 → 오늘 칸부터 (보이는 칸 − 2)칸이 있으면 화면 끝까지 날짜가 참
   const minColsFromToday = Math.max(0, viewCols - TODAY_OFFSET_COLS);
@@ -505,9 +508,10 @@ export const OrderGantt = ({
     if (!el) return undefined;
     const view = viewRef.current;
     const col = view ? layout.colFwd(view.ymd) : null;
-    const target = col !== null
+    // 그림 px → 화면 px (× zoom)
+    const target = (col !== null
       ? col * DAY_W + view.offset
-      : Math.max(0, (layout.todayCol - TODAY_OFFSET_COLS) * DAY_W);
+      : Math.max(0, (layout.todayCol - TODAY_OFFSET_COLS) * DAY_W)) * zoom;
     if (Math.abs(el.scrollLeft - target) < 1) return undefined;
     el.scrollLeft = target;
     // 스타일이 아직 안 잡혀 스크롤이 안 됐으면 다음 프레임에 한 번 더
@@ -515,20 +519,21 @@ export const OrderGantt = ({
       if (Math.abs(el.scrollLeft - target) >= 1) el.scrollLeft = target;
     });
     return () => cancelAnimationFrame(raf);
-  }, [layout]);
+  }, [layout, zoom]);
 
   const handleScroll = (e) => {
     tipRef.current?.hide();
     const el = e.currentTarget;
-    const col = Math.floor(el.scrollLeft / DAY_W);
+    const x = el.scrollLeft / zoom; // 화면 px → 그림 px
+    const col = Math.floor(x / DAY_W);
     const day = layout.days[col];
-    if (day) viewRef.current = { ymd: day.ymd, offset: el.scrollLeft - col * DAY_W };
+    if (day) viewRef.current = { ymd: day.ymd, offset: x - col * DAY_W };
   };
 
   const scrollToToday = () => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollTo({ left: Math.max(0, (layout.todayCol - TODAY_OFFSET_COLS) * DAY_W), behavior: 'smooth' });
+    el.scrollTo({ left: Math.max(0, (layout.todayCol - TODAY_OFFSET_COLS) * DAY_W) * zoom, behavior: 'smooth' });
   };
 
   const toggleWeekends = () => {
@@ -608,15 +613,16 @@ export const OrderGantt = ({
       orderId: order.id,
       colorId: color ? color.id : '',
       date: day.ymd,
-      anchorRect: { left, right: left + DAY_W, top: y - 10, bottom: y + 10, width: DAY_W, height: 20 },
+      anchorRect: { left, right: left + DAY_W * zoom, top: y - 10, bottom: y + 10, width: DAY_W * zoom, height: 20 },
     });
   };
 
   // 빈 곳 클릭 → 그 날에 넣기 메뉴 (클릭 위치 ÷ 칸 폭 = 날짜) — 대표님 요청 2026-10-14 (메모는 메뉴 맨 아래)
+  //  화면 위 칸 폭 = DAY_W × zoom ([글자 크기] — 2026-12-03)
   const handleCellClick = (e, order, color) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const col = Math.floor((e.clientX - r.left) / DAY_W);
-    openDayPopover('date', e, order, color, col, r.left + col * DAY_W);
+    const col = Math.floor((e.clientX - r.left) / (DAY_W * zoom));
+    openDayPopover('date', e, order, color, col, r.left + col * DAY_W * zoom);
   };
 
   // 메모 글자 클릭 → 그 메모 날짜의 메모 창 (글자가 옆 칸까지 넓게 써져 있어도 그 메모의 날짜로)
@@ -948,7 +954,8 @@ export const OrderGantt = ({
         className="overscroll-y-contain"
         style={{ overflow: 'auto', maxHeight: fitHeight ?? 'calc(100vh - 240px)', minHeight: 200 }}
       >
-        <div className="relative" style={{ width: LABEL_W + layout.width }}>
+        {/* zoom = [글자 크기] (대표님 요청 2026-12-03) — 글자 · 날짜 칸 · 막대가 같이 커짐 */}
+        <div className="relative" style={{ width: LABEL_W + layout.width, zoom }}>
           <GanttHeader layout={layout} />
           <div className="relative">
             <GanttUnderlay layout={layout} />

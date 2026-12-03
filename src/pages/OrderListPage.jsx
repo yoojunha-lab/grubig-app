@@ -12,7 +12,8 @@ import { LinkSheetDialog } from '../components/order/common/LinkSheetDialog';
 import { DevDropModal } from '../components/dashboard/DevDropModal';
 import {
   getDday, isDropClosed, getOpenWork, collectVendorOptions, resolveYieldSpec, isClosingPending,
-  getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel, sheetArticleDiffers,
+  getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel,
+  sheetFieldDiffs, sheetSpecOf, formatFabricSpec,
 } from '../utils/orderModel';
 import { PRESETTING_KEY, YARN_DYEING_KEY, ORDER_KIND_TODOS } from '../constants/production';
 import { todayYmd } from '../utils/orderCalculations';
@@ -100,6 +101,16 @@ const SORTS = [
 const DEFAULT_SORT = 'number_desc';
 const LS_SORT = 'grubig.production.sort';
 
+// [글자 크기] — 현황표 · 간트 전체(글자 · 칸 폭)를 엑셀 확대처럼 (대표님 요청 2026-12-03 '글씨가 작아서 잘 안 보여')
+//  처음엔 '크게', 마지막 선택을 이 컴퓨터가 기억. 모바일 카드는 그대로
+const ZOOMS = [
+  { key: 'normal', label: '보통',      short: '가', zoom: 1,    cls: 'text-[11px]' },
+  { key: 'large',  label: '크게',      short: '가', zoom: 1.15, cls: 'text-[13px]' },
+  { key: 'xlarge', label: '아주 크게', short: '가', zoom: 1.3,  cls: 'text-[15px]' },
+];
+const DEFAULT_ZOOM = 'large';
+const LS_ZOOM = 'grubig.production.zoom';
+
 // 지금 보는 목록에 남겨 둔 오더가 없을 때 (useMemo 의존값이 매번 바뀌지 않게 하나만)
 const NO_IDS = new Set();
 
@@ -158,6 +169,7 @@ export const OrderListPage = ({
   const [statusTab, setStatusTab] = useState(() => (focusRequest ? 'all' : 'open'));
   const [typeFilter, setTypeFilter] = useState(() => (focusRequest ? 'all' : loadPref(LS_TYPE, TYPE_TABS, 'all')));
   const [sortKey, setSortKey] = useState(() => loadPref(LS_SORT, SORTS, DEFAULT_SORT));
+  const [zoomKey, setZoomKey] = useState(() => loadPref(LS_ZOOM, ZOOMS, DEFAULT_ZOOM)); // [글자 크기] (2026-12-03)
   // 이 화면에서 만든 새 줄 id (만든 순서) — 현황표가 정렬과 상관없이 한곳(내림차순이면 맨 위, 아니면 맨 아래)에 모아 둠
   //  → order# 를 넣어 저장되는 순간 정렬 자리로 튀어 가 입력하던 줄이 사라져 보이지 않게 (2026-11-08)
   //  정렬을 바꾸거나 다른 메뉴에 갔다 오면 비워져서 제자리로
@@ -198,12 +210,15 @@ export const OrderListPage = ({
   }, [sheetById, devById]);
   const isAwaiting = useCallback((o) => !!sheetInfoOf(o)?.awaiting, [sheetInfoOf]);
   const sheetLabelOf = (sheet) => formatSheetLabel(sheet);
-  // 설계서와 article# 가 다른 샘플 오더 → 위 'Article 다름' [설계서대로 맞추기] (대표님 결정 2026-12-03 — 설계서가 기준)
-  //  예전에 따로 고친 것 — 맞춘 뒤엔 설계서를 고칠 때 저절로 같이 감
-  const articleMismatches = useMemo(
+  // 설계서와 다른 샘플 오더 (article# · detail · 폭 · GSM) → 위 '설계서와 다름' [설계서대로 맞추기] (대표님 결정 2026-12-03 — 설계서가 기준)
+  //  예전에 따로 고친 것 — 맞춘 뒤엔 설계서를 고칠 때 저절로 같이 감. diffs: 다른 칸 (확인 창에 보여 줌)
+  const sheetMismatches = useMemo(
     () => orders
-      .map(o => ({ order: o, info: sheetInfoOf(o) }))
-      .filter(({ order, info }) => info && sheetArticleDiffers(order, info.sheet)),
+      .map(o => {
+        const info = sheetInfoOf(o);
+        return { order: o, info, diffs: info ? sheetFieldDiffs(o, info.sheet) : [] };
+      })
+      .filter(m => m.diffs.length > 0),
     [orders, sheetInfoOf]
   );
 
@@ -227,6 +242,20 @@ export const OrderListPage = ({
       sheet: order.linkedSheetId ? sheetById.get(order.linkedSheetId) || null : null,
     });
   }, [fabricById, fabricByArticle, sheetById]);
+
+  // ---------- detail 둘째 줄 '내폭/외폭 · GSM' (대표님 요청 2026-12-03) ----------
+  //  설계서 샘플 = 설계서 최종 스펙 / 그 밖(메인 등) = 연결된 원단 → 같은 Article 원단 → 오더에 저장된 값(LOT 창 등)
+  //  반환: '56/58" · 220g' | '' (현황표 · 상세창)
+  const detailSpecOf = useCallback((order) => {
+    if (!order) return '';
+    const sheet = order.linkedSheetId ? sheetById.get(order.linkedSheetId) || null : null;
+    if (sheet) return formatFabricSpec(sheetSpecOf(sheet));
+    const artKey = String(order.articleNo || '').replace(/\s+/g, '').toLowerCase();
+    const fabric = (order.linkedFabricId ? fabricById.get(order.linkedFabricId) : null)
+      || (artKey ? fabricByArticle.get(artKey) : null);
+    if (fabric) return formatFabricSpec({ widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm });
+    return formatFabricSpec({ widthFull: order.widthFull, gsm: order.gsm });
+  }, [sheetById, fabricById, fabricByArticle]);
 
   // ---------- 원사 창 (v11) — 제안 목록 + 오더 article# 원단의 원사 ----------
   //  원단: ① 연결된 원단 → ② 같은 Article 원단 → ③ 설계서(샘플 오더) 원사
@@ -412,32 +441,35 @@ export const OrderListPage = ({
     await actions.completeShippedOrders(targets.map(o => o.id));
   };
 
-  // [설계서대로 맞추기] — 설계서와 article# 가 다른 샘플 오더를 한 번에 설계서 Article 로 (대표님 결정 2026-12-03)
-  //  설계서 Article 이 비었으면 article# 도 빈칸 (대표님 결정 — 설계서가 기준). 위 요약에서 보는 오더(고른 [전체 · 메인 · 샘플])만
-  const handleAlignArticles = async () => {
-    const targets = articleMismatches.filter(m => typeTab.match(m.order));
-    if (!targets.length || !actions.alignSheetArticles) return;
-    const lines = targets.slice(0, 12).map(({ order, info }) => (
-      `· ${order.orderNumber}: ${order.articleNo || '(빈칸)'} → ${String(info.sheet.articleNo || '').trim() || '(빈칸)'}`
+  // [설계서대로 맞추기] — 설계서와 다른 샘플 오더(article# · detail · 폭 · GSM)를 한 번에 설계서 값으로 (대표님 결정 2026-12-03)
+  //  설계서 칸이 비었으면 오더도 빈칸 (대표님 결정 — 설계서가 기준). 위 요약에서 보는 오더(고른 [전체 · 메인 · 샘플])만
+  const handleAlignSheet = async () => {
+    const targets = sheetMismatches.filter(m => typeTab.match(m.order));
+    if (!targets.length || !actions.alignSheetOrders) return;
+    const shown = (v) => (v === '' || v === null || v === undefined ? '(빈칸)' : v);
+    const lines = targets.slice(0, 10).map(({ order, diffs }) => (
+      `· ${order.orderNumber}: ${diffs.map(d => `${d.label} ${shown(d.from)} → ${shown(d.to)}`).join(' / ')}`
     ));
-    if (targets.length > 12) lines.push(`… 외 ${targets.length - 12}건`);
+    if (targets.length > 10) lines.push(`… 외 ${targets.length - 10}건`);
     if (!window.confirm(
-      `설계서와 article#가 다른 샘플 오더 ${targets.length}건을 설계서 Article대로 맞출까요?\n${lines.join('\n')}\n\n`
-      + '· 설계서 Article이 비어 있으면 article#도 빈칸이 돼요.\n'
+      `설계서와 다른 샘플 오더 ${targets.length}건을 설계서대로 맞출까요?\n${lines.join('\n')}\n\n`
+      + '· article# = 설계서 Article · detail = 설계서 원단명 · GSM · 외폭 = 설계서 최종 스펙 (비어 있으면 빈칸)\n'
       + '· 바뀐 내용은 오더마다 변경 이력에 남아요.\n'
-      + '· 앞으로는 설계서에서 Article을 고치면 샘플 오더 article#도 저절로 따라와요.'
+      + '· 앞으로는 설계서를 고치면 샘플 오더도 저절로 따라와요.'
     )) return;
-    await actions.alignSheetArticles(targets.map(m => m.info.sheet));
+    await actions.alignSheetOrders(targets.map(m => m.info.sheet));
   };
 
-  // ---------- 설계서 Article ↔ 샘플 오더 article# (대표님 결정 2026-12-03 — 설계서가 기준) ----------
-  //  설계서와 연결된 샘플 오더의 article# 는 설계서 Article 을 따라오기만 함 → 여기서는 못 고치고 설계서를 열어 줌
+  // ---------- 설계서 → 샘플 오더 article# · detail (대표님 결정 2026-12-03 — 설계서가 기준) ----------
+  //  설계서와 연결된 샘플 오더의 article# · detail 은 설계서를 따라오기만 함 → 여기서는 못 고치고 설계서를 열어 줌
   //  (현황표 · 상세창 칸은 잠겨 있어서 보통은 안 옴 — 다른 길로 고치려 할 때 막는 곳)
-  const askOpenSheetForArticle = (info, order) => {
-    const art = String(info.sheet.articleNo || '').trim();
+  //  what: 'article#' | 'detail'
+  const askOpenSheetFor = (info, order, what) => {
+    const src = what === 'detail' ? '원단명' : 'Article';
+    const cur = String((what === 'detail' ? info.sheet.fabricName : info.sheet.articleNo) || '').trim();
     if (window.confirm(
-      `'${order?.orderNumber || ''}'는 설계서와 연결된 샘플이라 article#가 설계서 Article을 따라와요 (지금 설계서 Article: ${art || '비어 있음'}).\n\n`
-      + '바꾸려면 설계서에서 Article을 고쳐 주세요 — 저장하면 여기도 같이 바뀌어요.\n설계서를 열까요?'
+      `'${order?.orderNumber || ''}'는 설계서와 연결된 샘플이라 ${what}가 설계서 ${src}을 따라와요 (지금 설계서 ${src}: ${cur || '비어 있음'}).\n\n`
+      + `바꾸려면 설계서에서 ${src}을 고쳐 주세요 — 저장하면 여기도 같이 바뀌어요.\n설계서를 열까요?`
     )) sheetActions?.open?.(info.sheet.id);
     return false;
   };
@@ -445,11 +477,12 @@ export const OrderListPage = ({
   // ---------- 오더 수정 (설계서 샘플 오더 규칙을 얹은 actions — 표·간트·상세창·모바일 공용) ----------
   //  오더상태: Drop 으로 닫힌 샘플을 다시 열려면 설계서 복원 / '완료'로 → completeOrder (재샘플 아이템 · 샘플 끝내기)
   //  order#: 설계서 샘플 오더면 설계서 EZ-TEX O/D NO.도 같이 바꿈 (번호가 어긋나지 않게 — 설계서 변경 이력에 남음)
-  //  article#: 설계서 샘플 오더면 못 고침 — 설계서 Article 에서 (2026-12-03)
+  //  article# · detail: 설계서 샘플 오더면 못 고침 — 설계서 Article · 원단명에서 (2026-12-03)
   const setOrderField = async (id, field, value) => {
     const order = orders.find(o => o.id === id);
     const info = sheetInfoOf(order);
-    if (field === 'articleNo' && info) return askOpenSheetForArticle(info, order);
+    if (field === 'articleNo' && info) return askOpenSheetFor(info, order, 'article#');
+    if (field === 'detail' && info) return askOpenSheetFor(info, order, 'detail');
     if (field === 'status' && order && value !== order.status) {
       if (info?.dropped && value !== 'completed') {
         if (!sheetActions?.restore) return false;
@@ -472,7 +505,7 @@ export const OrderListPage = ({
   const setFabric = (id, fabric) => {
     const order = orders.find(o => o.id === id);
     const info = sheetInfoOf(order);
-    if (info) return askOpenSheetForArticle(info, order);
+    if (info) return askOpenSheetFor(info, order, 'article#');
     return actions.setFabric(id, fabric);
   };
   // 오더 삭제 — 설계서 샘플 오더면 지운 뒤 설계서가 어떻게 되는지 확인 창에 같이
@@ -591,10 +624,10 @@ export const OrderListPage = ({
       if (d < 0) overdue += 1;
       else if (d <= 7) dueSoon += 1;
     });
-    // Article 다름 (2026-12-03) — 완료된 샘플 오더도 셈 (article# 는 끝난 뒤에도 설계서와 같아야)
-    const articleDiff = articleMismatches.filter(m => typeTab.match(m.order)).length;
-    return { active, onHold, dueSoon, overdue, awaiting, closing, kindTodo, articleDiff };
-  }, [orders, typeTab, isAwaiting, articleMismatches]);
+    // 설계서와 다름 (2026-12-03) — 완료된 샘플 오더도 셈 (article# · detail · 폭 · GSM 은 끝난 뒤에도 설계서와 같아야)
+    const sheetDiff = sheetMismatches.filter(m => typeTab.match(m.order)).length;
+    return { active, onHold, dueSoon, overdue, awaiting, closing, kindTodo, sheetDiff };
+  }, [orders, typeTab, isAwaiting, sheetMismatches]);
 
   // ---------- 외주처 자동완성 (마스터 + 다른 오더에서 쓴 값) ----------
   const dyeVendorOptions = useMemo(
@@ -615,6 +648,12 @@ export const OrderListPage = ({
   const changeView = (v) => {
     setView(v);
     savePref(LS_VIEW, v);
+  };
+  // [글자 크기] (마지막 선택을 기억 — 2026-12-03)
+  const zoomMeta = ZOOMS.find(z => z.key === zoomKey) || ZOOMS[1];
+  const changeZoom = (k) => {
+    setZoomKey(k);
+    savePref(LS_ZOOM, k);
   };
   // 새 줄 만들기 — 만든 순서를 기억 (현황표 새 줄 자리 — newRowIds)
   const addDraftRow = (kind) => {
@@ -722,14 +761,14 @@ export const OrderListPage = ({
               title="아이템을 아직 안 고른 재샘플 — article# 칸에서 원단 관리 아이템을 골라 주세요. 진행 중이면 골라야 완료돼요 (검색창에 '아이템 선택' — 완료된 오더는 [전체] 탭에서)"
             />
           )}
-          {/* Article 다름 = 설계서 샘플인데 article# 가 설계서 Article 과 다름 (예전에 따로 고친 것) → [설계서대로 맞추기] (2026-12-03) */}
-          {stats.articleDiff > 0 && (
+          {/* 설계서와 다름 = 설계서 샘플인데 article# · detail · 폭 · GSM 이 설계서와 다름 (예전에 따로 고친 것) → [설계서대로 맞추기] (2026-12-03) */}
+          {stats.sheetDiff > 0 && (
             <StatChip
-              label="Article 다름"
-              value={stats.articleDiff}
+              label="설계서와 다름"
+              value={stats.sheetDiff}
               cls="bg-violet-50 text-violet-800 border-violet-300"
-              title="설계서와 연결된 샘플인데 생산 현황 article#가 설계서 Article과 달라요 — 샘플 article#는 설계서를 따라와요. [설계서대로 맞추기]로 한 번에 맞춰요 (설계서 Article이 비었으면 빈칸)"
-              action={{ label: '설계서대로 맞추기', onClick: handleAlignArticles, cls: 'bg-violet-600 hover:bg-violet-700' }}
+              title="설계서와 연결된 샘플인데 생산 현황 article# · detail · 폭 · GSM이 설계서와 달라요 — 샘플은 설계서를 따라와요. [설계서대로 맞추기]로 한 번에 맞춰요 (설계서 칸이 비었으면 빈칸)"
+              action={{ label: '설계서대로 맞추기', onClick: handleAlignSheet, cls: 'bg-violet-600 hover:bg-violet-700' }}
             />
           )}
         </div>
@@ -763,6 +802,23 @@ export const OrderListPage = ({
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" /> {label}
+              </button>
+            ))}
+          </div>
+          {/* 글자 크기 — 보통 · 크게 · 아주 크게 (현황표 · 간트, 이 컴퓨터가 기억 — 2026-12-03) */}
+          <div className="hidden md:flex items-center bg-slate-100 rounded-lg p-0.5" role="group" aria-label="글자 크기">
+            {ZOOMS.map(z => (
+              <button
+                key={z.key}
+                type="button"
+                onClick={() => changeZoom(z.key)}
+                aria-pressed={zoomKey === z.key}
+                title={`글자 크기: ${z.label} — 현황표 · 간트의 글자와 칸이 같이 커져요 (이 컴퓨터가 기억해요)`}
+                className={`w-8 h-7 flex items-center justify-center rounded-md font-extrabold leading-none transition-all ${z.cls} ${
+                  zoomKey === z.key ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                {z.short}
               </button>
             ))}
           </div>
@@ -846,6 +902,7 @@ export const OrderListPage = ({
             sheetLink={sheetLink}
             inspectVendorOptions={inspectVendorOptions}
             yarnHelpers={yarnHelpers}
+            zoom={zoomMeta.zoom}
           />
         ) : (
           <ProductionSheet
@@ -869,6 +926,8 @@ export const OrderListPage = ({
             closingView={closingView}
             newRowIds={newRowIds}
             newRowsOnTop={!!sortMeta.newRowsOnTop}
+            detailSpecOf={detailSpecOf}
+            zoom={zoomMeta.zoom}
           />
         )}
         {/* 빈 목록 안내는 현황표가 (마무리 안 됨 보기도 — 2026-10-19 검토: 한 곳으로) */}
@@ -906,6 +965,7 @@ export const OrderListPage = ({
           yieldSpecOf={yieldSpecOf}
           yarnHelpers={yarnHelpers}
           mainDetails={mainDetails}
+          detailSpecOf={detailSpecOf}
         />
       )}
 

@@ -651,20 +651,33 @@ order { id, schemaVersion:8, orderNumber, articleNo, detail, customer, type, fin
    - 설계서 삭제 → 샘플 오더는 남고 연결만 풂 (`unlinkSheetOrder`)
    - 자세한 규칙은 아래 '샘플 흐름 점검·디버깅' 절
 
-### 설계서 Article → 샘플 오더 article# (대표님 결정 2026-12-03)
+### 설계서 → 샘플 오더 article# · detail · 폭 · GSM (대표님 결정 2026-12-03)
 > 대표님: "생산 현황에서 샘플 현황에서 ARTICLE#이 설계서를 따라와야 하는 거 아니야?" → **설계서에서만 고치기** · 이미 다른 건 **설계서대로 (설계서가 비었으면 생산 현황 값 지우기)**
+> 같은 날 후속: "생산 현황 Detail도 설계서에 있는 원단명, 폭, Gsm을 가지고 오게끔" → **원단명 + 아래 줄 폭·GSM** · **메인도 폭·GSM 보이기** · "Article#에 설계서따라옴 이거 지우자"
 
 - 예전: EZ-TEX 등록 때 한 번만 복사 (그것도 이미 있던 오더면 빈 칸일 때만) → 그 뒤 설계서 · 생산 현황에서 따로 고쳐 서로 달라졌음
-- 지금: 설계서와 연결된 샘플 오더의 article# = **늘 설계서 Article** (비었으면 빈칸). 원단 연결은 설계서가 원단과 이어져 있으면 그 원단 /
-  아니면 오더에 걸린 원단이 같은 Article 일 때만 그대로 (`orderModel.applySheetArticle` — article 이 바뀌면 원단에서 온 gsm·전폭은 지움)
-- 따라오는 때 (`useOrder.syncSheetArticle` — 같으면 저장 안 함, 오더 변경 이력 '설계서 Article 따라옴'):
-  설계서 저장(`handleSaveSheet`) · EZ-TEX [등록] / [생산 현황에 올리기](`registerEztexOrderNo`) · 처음 연결(`fillOrderFromSheet` — 이미 있던 오더도 article# 는 설계서대로) ·
-  원단 관리에서 Article 수정 → 설계서 → 샘플 오더 (`useFabric` 마지막 인자 `onSheetSynced` — 그래서 App 에서 `useOrder` 를 `useFabric` 보다 먼저)
-- 생산 현황 article# 칸 **잠김** (설계서 샘플 오더만 — 메인 · 재샘플 · 설계서 없는 신제품은 그대로): 현황표 칸 '🔒 설계서 따라옴' + 누르면 설계서 창,
-  상세창은 잠긴 칸 + [설계서 열기]. 다른 길로 고치려 하면 `OrderListPage.setOrderField`·`setFabric` 이 막고 '설계서를 열까요?'
-- 이미 다른 것: 위 요약 **'Article 다름 N' [설계서대로 맞추기]** (`OrderListPage.handleAlignArticles` → `useOrder.alignSheetArticles`) — 확인 창에 'order#: 옛 → 새',
-  오더마다 이력 '설계서 Article에 맞춤'. 완료 · Drop 된 샘플도 셈 (고른 [전체 · 메인 · 샘플] 안에서)
+- 지금: 설계서와 연결된 샘플 오더 = **늘 설계서 값** (비었으면 빈칸) — `orderModel.applySheetFields`
+  · article# = 설계서 Article. 원단 연결은 설계서가 원단과 이어져 있으면 그 원단 / 아니면 오더에 걸린 원단이 같은 Article 일 때만 그대로
+  · detail = 설계서 원단명
+  · gsm · 전폭(widthFull) = 설계서 최종 스펙 (예상 YD 계산) — LOT 창에서 직접 넣은 스펙(`specManual`)은 그대로
+- 따라오는 때 (`useOrder.syncFromSheet` — 같으면 저장 안 함, 오더 변경 이력 '설계서 따라옴'):
+  설계서 저장(`handleSaveSheet`) · EZ-TEX [등록] / [생산 현황에 올리기](`registerEztexOrderNo`) · 처음 연결(`fillOrderFromSheet` — 이미 있던 오더도 이 4칸은 설계서대로) ·
+  원단 관리 수정 → 설계서 → 샘플 오더 (`useFabric` 마지막 인자 `onSheetSynced` — 그래서 App 에서 `useOrder` 를 `useFabric` 보다 먼저). 설계서 훅 이름 `sampleOrderLink.onSheetFields`
+- 생산 현황 article# · detail 칸 **잠김** (설계서 샘플 오더만 — 메인 · 재샘플 · 설계서 없는 신제품은 그대로): 현황표 칸을 누르면 설계서 창 (잠금 표시 글자는 없음 — 마우스를 올리면 설명),
+  상세창은 잠긴 칸 + [설계서 열기]. 다른 길로 고치려 하면 `OrderListPage.setOrderField`(articleNo · detail)·`setFabric` 이 막고 '설계서를 열까요?'
+- detail 둘째 줄 **'내폭/외폭 · GSM'** (예: `56/58" · 220g` — `orderModel.formatFabricSpec`, `OrderListPage.detailSpecOf`):
+  설계서 샘플 = 설계서 최종 스펙(`sheetSpecOf`) / 메인 등 = 연결된 원단 → 같은 Article 원단 → 오더에 저장된 값. 현황표 · 상세창(칸 아래 안내)
+- 이미 다른 것: 위 요약 **'설계서와 다름 N' [설계서대로 맞추기]** (`OrderListPage.handleAlignSheet` → `useOrder.alignSheetOrders`, 다른 칸은 `orderModel.sheetFieldDiffs`) —
+  확인 창에 'order#: article# 옛 → 새 / detail 옛 → 새 / GSM …', 오더마다 이력 '설계서에 맞춤'. 완료 · Drop 된 샘플도 셈 (고른 [전체 · 메인 · 샘플] 안에서)
+  (처음엔 'Article 다름' — 같은 날 detail · 폭 · GSM 까지 넓힘)
 - 개발/설계 현황 '샘플 진행' 표 ARTICLE 칸도 설계서 Article (같은 날)
+
+### [글자 크기] (대표님 요청 2026-12-03 '생산 현황 글씨가 작아서 잘 안 보여')
+- 툴바 '가 가 가' = **보통 · 크게 · 아주 크게** (zoom 1 · 1.15 · 1.3, 처음엔 '크게', `grubig.production.zoom` 이 컴퓨터가 기억). 모바일 카드는 그대로
+- 엑셀 확대처럼 현황표 `<table>` · 간트 본문에 CSS `zoom` — 글자 · 칸 폭 · 막대가 같이 커짐 (칸 하나하나 글자 크기를 바꾸지 않음)
+  · 현황표: 고정 칸 가려짐 계산(`keepFocusVisible`)에 × zoom
+  · 간트: 화면 px ↔ 그림 px — 보이는 날짜 칸 수(÷ zoom) · 가로 스크롤 위치(× zoom) · 빈 칸 클릭 → 날짜(÷ zoom) · 날짜 창 위치
+- 같은 날 옅은 회색 글자(빈 칸 안내 'article#' · '+ 가납기' · '+ 생지 출고' · 'LOT 먼저' 등)를 slate-300 → slate-400 으로 한 단계 진하게
 
 ### 데이터
 - 오더 `linkedSheetId` = 설계서 id (**오더 쪽에만** 저장 — 설계서 → 오더는 `linkedSheetId`로 찾음, 양쪽 연결이 어긋날 일이 없게)

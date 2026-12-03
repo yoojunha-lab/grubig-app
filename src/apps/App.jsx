@@ -513,7 +513,7 @@ const App = () => {
 
   // ⚓️ 생산 오더(스케줄) 훅 — v8 엑셀형 현황표 (칸 단위 즉시 저장, 레거시 오더 자동 변환)
   //  설계서 훅보다 먼저: 설계서 EZ-TEX 등록·아이템화·Drop 이 생산 현황 샘플 오더를 같이 바꾸도록 (sampleOrderLink)
-  //  원단 훅보다도 먼저 (2026-12-03): 원단 관리에서 Article 을 고쳐 설계서로 넘어가면 샘플 오더 article# 도 따라오게
+  //  원단 훅보다도 먼저 (2026-12-03): 원단 관리에서 고쳐 설계서로 넘어가면 샘플 오더 article# · detail · 폭 · GSM 도 따라오게
   const {
     orders: productionOrders,
     drafts: productionDrafts,
@@ -528,7 +528,7 @@ const App = () => {
     handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm, calculateCost, calculateCostAtQty
   } = useFabric(
     yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user,
-    (sheet) => sheetOrderLink.syncSheetArticle(sheet, { note: '원단 관리 Article 수정 → 설계서 Article 따라옴' })
+    (sheet) => sheetOrderLink.syncFromSheet(sheet, { note: '원단 관리 수정 → 설계서 따라옴' })
   );
 
   const {
@@ -583,8 +583,8 @@ const App = () => {
       sheetExists,
     }),
     onArticled: (sheet, fabric) => sheetOrderLink.markSheetOrderArticled(sheet.id, fabric),
-    // 설계서 Article → 샘플 오더 article# (대표님 결정 2026-12-03 — 설계서가 기준, 생산 현황 article# 칸은 잠김)
-    onSheetArticle: (sheet) => sheetOrderLink.syncSheetArticle(sheet),
+    // 설계서 → 샘플 오더 article# · detail · 폭 · GSM (대표님 결정 2026-12-03 — 설계서가 기준, 생산 현황 칸은 잠김)
+    onSheetFields: (sheet) => sheetOrderLink.syncFromSheet(sheet),
     onDropped: (sheet) => sheetOrderLink.closeSheetOrderOnDrop(sheet.id),
     onRestored: (sheet) => sheetOrderLink.reopenSheetOrder(sheet.id),
     onDeleted: (sheetId) => sheetOrderLink.unlinkSheetOrder(sheetId),
