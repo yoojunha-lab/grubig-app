@@ -1,6 +1,10 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { DEV_REQUEST_STATUS_LABELS } from '../../constants/common';
+
+// 한 장에 맞추기 (대표님 요청 2026-12-07 — 배율 110%에서 2장으로 넘어감)
+const SHEET_MAX_MM = 262;   // 의뢰서 높이. 인쇄 때는 종이에서 쓸 수 있는 높이와 둘 중 작은 쪽 (index.css .devreq-page)
+const SWATCH_MIN_MM = 50;   // 글이 길면 스와치 칸은 여기까지만 줄이고, 그래도 넘치면 의뢰서 전체를 작게
 
 /**
  * 개발 의뢰서 인쇄 시트 — 2가지 모드
@@ -11,8 +15,32 @@ import { DEV_REQUEST_STATUS_LABELS } from '../../constants/common';
  *   index.css 의 `@media print { body > *:not(.pdf-render-root) { display:none } }` 규칙 때문에
  *   #root 안쪽에 있는 인쇄 영역은 항상 숨겨지고 견적서 포털만 출력되기 때문.
  *   평소엔 화면 밖(left:-99999px)에 있고, 인쇄 시 body.printing-devreq 일 때만 노출된다.
+ *
+ * [한 장에 맞추기]
+ *   ① 의뢰서 높이(.devreq-page)는 인쇄 때 '종이에서 쓸 수 있는 높이'(최대 262mm)로 맞춰짐 (index.css)
+ *      → 배율·용지가 달라도 스와치 칸이 줄어들며 한 장에 들어감
+ *   ② 글이 아주 길어 스와치 칸이 50mm보다 작아져야 하면, 화면 밖에서 미리 재서 의뢰서 전체를 그만큼 작게(zoom)
+ *   화면 밖 폭도 인쇄 폭(A4 − 좌우 여백 10mm = 190mm)과 같게 해서 잰 값이 인쇄와 맞게 함
  */
 export const DevRequestPrintSheet = ({ devReq, mode = 'knit' }) => {
+  const bodyRef = useRef(null);
+  const swatchRef = useRef(null);
+
+  // ② 스와치 칸을 최소(50mm)로 놓고 내용 높이를 잼 → 의뢰서 높이보다 크면 전체를 그 비율로 작게
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const swatch = swatchRef.current;
+    if (!body || !swatch) return;
+    body.style.zoom = '';
+    const keep = swatch.style.cssText;
+    swatch.style.flex = `0 0 ${SWATCH_MIN_MM}mm`;
+    swatch.style.height = `${SWATCH_MIN_MM}mm`;
+    const need = body.scrollHeight;
+    const room = body.clientHeight;
+    swatch.style.cssText = keep;
+    if (need > room + 1) body.style.zoom = String(Math.floor((room / need) * 100) / 100);
+  }, [devReq, mode]);
+
   if (!devReq) return null;
 
   const spec = devReq.targetSpec || {};
@@ -30,19 +58,16 @@ export const DevRequestPrintSheet = ({ devReq, mode = 'knit' }) => {
     <div
       className="devreq-print-root"
       style={{
-        position: 'fixed', top: 0, left: '-99999px', width: '794px',
+        position: 'fixed', top: 0, left: '-99999px', width: '190mm',
         margin: 0, padding: 0, backgroundColor: '#ffffff', zIndex: 9996,
         textAlign: 'left', boxSizing: 'border-box',
       }}
     >
       <div
-        className="pdf-render-inner"
-        style={{ width: '794px', margin: 0, padding: 0, backgroundColor: '#ffffff', boxSizing: 'border-box' }}
+        className="pdf-render-inner devreq-page"
+        style={{ width: '190mm', height: `${SHEET_MAX_MM}mm`, margin: 0, padding: 0, backgroundColor: '#ffffff', boxSizing: 'border-box' }}
       >
-        <div
-          className="flex flex-col font-sans text-slate-800"
-          style={{ height: '262mm', boxSizing: 'border-box' }}
-        >
+        <div ref={bodyRef} className="flex flex-col font-sans text-slate-800 h-full">
           {/* ===== 공통 헤더 ===== */}
           <div className="flex justify-between items-end border-b-2 border-slate-800 pb-3 mb-4">
             <div>
@@ -76,7 +101,7 @@ export const DevRequestPrintSheet = ({ devReq, mode = 'knit' }) => {
               </div>
 
               {/* 스와치 부착란 */}
-              <div className="flex-1 border-2 border-dashed border-slate-300 rounded-3xl flex flex-col items-center justify-center bg-slate-50 relative overflow-hidden">
+              <div ref={swatchRef} className="flex-1 border-2 border-dashed border-slate-300 rounded-3xl flex flex-col items-center justify-center bg-slate-50 relative overflow-hidden">
                 <span className="font-black text-4xl tracking-[0.15em] text-slate-200">ATTACH SWATCH</span>
                 <p className="text-slate-400 text-sm mt-3 font-medium">이곳에 스와치를 부착해주세요 (최소 9×9cm 권장)</p>
                 {devReq.swatchNote && (
@@ -106,8 +131,8 @@ export const DevRequestPrintSheet = ({ devReq, mode = 'knit' }) => {
                 <InfoBox label="폭 / 중량" value={v(spec.widthWeight)} />
               </div>
 
-              {/* 스와치 부착란 */}
-              <div className="border-2 border-dashed border-slate-300 rounded-2xl flex flex-col items-center justify-center bg-slate-50 relative overflow-hidden mb-4" style={{ height: '78mm' }}>
+              {/* 스와치 부착란 — 78mm, 글이 길거나 종이가 작으면 줄어듦 (한 장에 맞추기) */}
+              <div ref={swatchRef} className="border-2 border-dashed border-slate-300 rounded-2xl flex flex-col items-center justify-center bg-slate-50 relative overflow-hidden mb-4" style={{ height: '78mm' }}>
                 <span className="font-black text-3xl tracking-[0.15em] text-slate-200">ATTACH SWATCH</span>
                 <p className="text-slate-400 text-xs mt-2 font-medium">이곳에 스와치를 부착해주세요 (최소 9×9cm 권장)</p>
                 {devReq.swatchNote && (

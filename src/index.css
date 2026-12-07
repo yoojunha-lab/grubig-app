@@ -141,6 +141,11 @@
     padding: 0 !important;
     background: #ffffff !important;
   }
+  /* 한 장에 맞추기 (2026-12-07): 의뢰서 높이 = 종이에서 쓸 수 있는 높이(100vh), 최대 262mm   */
+  /* 인쇄 배율이 100%보다 크거나 용지·여백이 달라도 스와치 칸이 줄면서 한 장에 들어감 */
+  body.printing-devreq > .devreq-print-root .devreq-page {
+    height: min(calc(100vh - 3mm), 262mm) !important;
+  }
 }
 
 /* ========================================================== */
