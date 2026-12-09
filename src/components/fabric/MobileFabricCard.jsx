@@ -90,7 +90,7 @@ export const MobileFabricCard = React.memo(({
           </div>
 
           <div className="bg-slate-50/50 rounded border border-slate-100 p-2">
-            <div className="text-[9px] text-slate-400 text-center border-b border-slate-100 pb-0.5 mb-1 font-bold">가공 (유형 · 염가공료)</div>
+            <div className="text-[9px] text-slate-400 text-center border-b border-slate-100 pb-0.5 mb-1 font-bold">가공 (유형 · 염가공료 · 외관검사)</div>
             <div className="text-center text-[11px] font-bold text-orange-600">{c.processType?.name} <span className="font-normal">LOSS {c.processLossPct}%</span></div>
             <div className="text-center font-mono text-[11px] font-bold text-slate-800 border-t border-slate-100 pt-1 mt-1">￦{num(f.dyeingFee)}/kg</div>
             {/* 외관검사 검사소 (원가 설정의 검사소별 YD당 단가 — 2026-12-09) */}

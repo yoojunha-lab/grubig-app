@@ -7,8 +7,8 @@ import { MainDetailFormModal } from '../components/main-detail/MainDetailFormMod
 import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers';
 import { TempQuotePanel, TempMarketToggle } from '../components/design-sheet/TempQuotePanel';
 import { tempMarket } from '../utils/tempQuoteModel';
-import { computeCostAtQty, resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
+import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
+import { pickItemCostFields } from '../utils/costFields';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
@@ -1131,13 +1131,8 @@ export const DesignSheetPage = ({
                         brandExtra: fab.brandExtra || { tier1k: 1000, tier3k: 700, tier5k: 500 },
                         // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형 + 후가공·추가비용·위험마진도 원단 값으로
                         //   (안 가져오면 설계서 저장 시 역동기화로 원단 값이 설계서 기본값으로 덮어써짐)
-                        knitGrade: fab.knitGrade || DEFAULT_KNIT_GRADE_ID,
-                        knitKgRate: resolveKnitKgRate(fab),
-                        knitKgRateTiers: Array.isArray(fab.knitKgRateTiers) ? fab.knitKgRateTiers : [],
-                        processType: fab.processType || DEFAULT_PROCESS_TYPE_ID,
-                        visualInspector: fab.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,
-                        finishing: Array.isArray(fab.finishing) ? fab.finishing : [],
-                        etcCosts: normalizeExtraCosts(fab.etcCosts),
+                        //   (원단 수정 열기 · 아이템화 등록과 같은 함수 — utils/costFields)
+                        ...pickItemCostFields(fab),
                         riskMarginPct: fab.riskMarginPct ?? 0
                       }
                     }));

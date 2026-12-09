@@ -140,7 +140,7 @@ GRUBIG-APP/
 │   │   ├── quoteModel.js        # 견적 계산 (기준 견적 판가 / 별도 견적 / 외관검사·시험성적서 제외 / 예전 견적 정규화 / 출력 전 확인)
 │   │   ├── tempQuoteModel.js    # 가설계서 판매가 · 가견적서 (시장 구분·제외·6구간 → 견적서 모양 buildTempQuote — 견적서 계산·PDF·엑셀 그대로)
 │   │   ├── excelIO.js           # 엑셀 업로드 칸 읽기 (숫자·%·예/아니오·통화)
-│   │   ├── costFields.js        # 원가 칸 초기값 (원단·설계서·가설계서 공통)
+│   │   ├── costFields.js        # 원가 칸 초기값 (원단·설계서·가설계서 공통) + 원가 칸 옮기기 pickItemCostFields · 저장 동기화 syncItemCostFields (새 원가 칸은 여기 세 곳에만)
 │   │   ├── sheetHistory.js      # 설계서 변경 이력 (피더 줄 요약·값 글자·숫자 비교·예전 원가 기본값·원가 목록 요약·원단 관리 수정 → 설계서 이력)
 │   │   ├── sheetFieldLog.js     # 설계서 칸 사유·칸 이력 (사유 받는 칸 목록·바뀐 칸 찾기 specFieldChanges·칸 이력 fieldTimeline·빠른 사유 — 확인칸 대신 2026-11-30)
 │   │   ├── sheetSpec.js         # 설계서 스펙 규칙 (최종 스펙 확인 finalSpecError·인쇄 판 번호 sheetRevision · 설계서 보강 빈 값 makeSheet*Extras·스판 투입·염색 방식·프리세팅 글자·리피트 feederRepeatInfo)
@@ -232,7 +232,8 @@ GRUBIG-APP/
 1. **먼저 비슷한 기존 것을 찾아** — 같은 데이터 · 같은 동작을 하는 화면 · 부품 · 함수가 이미 있는지 보고, 있으면 **그대로 다시 써.** 없으면 공용으로 만들어 다음에 같이 쓰게 해.
    - 이미 있는 공용 것 (예): 표 모양 `components/dashboard/devTableStyle.js` · 글자 크기 `components/common/ZoomToggle` + `hooks/useZoomPref` ·
      팝업 `ModalBackdrop` · `useUnsavedGuard` · `useGuardedModal` · Article 순서 `helpers.compareArticle` · 개발 표 정렬 `DevStatusPage.sortDevRows` ·
-     설계서 → 샘플 오더 `orderModel.applySheetFields` · 끝난 것 회색 `constants/production.DONE_TONE`
+     설계서 → 샘플 오더 `orderModel.applySheetFields` · 끝난 것 회색 `constants/production.DONE_TONE` ·
+     원가 칸 옮기기(원단 ↔ 설계서 ↔ 가설계서) `costFields.pickItemCostFields` · 저장 동기화 `costFields.syncItemCostFields`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).
    양쪽에서 따로 고치게 만들지 마. 같은 목록은 같은 정렬 · 검색 · 거르기 규칙.
 3. **UI 통일** — 같은 내용은 같은 칸 순서 · 칸 폭 · 버튼 모양 · 색 규칙 · 용어 (`docs/terminology.md`). PC 표와 모바일 카드 둘 다.

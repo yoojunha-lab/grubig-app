@@ -1,4 +1,5 @@
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_KNIT_KG_RATE, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
+import { resolveKnitKgRate, normalizeExtraCosts } from './costModel';
 
 // ============================================================
 // 원가 칸 초기값 — 원단(fabricInput) · 설계서 costInput · 가설계서 costInput 공통 (새로 작성할 때)
@@ -22,3 +23,34 @@ export const makeInitialCostFields = () => ({
   riskMarginPct: 0,   // 위험 마진(%) — 메인 전·위험 원단 추가 마진 (영업 기준원가에 가산)
   offerPrice: '',
 });
+
+// ============================================================
+// 원가 모델 칸을 다른 문서에서 옮겨 올 때 — 원단(맨 위 칸) ↔ 설계서 · 가설계서(costInput) (리팩토링 2026-12-09)
+//  예전엔 원단 수정 열기 · 설계서에 원단 불러오기 · 아이템화 원단 등록 · 가설계서 ↔ 설계서 불러오기 · 저장 동기화 2곳에
+//  같은 칸 목록이 따로 적혀 있어서, 칸 하나(외관검사 검사소)를 늘릴 때 여섯 군데를 고쳐야 했음
+//  → 새 원가 칸은 makeInitialCostFields · pickItemCostFields · ITEM_COST_SYNC_KEYS 세 곳에만 넣으면 됨
+// ============================================================
+
+/**
+ * 원가 모델 칸 꺼내기 — 값이 없는 예전 문서는 지금까지 계산해 온 기본값
+ *  (난이도 A · 예전 편직료 → 2,000원 · 가공 일반 · 기본 검사소 · 후가공/추가비용 없음). 위험마진은 곳마다 달라 따로
+ */
+export const pickItemCostFields = (src) => {
+  const s = src || {};
+  return {
+    knitGrade: s.knitGrade || DEFAULT_KNIT_GRADE_ID,
+    knitKgRate: resolveKnitKgRate(s),
+    knitKgRateTiers: Array.isArray(s.knitKgRateTiers) ? s.knitKgRateTiers : [],
+    processType: s.processType || DEFAULT_PROCESS_TYPE_ID,
+    visualInspector: s.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,
+    finishing: Array.isArray(s.finishing) ? s.finishing : [],
+    // 품목별 추가비용만 남김 (예전 외관검사·이화학·운임 기본 3항목은 원가 설정값으로 계산)
+    etcCosts: normalizeExtraCosts(s.etcCosts),
+  };
+};
+
+/** 원단 ↔ 설계서 저장 동기화로 같이 옮기는 원가 모델 칸 (위 칸 + 위험마진) */
+export const ITEM_COST_SYNC_KEYS = ['knitGrade', 'knitKgRate', 'knitKgRateTiers', 'processType', 'visualInspector', 'finishing', 'etcCosts', 'riskMarginPct'];
+/** 저장 동기화 — 고친 쪽(from) 값, 없으면 상대 쪽(fallback)에 있던 값 그대로 */
+export const syncItemCostFields = (from, fallback) =>
+  Object.fromEntries(ITEM_COST_SYNC_KEYS.map(k => [k, from?.[k] ?? fallback?.[k]]));

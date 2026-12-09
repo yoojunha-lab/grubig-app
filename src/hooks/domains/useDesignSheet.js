@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { DESIGN_STAGES, DEV_DROP_REASONS } from '../../constants/common';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
-import { makeInitialCostFields } from '../../utils/costFields';
+import { makeInitialCostFields, pickItemCostFields, syncItemCostFields } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange, inspectorHistoryText } from '../../utils/sheetHistory';
@@ -950,16 +949,9 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           losses: ci.losses ?? linkedFabric.losses,
           marginTier: ci.marginTier ?? linkedFabric.marginTier,
           brandExtra: ci.brandExtra ?? linkedFabric.brandExtra,
-          // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형
-          knitGrade: ci.knitGrade ?? linkedFabric.knitGrade,
-          knitKgRate: ci.knitKgRate ?? linkedFabric.knitKgRate,
-          knitKgRateTiers: ci.knitKgRateTiers ?? linkedFabric.knitKgRateTiers,
-          processType: ci.processType ?? linkedFabric.processType,
-          visualInspector: ci.visualInspector ?? linkedFabric.visualInspector,
-          // [신규 원가모델] 후가공·기타비용·위험마진도 동기화 (원단은 top-level 보관)
-          finishing: ci.finishing ?? linkedFabric.finishing,
-          etcCosts: ci.etcCosts ?? linkedFabric.etcCosts,
-          riskMarginPct: ci.riskMarginPct ?? linkedFabric.riskMarginPct,
+          // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형·외관검사 검사소·후가공·추가비용·위험마진 (원단은 맨 위 칸에 보관)
+          //  (원단 → 설계서 동기화와 같은 칸 목록 — utils/costFields.ITEM_COST_SYNC_KEYS)
+          ...syncItemCostFields(ci, linkedFabric),
           yarns: itemToSave.yarns || linkedFabric.yarns || []
         };
         await saveDocToCloud('fabrics', fabricToSync);
@@ -1228,15 +1220,9 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       losses: ci.losses ?? { tier1k:{knit:5,dye:10}, tier3k:{knit:3,dye:10}, tier5k:{knit:3,dye:9} },
       marginTier: ci.marginTier ?? 3,
       brandExtra: ci.brandExtra ?? { tier1k:1000, tier3k:700, tier5k:500 },
-      // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형 (없으면 A · 옛 편직료 · 일반)
-      knitGrade: ci.knitGrade || DEFAULT_KNIT_GRADE_ID,
-      knitKgRate: resolveKnitKgRate(ci),
-      knitKgRateTiers: Array.isArray(ci.knitKgRateTiers) ? ci.knitKgRateTiers : [],
-      processType: ci.processType || DEFAULT_PROCESS_TYPE_ID,
-      visualInspector: ci.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,
-      // [신규 원가모델] 후가공·품목 추가비용·위험마진 보존
-      finishing: Array.isArray(ci.finishing) ? ci.finishing : [],
-      etcCosts: normalizeExtraCosts(ci.etcCosts),
+      // [원가 개편] 원가 모델 칸 (없으면 A · 옛 편직료 · 일반 · 기본 검사소) + 위험마진 보존
+      //  (원단 수정 열기 · 설계서에 원단 불러오기와 같은 함수 — utils/costFields)
+      ...pickItemCostFields(ci),
       riskMarginPct: Number(ci.riskMarginPct || 0),
       yarns: normalizeYarnSlots(sheet.yarns),
       // 어느 개발 건에서 왔는지 — 개발번호 · 바이어 (2026-11-24 — 예전엔 개발번호만 메모에)

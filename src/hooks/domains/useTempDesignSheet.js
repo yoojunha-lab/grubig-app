@@ -1,19 +1,12 @@
 import { useState, useCallback } from 'react';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
-import { makeInitialCostFields } from '../../utils/costFields';
-import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
+import { makeInitialCostFields, pickItemCostFields } from '../../utils/costFields';
+import { sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { makeTempQuoteDefaults, normalizeTempQuoteFields } from '../../utils/tempQuoteModel';
 import { makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 
-// [원가 개편] 다른 문서의 costInput에서 새 원가 필드를 꺼냄 — 값이 없는 옛 문서는 기본값(A · 옛 편직료 · 일반)
-const pickCostAttrs = (ci = {}) => ({
-  knitGrade: ci.knitGrade || DEFAULT_KNIT_GRADE_ID,
-  knitKgRate: resolveKnitKgRate(ci),
-  knitKgRateTiers: Array.isArray(ci.knitKgRateTiers) ? ci.knitKgRateTiers : [],
-  processType: ci.processType || DEFAULT_PROCESS_TYPE_ID,
-  visualInspector: ci.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID, // 외관검사 검사소 (2026-12-09)
-  etcCosts: normalizeExtraCosts(ci.etcCosts),
-});
+// [원가 개편] 다른 문서의 costInput에서 원가 모델 칸을 꺼낼 때는 utils/costFields.pickItemCostFields
+//  (원단 · 설계서와 같은 함수 — 리팩토링 2026-12-09. 예전 이 파일의 pickCostAttrs 는 후가공 목록이 빠져 있어서
+//   설계서를 불러온 뒤 후가공 칸이 없는 옛 가설계서를 불러오면 앞 설계서의 후가공이 남았음)
 
 // GRUBIG ERP - 가설계서(Temp Design Sheet) 독립 도메인 훅
 // ⚠️ 기존 useDesignSheet.js는 수정하지 않음 (사이드이펙트 차단)
@@ -115,7 +108,7 @@ export const toEditableTempInput = (tempSheet) => {
         tier5k: { ...initial.costInput.losses.tier5k, ...(tempSheet.costInput?.losses?.tier5k || {}) }
       },
       brandExtra: { ...initial.costInput.brandExtra, ...(tempSheet.costInput?.brandExtra || {}) },
-      ...pickCostAttrs(tempSheet.costInput)
+      ...pickItemCostFields(tempSheet.costInput)
     },
     // 구버전 문서 호환: priceOverride 필드가 없는 슬롯에 기본값('')을 채워준다.
     yarns: (tempSheet.yarns || initial.yarns).map((s, i) => ({
@@ -346,7 +339,7 @@ export const useTempDesignSheet =(tempDesignSheets, saveDocToCloud, deleteDocFro
           },
           brandExtra: { ...(prev.costInput?.brandExtra || {}), ...(tempSheet.costInput?.brandExtra || {}) },
           // 편직 난이도·kg단가·가공 유형도 가설계서 레시피 그대로 (옛 가설계서는 기본값)
-          ...pickCostAttrs(tempSheet.costInput)
+          ...pickItemCostFields(tempSheet.costInput)
         }
       };
     });
@@ -392,7 +385,7 @@ export const useTempDesignSheet =(tempDesignSheets, saveDocToCloud, deleteDocFro
           tier5k: { ...initial.costInput.losses.tier5k, ...(designSheet.costInput?.losses?.tier5k || {}) }
         },
         brandExtra: { ...initial.costInput.brandExtra, ...(designSheet.costInput?.brandExtra || {}) },
-        ...pickCostAttrs(designSheet.costInput)
+        ...pickItemCostFields(designSheet.costInput)
       },
       // 원사 배합을 가져오되 가설계서 전용 priceOverride('')를 부여
       yarns: ((designSheet.yarns && designSheet.yarns.length) ? designSheet.yarns : initial.yarns).map((s, i) => ({

@@ -673,6 +673,13 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
   if (!fabric || !fabric.yarns) {
     // 원사 정보가 아예 없는 원단(옛·깨진 데이터)도 원가 0원으로 조용히 넘어가지 않게 '원가 확인 필요'로 표시
     const empty = { avgYarnCostDomestic: 0, avgYarnCostExport: 0, effectiveGYd: 0, theoreticalGYd: 0, ydPerKg: 0, missingYarnIds: [], processLossPct: 0, finishingLossPct: 0, knitKgRate: 0, hasImportFreight: false, costWarnings: fabric ? ['원사 정보가 없음 — 원단을 열어 원사를 넣어 주세요 (원가 0원)'] : [] };
+    // 원단 목록 칸(난이도 · 가공 유형 · 외관검사 검사소)은 원사가 없어도 그 원단 값으로 보이게 (디버깅 2026-12-09 — 예전엔 이름이 빈칸)
+    const s = ctx.settings || resolveCostSettings(null);
+    Object.assign(empty, {
+      knitGrade: findKnitGrade(s, fabric?.knitGrade),
+      processType: findProcessType(s, fabric?.processType),
+      visualInspector: findVisualInspector(s, fabric?.visualInspector),
+    });
     COST_DISPLAY_TIERS.forEach(t => { empty[t.key] = emptyTier(t.qty); });
     return empty;
   }

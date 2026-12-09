@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { clampNum, yarnNameById, editorNameOf } from '../../utils/helpers';
-import { calculateCostTiers, computeCostAtQty, resolveKnitKgRate, normalizeExtraCosts } from '../../utils/costModel';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
-import { makeInitialCostFields } from '../../utils/costFields';
+import { calculateCostTiers, computeCostAtQty } from '../../utils/costModel';
+import { makeInitialCostFields, pickItemCostFields, syncItemCostFields } from '../../utils/costFields';
 import { fabricSyncHistoryEntry } from '../../utils/sheetHistory';
 
 // GRUBIG ERP - 원단(Fabric) 도메인 로직 및 비용 계산 훅
@@ -97,16 +96,9 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
       losses: fabric.losses || init.losses,
       // [방어] yarns 없는(레거시/손상) 원단도 안전하게 수정 — 기본 4슬롯 시드 (없으면 CalculatorPage에서 크래시)
       yarns: (Array.isArray(fabric.yarns) && fabric.yarns.length) ? fabric.yarns : init.yarns,
-      // [원가 개편] 기존 품목 기본값: 난이도 A · 가공 유형 일반 · kg단가 = 기존 5,000YD 편직료
-      knitGrade: fabric.knitGrade || DEFAULT_KNIT_GRADE_ID,
-      knitKgRate: resolveKnitKgRate(fabric),
-      knitKgRateTiers: Array.isArray(fabric.knitKgRateTiers) ? fabric.knitKgRateTiers : [],
-      processType: fabric.processType || DEFAULT_PROCESS_TYPE_ID,
-      // 외관검사 검사소 — 안 고른 예전 원단은 기본 검사소 (2026-12-09)
-      visualInspector: fabric.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,
-      finishing: Array.isArray(fabric.finishing) ? fabric.finishing : [],
-      // 품목별 추가비용만 남김 (예전 외관검사·이화학·운임 기본 3항목은 원가 설정값으로 계산)
-      etcCosts: normalizeExtraCosts(fabric.etcCosts),
+      // [원가 개편] 원가 모델 칸 — 기존 품목은 기본값 (난이도 A · kg단가 = 기존 5,000YD 편직료 · 가공 일반 · 기본 검사소)
+      //  (설계서 불러오기 · 아이템화 등록과 같은 함수 — utils/costFields)
+      ...pickItemCostFields(fabric),
       riskMarginPct: fabric.riskMarginPct ?? 0,
       offerPrice: fabric.offerPrice ?? ''
     });
@@ -173,16 +165,9 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
                 losses: itemToSave.losses ?? linkedSheet.costInput?.losses,
                 marginTier: itemToSave.marginTier ?? linkedSheet.costInput?.marginTier,
                 brandExtra: itemToSave.brandExtra ?? linkedSheet.costInput?.brandExtra,
-                // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형
-                knitGrade: itemToSave.knitGrade ?? linkedSheet.costInput?.knitGrade,
-                knitKgRate: itemToSave.knitKgRate ?? linkedSheet.costInput?.knitKgRate,
-                knitKgRateTiers: itemToSave.knitKgRateTiers ?? linkedSheet.costInput?.knitKgRateTiers,
-                processType: itemToSave.processType ?? linkedSheet.costInput?.processType,
-                visualInspector: itemToSave.visualInspector ?? linkedSheet.costInput?.visualInspector,
-                // [신규 원가모델] 후가공·기타비용·위험마진도 동기화 (설계서는 costInput에 보관)
-                finishing: itemToSave.finishing ?? linkedSheet.costInput?.finishing,
-                etcCosts: itemToSave.etcCosts ?? linkedSheet.costInput?.etcCosts,
-                riskMarginPct: itemToSave.riskMarginPct ?? linkedSheet.costInput?.riskMarginPct
+                // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형·외관검사 검사소·후가공·추가비용·위험마진
+                //  (설계서 → 원단 동기화와 같은 칸 목록 — utils/costFields.ITEM_COST_SYNC_KEYS)
+                ...syncItemCostFields(itemToSave, linkedSheet.costInput),
              },
              yarns: itemToSave.yarns || linkedSheet.yarns || [],
              updatedAt: new Date().toISOString()

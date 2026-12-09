@@ -124,6 +124,9 @@ export const CostBreakdownTable = ({
   const inspectorId = cost.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID;
   const inspector = findVisualInspector(costSettings, inspectorId);
   const inspectorKnown = inspectors.some(v => v.id === inspectorId);
+  //  'vi_default' = 새 원단이 처음 갖는 값('기본 검사소'). 원가 설정에서 그 줄을 지웠으면 첫 줄로 계산 → 경고가 아니라 '기본 → ○○'
+  //  (디버깅 2026-12-09 — 예전엔 새 원단마다 '⚠ 삭제된 검사소'가 떴음)
+  const inspectorIsDefaultPick = !cost.visualInspector || cost.visualInspector === DEFAULT_VISUAL_INSPECTOR_ID;
   // kg단가 칸을 비우면 엔진이 기본값(예전 편직료 → 2,000원)으로 계산 → 안내·전환점도 그 단가로
   const kgRateBlank = String(baseKgRate ?? '').trim() === '';
   const effKgRate = kgRateBlank ? (Number(calc?.knitKgRate) || 0) : (Number(baseKgRate) || 0);
@@ -302,7 +305,7 @@ export const CostBreakdownTable = ({
           <div>
             <div className={subLbl}>외관검사 검사소</div>
             <select value={inspectorId} onChange={(e) => setChoice('visualInspector', e.target.value)} className={selCls}>
-              {!inspectorKnown && <option value={inspectorId}>{cost.visualInspector ? `⚠ 삭제된 검사소 → ${inspector.name}로 계산` : `기본 → ${inspector.name}`}</option>}
+              {!inspectorKnown && <option value={inspectorId}>{inspectorIsDefaultPick ? `기본 → ${inspector.name}` : `⚠ 삭제된 검사소 → ${inspector.name}로 계산`}</option>}
               {inspectors.map(v => <option key={v.id} value={v.id}>{v.name} · {num(v.perYd)}원/yd</option>)}
             </select>
           </div>
