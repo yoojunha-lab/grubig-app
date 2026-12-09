@@ -17,7 +17,7 @@ export const makeInitialCostFields = () => ({
   knittingFee1k: 3000, knittingFee3k: 2000, knittingFee5k: 2000, extraFee1k: 900, extraFee3k: 700, extraFee5k: 500,
   losses: { tier1k: { knit: 5, dye: 10 }, tier3k: { knit: 3, dye: 10 }, tier5k: { knit: 3, dye: 9 } },
   marginTier: 3, brandExtra: { tier1k: 1000, tier3k: 700, tier5k: 500 },
-  finishing: [],      // 후가공 [{ name, fee(원/kg), lossPct }]
+  finishing: [],      // 후가공 [{ id, name, fee, unit('kg'|'yd' — 없으면 kg), lossPct }]
   etcCosts: [],       // 품목별 추가비용 [{ id, name, perYd }]
   riskMarginPct: 0,   // 위험 마진(%) — 메인 전·위험 원단 추가 마진 (영업 기준원가에 가산)
   offerPrice: '',

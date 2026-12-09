@@ -16,7 +16,7 @@
 //   7) 염가공비   = 청구 kg × 염가공료 — 생지 kg 기준 (염색소에 들어가는 원단. 대표님 지정: 보수적으로 생지).
 //                  컬러마다 따로 염색 → 컬러당 생지 kg가 최소 청구 kg(설정, 기본 100kg) 미만이면 최소 kg로 청구.
 //                  'MCQ 충족' 가정이면 최소 청구 없음 (청구 kg = 생지 kg). MCQ(생지 100kg 기준)와 같은 기준.
-//                  후가공비 = 가공지 kg × 후가공료
+//                  후가공비 = 줄마다 단위를 고름 — 원/kg: 가공지 kg × 단가 / 원/yd: 수량 × 단가 (단위 없는 예전 줄은 kg, 2026-12-09)
 //   8) 이화학     = 컬러수 × 1컬러당 검사비 (컬러수 = 구간 가정, 없으면 수량 구간),  운임 = 수량 구간 금액(오더당),
 //                  외관검사 = 품목이 고른 검사소의 YD당 단가 × 수량 (검사소 목록은 설정, 2026-12-09)
 //   9) 품목별 추가비용 = YD당 금액 × 수량
@@ -39,6 +39,7 @@ import { calculateGYd, smartRound, num, DEFAULT_EXCHANGE_RATE, rateForMarket } f
 import {
   DEFAULT_COST_SETTINGS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_KNIT_KG_RATE,
   DEFAULT_IMPORT_COUNTRY_ID, DEFAULT_VISUAL_INSPECTOR_ID, COST_DISPLAY_TIERS, LEGACY_ETC_IDS, LEGACY_ETC_NAMES,
+  FINISHING_UNITS, DEFAULT_FINISHING_UNIT,
 } from '../constants/costing';
 
 const toNum = (v, fallback = 0) => {
@@ -299,6 +300,14 @@ const isLegacyDefaultEtc = (e) =>
   LEGACY_ETC_IDS.includes(e?.id) || (e?.vals && LEGACY_ETC_NAMES.includes(String(e?.name || '').trim()));
 
 /**
+ * 후가공 줄의 단가 단위 → 'kg' | 'yd' (2026-12-09)
+ *  · 단위가 없거나 모르는 값인 예전 줄은 'kg' (예전 원가 그대로 — 단가 × 가공지 kg)
+ */
+export const finishingUnitOf = (f) => (FINISHING_UNITS.some(u => u.id === f?.unit) ? f.unit : DEFAULT_FINISHING_UNIT);
+/** 후가공 단위 글자 — '원/kg' · '원/yd' */
+export const finishingUnitLabel = (f) => FINISHING_UNITS.find(u => u.id === finishingUnitOf(f)).label;
+
+/**
  * 품목별 추가비용(YD당) 정리 → [{ id, name, perYd }]
  *  · 레거시 기본 3항목(외관검사·이화학·운임)은 제외 (원가 설정에서 공통 계산)
  *  · 레거시 구간별 값(vals.tier1k/3k/5k)만 있는 항목은 3,000YD 값을 YD당 금액으로 사용
@@ -434,6 +443,7 @@ const prepareCost = (fabric, { yarnLibrary = [], exchangeRate = DEFAULT_EXCHANGE
   const finishing = (Array.isArray(fabric?.finishing) ? fabric.finishing : []).map(f => ({
     name: f?.name || '후가공',
     fee: Math.max(0, toNum(f?.fee)),
+    unit: finishingUnitOf(f), // 'kg' = 단가 × 가공지 kg / 'yd' = 단가 × 오더 수량 (없으면 kg)
     lossPct: clamp(toNum(f?.lossPct), 0, 99),
   }));
   return {
@@ -473,6 +483,7 @@ const emptyTier = (qty = 0) => ({
   freight: { total: 0 },
   visual: { perYd: 0, total: 0, inspectorId: '', inspectorName: '' },
   importFreight: { lines: [], total: 0 },
+  finishing: [],
   running: null,
   domestic: emptyMode(),
   export: emptyMode(),
@@ -549,6 +560,13 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
   const importFreightLines = lineFreight.filter(Boolean);
   const importFreightTotal = importFreightLines.reduce((sum, f) => sum + f.total, 0);
 
+  // ── 후가공: 줄마다 단위 — kg = 단가 × 가공지 kg, yd = 단가 × 오더 수량 (오더 총액, 원화) ──
+  const finishingLines = p.finishing.map(f => ({
+    name: f.name, unit: f.unit, fee: f.fee,
+    base: f.unit === 'yd' ? qty : finishedKg, // 곱하는 양 (YD 또는 가공지 kg)
+    total: f.fee * (f.unit === 'yd' ? qty : finishedKg),
+  }));
+
   // 한 모드(내수/수출)의 YD당 라인 (원화). 중간 반올림 없음.
   const build = (useExport) => {
     const material = p.lines.map((m, i) => ({
@@ -558,7 +576,7 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
     const knitLines = [{ key: 'knit', name: '편직비', amt: knit.total / qty }];
     const proc = [
       { key: 'dye', name: '염가공료', amt: dyeTotal / qty },
-      ...p.finishing.map(f => ({ key: 'fin', name: f.name, amt: f.fee * finishedKg / qty })),
+      ...finishingLines.map(f => ({ key: 'fin', name: f.name, unit: f.unit, amt: f.total / qty })),
     ];
     const etc = [
       { key: 'chem', name: '이화학검사', amt: chemTotal / qty },
@@ -602,6 +620,8 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
     visual: { perYd: p.visualInspector.perYd, total: visualTotal, inspectorId: p.visualInspector.id, inspectorName: p.visualInspector.name },
     // 수입 원사 운반비 (원화, 오더 총액) — 재료비에 이미 포함. 화면 표시용 내역
     importFreight: { lines: importFreightLines, total: importFreightTotal },
+    // 후가공 내역 (원화, 오더 총액) — [{ name, unit('kg'|'yd'), fee, base(가공지 kg 또는 YD), total }] 화면 설명용
+    finishing: finishingLines,
     // 러닝 생지 — 생지를 짤 때(생지 짠 수량) 기준 내역 (생지 짠 수량을 안 넣었으면 null). knit.total은 이 오더 몫
     running: toNum(opts.greigeQty) > 0
       ? { greigeQty: lotQty, greigeKg: lotGreigeKg, yarnKg: lotYarnKg, knitTotal: knitLot.total }

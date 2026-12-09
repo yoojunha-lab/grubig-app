@@ -143,7 +143,14 @@ export const RunningGreigeModal = ({
       label: '염가공', amt: lineSum('proc', 'dye'),
       note: `청구 ${num(calc.dye.billedKg)}kg (실제 생지 ${num(calc.kg.greige)}kg)${calc.dye.minApplied ? ` · ${num(calc.dye.minKg)}kg 미만 컬러는 ${num(calc.dye.minKg)}kg로 청구` : ''}`,
     },
-    ...(lines.proc || []).filter(l => l.key === 'fin').map(l => ({ label: l.name, amt: l.amt, note: '후가공 (이 오더 가공지 kg)' })),
+    // 후가공 — 원/kg 줄은 이 오더 가공지 kg, 원/yd 줄은 이 오더 수량 (calc.finishing 은 lines.proc 의 'fin' 줄과 같은 순서)
+    ...(lines.proc || []).filter(l => l.key === 'fin').map((l, i) => {
+      const f = (calc.finishing || [])[i];
+      const note = f?.unit === 'yd'
+        ? `후가공 · YD당 ₩${num(f.fee)} × ${num(f.base)}YD`
+        : `후가공 · kg당 ₩${num(f?.fee)} × 이 오더 가공지 ${num(f?.base)}kg`;
+      return { label: l.name, amt: l.amt, note };
+    }),
     { label: '이화학', amt: lineSum('etc', 'chem'), note: `${calc.chem.colors}컬러 × ₩${num(calc.chem.feePerColor)}`, excluded: exclude.excludeChem },
     { label: '운임', amt: lineSum('etc', 'freight'), note: `${num(calc.qty)}YD 구간 · 오더당 ₩${num(calc.freight.total)}` },
     { label: '외관검사', amt: lineSum('etc', 'visual'), note: `${calc.visual.inspectorName ? `${calc.visual.inspectorName} · ` : ''}YD당 ₩${num(calc.visual.perYd)}`, excluded: exclude.excludeVisual },

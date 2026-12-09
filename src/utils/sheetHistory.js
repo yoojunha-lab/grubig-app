@@ -6,7 +6,7 @@
 // ============================================================
 
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
-import { resolveKnitKgRate, normalizeExtraCosts, findVisualInspector } from './costModel';
+import { resolveKnitKgRate, normalizeExtraCosts, findVisualInspector, finishingUnitOf, finishingUnitLabel } from './costModel';
 import { num } from './helpers';
 import { makeInitialCostFields } from './costFields';
 import { SHEET_ENUM_TEXT } from './sheetSpec';
@@ -45,7 +45,12 @@ export const inspectorHistoryText = (costSettings, ci) =>
 const toList = (v) => (Array.isArray(v) ? v : []);
 export const COST_LIST_SUMMARIES = {
   knitKgRateTiers: { read: toList, summary: (list) => list.map(t => `${num(t.fromKg)}kg~ ${num(t.rate)}원`).join(', ') },
-  finishing: { read: toList, summary: (list) => list.map(f => `${f.name || '후가공'} ${num(f.fee)}원·LOSS ${Number(f.lossPct) || 0}%`).join(', ') },
+  // 후가공 단위(원/kg · 원/yd) — 단위 없는 예전 줄은 kg로 읽어서, 단위만 새로 적힌 것은 '바뀜'으로 안 셈 (2026-12-09)
+  finishing: {
+    // 칸 순서를 고정 (JSON 비교라 순서가 다르면 같은 값도 '바뀜'으로 잡힘)
+    read: (v) => toList(v).map(f => ({ id: f?.id, name: f?.name, fee: f?.fee, unit: finishingUnitOf(f), lossPct: f?.lossPct })),
+    summary: (list) => list.map(f => `${f.name || '후가공'} ${num(f.fee)}${finishingUnitLabel(f)}·LOSS ${Number(f.lossPct) || 0}%`).join(', '),
+  },
   etcCosts: { read: normalizeExtraCosts, summary: (list) => list.map(e => `${e.name || '추가비용'} ${num(e.perYd)}원/yd`).join(', ') },
 };
 const comparableList = (list) => JSON.stringify(list.map(({ id: _id, ...rest }) => rest));

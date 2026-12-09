@@ -104,6 +104,14 @@ export const COST_TIER_GROUPS = [
 // 편직비가 어떤 기준으로 정해졌는지 (computeCostAtQty 결과 knit.mode) — 화면 표시용
 export const KNIT_FEE_MODE_LABEL = { fixed: '정액', kg: 'kg계산', floor: '구간하한' };
 
+// 후가공 단가 단위 (후가공 줄마다 고름 — 2026-12-09). 단위가 없는 예전 줄은 원/kg (예전 원가 그대로)
+//  kg = 단가 × 가공지 kg,  yd = 단가 × 오더 수량(YD)
+export const FINISHING_UNITS = [
+  { id: 'kg', label: '원/kg' },
+  { id: 'yd', label: '원/yd' },
+];
+export const DEFAULT_FINISHING_UNIT = 'kg';
+
 // 레거시 기타비용 기본 3항목 — 이제 원가 설정값으로 계산하므로 품목에 남아 있는 값은 무시
 export const LEGACY_ETC_IDS = ['etc_visual', 'etc_chem', 'etc_freight'];
 export const LEGACY_ETC_NAMES = ['외관검사', '이화학검사', '운임'];

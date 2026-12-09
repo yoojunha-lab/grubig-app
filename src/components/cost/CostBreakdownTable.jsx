@@ -2,8 +2,8 @@ import React from 'react';
 import { Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../../utils/helpers';
-import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry } from '../../utils/costModel';
-import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL } from '../../constants/costing';
+import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry, finishingUnitOf } from '../../utils/costModel';
+import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
 
 /**
@@ -11,7 +11,8 @@ import { COST_WARNING_TITLE } from './CostWarnings';
  * 원단 계산기 / 설계서 / 가설계서 공유. 계산식은 utils/costModel.js (docs/costing-model.md):
  * · 생지 kg = 가공지 kg × (1 + 가공 LOSS%) → 편직 LOSS% = 생지 kg 구간 → 원사 kg = 생지 kg × (1 + 편직 LOSS%)
  * · 재료비 = 원사 kg × 원사 단가,  편직비 = max(난이도 정액, 생지 kg × kg단가)
- * · 염가공 = 생지 청구 kg × 원/kg (2컬러 기준 구간은 컬러당 최소 청구 kg 적용),  후가공 = 가공지 kg × 원/kg
+ * · 염가공 = 생지 청구 kg × 원/kg (2컬러 기준 구간은 컬러당 최소 청구 kg 적용),
+ *   후가공 = 줄마다 단위를 고름 — 원/kg: 가공지 kg × 단가 / 원/yd: 수량 × 단가 (단위 없는 예전 줄은 kg)
  * · 이화학·운임 = 오더 총액 ÷ 수량,  외관검사 = 고른 검사소의 YD당 단가 (검사소 목록은 원가 설정)
  * · 수입 원사 운반비 = 그 원사 kg × 수입 국가 kg 구간 단가 → 재료비에 포함 (③ 표에 적용 구간 표시)
  * · 판매마진/Brand 없음(영업/견적에서 결정). '위험 마진(%)'만 가산 → 영업 기준원가. 반올림은 최종에서만.
@@ -97,10 +98,10 @@ export const CostBreakdownTable = ({
 
   const finishing = Array.isArray(cost.finishing) ? cost.finishing : [];
   // 줄 id는 지웠다 다시 넣어도 겹치지 않게 (예전: 개수로 만들어 삭제 후 추가하면 같은 id → 줄이 엉킴)
-  const addFinishing = () => setCost(prev => ({ ...prev, finishing: [...(prev.finishing || []), { id: `fin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: '', fee: 0, lossPct: 0 }] }));
+  const addFinishing = () => setCost(prev => ({ ...prev, finishing: [...(prev.finishing || []), { id: `fin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: '', fee: 0, unit: DEFAULT_FINISHING_UNIT, lossPct: 0 }] }));
   const removeFinishing = (i) => setCost(prev => ({ ...prev, finishing: (prev.finishing || []).filter((_, idx) => idx !== i) }));
-  // [입력 검증] 후가공 fee 0 이상, lossPct 0~99
-  const setFinishing = (i, field, value) => setCost(prev => ({ ...prev, finishing: (prev.finishing || []).map((f, idx) => idx === i ? { ...f, [field]: field === 'name' ? value : (field === 'lossPct' ? numOrBlank(value, 0, 99) : numOrBlank(value, 0)) } : f) }));
+  // [입력 검증] 후가공 fee 0 이상, lossPct 0~99. 단위(unit)는 'kg' | 'yd' 그대로
+  const setFinishing = (i, field, value) => setCost(prev => ({ ...prev, finishing: (prev.finishing || []).map((f, idx) => idx === i ? { ...f, [field]: (field === 'name' || field === 'unit') ? value : (field === 'lossPct' ? numOrBlank(value, 0, 99) : numOrBlank(value, 0)) } : f) }));
 
   // 품목별 추가비용 (YD당) — 예전 외관검사·이화학·운임 기본 3항목은 원가 설정으로 옮겨져 여기선 제외
   const extras = normalizeExtraCosts(cost.etcCosts);
@@ -151,6 +152,8 @@ export const CostBreakdownTable = ({
   const selCls = compact
     ? "w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-[11px] font-bold outline-none focus:ring-1 ring-blue-400"
     : "w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-sm font-bold outline-none focus:ring-1 ring-blue-400";
+  // 후가공 단위(원/kg · 원/yd) 드롭다운 — 위 드롭다운과 같은 모양, 폭만 글자에 맞춤
+  const unitSelCls = selCls.replace('w-full', 'w-auto shrink-0').replace('px-2', 'px-1');
   // 밀도 제어 (compact=설계서 A4 압축)
   const secP = compact ? 'px-3 py-1' : 'px-4 py-3';         // 섹션 패딩
   const cellP = compact ? 'px-2 py-0' : 'px-2.5 py-1.5';    // 값 셀 패딩
@@ -328,9 +331,15 @@ export const CostBreakdownTable = ({
             {finishing.length === 0 && <span className="text-[11px] text-slate-400">후가공 없음</span>}
           </div>
           {finishing.map((f, i) => (
-            <div key={f.id || i} className="grid grid-cols-[2fr_1.1fr_1.1fr_0.3fr] gap-1.5 items-center mb-1 max-w-xl">
+            <div key={f.id || i} className="grid grid-cols-[1.2fr_2fr_1.1fr_0.3fr] sm:grid-cols-[2fr_1.6fr_1.1fr_0.3fr] gap-1.5 items-center mb-1 max-w-2xl">
               <input type="text" value={f.name} onChange={(e) => setFinishing(i, 'name', e.target.value)} className={`w-full bg-white border border-amber-200 rounded px-2 ${compact ? 'py-0.5 text-[11px]' : 'py-1.5 text-sm'} outline-none`} placeholder="후가공명" />
-              <div className="flex items-center gap-1"><input type="number" value={f.fee ?? ''} onChange={(e) => setFinishing(i, 'fee', e.target.value)} className={inCls} placeholder="500" /><span className="text-[10px] text-slate-400">원/kg</span></div>
+              {/* 단가 + 단위 — 원/kg = 가공지 kg × 단가, 원/yd = 수량 × 단가 (단위 없는 예전 줄은 원/kg) */}
+              <div className="flex items-center gap-1">
+                <input type="number" value={f.fee ?? ''} onChange={(e) => setFinishing(i, 'fee', e.target.value)} className={`${inCls} min-w-[3.5rem]`} placeholder={finishingUnitOf(f) === 'yd' ? '300' : '500'} />
+                <select value={finishingUnitOf(f)} onChange={(e) => setFinishing(i, 'unit', e.target.value)} className={unitSelCls} title="원/kg = 가공지 kg × 단가 · 원/yd = 수량(YD) × 단가">
+                  {FINISHING_UNITS.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+                </select>
+              </div>
               <div className="flex items-center gap-1"><input type="number" value={f.lossPct ?? ''} onChange={(e) => setFinishing(i, 'lossPct', e.target.value)} className={`${inCls} text-red-500`} placeholder="1" /><span className="text-[10px] text-slate-400">LOSS%</span></div>
               <button type="button" onClick={() => removeFinishing(i)} className="text-slate-300 hover:text-red-500 justify-self-center print:hidden"><Trash2 className="w-4 h-4" /></button>
             </div>
@@ -415,7 +424,20 @@ export const CostBreakdownTable = ({
               return `생지 ${num(d.billedKg)}kg × ${fee}원 = ${num(d.total)}원 ÷ ${num(t.qty)}YD (${why})`;
             },
           })}
-          {finishing.length > 0 && ValueRow({ label: '후가공 / yd', get: finSum, accent: true })}
+          {finishing.length > 0 && ValueRow({
+            label: '후가공 / yd', get: finSum, accent: true,
+            // 줄마다 단위대로 — '기모 500원/kg × 가공지 369kg = 184,500원' / '워셔 300원/yd × 1,000YD = 300,000원'
+            title: (tk, t) => {
+              const lines = tier(tk).finishing || [];
+              const total = lines.reduce((s, f) => s + (f.total || 0), 0);
+              return [
+                ...lines.map(f => f.unit === 'yd'
+                  ? `${f.name} ${num(f.fee)}원/yd × ${num(f.base)}YD = ${num(f.total)}원`
+                  : `${f.name} ${num(f.fee)}원/kg × 가공지 ${num(f.base)}kg = ${num(f.total)}원`),
+                `합계 ${num(total)}원 ÷ ${num(t.qty)}YD`,
+              ].join('\n');
+            },
+          })}
           {ValueRow({
             label: '이화학검사 / yd', get: (tk) => lineSum(tk, 'etc', 'chem'),
             sub: (tk) => `${tier(tk).chem?.colors ?? 0}컬러 · ${man(tier(tk).chem?.total)}`,
