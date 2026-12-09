@@ -8,7 +8,7 @@ import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers
 import { TempQuotePanel, TempMarketToggle } from '../components/design-sheet/TempQuotePanel';
 import { tempMarket } from '../utils/tempQuoteModel';
 import { computeCostAtQty, resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../constants/costing';
+import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
@@ -1135,6 +1135,7 @@ export const DesignSheetPage = ({
                         knitKgRate: resolveKnitKgRate(fab),
                         knitKgRateTiers: Array.isArray(fab.knitKgRateTiers) ? fab.knitKgRateTiers : [],
                         processType: fab.processType || DEFAULT_PROCESS_TYPE_ID,
+                        visualInspector: fab.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,
                         finishing: Array.isArray(fab.finishing) ? fab.finishing : [],
                         etcCosts: normalizeExtraCosts(fab.etcCosts),
                         riskMarginPct: fab.riskMarginPct ?? 0

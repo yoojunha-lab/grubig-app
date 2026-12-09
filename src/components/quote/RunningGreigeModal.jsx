@@ -146,7 +146,7 @@ export const RunningGreigeModal = ({
     ...(lines.proc || []).filter(l => l.key === 'fin').map(l => ({ label: l.name, amt: l.amt, note: '후가공 (이 오더 가공지 kg)' })),
     { label: '이화학', amt: lineSum('etc', 'chem'), note: `${calc.chem.colors}컬러 × ₩${num(calc.chem.feePerColor)}`, excluded: exclude.excludeChem },
     { label: '운임', amt: lineSum('etc', 'freight'), note: `${num(calc.qty)}YD 구간 · 오더당 ₩${num(calc.freight.total)}` },
-    { label: '외관검사', amt: lineSum('etc', 'visual'), note: `YD당 ₩${num(calc.visual.perYd)}`, excluded: exclude.excludeVisual },
+    { label: '외관검사', amt: lineSum('etc', 'visual'), note: `${calc.visual.inspectorName ? `${calc.visual.inspectorName} · ` : ''}YD당 ₩${num(calc.visual.perYd)}`, excluded: exclude.excludeVisual },
     ...(lines.etc || []).filter(l => l.key === 'custom').map(l => ({ label: l.name, amt: l.amt, note: '품목별 추가비용' })),
   ] : [];
   // 순원가 — 반올림·위험마진 전 합계에서 '별도 견적 전체' 제외 항목을 뺀 값 (기준원가와 같은 계산)

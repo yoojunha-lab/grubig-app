@@ -121,6 +121,11 @@ export const DesktopFabricRow = React.memo(({
               <span className="text-slate-500 font-bold text-[10px] font-sans">염가공료</span>
               <span className="text-slate-800 font-bold">￦{num(f.dyeingFee)}</span>
             </div>
+            {/* 외관검사 검사소 (원가 설정의 검사소별 YD당 단가 — 2026-12-09) */}
+            <div className="flex items-center justify-between border-t border-slate-100 pt-1 gap-2" title="외관검사 검사소 · YD당 단가">
+              <span className="text-slate-500 font-bold text-[10px] font-sans">외관검사</span>
+              <span className="text-slate-700 font-bold font-sans truncate">{c.visualInspector?.name} <span className="font-normal font-mono text-slate-500">￦{num(c.visualInspector?.perYd)}/yd</span></span>
+            </div>
           </div>
         </td>
 

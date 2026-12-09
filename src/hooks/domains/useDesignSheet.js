@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { DESIGN_STAGES, DEV_DROP_REASONS } from '../../constants/common';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../../constants/costing';
+import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
 import { makeInitialCostFields } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
-import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange } from '../../utils/sheetHistory';
+import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange, inspectorHistoryText } from '../../utils/sheetHistory';
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 import { specFieldChanges, isReasonField } from '../../utils/sheetFieldLog';
 import { fieldLabel } from '../../components/design-sheet/constants';
@@ -68,7 +68,8 @@ export const sheetSourceLabel = (sheet) => {
   return [no, name].filter(Boolean).join(' · ') || '이름 없는 설계서';
 };
 
-export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink = null) => {
+// costSettings: 원가 설정 (resolveCostSettings 결과) — 변경 이력에 외관검사 검사소 이름을 남길 때 (2026-12-09)
+export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink = null, costSettings = null) => {
   const [editingSheetId, setEditingSheetId] = useState(null);
   // 편집 창을 열 때의 연결 칸 값 (LINK_KEYS) — 저장 때 '이 창에서 바꿨는지' 비교용
   const loadedLinksRef = useRef(null);
@@ -868,6 +869,13 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           changedTo[`costInput.${key}`] = newVal;
         }
       });
+      // 외관검사 검사소 — id 대신 검사소 이름으로 비교 · 기록 (원단 관리 동기화 이력과 같은 함수 — utils/sheetHistory, 2026-12-09)
+      const prevInspector = inspectorHistoryText(costSettings, existing.costInput);
+      const nextInspector = inspectorHistoryText(costSettings, finalInput.costInput);
+      if (prevInspector !== nextInspector) {
+        changedFields['costInput.visualInspector'] = prevInspector;
+        changedTo['costInput.visualInspector'] = nextInspector;
+      }
       // 원가 표의 나머지 항목 — 위험마진(%)·kg단가 구간·후가공·추가비용 (예전엔 바꿔도 이력에 안 남았음)
       //  목록은 내용을 통째로 비교하고(줄 id 제외), 이력에는 바뀌기 전 내용을 짧은 글자로
       const prevRisk = existing.costInput?.riskMarginPct ?? '';
@@ -947,6 +955,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           knitKgRate: ci.knitKgRate ?? linkedFabric.knitKgRate,
           knitKgRateTiers: ci.knitKgRateTiers ?? linkedFabric.knitKgRateTiers,
           processType: ci.processType ?? linkedFabric.processType,
+          visualInspector: ci.visualInspector ?? linkedFabric.visualInspector,
           // [신규 원가모델] 후가공·기타비용·위험마진도 동기화 (원단은 top-level 보관)
           finishing: ci.finishing ?? linkedFabric.finishing,
           etcCosts: ci.etcCosts ?? linkedFabric.etcCosts,
@@ -1224,6 +1233,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       knitKgRate: resolveKnitKgRate(ci),
       knitKgRateTiers: Array.isArray(ci.knitKgRateTiers) ? ci.knitKgRateTiers : [],
       processType: ci.processType || DEFAULT_PROCESS_TYPE_ID,
+      visualInspector: ci.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,
       // [신규 원가모델] 후가공·품목 추가비용·위험마진 보존
       finishing: Array.isArray(ci.finishing) ? ci.finishing : [],
       etcCosts: normalizeExtraCosts(ci.etcCosts),

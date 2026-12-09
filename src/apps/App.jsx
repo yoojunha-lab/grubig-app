@@ -607,7 +607,7 @@ const App = () => {
     loadSheetAsTemplate, applyDevDeadlineToSheet,
     saveSheetAndRegisterFabric, getBlankSheetInput,
     specReasonAsk, answerSpecReasons
-  } = useDesignSheet(designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink);
+  } = useDesignSheet(designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink, costSettings);
 
   // 개발 의뢰 수정 저장 → 연결된 설계서 · 생산 현황 샘플 오더도 바꿀지 묻기 (개발 고도화 2026-11-24)
   //  예전엔 바이어가 샘플 납기를 바꿔 의뢰를 고쳐도 설계서 납기 · 샘플 오더 납기 · 바이어는 옛 값 그대로였음

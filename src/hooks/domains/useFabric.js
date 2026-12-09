@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { clampNum, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { calculateCostTiers, computeCostAtQty, resolveKnitKgRate, normalizeExtraCosts } from '../../utils/costModel';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../../constants/costing';
+import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
 import { makeInitialCostFields } from '../../utils/costFields';
 import { fabricSyncHistoryEntry } from '../../utils/sheetHistory';
 
@@ -102,6 +102,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
       knitKgRate: resolveKnitKgRate(fabric),
       knitKgRateTiers: Array.isArray(fabric.knitKgRateTiers) ? fabric.knitKgRateTiers : [],
       processType: fabric.processType || DEFAULT_PROCESS_TYPE_ID,
+      // 외관검사 검사소 — 안 고른 예전 원단은 기본 검사소 (2026-12-09)
+      visualInspector: fabric.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,
       finishing: Array.isArray(fabric.finishing) ? fabric.finishing : [],
       // 품목별 추가비용만 남김 (예전 외관검사·이화학·운임 기본 3항목은 원가 설정값으로 계산)
       etcCosts: normalizeExtraCosts(fabric.etcCosts),
@@ -176,6 +178,7 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
                 knitKgRate: itemToSave.knitKgRate ?? linkedSheet.costInput?.knitKgRate,
                 knitKgRateTiers: itemToSave.knitKgRateTiers ?? linkedSheet.costInput?.knitKgRateTiers,
                 processType: itemToSave.processType ?? linkedSheet.costInput?.processType,
+                visualInspector: itemToSave.visualInspector ?? linkedSheet.costInput?.visualInspector,
                 // [신규 원가모델] 후가공·기타비용·위험마진도 동기화 (설계서는 costInput에 보관)
                 finishing: itemToSave.finishing ?? linkedSheet.costInput?.finishing,
                 etcCosts: itemToSave.etcCosts ?? linkedSheet.costInput?.etcCosts,
@@ -187,7 +190,7 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
           // 설계서 변경 이력에도 남김 — '원단 관리에서 수정' (개발 고도화 3단계 2026-11-24, 예전엔 설계서 이력에 안 남았음)
           const yarnName = (yarnId) => yarnNameById(yarnLibrary, yarnId, (id) => `(지운 원사 ${id})`);
           //  누가 고쳤는지도 (2026-11-30 — 설계서 칸 이력 🕘 에 '원단 관리에서 수정 · 누가')
-          const entry = fabricSyncHistoryEntry({ before: linkedSheet, after: syncedSheet, yarnName, by: editorNameOf(user), now: syncedSheet.updatedAt });
+          const entry = fabricSyncHistoryEntry({ before: linkedSheet, after: syncedSheet, yarnName, by: editorNameOf(user), now: syncedSheet.updatedAt, costSettings });
           if (entry) syncedSheet.changeHistory = [entry, ...(linkedSheet.changeHistory || [])];
           // 생산 현황 샘플 오더도 설계서대로 — article# · detail(원단명) · 폭 · GSM (대표님 결정 2026-12-03 — 설계서가 기준)
           //  설계서가 저장됐을 때만 (리팩토링 · 디버깅 2026-12-03 — 예전엔 설계서 저장이 실패해도 오더가 먼저 바뀌었음)

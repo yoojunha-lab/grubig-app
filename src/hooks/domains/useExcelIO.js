@@ -1,5 +1,5 @@
-import { findKnitGrade, findProcessType, resolveKnitKgRate, isImportSupplier, findImportCountry, sumYarnRatio, isYarnRatioComplete } from '../../utils/costModel';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_KNIT_KG_RATE, DEFAULT_PROCESS_TYPE_ID } from '../../constants/costing';
+import { findKnitGrade, findProcessType, findVisualInspector, resolveKnitKgRate, isImportSupplier, findImportCountry, sumYarnRatio, isYarnRatioComplete } from '../../utils/costModel';
+import { DEFAULT_KNIT_GRADE_ID, DEFAULT_KNIT_KG_RATE, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
 import { readFirstSheetRows, isBlankCell, parseNumCell, parsePercentCell, parseYesCell, parseNoCell, parseCurrencyCell } from '../../utils/excelIO';
 import { todayLocalISO, yarnNameKey, cleanYarnName } from '../../utils/helpers';
 import { fibersText, parseFibersText, fibersError } from '../../utils/fiberContent';
@@ -35,6 +35,8 @@ export const useExcelIO = ({
         // [원가 개편] 편직 난이도·가공 유형은 이름으로 (엑셀 일괄 등록 양식과 같은 열)
         KnitGrade: findKnitGrade(costSettings, f.knitGrade).name, KnitKgRate: resolveKnitKgRate(f),
         ProcessType: findProcessType(costSettings, f.processType).name, DyeingFee: f.dyeingFee,
+        // 외관검사 검사소도 이름으로 (2026-12-09 — 엑셀 일괄 등록 양식과 같은 열)
+        VisualInspector: findVisualInspector(costSettings, f.visualInspector).name,
         RiskMarginPct: Number(f.riskMarginPct || 0), Remarks: f.remarks || '',
         ...yarnCols,
       };
@@ -61,11 +63,12 @@ export const useExcelIO = ({
 
   // [원가 개편 2026-10] 편직 난이도(KnitGrade: A/B…)·편직 kg단가·가공 유형(ProcessType: 일반/스판물/기모물…) 열.
   //   예전 양식(KnittingFee1k~5k·KnitLoss·DyeLoss 등)으로 올려도 등록됨 — kg단가는 KnittingFee5k로 대신 채움
-  const EXCEL_HEADERS = ['Article', 'ItemName', 'WidthFull', 'WidthCut', 'GSM', 'CostGYd', 'KnitGrade', 'KnitKgRate', 'ProcessType', 'DyeingFee', 'RiskMarginPct', 'Remarks', 'Yarn1_Name', 'Yarn1_Ratio', 'Yarn2_Name', 'Yarn2_Ratio', 'Yarn3_Name', 'Yarn3_Ratio', 'Yarn4_Name', 'Yarn4_Ratio'];
+  //   VisualInspector: 외관검사 검사소 이름 (원가 설정 ⑦, 2026-12-09) — 비우거나 없는 열이면 기본 검사소
+  const EXCEL_HEADERS = ['Article', 'ItemName', 'WidthFull', 'WidthCut', 'GSM', 'CostGYd', 'KnitGrade', 'KnitKgRate', 'ProcessType', 'DyeingFee', 'VisualInspector', 'RiskMarginPct', 'Remarks', 'Yarn1_Name', 'Yarn1_Ratio', 'Yarn2_Name', 'Yarn2_Ratio', 'Yarn3_Name', 'Yarn3_Ratio', 'Yarn4_Name', 'Yarn4_Ratio'];
 
   const handleDownloadTemplate = () => {
     if (!isXlsxReady) return;
-    const exampleRow = ['SAMPLE-01', 'Cotton Jersey', 58, 56, 300, 320, 'A', 2000, '일반', 8800, 0, '바이어 요청 샘플', 'CM 30S', 100, '', 0, '', 0, '', 0];
+    const exampleRow = ['SAMPLE-01', 'Cotton Jersey', 58, 56, 300, 320, 'A', 2000, '일반', 8800, findVisualInspector(costSettings).name, 0, '바이어 요청 샘플', 'CM 30S', 100, '', 0, '', 0, '', 0];
     const ws = window.XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, exampleRow]);
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, "원단일괄등록");
@@ -154,6 +157,7 @@ export const useExcelIO = ({
             knitKgRate: positiveOr(parseNumCell(row.KnitKgRate), positiveOr(parseNumCell(row.KnittingFee5k), positiveOr(parseNumCell(row.KnittingFee3k), DEFAULT_KNIT_KG_RATE))),
             knitKgRateTiers: [],
             processType: findIdByName(costSettings.processTypes, row.ProcessType, DEFAULT_PROCESS_TYPE_ID, '가공 유형'),
+            visualInspector: findIdByName(costSettings.visualInspectors, row.VisualInspector, DEFAULT_VISUAL_INSPECTOR_ID, '외관검사 검사소'),
             riskMarginPct: Math.max(0, parsePercentCell(row.RiskMarginPct, text.RiskMarginPct) ?? 0),
             etcCosts: [],
             // 염가공료: 0(염색 없음)은 0 그대로, 빈 칸만 기본 8,800원 (예전엔 0을 넣어도 8,800이 됐음)
@@ -198,7 +202,7 @@ export const useExcelIO = ({
 
         const dupNote = dupSkipped > 0 ? `\n\n⚠️ 중복 Article ${dupSkipped}건은 건너뛰었습니다.` : '';
         const costNameNote = unknownCostNames.size > 0
-          ? `\n\n⚠️ 원가 설정에 없는 이름은 기본값(난이도 A · 가공 일반)으로 등록했습니다:\n${[...unknownCostNames].join(', ')}`
+          ? `\n\n⚠️ 원가 설정에 없는 이름은 기본값(난이도 A · 가공 일반 · 기본 검사소)으로 등록했습니다:\n${[...unknownCostNames].join(', ')}`
           : '';
         if (missingYarnNames.size > 0) {
           alert(`✅ 총 ${newFabrics.length}건이 성공적으로 등록되었습니다.${dupNote}${costNameNote}${ratioNote}\n\n⚠️ 주의: 다음 원사 정보가 아직 라이브러리에 없어서 임시 텍스트로 등록되었습니다.\n해당 원단들은 '원가 확인 필요'로 표시되고 그 원사 값이 0원으로 계산되니,\n원사 라이브러리에 아래 원사들을 추가하시거나 원단을 수정해주세요.\n\n[미등록 원사 목록]\n${[...missingYarnNames].join(', ')}`);

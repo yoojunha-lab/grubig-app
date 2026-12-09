@@ -13,6 +13,8 @@ export const DEFAULT_PROCESS_TYPE_ID = 'normal';
 export const DEFAULT_KNIT_KG_RATE = 2000;
 // 수입 원사의 수입 국가가 비어 있거나 삭제된 국가일 때 쓰는 국가 (기존 수입사는 모두 중국 — 대표님 지정)
 export const DEFAULT_IMPORT_COUNTRY_ID = 'CN';
+// 품목.visualInspector 가 없을 때(기존 품목) 쓰는 외관검사 검사소 — 예전 '외관검사 YD당 190원'이 이 검사소가 됨 (2026-12-09)
+export const DEFAULT_VISUAL_INSPECTOR_ID = 'vi_default';
 
 export const DEFAULT_COST_SETTINGS = {
   // 편직 난이도별 정액 — 편직비 = max(정액, 생지kg × kg단가)
@@ -51,8 +53,12 @@ export const DEFAULT_COST_SETTINGS = {
     { max: 5000, amount: 1000000 },
     { max: null, amount: 1000000 },
   ],
-  // 외관검사 — YD당 단가 (전 품목 공통)
-  visualInspectionPerYd: 190,
+  // 외관검사 — 검사소별 YD당 단가 (대표님 요청 2026-12-09: 품목마다 검사소를 고름 — 이름 = 검사소 이름)
+  //  · 품목.visualInspector(검사소 id)가 없거나 지운 검사소면 기본 검사소(DEFAULT_VISUAL_INSPECTOR_ID) → 첫 번째 검사소
+  //  · 예전 설정(visualInspectionPerYd 하나)은 resolveCostSettings 가 이 기본 검사소 금액으로 옮김
+  visualInspectors: [
+    { id: DEFAULT_VISUAL_INSPECTOR_ID, name: '검사소 1', perYd: 190 },
+  ],
   // 염색 최소 청구 kg (컬러당) — 한 컬러를 이 kg보다 적게 염색해도 이 kg로 청구 (대표님 지정, 2026-10-02)
   //  · 기준 kg는 염가공료와 같은 생지 kg (MCQ와 같은 기준). 'MCQ 충족' 구간(1,000YD 이상)은 적용하지 않음
   dyeMinKgPerColor: 100,

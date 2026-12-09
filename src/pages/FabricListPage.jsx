@@ -83,7 +83,7 @@ export const FabricListPage = ({
             <button onClick={() => setIsBulkModalOpen(true)} className="justify-center items-center gap-1.5 px-3 py-2 text-emerald-700 hover:bg-emerald-50 text-sm font-bold flex transition-colors"><Upload className="w-4 h-4" /> 엑셀</button>
           </div>
           {onOpenCostSettings && (
-            <button onClick={onOpenCostSettings} title="편직 정액·LOSS 구간·가공 유형·이화학·운임 — 전 품목 공통" className="bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5 text-sm font-bold shadow-sm shrink-0">
+            <button onClick={onOpenCostSettings} title="편직 정액·LOSS 구간·가공 유형·이화학·운임·외관검사 검사소 — 전 품목 공통" className="bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5 text-sm font-bold shadow-sm shrink-0">
               <Settings className="w-4 h-4 text-slate-500" /> 원가 설정
             </button>
           )}
@@ -116,7 +116,7 @@ export const FabricListPage = ({
               <th className="font-bold p-2 text-left border-r border-slate-200 min-w-[140px]">Spec</th>
               <th className="font-bold p-2 text-left border-r border-slate-200 min-w-[220px]">사용 원사 (Yarn Mix)</th>
               <th className="font-bold p-2 text-center border-r border-slate-200">편직 (난이도·kg단가)</th>
-              <th className="font-bold p-2 text-center border-r border-slate-200">가공 (유형·염가공료)</th>
+              <th className="font-bold p-2 text-center border-r border-slate-200">가공 (유형·염가공료·외관검사)</th>
               <th className="font-bold p-2 text-center border-r border-slate-200">위험마진(%)</th>
               <th colSpan="3" className="font-bold p-2 text-center border-r border-slate-200 text-emerald-700 bg-emerald-50/50">영업 기준원가</th>
               <th className="font-bold p-2 text-center w-12"></th>

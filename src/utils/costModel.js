@@ -18,7 +18,7 @@
 //                  'MCQ 충족' 가정이면 최소 청구 없음 (청구 kg = 생지 kg). MCQ(생지 100kg 기준)와 같은 기준.
 //                  후가공비 = 가공지 kg × 후가공료
 //   8) 이화학     = 컬러수 × 1컬러당 검사비 (컬러수 = 구간 가정, 없으면 수량 구간),  운임 = 수량 구간 금액(오더당),
-//                  외관검사 = YD당 단가 × 수량
+//                  외관검사 = 품목이 고른 검사소의 YD당 단가 × 수량 (검사소 목록은 설정, 2026-12-09)
 //   9) 품목별 추가비용 = YD당 금액 × 수량
 //   → 순원가/YD = 합계 ÷ 수량,  영업 기준원가 = 순원가 × (1 + 위험마진%)  (반올림은 마지막에만)
 //
@@ -38,7 +38,7 @@
 import { calculateGYd, smartRound, num, DEFAULT_EXCHANGE_RATE, rateForMarket } from './helpers';
 import {
   DEFAULT_COST_SETTINGS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_KNIT_KG_RATE,
-  DEFAULT_IMPORT_COUNTRY_ID, COST_DISPLAY_TIERS, LEGACY_ETC_IDS, LEGACY_ETC_NAMES,
+  DEFAULT_IMPORT_COUNTRY_ID, DEFAULT_VISUAL_INSPECTOR_ID, COST_DISPLAY_TIERS, LEGACY_ETC_IDS, LEGACY_ETC_NAMES,
 } from '../constants/costing';
 
 const toNum = (v, fallback = 0) => {
@@ -84,6 +84,12 @@ export const normalizeBrackets = (list, valueKey, { maxValue = Infinity, integer
 // 같은 id 중복 제거 (앞의 것 유지)
 const uniqById = (list) => list.filter((x, i, arr) => arr.findIndex(y => y.id === x.id) === i);
 
+// 검사소 목록이 없던 예전 설정 → 기본 검사소 한 줄 (금액 = 예전 '외관검사 YD당 단가', 그것도 없으면 기본값)
+const legacyVisualInspectors = (r) => {
+  const base = DEFAULT_COST_SETTINGS.visualInspectors[0];
+  return [{ ...base, perYd: isBlank(r.visualInspectionPerYd) ? base.perYd : toNum(r.visualInspectionPerYd) }];
+};
+
 /**
  * Firestore에 저장된 원가 설정(없거나 일부 빠져도 됨)을 계산에 바로 쓸 수 있는 완전한 설정으로 정리.
  * 항목이 비어 있으면 DEFAULT_COST_SETTINGS 로 채운다.
@@ -119,7 +125,15 @@ export const resolveCostSettings = (raw) => {
       colorBrackets: normalizeBrackets(pickList(chem.colorBrackets, d.chemTest.colorBrackets), 'colors', { integer: true }),
     },
     freightBrackets: normalizeBrackets(pickList(r.freightBrackets, d.freightBrackets), 'amount'),
-    visualInspectionPerYd: Math.max(0, toNum(isBlank(r.visualInspectionPerYd) ? d.visualInspectionPerYd : r.visualInspectionPerYd)),
+    // 외관검사 검사소별 YD당 단가 (2026-12-09). 예전 설정(YD당 단가 하나)은 기본 검사소 한 줄로 옮김 → 예전 원가 그대로
+    visualInspectors: uniqById(pickList(r.visualInspectors, legacyVisualInspectors(r)).map((v, i) => {
+      const id = String(v?.id || `vi_${i}`);
+      return {
+        id,
+        name: String(v?.name ?? '').trim() || id,
+        perYd: Math.max(0, toNum(v?.perYd)),
+      };
+    })),
     dyeMinKgPerColor: Math.max(0, toNum(isBlank(r.dyeMinKgPerColor) ? d.dyeMinKgPerColor : r.dyeMinKgPerColor)),
     // 수입 원사 운반비 — 국가별 kg 구간 ('N kg 미만'). 구간이 비면 기본(중국) 구간으로
     importCountries: uniqById(pickList(r.importCountries, d.importCountries).map((c, i) => {
@@ -168,6 +182,16 @@ export const findProcessType = (settings, typeId) => {
     || list.find(t => t.id === DEFAULT_PROCESS_TYPE_ID)
     || list[0]
     || { id: DEFAULT_PROCESS_TYPE_ID, name: '일반', lossPct: 0 };
+};
+
+/** 외관검사 검사소 — 없거나 지운 id면 기본 검사소 → 첫 번째 검사소 (가공 유형과 같은 규칙) */
+export const findVisualInspector = (settings, inspectorId) => {
+  const list = settings?.visualInspectors || [];
+  const want = String(inspectorId || DEFAULT_VISUAL_INSPECTOR_ID);
+  return list.find(v => v.id === want)
+    || list.find(v => v.id === DEFAULT_VISUAL_INSPECTOR_ID)
+    || list[0]
+    || DEFAULT_COST_SETTINGS.visualInspectors[0];
 };
 
 /** 편직 LOSS% — 오더 전체 생지 kg 기준 */
@@ -421,6 +445,7 @@ const prepareCost = (fabric, { yarnLibrary = [], exchangeRate = DEFAULT_EXCHANGE
     effectiveGYd,
     weightPerYdKg: (effectiveGYd || 0) / 1000,
     grade: findKnitGrade(s, fabric?.knitGrade),
+    visualInspector: findVisualInspector(s, fabric?.visualInspector),
     processType,
     processLossPct: processType.lossPct,
     finishing,
@@ -446,7 +471,7 @@ const emptyTier = (qty = 0) => ({
   chem: { colors: 0, feePerColor: 0, total: 0 },
   dye: { colors: 0, perColorKg: 0, minKg: 0, minApplied: false, assumeMcq: false, billedKg: 0, total: 0, perColor: null },
   freight: { total: 0 },
-  visual: { perYd: 0, total: 0 },
+  visual: { perYd: 0, total: 0, inspectorId: '', inspectorName: '' },
   importFreight: { lines: [], total: 0 },
   running: null,
   domestic: emptyMode(),
@@ -487,7 +512,7 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
   const colors = colorQtys.length > 0 ? colorQtys.length : resolveOrderColors(s, qty, opts.colors);
   const chemTotal = colors * s.chemTest.feePerColor;
   const freightTotal = getFreightAmount(s, qty);
-  const visualTotal = s.visualInspectionPerYd * qty;
+  const visualTotal = p.visualInspector.perYd * qty; // 품목이 고른 검사소의 YD당 단가
 
   // ── 염색: 생지 kg 기준 청구. 컬러마다 따로 염색 → 한 컬러의 생지 kg가 최소 청구 kg(설정)보다 적으면 최소 kg로 청구 ──
   //   'MCQ 충족' 가정이면 컬러마다 생지 100kg 이상(= MCQ 정의)으로 보고 적용하지 않음
@@ -574,7 +599,7 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
     //  perColor: 컬러별 수량을 넣었을 때만 [{ qty, kg(생지), billedKg, minApplied }] (러닝 생지 견적)
     dye: { colors: dyeColors, perColorKg, minKg: dyeMinKg, minApplied: dyeMinApplied, assumeMcq, billedKg: dyeBilledKg, total: dyeTotal, perColor: dyePerColor },
     freight: { total: freightTotal },
-    visual: { perYd: s.visualInspectionPerYd, total: visualTotal },
+    visual: { perYd: p.visualInspector.perYd, total: visualTotal, inspectorId: p.visualInspector.id, inspectorName: p.visualInspector.name },
     // 수입 원사 운반비 (원화, 오더 총액) — 재료비에 이미 포함. 화면 표시용 내역
     importFreight: { lines: importFreightLines, total: importFreightTotal },
     // 러닝 생지 — 생지를 짤 때(생지 짠 수량) 기준 내역 (생지 짠 수량을 안 넣었으면 null). knit.total은 이 오더 몫
@@ -638,7 +663,7 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
     effectiveGYd: p.effectiveGYd, theoreticalGYd: p.theoreticalGYd,
     ydPerKg: p.weightPerYdKg > 0 ? 1 / p.weightPerYdKg : 0,
     missingYarnIds: p.missingYarnIds,
-    knitGrade: p.grade, processType: p.processType,
+    knitGrade: p.grade, processType: p.processType, visualInspector: p.visualInspector,
     processLossPct: p.processLossPct, finishingLossPct: p.finishingLossPct,
     knitKgRate: p.knitKgRate,
     hasImportFreight: p.lines.some(m => m.isImport),

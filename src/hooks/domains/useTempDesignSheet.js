@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../../constants/costing';
+import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
 import { makeInitialCostFields } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { makeTempQuoteDefaults, normalizeTempQuoteFields } from '../../utils/tempQuoteModel';
@@ -11,6 +11,7 @@ const pickCostAttrs = (ci = {}) => ({
   knitKgRate: resolveKnitKgRate(ci),
   knitKgRateTiers: Array.isArray(ci.knitKgRateTiers) ? ci.knitKgRateTiers : [],
   processType: ci.processType || DEFAULT_PROCESS_TYPE_ID,
+  visualInspector: ci.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID, // 외관검사 검사소 (2026-12-09)
   etcCosts: normalizeExtraCosts(ci.etcCosts),
 });
 

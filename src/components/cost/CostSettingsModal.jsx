@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Save, Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { num } from '../../utils/helpers';
-import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier } from '../../utils/costModel';
+import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier, findVisualInspector } from '../../utils/costModel';
 import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_IMPORT_COUNTRY_ID } from '../../constants/costing';
 import { buildNext, isBlank, checkBrackets, checkNames, nextGradeName } from './costSettingsForm';
 import { inCls, txtCls, Section, BracketEditor } from './CostSettingsParts';
@@ -15,7 +15,7 @@ const MCQ_FROM_QTY = num(Math.min(...COST_DISPLAY_TIERS.filter(t => t.group === 
 // ============================================================
 // 원가 설정 모달 — 전 품목 공통 원가 기준값 편집
 //  · 편직 정액(난이도별) / 편직 LOSS(생지 kg 구간) / 가공 LOSS(가공 유형) / 염색 최소 청구(컬러당)
-//    / 이화학 / 운임 / 외관검사 / 수입 원사 운반비(국가별 · 원사 kg 구간)
+//    / 이화학 / 운임 / 외관검사(검사소별 YD당 — 품목마다 고름, 2026-12-09) / 수입 원사 운반비(국가별 · 원사 kg 구간)
 //  · 저장값은 settings/general.costSettings (App.jsx의 saveCostSettings) → 저장 즉시 모든 품목 원가 재계산
 //  · 저장된 견적서는 단가(basePrice)를 따로 보관하므로 바뀌지 않음
 //  · 숫자 칸은 입력 중 빈칸을 허용하려고 입력값 그대로 들고 있다가 저장할 때 숫자로 바꿈
@@ -47,17 +47,21 @@ export const CostSettingsModal = ({
   const setChem = (key, value) => { setError(''); setLocal(prev => ({ ...prev, chemTest: { ...prev.chemTest, [key]: value } })); };
   const setListItem = (key, i, field, value) => { setError(''); setLocal(prev => ({ ...prev, [key]: prev[key].map((x, idx) => (idx === i ? { ...x, [field]: value } : x)) })); };
 
-  // 등급/유형 사용 현황 — 원단(품목) / 설계서·가설계서. 값이 없는 기존 품목은 기본(A·일반)으로 셈
+  // 등급/유형/검사소 사용 현황 — 원단(품목) / 설계서·가설계서. 값이 없는 기존 품목은 기본(A·일반·기본 검사소)으로 셈
+  //  검사소는 저장된 설정으로 실제 계산에 쓰는 검사소를 셈 (기본 검사소 id가 없으면 첫 줄로 계산되므로 그 줄로)
   const usage = useMemo(() => {
     const count = (list, pick) => list.reduce((m, x) => { const id = pick(x || {}); m[id] = (m[id] || 0) + 1; return m; }, {});
     const sheets = [...(designSheets || []), ...(tempDesignSheets || [])].map(s => s?.costInput || {});
     const gradeOf = x => x.knitGrade || DEFAULT_KNIT_GRADE_ID;
     const typeOf = x => x.processType || DEFAULT_PROCESS_TYPE_ID;
+    const savedSettings = resolveCostSettings(costSettings);
+    const inspOf = x => findVisualInspector(savedSettings, x.visualInspector).id;
     return {
       gradeFabric: count(savedFabrics || [], gradeOf), gradeSheet: count(sheets, gradeOf),
       typeFabric: count(savedFabrics || [], typeOf), typeSheet: count(sheets, typeOf),
+      inspFabric: count(savedFabrics || [], inspOf), inspSheet: count(sheets, inspOf),
     };
-  }, [savedFabrics, designSheets, tempDesignSheets]);
+  }, [savedFabrics, designSheets, tempDesignSheets, costSettings]);
 
   const usedBy = (kind, id) => {
     const fab = usage[`${kind}Fabric`][id] || 0;
@@ -91,9 +95,11 @@ export const CostSettingsModal = ({
       const chem = colors * s.chemTest.feePerColor;
       const freight = getFreightAmount(s, t.qty);
       const groupLabel = COST_TIER_GROUPS.find(g => g.key === t.group)?.label || '';
-      return { ...t, groupLabel, colors, chem, freight, perYd: (chem + freight) / t.qty + s.visualInspectionPerYd };
+      return { ...t, groupLabel, colors, chem, freight, perYd: (chem + freight) / t.qty + findVisualInspector(s).perYd };
     });
   }, [local]);
+  // 기본 검사소 — 검사소를 안 고른 원단이 쓰는 검사소 (⑦ '기본' 표시 · 미리보기)
+  const defaultInspector = findVisualInspector({ visualInspectors: local.visualInspectors });
 
   // ── 등급 / 유형 추가·삭제 ──
   const addGrade = () => set('knitGrades', [...local.knitGrades, { id: `g_${Date.now()}`, name: nextGradeName(local.knitGrades), fixedFee: '', desc: '' }]);
@@ -111,6 +117,15 @@ export const CostSettingsModal = ({
     if (u.total > 0) { setError(`'${t.name}' 유형은 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 ${u.sheet}개) 먼저 품목의 가공 유형을 바꿔 주세요.`); return; }
     if (local.processTypes.length <= 1) { setError('가공 유형은 최소 1개가 있어야 해요.'); return; }
     set('processTypes', local.processTypes.filter((_, idx) => idx !== i));
+  };
+  // 외관검사 검사소 — 새 검사소는 이름·금액 빈칸으로 시작
+  const addInspector = () => set('visualInspectors', [...local.visualInspectors, { id: `vi_${Date.now()}`, name: '', perYd: '' }]);
+  const removeInspector = (i) => {
+    const v = local.visualInspectors[i];
+    const u = usedBy('insp', v.id);
+    if (u.total > 0) { setError(`'${v.name}' 검사소는 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 ${u.sheet}개) 먼저 품목의 외관검사 검사소를 바꿔 주세요.`); return; }
+    if (local.visualInspectors.length <= 1) { setError('외관검사 검사소는 최소 1개가 있어야 해요.'); return; }
+    set('visualInspectors', local.visualInspectors.filter((_, idx) => idx !== i));
   };
   // 새 국가는 첫 번째 국가(중국) 구간을 복사해서 시작 → 금액만 고치면 됨
   const addCountry = () => set('importCountries', [
@@ -134,12 +149,14 @@ export const CostSettingsModal = ({
     if (local.processTypes.some(t => isBlank(t.lossPct) || !(Number(t.lossPct) >= 0 && Number(t.lossPct) <= 99))) return '가공 LOSS: LOSS%는 0~99로 입력해 주세요.';
     const countryErr = checkNames(local.importCountries, '수입 국가');
     if (countryErr) return countryErr;
+    const inspErr = checkNames(local.visualInspectors, '외관검사 검사소');
+    if (inspErr) return inspErr;
     return checkBrackets(local.knitLossBrackets, 'pct', '편직 LOSS', { maxValue: 99 })
       || (isBlank(local.dyeMinKgPerColor) || !(Number(local.dyeMinKgPerColor) >= 0) ? '염색 최소 청구: kg를 0 이상으로 입력해 주세요. (0이면 최소 청구 없음)' : null)
       || (isBlank(local.chemTest.feePerColor) || !(Number(local.chemTest.feePerColor) >= 0) ? '이화학 검사: 1컬러당 검사비를 0 이상으로 입력해 주세요.' : null)
       || checkBrackets(local.chemTest.colorBrackets, 'colors', '이화학 컬러수', { integer: true })
       || checkBrackets(local.freightBrackets, 'amount', '운임')
-      || (isBlank(local.visualInspectionPerYd) || !(Number(local.visualInspectionPerYd) >= 0) ? '외관검사: YD당 단가를 0 이상으로 입력해 주세요.' : null)
+      || (local.visualInspectors.some(v => isBlank(v.perYd) || !(Number(v.perYd) >= 0)) ? '외관검사: 검사소마다 YD당 단가를 0 이상으로 입력해 주세요.' : null)
       || local.importCountries.reduce((err, c) => err || checkBrackets(c.brackets, 'perKg', `수입 원사 운반비(${String(c.name).trim()})`), null);
   };
 
@@ -257,11 +274,32 @@ export const CostSettingsModal = ({
           </Section>
 
           {/* 7. 외관검사 */}
-          <Section no={7} title="외관검사 (YD당)" hint="모든 품목에 같은 YD당 단가로 들어가요.">
-            <div className="flex items-center gap-2">
-              <input type="number" min="0" value={local.visualInspectionPerYd} onChange={e => set('visualInspectionPerYd', e.target.value)} className={`${inCls} w-36`} />
-              <span className="text-xs text-slate-500">원 / YD</span>
+          <Section no={7} title="외관검사 (검사소별 YD당)" hint="원단 원가 표에서 원단마다 검사소를 골라요. 외관검사 비용 = 고른 검사소의 YD당 단가 × 수량. 검사소를 고르지 않은 예전 원단은 '기본' 검사소로 계산돼요.">
+            <div className="grid grid-cols-[1.4fr_1fr_64px_28px] gap-2 text-[11px] font-bold text-slate-400 px-1">
+              <div>검사소 이름</div><div className="text-right">원 / YD</div><div className="text-center">사용</div><div />
             </div>
+            {local.visualInspectors.map((v, i) => {
+              const u = usedBy('insp', v.id);
+              return (
+                <div key={v.id} className="grid grid-cols-[1.4fr_1fr_64px_28px] gap-2 items-center">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <input type="text" value={v.name} onChange={e => setListItem('visualInspectors', i, 'name', e.target.value)} className={txtCls} placeholder="예: 세화검사" />
+                    {v.id === defaultInspector.id && (
+                      <span title="검사소를 고르지 않은 원단은 이 검사소로 계산돼요" className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded">기본</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input type="number" min="0" value={v.perYd} onChange={e => setListItem('visualInspectors', i, 'perYd', e.target.value)} className={inCls} />
+                    <span className="text-xs text-slate-500">원</span>
+                  </div>
+                  <div className="text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서/가설계서 ${u.sheet}개`}>{u.fab}</div>
+                  <button type="button" onClick={() => removeInspector(i)} title={u.total > 0 ? '사용 중이라 삭제할 수 없어요' : '이 검사소 삭제'} className={`justify-self-center ${u.total > 0 ? 'text-slate-200 cursor-not-allowed' : 'text-slate-300 hover:text-red-500'}`}><Trash2 className="w-4 h-4" /></button>
+                </div>
+              );
+            })}
+            <button type="button" onClick={addInspector} className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100">
+              <Plus className="w-3.5 h-3.5" /> 검사소 추가
+            </button>
           </Section>
 
           {/* 8. 수입 원사 운반비 (국가별) */}
@@ -313,7 +351,7 @@ export const CostSettingsModal = ({
                 </React.Fragment>
               ))}
             </div>
-            <div className="text-[10px] text-slate-500 mt-1.5">YD당 합계 = (이화학 + 운임) ÷ 수량 + 외관검사</div>
+            <div className="text-[10px] text-slate-500 mt-1.5">YD당 합계 = (이화학 + 운임) ÷ 수량 + 외관검사 (기본 검사소 {String(defaultInspector.name || '').trim() || '이름 없음'} {num(defaultInspector.perYd)}원 — 원단마다 고른 검사소에 따라 달라요)</div>
           </div>
         </div>
 

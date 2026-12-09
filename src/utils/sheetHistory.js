@@ -5,8 +5,8 @@
 //  · 조직도 피더 줄 요약 / 원단 관리에서 고친 값을 설계서 이력으로 / 화면에 보일 값 글자
 // ============================================================
 
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID } from '../constants/costing';
-import { resolveKnitKgRate, normalizeExtraCosts } from './costModel';
+import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
+import { resolveKnitKgRate, normalizeExtraCosts, findVisualInspector } from './costModel';
 import { num } from './helpers';
 import { makeInitialCostFields } from './costFields';
 import { SHEET_ENUM_TEXT } from './sheetSpec';
@@ -22,6 +22,7 @@ export const defaultedCostValue = (ci, key) => {
   if (key === 'knitGrade') return c.knitGrade || DEFAULT_KNIT_GRADE_ID;
   if (key === 'knitKgRate') return resolveKnitKgRate(c);
   if (key === 'processType') return c.processType || DEFAULT_PROCESS_TYPE_ID;
+  if (key === 'visualInspector') return c.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID;
   //  저장된 설계서에 없는 칸(염가공료 · 마진 단계 등)은 화면이 채워 보여 주는 기본값 (디버깅 2026-11-30 —
   //  예전엔 그런 설계서를 열어 아무것도 안 바꾸고 저장해도 '염가공료 (비어있음) → 8800' 헛 이력 · '원가 칸이 바뀌었어요' 확인이 떴음)
   if (c[key] === undefined || c[key] === null) {
@@ -31,7 +32,14 @@ export const defaultedCostValue = (ci, key) => {
   return c[key];
 };
 // 글자로 비교하는 원가 칸 (그 밖은 숫자)
-export const TEXT_COST_KEYS = new Set(['knitGrade', 'processType']);
+export const TEXT_COST_KEYS = new Set(['knitGrade', 'processType', 'visualInspector']);
+
+/**
+ * 외관검사 검사소 → 이력에 남길 글자 = 검사소 이름 (id 'vi_…'는 읽을 수 없어서 — 2026-12-09)
+ *  지운 검사소 · 안 고른 예전 설계서는 실제로 계산에 쓰는 검사소(기본) 이름. 설계서 저장 · 원단 관리 동기화가 같이 씀
+ */
+export const inspectorHistoryText = (costSettings, ci) =>
+  findVisualInspector(costSettings, defaultedCostValue(ci, 'visualInspector')).name;
 
 // 원가 표의 목록 칸 — 이력에는 바뀌기 전 내용을 짧은 글자로 (줄 id 는 빼고 비교)
 const toList = (v) => (Array.isArray(v) ? v : []);
@@ -100,7 +108,7 @@ export const historyValueText = (key, value) => {
  *  before: 설계서(바뀌기 전) · after: 원단에서 넘어온 값을 얹은 설계서 · yarnName: (yarnId) => 이름
  *  반환: 이력 한 건 (바뀐 칸이 없으면 null)
  */
-export const fabricSyncHistoryEntry = ({ before, after, yarnName = () => '', by = '', now = new Date().toISOString() }) => {
+export const fabricSyncHistoryEntry = ({ before, after, yarnName = () => '', by = '', now = new Date().toISOString(), costSettings = null }) => {
   if (!before || !after) return null;
   const fields = {};
   const to = {};
@@ -114,6 +122,8 @@ export const fabricSyncHistoryEntry = ({ before, after, yarnName = () => '', by 
   //  편직 난이도 · kg단가 · 가공 유형은 예전 설계서의 빈 값 = 기본값으로 보고 비교 (설계서 저장과 같은 규칙)
   ['widthFull', 'widthCut', 'gsm', 'costGYd', 'dyeingFee', 'knitGrade', 'knitKgRate', 'processType', 'marginTier', 'riskMarginPct']
     .forEach(k => put(`costInput.${k}`, defaultedCostValue(before.costInput, k), defaultedCostValue(after.costInput, k), !TEXT_COST_KEYS.has(k)));
+  //  외관검사 검사소는 이름으로 비교 · 기록 (costSettings — 원가 설정의 검사소 목록)
+  put('costInput.visualInspector', inspectorHistoryText(costSettings, before.costInput), inspectorHistoryText(costSettings, after.costInput));
   //  kg단가 구간 · 후가공 · 추가비용 목록도 (예전엔 원단 관리에서 고쳐도 설계서 이력에 안 남았음)
   Object.keys(COST_LIST_SUMMARIES).forEach(k => {
     const c = costListChange(k, before.costInput?.[k], after.costInput?.[k]);

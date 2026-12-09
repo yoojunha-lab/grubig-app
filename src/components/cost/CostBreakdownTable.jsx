@@ -2,8 +2,8 @@ import React from 'react';
 import { Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../../utils/helpers';
-import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, isImportSupplier, findImportCountry } from '../../utils/costModel';
-import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, KNIT_FEE_MODE_LABEL } from '../../constants/costing';
+import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry } from '../../utils/costModel';
+import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
 
 /**
@@ -12,7 +12,7 @@ import { COST_WARNING_TITLE } from './CostWarnings';
  * · 생지 kg = 가공지 kg × (1 + 가공 LOSS%) → 편직 LOSS% = 생지 kg 구간 → 원사 kg = 생지 kg × (1 + 편직 LOSS%)
  * · 재료비 = 원사 kg × 원사 단가,  편직비 = max(난이도 정액, 생지 kg × kg단가)
  * · 염가공 = 생지 청구 kg × 원/kg (2컬러 기준 구간은 컬러당 최소 청구 kg 적용),  후가공 = 가공지 kg × 원/kg
- * · 이화학·운임 = 오더 총액 ÷ 수량,  외관검사 = YD당 (원가 설정)
+ * · 이화학·운임 = 오더 총액 ÷ 수량,  외관검사 = 고른 검사소의 YD당 단가 (검사소 목록은 원가 설정)
  * · 수입 원사 운반비 = 그 원사 kg × 수입 국가 kg 구간 단가 → 재료비에 포함 (③ 표에 적용 구간 표시)
  * · 판매마진/Brand 없음(영업/견적에서 결정). '위험 마진(%)'만 가산 → 영업 기준원가. 반올림은 최종에서만.
  *
@@ -118,6 +118,11 @@ export const CostBreakdownTable = ({
   const ptype = findProcessType(costSettings, typeId);
   const gradeKnown = grades.some(g => g.id === gradeId);
   const typeKnown = types.some(t => t.id === typeId);
+  // 외관검사 검사소 — 지운 검사소면 기본 검사소로 계산 (가공 유형과 같은 규칙)
+  const inspectors = costSettings?.visualInspectors || [];
+  const inspectorId = cost.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID;
+  const inspector = findVisualInspector(costSettings, inspectorId);
+  const inspectorKnown = inspectors.some(v => v.id === inspectorId);
   // kg단가 칸을 비우면 엔진이 기본값(예전 편직료 → 2,000원)으로 계산 → 안내·전환점도 그 단가로
   const kgRateBlank = String(baseKgRate ?? '').trim() === '';
   const effKgRate = kgRateBlank ? (Number(calc?.knitKgRate) || 0) : (Number(baseKgRate) || 0);
@@ -266,7 +271,7 @@ export const CostBreakdownTable = ({
       {/* ② 편직 · 가공 조건 (품목 속성) */}
       <div className={`${secP} border-b border-slate-200 space-y-2`}>
         <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}>② 편직 · 가공 조건</div>
-        <div className={`grid grid-cols-2 ${compact ? 'md:grid-cols-4 gap-2' : 'md:grid-cols-4 gap-3'}`}>
+        <div className={`grid grid-cols-2 ${compact ? 'md:grid-cols-5 gap-2' : 'md:grid-cols-5 gap-3'}`}>
           <div>
             <div className={subLbl}>편직 난이도</div>
             <select value={gradeId} onChange={(e) => setChoice('knitGrade', e.target.value)} className={selCls}>
@@ -290,6 +295,13 @@ export const CostBreakdownTable = ({
           <div>
             <div className={subLbl}>염가공료 (원/kg, 생지 기준)</div>
             <input type="number" value={cost.dyeingFee ?? ''} onChange={(e) => setField('dyeingFee', e.target.value)} className={inCls} placeholder="예: 8800" />
+          </div>
+          <div>
+            <div className={subLbl}>외관검사 검사소</div>
+            <select value={inspectorId} onChange={(e) => setChoice('visualInspector', e.target.value)} className={selCls}>
+              {!inspectorKnown && <option value={inspectorId}>{cost.visualInspector ? `⚠ 삭제된 검사소 → ${inspector.name}로 계산` : `기본 → ${inspector.name}`}</option>}
+              {inspectors.map(v => <option key={v.id} value={v.id}>{v.name} · {num(v.perYd)}원/yd</option>)}
+            </select>
           </div>
         </div>
 
@@ -330,7 +342,7 @@ export const CostBreakdownTable = ({
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-extrabold text-slate-600`}>품목별 추가비용 (선택, 원/yd)</span>
             <button type="button" onClick={addExtra} className={`${addBtn} text-slate-600 bg-white border-slate-300 hover:bg-slate-100`}><Plus className="w-3 h-3" /> 항목</button>
-            {!compact && <span className="text-[11px] text-slate-400">외관검사·이화학·운임은 원가 설정에서 공통으로 계산돼요</span>}
+            {!compact && <span className="text-[11px] text-slate-400">이화학·운임은 원가 설정에서 공통으로, 외관검사는 위에서 고른 검사소 단가로 계산돼요</span>}
           </div>
           {extras.map((e, i) => (
             <div key={e.id || i} className="grid grid-cols-[2fr_1.1fr_0.3fr] gap-1.5 items-center mb-1 max-w-md">
@@ -414,7 +426,10 @@ export const CostBreakdownTable = ({
             sub: (tk) => `오더 ${man(tier(tk).freight?.total)}`,
             title: (tk, t) => `오더 운임 ${num(tier(tk).freight?.total)}원 ÷ ${num(t.qty)}YD`,
           })}
-          {ValueRow({ label: '외관검사 / yd', get: (tk) => lineSum(tk, 'etc', 'visual') })}
+          {ValueRow({
+            label: `외관검사 / yd · ${inspector.name}`, get: (tk) => lineSum(tk, 'etc', 'visual'),
+            title: (tk, t) => `${tier(tk).visual?.inspectorName || '검사소'} YD당 ${num(tier(tk).visual?.perYd)}원 × ${num(t.qty)}YD = ${num(tier(tk).visual?.total)}원`,
+          })}
           {extras.length > 0 && ValueRow({ label: '추가비용 / yd', get: extraSum })}
 
           {/* 합계 */}

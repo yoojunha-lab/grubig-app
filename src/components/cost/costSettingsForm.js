@@ -1,4 +1,5 @@
 import { num } from '../../utils/helpers';
+import { findVisualInspector } from '../../utils/costModel';
 
 // ============================================================
 // 원가 설정 창 — 편집 상태 정리·검사 (순수 함수, CostSettingsModal.jsx에서 옮김 2026-10-06)
@@ -17,7 +18,9 @@ export const buildNext = (l) => ({
     colorBrackets: l.chemTest.colorBrackets.map(b => ({ max: toMax(b.max), colors: Number(b.colors) || 0 })),
   },
   freightBrackets: l.freightBrackets.map(b => ({ max: toMax(b.max), amount: Number(b.amount) || 0 })),
-  visualInspectionPerYd: Number(l.visualInspectionPerYd) || 0,
+  visualInspectors: l.visualInspectors.map(v => ({ id: v.id, name: String(v.name || '').trim(), perYd: Number(v.perYd) || 0 })),
+  // 예전 칸(검사소 하나일 때) — 기본 검사소 금액을 같이 적어 둠. 새로고침 안 한 예전 화면도 기본 검사소 금액으로 계산하게
+  visualInspectionPerYd: Number(findVisualInspector({ visualInspectors: l.visualInspectors }).perYd) || 0,
   dyeMinKgPerColor: Number(l.dyeMinKgPerColor) || 0,
   importCountries: l.importCountries.map(c => ({
     id: c.id,

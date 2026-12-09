@@ -19,6 +19,7 @@ export const FIELD_LABELS = {
   'costInput.costGYd': 'G/YD', 'costInput.knittingFee1k': '편직비1K', 'costInput.knittingFee3k': '편직비3K',
   'costInput.knittingFee5k': '편직비5K', 'costInput.dyeingFee': '염가공료',
   'costInput.knitGrade': '편직 난이도', 'costInput.knitKgRate': '편직 kg단가', 'costInput.processType': '가공 유형',
+  'costInput.visualInspector': '외관검사 검사소', // 2026-12-09 — 이력 값은 검사소 이름
   'costInput.extraFee1k': '부대비1K', 'costInput.extraFee3k': '부대비3K', 'costInput.extraFee5k': '부대비5K',
   'costInput.marginTier': '도매(Conv) 마진 단계',
   // 원가 표의 나머지 항목 (2026-10-06부터 이력에 남김 — 값은 바뀌기 전 내용을 요약한 글자)
