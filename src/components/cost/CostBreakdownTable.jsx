@@ -22,6 +22,12 @@ import { COST_WARNING_TITLE } from './CostWarnings';
  */
 const TIERS = COST_DISPLAY_TIERS;
 
+// 드롭다운에서 고른 값이 원가 설정 목록에 없을 때 맨 위에 보일 글자 — 편직 난이도 · 가공 유형 · 외관검사 검사소 같은 규칙 (2026-12-09)
+//  · 비었거나 기본 id(A · 일반 · vi_default — 새 원단이 처음 갖는 값) → '기본 → ○○' (그 줄을 지웠으면 첫 줄로 계산 — 경고 아님)
+//  · 그 밖의 지운 id → '⚠ 삭제된 ○○ → ○○로 계산'
+const missingPickText = (value, defaultId, kind, usedName) =>
+  (!value || value === defaultId) ? `기본 → ${usedName}` : `⚠ 삭제된 ${kind} → ${usedName}로 계산`;
+
 export const CostBreakdownTable = ({
   cost, yarns, calc, viewMode = 'domestic',
   yarnSelectOptions = [], yarnLibrary = [], exchangeRates = null,
@@ -124,9 +130,6 @@ export const CostBreakdownTable = ({
   const inspectorId = cost.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID;
   const inspector = findVisualInspector(costSettings, inspectorId);
   const inspectorKnown = inspectors.some(v => v.id === inspectorId);
-  //  'vi_default' = 새 원단이 처음 갖는 값('기본 검사소'). 원가 설정에서 그 줄을 지웠으면 첫 줄로 계산 → 경고가 아니라 '기본 → ○○'
-  //  (디버깅 2026-12-09 — 예전엔 새 원단마다 '⚠ 삭제된 검사소'가 떴음)
-  const inspectorIsDefaultPick = !cost.visualInspector || cost.visualInspector === DEFAULT_VISUAL_INSPECTOR_ID;
   // kg단가 칸을 비우면 엔진이 기본값(예전 편직료 → 2,000원)으로 계산 → 안내·전환점도 그 단가로
   const kgRateBlank = String(baseKgRate ?? '').trim() === '';
   const effKgRate = kgRateBlank ? (Number(calc?.knitKgRate) || 0) : (Number(baseKgRate) || 0);
@@ -281,7 +284,7 @@ export const CostBreakdownTable = ({
           <div>
             <div className={subLbl}>편직 난이도</div>
             <select value={gradeId} onChange={(e) => setChoice('knitGrade', e.target.value)} className={selCls}>
-              {!gradeKnown && <option value={gradeId}>⚠ 삭제된 등급 → {grade.name}로 계산</option>}
+              {!gradeKnown && <option value={gradeId}>{missingPickText(cost.knitGrade, DEFAULT_KNIT_GRADE_ID, '등급', grade.name)}</option>}
               {grades.map(g => <option key={g.id} value={g.id}>{g.name} · 정액 {man(g.fixedFee)}원</option>)}
             </select>
             {!compact && grade.desc && <div className="text-[10px] text-slate-400 mt-0.5 truncate">{grade.desc}</div>}
@@ -294,7 +297,7 @@ export const CostBreakdownTable = ({
           <div>
             <div className={subLbl}>가공 유형</div>
             <select value={typeId} onChange={(e) => setChoice('processType', e.target.value)} className={selCls}>
-              {!typeKnown && <option value={typeId}>⚠ 삭제된 유형 → {ptype.name}로 계산</option>}
+              {!typeKnown && <option value={typeId}>{missingPickText(cost.processType, DEFAULT_PROCESS_TYPE_ID, '유형', ptype.name)}</option>}
               {types.map(t => <option key={t.id} value={t.id}>{t.name} · LOSS {t.lossPct}%</option>)}
             </select>
           </div>
@@ -305,7 +308,7 @@ export const CostBreakdownTable = ({
           <div>
             <div className={subLbl}>외관검사 검사소</div>
             <select value={inspectorId} onChange={(e) => setChoice('visualInspector', e.target.value)} className={selCls}>
-              {!inspectorKnown && <option value={inspectorId}>{inspectorIsDefaultPick ? `기본 → ${inspector.name}` : `⚠ 삭제된 검사소 → ${inspector.name}로 계산`}</option>}
+              {!inspectorKnown && <option value={inspectorId}>{missingPickText(cost.visualInspector, DEFAULT_VISUAL_INSPECTOR_ID, '검사소', inspector.name)}</option>}
               {inspectors.map(v => <option key={v.id} value={v.id}>{v.name} · {num(v.perYd)}원/yd</option>)}
             </select>
           </div>

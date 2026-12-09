@@ -21,6 +21,12 @@ export const Section = ({ no, title, hint, children }) => (
   </section>
 );
 
+// '기본' 표시 — 값을 고르지 않은 원단(예전 원단 · 새 원단)이 실제로 계산에 쓰는 줄
+//  편직 난이도 · 가공 유형 · 외관검사 검사소가 같은 모양 (2026-12-09)
+export const DefaultBadge = ({ title }) => (
+  <span title={title} className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded">기본</span>
+);
+
 // 구간 편집 표 — 마지막 줄은 항상 '직전 경계 초과' (경계값 없음)
 //  · strict: 'N 미만' / 마지막 '직전 경계 이상' 으로 표시 (수입 원사 운반비 — 계산도 pickBracket strict)
 //  · allLabel: 경계 줄이 하나도 없을 때 마지막 줄 문구

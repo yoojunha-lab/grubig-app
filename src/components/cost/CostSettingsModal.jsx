@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { X, Save, Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { num } from '../../utils/helpers';
-import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier, findVisualInspector } from '../../utils/costModel';
-import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_IMPORT_COUNTRY_ID } from '../../constants/costing';
+import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier, findKnitGrade, findProcessType, findVisualInspector } from '../../utils/costModel';
+import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_IMPORT_COUNTRY_ID } from '../../constants/costing';
 import { buildNext, isBlank, checkBrackets, checkNames, nextGradeName } from './costSettingsForm';
-import { inCls, txtCls, Section, BracketEditor } from './CostSettingsParts';
+import { inCls, txtCls, Section, BracketEditor, DefaultBadge } from './CostSettingsParts';
 
 // ④ 염색 최소 청구 안내에 넣는 원가 표 구간 — 구간에서 바로 만듦 (구간이 바뀌어도 글자가 어긋나지 않게 — 2026-10-21 800 → 700YD)
 const SMALL_TIER_QTYS = COST_DISPLAY_TIERS.filter(t => t.group === 'small').map(t => num(t.qty)).join('·');
@@ -48,13 +48,15 @@ export const CostSettingsModal = ({
   const setListItem = (key, i, field, value) => { setError(''); setLocal(prev => ({ ...prev, [key]: prev[key].map((x, idx) => (idx === i ? { ...x, [field]: value } : x)) })); };
 
   // 등급/유형/검사소 사용 현황 — 원단(품목) / 설계서·가설계서. 값이 없는 기존 품목은 기본(A·일반·기본 검사소)으로 셈
-  //  검사소는 저장된 설정으로 실제 계산에 쓰는 검사소를 셈 (기본 검사소 id가 없으면 첫 줄로 계산되므로 그 줄로)
+  //  셋 다 저장된 설정으로 '실제 계산에 쓰는 줄'을 셈 — 기본 줄(A · 일반 · 기본 검사소)을 지웠으면 값이 없는 품목은
+  //  첫 줄로 계산되므로 그 줄로 (디버깅 2026-12-09 — 예전 난이도·유형은 지운 'A'·'일반'으로 세서, 실제로 쓰는 첫 줄이
+  //  '사용 0'이 되어 지울 수 있었고, 지우면 그 품목들 원가가 말없이 바뀌었음)
   const usage = useMemo(() => {
     const count = (list, pick) => list.reduce((m, x) => { const id = pick(x || {}); m[id] = (m[id] || 0) + 1; return m; }, {});
     const sheets = [...(designSheets || []), ...(tempDesignSheets || [])].map(s => s?.costInput || {});
-    const gradeOf = x => x.knitGrade || DEFAULT_KNIT_GRADE_ID;
-    const typeOf = x => x.processType || DEFAULT_PROCESS_TYPE_ID;
     const savedSettings = resolveCostSettings(costSettings);
+    const gradeOf = x => findKnitGrade(savedSettings, x.knitGrade).id;
+    const typeOf = x => findProcessType(savedSettings, x.processType).id;
     const inspOf = x => findVisualInspector(savedSettings, x.visualInspector).id;
     return {
       gradeFabric: count(savedFabrics || [], gradeOf), gradeSheet: count(sheets, gradeOf),
@@ -98,7 +100,9 @@ export const CostSettingsModal = ({
       return { ...t, groupLabel, colors, chem, freight, perYd: (chem + freight) / t.qty + findVisualInspector(s).perYd };
     });
   }, [local]);
-  // 기본 검사소 — 검사소를 안 고른 원단이 쓰는 검사소 (⑦ '기본' 표시 · 미리보기)
+  // '기본' 줄 — 값을 안 고른 원단이 쓰는 등급 · 유형 · 검사소 (① · ③ · ⑦ '기본' 표시, ⑦은 미리보기에도)
+  const defaultGrade = findKnitGrade({ knitGrades: local.knitGrades });
+  const defaultType = findProcessType({ processTypes: local.processTypes });
   const defaultInspector = findVisualInspector({ visualInspectors: local.visualInspectors });
 
   // ── 등급 / 유형 추가·삭제 ──
@@ -204,7 +208,12 @@ export const CostSettingsModal = ({
               const u = usedBy('grade', g.id);
               return (
                 <div key={g.id} className="grid grid-cols-[80px_1fr_28px] sm:grid-cols-[80px_1fr_1.4fr_64px_28px] gap-2 items-center">
-                  <input type="text" value={g.name} onChange={e => setListItem('knitGrades', i, 'name', e.target.value)} className={`${txtCls} text-center font-bold`} placeholder="등급" />
+                  <div className="min-w-0">
+                    <input type="text" value={g.name} onChange={e => setListItem('knitGrades', i, 'name', e.target.value)} className={`${txtCls} text-center font-bold`} placeholder="등급" />
+                    {g.id === defaultGrade.id && (
+                      <div className="flex justify-center mt-0.5"><DefaultBadge title="편직 난이도를 고르지 않은 원단은 이 등급으로 계산돼요" /></div>
+                    )}
+                  </div>
                   <div>
                     <input type="number" min="0" value={g.fixedFee} onChange={e => setListItem('knitGrades', i, 'fixedFee', e.target.value)} className={inCls} />
                     <div className="text-[10px] text-slate-400 text-right mt-0.5">{num(g.fixedFee)}원</div>
@@ -234,7 +243,10 @@ export const CostSettingsModal = ({
               const u = usedBy('type', t.id);
               return (
                 <div key={t.id} className="grid grid-cols-[1.4fr_1fr_64px_28px] gap-2 items-center">
-                  <input type="text" value={t.name} onChange={e => setListItem('processTypes', i, 'name', e.target.value)} className={txtCls} placeholder="예: 스판기모" />
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <input type="text" value={t.name} onChange={e => setListItem('processTypes', i, 'name', e.target.value)} className={txtCls} placeholder="예: 스판기모" />
+                    {t.id === defaultType.id && <DefaultBadge title="가공 유형을 고르지 않은 원단은 이 유형으로 계산돼요" />}
+                  </div>
                   <div className="flex items-center gap-1.5">
                     <input type="number" min="0" max="99" value={t.lossPct} onChange={e => setListItem('processTypes', i, 'lossPct', e.target.value)} className={inCls} />
                     <span className="text-xs text-slate-500">%</span>
@@ -284,9 +296,7 @@ export const CostSettingsModal = ({
                 <div key={v.id} className="grid grid-cols-[1.4fr_1fr_64px_28px] gap-2 items-center">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <input type="text" value={v.name} onChange={e => setListItem('visualInspectors', i, 'name', e.target.value)} className={txtCls} placeholder="예: 세화검사" />
-                    {v.id === defaultInspector.id && (
-                      <span title="검사소를 고르지 않은 원단은 이 검사소로 계산돼요" className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded">기본</span>
-                    )}
+                    {v.id === defaultInspector.id && <DefaultBadge title="검사소를 고르지 않은 원단은 이 검사소로 계산돼요" />}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <input type="number" min="0" value={v.perYd} onChange={e => setListItem('visualInspectors', i, 'perYd', e.target.value)} className={inCls} />
