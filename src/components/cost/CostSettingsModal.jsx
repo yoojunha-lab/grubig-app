@@ -4,9 +4,9 @@ import { X, Save, Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { num } from '../../utils/helpers';
 import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier, findKnitGrade, findProcessType, findVisualInspector } from '../../utils/costModel';
-import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_IMPORT_COUNTRY_ID } from '../../constants/costing';
-import { buildNext, isBlank, checkBrackets, checkNames, nextGradeName } from './costSettingsForm';
-import { inCls, txtCls, Section, BracketEditor, DefaultBadge } from './CostSettingsParts';
+import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_IMPORT_COUNTRY_ID, SMALL_LOT_BASE_QTY } from '../../constants/costing';
+import { buildNext, isBlank, checkBrackets, checkBreaks, checkNames, nextGradeName } from './costSettingsForm';
+import { inCls, txtCls, Section, BracketEditor, BreakListEditor, DefaultBadge } from './CostSettingsParts';
 
 // ④ 염색 최소 청구 안내에 넣는 원가 표 구간 — 구간에서 바로 만듦 (구간이 바뀌어도 글자가 어긋나지 않게 — 2026-10-21 800 → 700YD)
 const SMALL_TIER_QTYS = COST_DISPLAY_TIERS.filter(t => t.group === 'small').map(t => num(t.qty)).join('·');
@@ -16,6 +16,7 @@ const MCQ_FROM_QTY = num(Math.min(...COST_DISPLAY_TIERS.filter(t => t.group === 
 // 원가 설정 모달 — 전 품목 공통 원가 기준값 편집
 //  · 편직 정액(난이도별) / 편직 LOSS(생지 kg 구간) / 가공 LOSS(가공 유형) / 염색 최소 청구(컬러당)
 //    / 이화학 / 운임 / 외관검사(검사소별 YD당 — 품목마다 고름, 2026-12-09) / 수입 원사 운반비(국가별 · 원사 kg 구간)
+//    / 소량 견적 (MOQ·MCQ 서차지 경계 · 소량 최소 · 올림 단위 — 2026-12-13)
 //  · 저장값은 settings/general.costSettings (App.jsx의 saveCostSettings) → 저장 즉시 모든 품목 원가 재계산
 //  · 저장된 견적서는 단가(basePrice)를 따로 보관하므로 바뀌지 않음
 //  · 숫자 칸은 입력 중 빈칸을 허용하려고 입력값 그대로 들고 있다가 저장할 때 숫자로 바꿈
@@ -45,6 +46,7 @@ export const CostSettingsModal = ({
 
   const set = (key, value) => { setError(''); setLocal(prev => ({ ...prev, [key]: value })); };
   const setChem = (key, value) => { setError(''); setLocal(prev => ({ ...prev, chemTest: { ...prev.chemTest, [key]: value } })); };
+  const setSmall = (key, value) => { setError(''); setLocal(prev => ({ ...prev, smallLot: { ...prev.smallLot, [key]: value } })); };
   const setListItem = (key, i, field, value) => { setError(''); setLocal(prev => ({ ...prev, [key]: prev[key].map((x, idx) => (idx === i ? { ...x, [field]: value } : x)) })); };
 
   // 등급/유형/검사소 사용 현황 — 원단(품목) / 설계서·가설계서. 값이 없는 기존 품목은 기본(A·일반·기본 검사소)으로 셈
@@ -161,7 +163,11 @@ export const CostSettingsModal = ({
       || checkBrackets(local.chemTest.colorBrackets, 'colors', '이화학 컬러수', { integer: true })
       || checkBrackets(local.freightBrackets, 'amount', '운임')
       || (local.visualInspectors.some(v => isBlank(v.perYd) || !(Number(v.perYd) >= 0)) ? '외관검사: 검사소마다 YD당 단가를 0 이상으로 입력해 주세요.' : null)
-      || local.importCountries.reduce((err, c) => err || checkBrackets(c.brackets, 'perKg', `수입 원사 운반비(${String(c.name).trim()})`), null);
+      || local.importCountries.reduce((err, c) => err || checkBrackets(c.brackets, 'perKg', `수입 원사 운반비(${String(c.name).trim()})`), null)
+      || checkBreaks(local.smallLot.moqBreaks, '소량 견적 MOQ 경계', { below: SMALL_LOT_BASE_QTY })
+      || checkBreaks(local.smallLot.mcqBreaks, '소량 견적 MCQ 경계')
+      || (['minTotalYd', 'minColorYd'].some(k => isBlank(local.smallLot[k]) || !Number.isInteger(Number(local.smallLot[k])) || Number(local.smallLot[k]) < 0) ? '소량 견적: 소량 최소는 0 이상 정수로 넣어 주세요.' : null)
+      || (['roundKrw', 'roundUsd'].some(k => !(Number(local.smallLot[k]) > 0)) ? '소량 견적: 서차지 올림 단위는 0보다 크게 넣어 주세요.' : null);
   };
 
   const handleSave = async () => {
@@ -262,7 +268,7 @@ export const CostSettingsModal = ({
           </Section>
 
           {/* 4. 염색 최소 청구 (컬러당) */}
-          <Section no={4} title="염색 최소 청구 (컬러당)" hint={`염색은 컬러마다 따로 하므로, 한 컬러를 이 kg보다 적게 염색해도 이 kg로 청구돼요. 기준은 염가공료와 같은 생지 kg (MCQ와 같은 기준). 원가 표의 2컬러 기준 구간(${SMALL_TIER_QTYS}YD)에 적용되고, MCQ 충족 기준 구간(${MCQ_FROM_QTY}YD 이상)은 적용하지 않아요.`}>
+          <Section no={4} title="염색 최소 청구 (컬러당)" hint={`염색은 컬러마다 따로 하므로, 한 컬러의 완성(가공지) kg가 이 kg보다 적으면 모자란 kg만큼 더 청구돼요 (염가공비 자체는 생지 kg 그대로). 원가 표의 2컬러 기준 구간(${SMALL_TIER_QTYS}YD)·별도 견적·소량 견적의 MCQ 서차지에 쓰이고, MCQ 충족 기준 구간(${MCQ_FROM_QTY}YD 이상)은 적용하지 않아요.`}>
             <div className="flex items-center gap-2 flex-wrap">
               <input type="number" min="0" value={local.dyeMinKgPerColor} onChange={e => set('dyeMinKgPerColor', e.target.value)} className={`${inCls} w-36`} />
               <span className="text-xs text-slate-500">kg / 컬러 (0이면 최소 청구 없음)</span>
@@ -281,7 +287,7 @@ export const CostSettingsModal = ({
           </Section>
 
           {/* 6. 운임 */}
-          <Section no={6} title="운임 (오더당 총액)" hint="오더 수량이 속한 구간의 금액을 오더 운임으로 보고, 원가에는 운임 ÷ 수량이 YD당으로 들어가요.">
+          <Section no={6} title="운임 (오더당 총액)" hint="구간 경계마다 오더 운임을 적고, 경계 사이 수량은 앞뒤 금액을 직선으로 이어 붙여 계산해요 (예: 500YD 30만원 · 1,000YD 50만원이면 700YD 38만원). 첫 경계 이하는 첫 금액. 원가에는 운임 ÷ 수량이 YD당으로 들어가요.">
             <BracketEditor rows={local.freightBrackets} valueKey="amount" unit="YD" valueUnit="원" money onChange={v => set('freightBrackets', v)} />
           </Section>
 
@@ -340,6 +346,32 @@ export const CostSettingsModal = ({
               <p className="text-[10px] text-slate-400">새 국가는 첫 번째 국가 구간을 복사해서 시작해요. 수입 국가를 비워 둔 원사는 중국 기준으로 계산돼요.</p>
             </Section>
           </div>
+
+          {/* 9. 소량 견적 (MOQ·MCQ 서차지 — 2026-12-13) */}
+          <Section no={9} title="소량 견적 (MOQ·MCQ 서차지)" hint={`새 수출 견적서는 기본 단가(${num(SMALL_LOT_BASE_QTY)}YD 원가 — 원단 MOQ ~ 1,999YD)에 소량이면 서차지를 더해요. MOQ 서차지 = 총수량이 적어 YD당 더 드는 편직 정액·편직 LOSS·운임, MCQ 서차지 = 컬러당 수량이 적어 더 내는 염색 최소 청구(④). 원단 MOQ·MCQ는 아래 경계 중 서차지가 올림 단위보다 작아지는 첫 경계로 자동으로 정해져요 (MOQ는 편직 쪽 — 생지 로트로 판단).`}>
+            <div className="grid sm:grid-cols-[120px_1fr] gap-x-3 gap-y-2.5 items-center">
+              <div className="text-sm font-bold text-slate-600">MOQ 경계</div>
+              <BreakListEditor values={local.smallLot.moqBreaks} unit="YD" suffix={` · ${num(SMALL_LOT_BASE_QTY)}YD는 기본 단가 (고정)`} onChange={v => setSmall('moqBreaks', v)} />
+              <div className="text-sm font-bold text-slate-600">MCQ 경계</div>
+              <BreakListEditor values={local.smallLot.mcqBreaks} unit="YD / 컬러" suffix=" · 마지막이 가장 큰 MCQ" onChange={v => setSmall('mcqBreaks', v)} />
+              <div className="text-sm font-bold text-slate-600">소량 최소</div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-slate-500">총</span>
+                <input type="number" min="0" value={local.smallLot.minTotalYd} onChange={e => setSmall('minTotalYd', e.target.value)} className={`${inCls} w-24`} />
+                <span className="text-xs text-slate-500">YD · 컬러당</span>
+                <input type="number" min="0" value={local.smallLot.minColorYd} onChange={e => setSmall('minColorYd', e.target.value)} className={`${inCls} w-24`} />
+                <span className="text-xs text-slate-500">YD (이보다 적으면 견적서는 'Upon request', 소량 견적은 경고만)</span>
+              </div>
+              <div className="text-sm font-bold text-slate-600">서차지 올림 단위</div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-slate-500">수출 $</span>
+                <input type="number" min="0" step="0.01" value={local.smallLot.roundUsd} onChange={e => setSmall('roundUsd', e.target.value)} className={`${inCls} w-24`} />
+                <span className="text-xs text-slate-500">· 내수 ₩</span>
+                <input type="number" min="0" value={local.smallLot.roundKrw} onChange={e => setSmall('roundKrw', e.target.value)} className={`${inCls} w-24`} />
+                <span className="text-xs text-slate-500">(이보다 작은 서차지는 받지 않아요 '–')</span>
+              </div>
+            </div>
+          </Section>
 
           {/* 미리보기 */}
           <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-3">

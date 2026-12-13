@@ -22,6 +22,15 @@ export const buildNext = (l) => ({
   // 예전 칸(검사소 하나일 때) — 기본 검사소 금액을 같이 적어 둠. 새로고침 안 한 예전 화면도 기본 검사소 금액으로 계산하게
   visualInspectionPerYd: Number(findVisualInspector({ visualInspectors: l.visualInspectors }).perYd) || 0,
   dyeMinKgPerColor: Number(l.dyeMinKgPerColor) || 0,
+  // ⑨ 소량 견적 (MOQ·MCQ 서차지 — 2026-12-13). 경계는 저장 전에 checkBreaks로 검사 (오름차순 정수)
+  smallLot: {
+    moqBreaks: (l.smallLot?.moqBreaks || []).map(v => Math.round(Number(v) || 0)),
+    mcqBreaks: (l.smallLot?.mcqBreaks || []).map(v => Math.round(Number(v) || 0)),
+    minTotalYd: Math.round(Number(l.smallLot?.minTotalYd) || 0),
+    minColorYd: Math.round(Number(l.smallLot?.minColorYd) || 0),
+    roundKrw: Number(l.smallLot?.roundKrw) || 0,
+    roundUsd: Number(l.smallLot?.roundUsd) || 0,
+  },
   importCountries: l.importCountries.map(c => ({
     id: c.id,
     name: String(c.name || '').trim(),
@@ -45,6 +54,19 @@ export const checkBrackets = (rows, valueKey, label, { maxValue = Infinity, inte
       return `${label}: 값은 0${maxValue !== Infinity ? `~${maxValue}` : ' 이상'}으로 입력해 주세요.`;
     }
     if (integer && !Number.isInteger(v)) return `${label}: 정수로 입력해 주세요.`;
+  }
+  return null;
+};
+
+// 경계 수량 목록 검사 (⑨ 소량 견적): 1개 이상, 0보다 큰 정수, 오른쪽으로 갈수록 커짐, below 보다 작음
+export const checkBreaks = (list, label, { below = Infinity } = {}) => {
+  const rows = Array.isArray(list) ? list : [];
+  if (rows.length === 0) return `${label}: 경계를 1개 이상 넣어 주세요.`;
+  for (let i = 0; i < rows.length; i++) {
+    const v = Number(rows[i]);
+    if (isBlank(rows[i]) || !Number.isInteger(v) || v <= 0) return `${label}: 경계는 0보다 큰 정수로 넣어 주세요.`;
+    if (v >= below) return `${label}: 경계는 ${num(below)}보다 작아야 해요. (${num(below)}YD는 기본 단가 수량으로 고정)`;
+    if (i > 0 && !(v > Number(rows[i - 1]))) return `${label}: 경계는 오른쪽으로 갈수록 커져야 해요. (${num(rows[i - 1])} 다음에 ${num(v)})`;
   }
   return null;
 };

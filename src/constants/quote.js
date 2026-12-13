@@ -23,6 +23,22 @@ export const QUOTE_TIERS = [
 
 export const QUOTE_TIER_KEYS = QUOTE_TIERS.map(t => t.key);
 
+// ■ 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E)
+//   · 'tiers' 구간 방식: 위 6구간 단가 (예전 견적 · 내수 견적 — quote.priceModel 이 없으면 이 방식)
+//   · 'moq'   소량 견적 방식(MOQ·MCQ 서차지): 단가 = 기본(1,000YD 원가 — 원단 MOQ ~ 1,999YD) · 2,000 · 3,000 · 5,000YD,
+//             소량은 구간 단가 대신 서차지 (총수량 MOQ 서차지 + 컬러당 MCQ 서차지 — utils/surchargeModel.js). 새 수출 견적의 기본
+export const PRICE_MODEL_TIERS = 'tiers';
+export const PRICE_MODEL_MOQ = 'moq';
+
+// 소량 견적 방식의 단가 구간 — 1k/3k/5k 는 6구간과 같은 키·기본값, 2k 만 새로 (YD당 정액 900원 — 1,000원과 800원 사이)
+//  1k 는 견적서에서 '기본 단가 (MOQ ~ 1,999YD)'로 보임 (quoteModel.tierUnitLabel)
+export const MOQ_EXTRA_TIERS = [
+  { key: '2k', costKey: null, label: '2,000 YD', qty: 2000, group: 'mcq', assumeMcq: true, defaultRate: 20, defaultAddKrw: 900 },
+];
+export const MOQ_QUOTE_TIERS = [...QUOTE_TIERS.filter(t => ['1k', '3k', '5k'].includes(t.key)), ...MOQ_EXTRA_TIERS]
+  .sort((a, b) => a.qty - b.qty);
+export const MOQ_BASE_TIER_KEY = '1k';
+
 // ■ 지금은 쓰지 않는 예전 구간 (대표님 결정 2026-10-21 — 800YD → 700YD)
 //   · 예전 견적(800YD로 만든 견적)은 바이어에게 보낸 그대로 보존: 견적 목록·PDF·엑셀·수정 화면 모두 800YD 그대로
 //   · 그 견적을 [현재 원가로 다시 계산]·시장 구분 전환·복제(다시 계산)하면 그때 replacedBy 구간(700YD)으로 바뀜

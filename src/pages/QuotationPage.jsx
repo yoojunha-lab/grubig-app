@@ -654,8 +654,10 @@ export const QuotationPage = ({
                       {row.dye?.minApplied && (
                         <div className="text-[9px] font-bold text-rose-600 mt-0.5"
                           title={Array.isArray(row.dye.perColorKgs)
-                            ? `컬러별 생지 ${row.dye.perColorKgs.map(kg => num(kg)).join(' / ')}kg — ${num(row.dye.minKg)}kg 미만인 컬러는 ${num(row.dye.minKg)}kg로 청구 (염색 최소 청구)`
-                            : `컬러당 생지 ${num(row.dye.perColorKg)}kg → ${num(row.dye.minKg)}kg로 청구 (염색 최소 청구)`}>
+                            ? `컬러별 생지 ${row.dye.perColorKgs.map(kg => num(kg)).join(' / ')}kg — 완성 kg가 ${num(row.dye.minKg)}kg보다 적은 컬러는 모자란 kg만큼 더 청구 (염색 최소 청구)`
+                            : row.dye.perColorFinishedKg !== undefined
+                              ? `컬러당 완성 ${num(row.dye.perColorFinishedKg)}kg — ${num(row.dye.minKg)}kg보다 적어 모자란 kg만큼 더 청구 (염색 최소 청구)`
+                              : `컬러당 생지 ${num(row.dye.perColorKg)}kg → ${num(row.dye.minKg)}kg로 청구 (염색 최소 청구)`}>
                           염색 최소 청구 포함
                         </div>
                       )}

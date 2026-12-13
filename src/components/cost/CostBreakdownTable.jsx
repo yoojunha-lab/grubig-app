@@ -11,7 +11,7 @@ import { COST_WARNING_TITLE } from './CostWarnings';
  * 원단 계산기 / 설계서 / 가설계서 공유. 계산식은 utils/costModel.js (docs/costing-model.md):
  * · 생지 kg = 가공지 kg × (1 + 가공 LOSS%) → 편직 LOSS% = 생지 kg 구간 → 원사 kg = 생지 kg × (1 + 편직 LOSS%)
  * · 재료비 = 원사 kg × 원사 단가,  편직비 = max(난이도 정액, 생지 kg × kg단가)
- * · 염가공 = 생지 청구 kg × 원/kg (2컬러 기준 구간은 컬러당 최소 청구 kg 적용),
+ * · 염가공 = 생지 청구 kg × 원/kg (2컬러 기준 구간은 컬러당 완성 kg가 최소 청구 kg보다 적으면 모자란 kg 더 청구),
  *   후가공 = 줄마다 단위를 고름 — 원/kg: 가공지 kg × 단가 / 원/yd: 수량 × 단가 (단위 없는 예전 줄은 kg)
  * · 이화학·운임 = 오더 총액 ÷ 수량,  외관검사 = 고른 검사소의 YD당 단가 (검사소 목록은 원가 설정)
  * · 수입 원사 운반비 = 그 원사 kg × 수입 국가 kg 구간 단가 → 재료비에 포함 (③ 표에 적용 구간 표시)
@@ -415,18 +415,18 @@ export const CostBreakdownTable = ({
           })}
           {ValueRow({
             label: '염가공비 / yd', get: (tk) => lineSum(tk, 'proc', 'dye'), accent: true,
-            // 2컬러 기준 구간에서 컬러당 kg가 최소 청구 kg보다 적으면 '컬러당 49→100kg 청구'
+            // 2컬러 기준 구간에서 컬러당 완성 kg가 최소 청구 kg보다 적으면 '컬러당 +57kg 청구' (모자란 kg — 2026-12-13)
             sub: (tk) => {
               const d = tier(tk).dye || {};
-              return d.minApplied ? `컬러당 ${num(d.perColorKg)}→${num(d.minKg)}kg 청구` : '';
+              return d.minApplied ? `컬러당 +${num((d.shortKg || 0) / (d.colors || 1))}kg 청구` : '';
             },
             title: (tk, t) => {
               const d = tier(tk).dye || {};
               const fee = num(cost.dyeingFee);
-              if (d.minApplied) return `${d.colors}컬러 × 컬러당 생지 ${num(d.perColorKg)}kg → 최소 ${num(d.minKg)}kg로 청구 = ${num(d.billedKg)}kg × ${fee}원 = ${num(d.total)}원 ÷ ${num(t.qty)}YD`;
+              if (d.minApplied) return `${d.colors}컬러 × 컬러당 완성 ${num(d.perColorFinishedKg)}kg — 최소 ${num(d.minKg)}kg보다 ${num((d.shortKg || 0) / (d.colors || 1))}kg 모자라 더 청구\n생지 ${num(tier(tk).kg?.greige)}kg + ${num(d.shortKg)}kg = ${num(d.billedKg)}kg × ${fee}원 = ${num(d.total)}원 ÷ ${num(t.qty)}YD`;
               const why = d.assumeMcq ? 'MCQ 충족 기준 — 최소 청구 없음'
                 : !(Number(d.minKg) > 0) ? '염색 최소 청구 없음 (원가 설정 0kg)'
-                : `컬러당 생지 ${num(d.perColorKg)}kg라 최소 ${num(d.minKg)}kg 이상`;
+                : `컬러당 완성 ${num(d.perColorFinishedKg)}kg라 최소 ${num(d.minKg)}kg 이상`;
               return `생지 ${num(d.billedKg)}kg × ${fee}원 = ${num(d.total)}원 ÷ ${num(t.qty)}YD (${why})`;
             },
           })}
@@ -469,7 +469,7 @@ export const CostBreakdownTable = ({
         {!compact && (
           <div className="text-[10px] text-slate-400 mt-1 space-y-0.5">
             <div>
-              <b className="text-amber-700">2컬러 기준</b> ({smallQtys.join('·')}YD): 2컬러로 나눠 염색한다고 보고, {Number(dyeMinKg) > 0 ? `컬러당 생지 ${num(dyeMinKg)}kg 미만이면 ${num(dyeMinKg)}kg로 청구해요` : '염색 최소 청구는 없어요 (원가 설정 0kg)'}. 이화학도 2컬러.
+              <b className="text-amber-700">2컬러 기준</b> ({smallQtys.join('·')}YD): 2컬러로 나눠 염색한다고 보고, {Number(dyeMinKg) > 0 ? `컬러당 완성 kg가 ${num(dyeMinKg)}kg보다 적으면 모자란 kg만큼 더 청구해요` : '염색 최소 청구는 없어요 (원가 설정 0kg)'}. 이화학도 2컬러.
               {' '}<b className="text-blue-700">MCQ 충족 기준</b> ({num(mcqFromQty)}YD 이상): 컬러마다 MCQ를 맞췄다고 보고 염색 최소 청구가 없어요.
             </div>
             <div>편직비·이화학·운임은 오더 총액을 수량으로 나눈 값이에요. 칸에 마우스를 올리면 계산 과정이 보여요.</div>

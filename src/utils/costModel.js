@@ -14,10 +14,12 @@
 //                  + 수입 원사 운반비 = 그 원사 kg(원사 kg × 혼용률) × 수입 국가 kg 구간의 kg당 금액 (설정)
 //   6) 편직비     = max(난이도 정액, 생지 kg × kg단가)   ← 택시 기본요금 방식
 //   7) 염가공비   = 청구 kg × 염가공료 — 생지 kg 기준 (염색소에 들어가는 원단. 대표님 지정: 보수적으로 생지).
-//                  컬러마다 따로 염색 → 컬러당 생지 kg가 최소 청구 kg(설정, 기본 100kg) 미만이면 최소 kg로 청구.
-//                  'MCQ 충족' 가정이면 최소 청구 없음 (청구 kg = 생지 kg). MCQ(생지 100kg 기준)와 같은 기준.
+//                  컬러마다 따로 염색 → 컬러당 완성(가공지) kg가 최소 청구 kg(설정, 기본 100kg)보다 적으면
+//                  모자란 kg만큼 더 청구: 청구 kg = 생지 kg + max(0, 최소 kg − 완성 kg) (대표님 결정 2026-12-13 — dyeBillOf).
+//                  'MCQ 충족' 가정이면 최소 청구 없음 (청구 kg = 생지 kg).
 //                  후가공비 = 줄마다 단위를 고름 — 원/kg: 가공지 kg × 단가 / 원/yd: 수량 × 단가 (단위 없는 예전 줄은 kg, 2026-12-09)
-//   8) 이화학     = 컬러수 × 1컬러당 검사비 (컬러수 = 구간 가정, 없으면 수량 구간),  운임 = 수량 구간 금액(오더당),
+//   8) 이화학     = 컬러수 × 1컬러당 검사비 (컬러수 = 구간 가정, 없으면 수량 구간),
+//                  운임 = 오더당 금액 — 수량 구간 경계 사이는 직선으로 이어 붙임 (2026-12-13 — getFreightAmount),
 //                  외관검사 = 품목이 고른 검사소의 YD당 단가 × 수량 (검사소 목록은 설정, 2026-12-09)
 //   9) 품목별 추가비용 = YD당 금액 × 수량
 //   → 순원가/YD = 합계 ÷ 수량,  영업 기준원가 = 순원가 × (1 + 위험마진%)  (반올림은 마지막에만)
@@ -39,8 +41,9 @@ import { calculateGYd, smartRound, num, DEFAULT_EXCHANGE_RATE, rateForMarket } f
 import {
   DEFAULT_COST_SETTINGS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_KNIT_KG_RATE,
   DEFAULT_IMPORT_COUNTRY_ID, DEFAULT_VISUAL_INSPECTOR_ID, COST_DISPLAY_TIERS, LEGACY_ETC_IDS, LEGACY_ETC_NAMES,
-  FINISHING_UNITS, DEFAULT_FINISHING_UNIT,
+  FINISHING_UNITS, DEFAULT_FINISHING_UNIT, SMALL_LOT_BASE_QTY,
 } from '../constants/costing';
+import { buildSmallLotCosts } from './surchargeModel';
 
 const toNum = (v, fallback = 0) => {
   const n = Number(v);
@@ -84,6 +87,34 @@ export const normalizeBrackets = (list, valueKey, { maxValue = Infinity, integer
 
 // 같은 id 중복 제거 (앞의 것 유지)
 const uniqById = (list) => list.filter((x, i, arr) => arr.findIndex(y => y.id === x.id) === i);
+
+/**
+ * 소량 견적(MOQ·MCQ) 설정 정리 — 빈 칸·이상한 값은 기본값 (2026-12-13)
+ *  · 경계: 0보다 큰 정수, 오름차순·중복 제거. MOQ 경계는 기본 단가 수량(1,000YD)보다 작은 것만. 하나도 없으면 기본 경계
+ *  · 소량 최소: 0 이상 정수 · 올림 단위: 0보다 큰 값 (아니면 기본값)
+ */
+export const normalizeSmallLot = (raw) => {
+  const d = DEFAULT_COST_SETTINGS.smallLot;
+  const r = (raw && typeof raw === 'object') ? raw : {};
+  const breaks = (list, fallback, max = Infinity) => {
+    const out = (Array.isArray(list) ? list : [])
+      .map(v => Math.round(toNum(v)))
+      .filter(v => v > 0 && v < max)
+      .sort((a, b) => a - b)
+      .filter((v, i, arr) => i === 0 || v !== arr[i - 1]);
+    return out.length ? out : [...fallback];
+  };
+  const count = (v, fallback) => (isBlank(v) || !(toNum(v, -1) >= 0) ? fallback : Math.round(toNum(v)));
+  const unit = (v, fallback) => (toNum(v) > 0 ? toNum(v) : fallback);
+  return {
+    moqBreaks: breaks(r.moqBreaks, d.moqBreaks, SMALL_LOT_BASE_QTY),
+    mcqBreaks: breaks(r.mcqBreaks, d.mcqBreaks),
+    minTotalYd: count(r.minTotalYd, d.minTotalYd),
+    minColorYd: count(r.minColorYd, d.minColorYd),
+    roundKrw: unit(r.roundKrw, d.roundKrw),
+    roundUsd: unit(r.roundUsd, d.roundUsd),
+  };
+};
 
 // 검사소 목록이 없던 예전 설정 → 기본 검사소 한 줄 (금액 = 예전 '외관검사 YD당 단가', 그것도 없으면 기본값)
 const legacyVisualInspectors = (r) => {
@@ -136,6 +167,8 @@ export const resolveCostSettings = (raw) => {
       };
     })),
     dyeMinKgPerColor: Math.max(0, toNum(isBlank(r.dyeMinKgPerColor) ? d.dyeMinKgPerColor : r.dyeMinKgPerColor)),
+    // 소량 견적 (MOQ·MCQ 서차지 경계·소량 최소·올림 단위 — 2026-12-13)
+    smallLot: normalizeSmallLot(r.smallLot),
     // 수입 원사 운반비 — 국가별 kg 구간 ('N kg 미만'). 구간이 비면 기본(중국) 구간으로
     importCountries: uniqById(pickList(r.importCountries, d.importCountries).map((c, i) => {
       const id = String(c?.id || `ic_${i}`);
@@ -213,8 +246,35 @@ export const normalizeColorQtys = (list) => (Array.isArray(list) ? list : [])
   .map(q => Math.round(toNum(q)))
   .filter(q => q > 0);
 
-/** 운임 오더 총액 — 오더 수량(YD) 기준 */
-export const getFreightAmount = (settings, qty) => toNum(pickBracket(settings?.freightBrackets, qty)?.amount);
+/**
+ * 운임 오더 총액 — 오더 수량(YD) 기준. 구간 경계 사이는 직선으로 이어 붙임 (대표님 결정 2026-12-13)
+ *  · 첫 경계 이하 = 첫 구간 금액 / 경계 A ~ 경계 B 사이 = A 금액 → B 금액 비례 / 마지막 경계 초과 = 마지막(초과) 구간 금액
+ *  · 예) 500YD 30만 · 1,000YD 50만 · 3,000YD 90만 → 700YD 38만, 2,000YD 70만 (예전: 1,001YD가 되면 90만으로 뛰었음)
+ */
+export const getFreightAmount = (settings, qty) => {
+  const list = Array.isArray(settings?.freightBrackets) ? settings.freightBrackets : [];
+  if (list.length === 0) return 0;
+  const q = toNum(qty);
+  const bounded = list.filter(b => !isBlank(b.max)).map(b => ({ max: Number(b.max), amount: toNum(b.amount) }));
+  if (bounded.length === 0 || q <= bounded[0].max) return toNum((bounded[0] || list[0]).amount);
+  for (let i = 1; i < bounded.length; i++) {
+    const a = bounded[i - 1];
+    const b = bounded[i];
+    if (q <= b.max) return a.amount + (b.amount - a.amount) * ((q - a.max) / (b.max - a.max));
+  }
+  return toNum(list[list.length - 1].amount);
+};
+
+/**
+ * 염색 청구 kg (한 컬러) — 염가공비는 생지 kg로 내고, 최소 청구가 모자란지는 완성(가공지) kg로 판단
+ *  (대표님 결정 2026-12-13 — 염색소는 완성 kg로 최소 청구). 원가 엔진·소량 견적 MCQ 서차지가 같이 씀
+ *  청구 kg = 생지 kg + max(0, 최소 kg − 완성 kg). 'MCQ 충족' 가정이거나 최소 kg가 0이면 생지 kg 그대로
+ * @returns {{ billedKg, shortKg, minApplied }} shortKg: 최소 청구 때문에 더 내는 kg
+ */
+export const dyeBillOf = ({ greigeKg = 0, finishedKg = 0, minKg = 0, assumeMcq = false } = {}) => {
+  const shortKg = (!assumeMcq && toNum(minKg) > 0) ? Math.max(0, toNum(minKg) - toNum(finishedKg)) : 0;
+  return { billedKg: toNum(greigeKg) + shortKg, shortKg, minApplied: shortKg > 0 };
+};
 
 /** 원사 공급처가 수입사인지 (원사 라이브러리 공급처 줄의 [수입] 체크) */
 export const isImportSupplier = (sup) => sup?.isImport === true;
@@ -479,7 +539,7 @@ const emptyTier = (qty = 0) => ({
   kg: { finished: 0, greige: 0, yarn: 0, processLossPct: 0, finishingLossPct: 0, knitLossPct: 0 },
   knit: { total: 0, rate: 0, byKg: 0, fixedFee: 0, floor: 0, mode: 'fixed', gradeId: '', gradeName: '' },
   chem: { colors: 0, feePerColor: 0, total: 0 },
-  dye: { colors: 0, perColorKg: 0, minKg: 0, minApplied: false, assumeMcq: false, billedKg: 0, total: 0, perColor: null },
+  dye: { colors: 0, perColorKg: 0, perColorFinishedKg: 0, minKg: 0, minApplied: false, assumeMcq: false, billedKg: 0, shortKg: 0, fee: 0, total: 0, perColor: null },
   freight: { total: 0 },
   visual: { perYd: 0, total: 0, inspectorId: '', inspectorName: '' },
   importFreight: { lines: [], total: 0 },
@@ -525,26 +585,28 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
   const freightTotal = getFreightAmount(s, qty);
   const visualTotal = p.visualInspector.perYd * qty; // 품목이 고른 검사소의 YD당 단가
 
-  // ── 염색: 생지 kg 기준 청구. 컬러마다 따로 염색 → 한 컬러의 생지 kg가 최소 청구 kg(설정)보다 적으면 최소 kg로 청구 ──
-  //   'MCQ 충족' 가정이면 컬러마다 생지 100kg 이상(= MCQ 정의)으로 보고 적용하지 않음
+  // ── 염색: 생지 kg 기준 청구. 컬러마다 따로 염색 → 한 컬러의 완성(가공지) kg가 최소 청구 kg(설정)보다 적으면
+  //   모자란 kg만큼 더 청구 (dyeBillOf — 대표님 결정 2026-12-13, 예전엔 생지 kg가 모자라면 최소 kg로 청구) ──
+  //   'MCQ 충족' 가정이면 컬러마다 MCQ 이상으로 보고 적용하지 않음
   //   컬러별 수량이 있으면 컬러마다 실제 수량으로, 없으면 컬러수로 고르게 나눈다고 봄
   const assumeMcq = opts.assumeMcq === true;
   const dyeColors = Math.max(1, colors);
   const perColorKg = greigeKg / dyeColors;
+  const perColorFinishedKg = finishedKg / dyeColors;
   const dyeMinKg = s.dyeMinKgPerColor;
   const dyePerColor = colorQtys.length > 0
     ? colorQtys.map(q => {
-      const kg = q * p.weightPerYdKg * lossFactor;
-      const minApplied = !assumeMcq && dyeMinKg > 0 && kg < dyeMinKg;
-      return { qty: q, kg, billedKg: minApplied ? dyeMinKg : kg, minApplied };
+      const fin = q * p.weightPerYdKg;
+      const kg = fin * lossFactor;
+      return { qty: q, kg, finishedKg: fin, ...dyeBillOf({ greigeKg: kg, finishedKg: fin, minKg: dyeMinKg, assumeMcq }) };
     })
     : null;
-  const dyeMinApplied = dyePerColor
-    ? dyePerColor.some(c => c.minApplied)
-    : !assumeMcq && dyeMinKg > 0 && perColorKg < dyeMinKg;
+  const evenBill = dyeBillOf({ greigeKg: perColorKg, finishedKg: perColorFinishedKg, minKg: dyeMinKg, assumeMcq });
+  const dyeMinApplied = dyePerColor ? dyePerColor.some(c => c.minApplied) : evenBill.minApplied;
   const dyeBilledKg = dyePerColor
     ? dyePerColor.reduce((sum, c) => sum + c.billedKg, 0)
-    : (dyeMinApplied ? dyeMinKg * dyeColors : greigeKg);
+    : evenBill.billedKg * dyeColors;
+  const dyeShortKg = dyeBilledKg - greigeKg; // 최소 청구 때문에 더 내는 kg (오더 전체)
   const dyeTotal = p.dyeingFee * dyeBilledKg;
 
   // ── 수입 원사 운반비: 원사마다 그 원사 kg(원사 kg × 혼용률)가 속한 수입 국가 구간의 kg당 금액 ──
@@ -614,8 +676,9 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
     knit: { ...knit, gradeId: p.grade.id, gradeName: p.grade.name },
     chem: { colors, feePerColor: s.chemTest.feePerColor, total: chemTotal },
     // 염색 청구 내역 (오더 총액, 원화) — 염가공비 줄의 설명·마우스오버용
-    //  perColor: 컬러별 수량을 넣었을 때만 [{ qty, kg(생지), billedKg, minApplied }] (러닝 생지 견적)
-    dye: { colors: dyeColors, perColorKg, minKg: dyeMinKg, minApplied: dyeMinApplied, assumeMcq, billedKg: dyeBilledKg, total: dyeTotal, perColor: dyePerColor },
+    //  perColorKg: 컬러당 생지 kg, perColorFinishedKg: 컬러당 완성 kg (최소 청구 판단), shortKg: 최소 청구로 더 내는 kg, fee: 염가공료(원/kg)
+    //  perColor: 컬러별 수량을 넣었을 때만 [{ qty, kg(생지), finishedKg, billedKg, shortKg, minApplied }] (러닝 생지·소량 견적)
+    dye: { colors: dyeColors, perColorKg, perColorFinishedKg, minKg: dyeMinKg, minApplied: dyeMinApplied, assumeMcq, billedKg: dyeBilledKg, shortKg: dyeShortKg, fee: p.dyeingFee, total: dyeTotal, perColor: dyePerColor },
     freight: { total: freightTotal },
     visual: { perYd: p.visualInspector.perYd, total: visualTotal, inspectorId: p.visualInspector.id, inspectorName: p.visualInspector.name },
     // 수입 원사 운반비 (원화, 오더 총액) — 재료비에 이미 포함. 화면 표시용 내역
@@ -667,7 +730,8 @@ export const computeCostAtQty = (fabric, qty, ctx = {}, opts = {}) => {
 /**
  * 원가 표용 구간(COST_DISPLAY_TIERS — 300·500·700·1,000·3,000·5,000YD) 계산.
  * 반환 모양은 기존 calculateCost와 같음 (tier1k/tier3k/tier5k 의 domestic/export — 견적·원단 목록이 읽음)
- * + 소량 구간 tier300/tier500/tier700 + 새 정보(kg 흐름·편직비 방식·이화학 컬러수·염색 청구 등).
+ * + 소량 구간 tier300/tier500/tier700 + 새 정보(kg 흐름·편직비 방식·이화학 컬러수·염색 청구 등)
+ * + smallLot: 소량 견적(MOQ·MCQ 서차지) 원가 — utils/surchargeModel.js buildSmallLotCosts (원사 정보가 없으면 null).
  */
 export const calculateCostTiers = (fabric, ctx = {}) => {
   if (!fabric || !fabric.yarns) {
@@ -681,6 +745,7 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
       visualInspector: findVisualInspector(s, fabric?.visualInspector),
     });
     COST_DISPLAY_TIERS.forEach(t => { empty[t.key] = emptyTier(t.qty); });
+    empty.smallLot = null;
     return empty;
   }
   const p = prepareCost(fabric, ctx);
@@ -697,5 +762,9 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
     costWarnings: buildCostWarnings(fabric, p), // '원가 확인 필요' 문구 (없으면 [])
   };
   COST_DISPLAY_TIERS.forEach(t => { out[t.key] = costAtQty(p, t.qty, { colors: t.colors, assumeMcq: t.assumeMcq }); });
+  // 소량 견적 (MOQ·MCQ 서차지) 원가 — 원가 표 '소량 견적' 칸 · 견적서 (utils/surchargeModel.js, 2026-12-13)
+  //  같은 준비값(p)으로 계산하고, 원가 표의 'MCQ 충족' 구간(1,000·3,000·5,000YD)은 다시 안 돌림
+  const known = Object.fromEntries(COST_DISPLAY_TIERS.filter(t => t.assumeMcq).map(t => [t.qty, out[t.key]]));
+  out.smallLot = buildSmallLotCosts((q, o) => costAtQty(p, q, o), p.settings, known);
   return out;
 };

@@ -46,6 +46,9 @@ export const DEFAULT_COST_SETTINGS = {
     ],
   },
   // 운임 — 오더당 총액(원), 수량(YD) 구간별
+  //  · 구간 경계 사이는 직선으로 이어 붙여 계산 (대표님 결정 2026-12-13 — 1,000YD 50만 → 2,000YD 70만 → 3,000YD 90만.
+  //    예전엔 1,001YD가 되면 90만원으로 뛰어서 1,001YD가 1,000YD보다 비쌌음). 첫 경계 이하는 첫 금액, 마지막 경계 초과는 마지막 금액
+  //  · utils/costModel.js getFreightAmount
   freightBrackets: [
     { max: 500, amount: 300000 },
     { max: 1000, amount: 500000 },
@@ -60,8 +63,23 @@ export const DEFAULT_COST_SETTINGS = {
     { id: DEFAULT_VISUAL_INSPECTOR_ID, name: '검사소 1', perYd: 190 },
   ],
   // 염색 최소 청구 kg (컬러당) — 한 컬러를 이 kg보다 적게 염색해도 이 kg로 청구 (대표님 지정, 2026-10-02)
-  //  · 기준 kg는 염가공료와 같은 생지 kg (MCQ와 같은 기준). 'MCQ 충족' 구간(1,000YD 이상)은 적용하지 않음
+  //  · 모자란지는 완성(가공지) kg로 판단 — 염색소가 완성 kg로 청구 (대표님 결정 2026-12-13, 예전엔 생지 kg)
+  //    청구 kg = 생지 kg + max(0, 이 kg − 컬러 완성 kg). 염가공비 자체는 생지 kg 그대로 (utils/costModel.js dyeBillOf)
+  //  · 'MCQ 충족' 구간(1,000YD 이상)은 적용하지 않음
   dyeMinKgPerColor: 100,
+  // 소량 견적 — MOQ·MCQ 서차지 (대표님 결정 2026-12-13, docs/costing-model.md §5-E · utils/surchargeModel.js)
+  //  · moqBreaks: 총수량 서차지 구간 경계 (YD) — 1,000YD(기본 단가 수량)는 고정이라 여기 없음
+  //  · mcqBreaks: 컬러당 서차지 구간 경계 (YD) — 마지막 경계가 가장 큰 MCQ
+  //  · minTotalYd · minColorYd: 소량 최소 (총수량 · 컬러당) — 견적서 'from 300y / 150y per color', 소량 견적 경고
+  //  · roundKrw · roundUsd: 서차지 올림 단위 (내수 ₩ · 수출 $) — 이보다 작은 서차지는 0 ('–')
+  smallLot: {
+    moqBreaks: [300, 500, 700],
+    mcqBreaks: [150, 250, 400],
+    minTotalYd: 300,
+    minColorYd: 150,
+    roundKrw: 50,
+    roundUsd: 0.05,
+  },
   // 수입 원사 운반비 (원/kg) — 원사 라이브러리에서 공급처를 [수입]으로 체크한 원사만, 수입 국가별 구간
   //  · kg = 그 원사의 오더 투입 kg (원사 투입 kg × 혼용률) → 속한 구간의 kg당 금액을 원사 단가에 더함
   //  · 'N kg 미만' 규칙, 마지막 max = null → '직전 경계 이상'. 기본값은 중국 기준 (대표님 지정, 2026-10-02)
@@ -100,6 +118,9 @@ export const COST_TIER_GROUPS = [
   { key: 'small', label: '2컬러 기준', hint: '2컬러로 나눠 염색 · 컬러당 최소 청구 적용' },
   { key: 'mcq', label: 'MCQ 충족 기준', hint: '컬러마다 MCQ 이상 · 염색 최소 청구 없음' },
 ];
+
+// 소량 견적(MOQ·MCQ) 기본 단가 수량 — 기본 단가 = 이 수량 원가, MOQ 서차지 = 작은 수량 원가 − 이 수량 원가 (고정 — 2026-12-13)
+export const SMALL_LOT_BASE_QTY = 1000;
 
 // 편직비가 어떤 기준으로 정해졌는지 (computeCostAtQty 결과 knit.mode) — 화면 표시용
 export const KNIT_FEE_MODE_LABEL = { fixed: '정액', kg: 'kg계산', floor: '구간하한' };

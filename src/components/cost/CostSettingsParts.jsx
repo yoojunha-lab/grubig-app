@@ -75,3 +75,29 @@ export const BracketEditor = ({ rows, valueKey, unit, valueUnit, onChange, money
     </div>
   );
 };
+
+// 경계 수량 목록 편집 (⑨ 소량 견적 — MOQ 경계 · MCQ 경계, 2026-12-13)
+//  칸마다 숫자 하나 + 지우기, 맨 끝 [+ 경계]. 순서·중복은 저장할 때 검사 (costSettingsForm.checkBreaks)
+export const BreakListEditor = ({ values, unit, onChange, addLabel = '경계 추가', suffix = '' }) => {
+  const list = Array.isArray(values) ? values : [];
+  const setAt = (i, v) => onChange(list.map((x, idx) => (idx === i ? v : x)));
+  const removeAt = (i) => onChange(list.filter((_, idx) => idx !== i));
+  const add = () => {
+    const last = Number(list[list.length - 1]) || 0;
+    onChange([...list, last > 0 ? last + 100 : 100]);
+  };
+  return (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      {list.map((v, i) => (
+        <div key={i} className="flex items-center gap-0.5">
+          <input type="number" min="0" value={v} onChange={e => setAt(i, e.target.value)} className={`${inCls} w-20`} />
+          <button type="button" onClick={() => removeAt(i)} title="이 경계 삭제" className="text-slate-300 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
+        </div>
+      ))}
+      <span className="text-xs text-slate-500">{unit}{suffix}</span>
+      <button type="button" onClick={add} className="flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100">
+        <Plus className="w-3 h-3" /> {addLabel}
+      </button>
+    </div>
+  );
+};

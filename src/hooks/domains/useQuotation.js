@@ -185,7 +185,8 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       costParts, riskPct: Number(tc?.riskPct) || 0,
       basePrice: computeBaseFromParts(costParts, tc?.riskPct, exclude, currency),
       dye: tc?.dye ? {
-        perColorKg: tc.dye.perColorKg, minKg: tc.dye.minKg, minApplied: tc.dye.minApplied, billedKg: tc.dye.billedKg,
+        perColorKg: tc.dye.perColorKg, perColorFinishedKg: tc.dye.perColorFinishedKg, // 최소 청구 판단은 완성 kg (2026-12-13)
+        minKg: tc.dye.minKg, minApplied: tc.dye.minApplied, billedKg: tc.dye.billedKg,
         // 러닝 생지 줄: 컬러별 생지 kg (염색 최소 청구 안내용, 소수 첫째 자리)
         ...(tc.dye.perColor ? { perColorKgs: tc.dye.perColor.map(c => Math.round(c.kg * 10) / 10) } : {}),
       } : null,

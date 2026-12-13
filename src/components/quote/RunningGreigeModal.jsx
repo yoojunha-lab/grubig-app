@@ -141,7 +141,7 @@ export const RunningGreigeModal = ({
     },
     {
       label: '염가공', amt: lineSum('proc', 'dye'),
-      note: `청구 ${num(calc.dye.billedKg)}kg (실제 생지 ${num(calc.kg.greige)}kg)${calc.dye.minApplied ? ` · ${num(calc.dye.minKg)}kg 미만 컬러는 ${num(calc.dye.minKg)}kg로 청구` : ''}`,
+      note: `청구 ${num(calc.dye.billedKg)}kg (실제 생지 ${num(calc.kg.greige)}kg)${calc.dye.minApplied ? ` · 완성 ${num(calc.dye.minKg)}kg 미만 컬러는 모자란 kg 더 청구` : ''}`,
     },
     // 후가공 — 원/kg 줄은 이 오더 가공지 kg, 원/yd 줄은 이 오더 수량 (calc.finishing 은 lines.proc 의 'fin' 줄과 같은 순서)
     ...(lines.proc || []).filter(l => l.key === 'fin').map((l, i) => {
@@ -360,8 +360,8 @@ export const RunningGreigeModal = ({
                         )}
                         {info && (
                           <div className={`text-[10px] mt-0.5 leading-tight ${info.minApplied ? 'text-rose-600 font-bold' : 'text-slate-400'}`}
-                            title={info.minApplied ? '염색 최소 청구 — 이 컬러는 생지가 최소 kg보다 적어서 최소 kg 값을 내요' : ''}>
-                            생지 {num(info.kg)}kg{info.minApplied ? ` → ${num(calc.dye.minKg)}kg 청구` : ''}
+                            title={info.minApplied ? `염색 최소 청구 — 이 컬러는 완성 ${num(info.finishedKg)}kg라 최소 ${num(calc.dye.minKg)}kg보다 ${num(info.shortKg)}kg 모자라서 그만큼 더 내요` : ''}>
+                            생지 {num(info.kg)}kg{info.minApplied ? ` + ${num(info.shortKg)}kg 청구` : ''}
                           </div>
                         )}
                       </div>
