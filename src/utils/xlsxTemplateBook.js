@@ -237,7 +237,7 @@ export const buildTemplateWorkbook = (templateBytes, pages, layout, { now = new 
   if (tpl.staticRels.length) tpl.staticRels.forEach(r => { out[r.path] = tpl.files[r.path]; });
 
   list.forEach((page, i) => {
-    const values = page.values || page.sticker || {};
+    const values = page.values || {};
     const qrPng = page.qrPng || null;
     const n = i + 1;
     const name = uniqueSheetName(values.art, usedNames, layout.fallbackSheetName || layout.label);

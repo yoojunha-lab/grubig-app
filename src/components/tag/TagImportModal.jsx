@@ -79,7 +79,7 @@ export const TagImportModal = ({ fabrics = [], stickers = [], options, onSaveOpt
     const list = [...(fileList || [])].filter(f => /\.xlsx$/i.test(f.name));
     if (!list.length) return;
     setReading(true);
-    setError('');
+    // (정리본 오류 글은 그대로 둠 — 엑셀은 칸 아래 '못 읽은 파일'에 따로 보임. 디버깅 2026-12-14)
     const out = [];
     for (const file of list) {
       try {

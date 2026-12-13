@@ -34,21 +34,21 @@ export const useTagInfo = ({ savedFabrics, designSheets, hangerStickers, tagOpti
       return false;
     }
     const cells = list.map(it => ({ values: swatchCellValues(it) }));
-    // 받기 전에 한 번에 확인 — 칸마다 빈 원단
-    const missingBy = (name) => cells.filter(c => swatchMissing(c.values).includes(name)).map(c => c.values.art);
-    const unit = list.length === 1 ? '' : '개';
+    // 받기 전에 한 번에 확인 — 칸마다 빈 원단 (원단 하나면 '…이 비어 있어요', 여러 개면 '…이 빈 원단 n개 (PW1001, …)')
+    //  디버깅 2026-12-14: 하나일 때 글자를 잘라 만들어서 'QR이 없는 — …'처럼 깨졌음 → 문장을 따로 둠
+    const one = list.length === 1;
     const lines = [
-      ['ART', '· Article 번호가 없어요'],
-      ['FABRICATION', '· FABRICATION이 빈 원단'],
-      ['CONTENT', '· CONTENT(혼용률)가 빈 원단'],
-      ['WIDTH·WEIGHT', '· WIDTH·WEIGHT가 빈 원단 — 폭 · gsm을 넣어 주세요'],
-      ['QR', '· QR이 없는 원단 — QR 자리를 비워요'],
-    ].map(([key, text]) => {
-      const arts = missingBy(key);
-      if (!arts.length) return '';
-      return list.length === 1 ? text.replace(' 원단', '') : `${text} ${arts.length}${unit} (${artListText(arts, '개')})`;
+      ['ART', 'Article 번호가 없어요', 'Article 번호가 없는 원단'],
+      ['FABRICATION', 'FABRICATION이 비어 있어요', 'FABRICATION이 빈 원단'],
+      ['CONTENT', 'CONTENT(혼용률)가 비어 있어요', 'CONTENT(혼용률)가 빈 원단'],
+      ['WIDTH·WEIGHT', 'WIDTH·WEIGHT가 비어 있어요 — 폭 · gsm을 넣어 주세요', 'WIDTH·WEIGHT가 빈 원단'],
+      ['QR', 'QR이 없어요 — QR 자리를 비워요', 'QR이 없는 원단 (QR 자리를 비워요)'],
+    ].map(([key, oneText, manyText]) => {
+      const hit = cells.filter(c => swatchMissing(c.values).includes(key));
+      if (!hit.length) return '';
+      return one ? `· ${oneText}` : `· ${manyText} ${hit.length}개 (${artListText(hit.map(c => c.values.art), '개')})`;
     }).filter(Boolean);
-    if (lines.length > 0 && !window.confirm(`확인해 주세요.\n${lines.join('\n')}\n\n그래도 엑셀로 받을까요?`)) return false;
+    if (lines.length > 0 && !window.confirm(`확인해 주세요${one && cells[0].values.art ? ` (${cells[0].values.art})` : ''}.\n${lines.join('\n')}\n\n그래도 엑셀로 받을까요?`)) return false;
 
     busyRef.current = true;
     try {

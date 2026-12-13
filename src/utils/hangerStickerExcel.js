@@ -30,11 +30,11 @@ export const STICKER_LAYOUT = {
 };
 
 /**
- * 헹거 스티커 엑셀 만들기
+ * 헹거 스티커 엑셀 만들기 — SWATCH TAG(buildSwatchWorkbook)와 같은 모양으로 받음 (리팩토링 2026-12-14 — 예전 { sticker } 이름은 없앰)
  * @param {Uint8Array|ArrayBuffer} templateBytes 양식 xlsx (첫 시트 = 스티커 양식)
- * @param {Array<{ sticker: object, qrPng?: Uint8Array|null }>} pages 스티커마다 칸 값 + QR 그림(PNG). QR이 없으면 QR 자리를 비움
+ * @param {Array<{ values: object, qrPng?: Uint8Array|null }>} pages 스티커마다 칸 값(hangerSticker.stickerCellValues) + QR 그림(PNG). QR이 없으면 QR 자리를 비움
  * @param {{ now?: Date }} [opts]
  * @returns {Uint8Array} 새 xlsx 파일
  */
 export const buildStickerWorkbook = (templateBytes, pages, opts = {}) =>
-  buildTemplateWorkbook(templateBytes, (pages || []).map(p => (p ? { values: p.sticker || {}, qrPng: p.qrPng || null } : p)), STICKER_LAYOUT, opts);
+  buildTemplateWorkbook(templateBytes, pages, STICKER_LAYOUT, opts);
