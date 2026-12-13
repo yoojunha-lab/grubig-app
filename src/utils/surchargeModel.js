@@ -24,7 +24,7 @@
 //   엔진은 at(수량, 옵션) 함수로 받음
 
 import { applyGrossMargin, num, usd } from './helpers';
-import { SMALL_LOT_BASE_QTY, MCQ_ROUND_YD, MCQ_MIN_YD } from '../constants/costing';
+import { SMALL_LOT_BASE_QTY, MCQ_ROUND_YD, MCQ_MIN_YD, DEFAULT_COST_SETTINGS } from '../constants/costing';
 import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY } from '../constants/quote';
 
 const MARKETS = ['domestic', 'export'];
@@ -121,6 +121,7 @@ export const priceTierForQty = (qty) => {
  *        // 경계 수량의 MOQ 서차지 원가 (YD당, 이화학 뺌) · chem = 이화학 차이 (시험성적서를 단가에 넣는 견적만 더함) · lot = 편직 쪽만 (MOQ 판단)
  *   mcq: [{ qty, cost: {domestic, export}, shortKg }],                  // 경계 수량(컬러당)의 MCQ 서차지 원가 (YD당) — shortKg = 최소 청구로 더 내는 kg
  *   dye: { fee, minKg }, chemFeePerColorKrw, chemColors: { '1k': 2, '2k': 4, … },   // 단가 구간마다 단가에 넣는 이화학 컬러수
+ *   riskPct,                                     // 원단 위험마진(%) — 서차지 원가에도 곱함
  *   moqYd, moqAutoYd, moqManualYd, mcqYd, mcqAutoYd, mcqManualYd   // 원단 MOQ·MCQ (내수·수출 같은 값)
  * }}
  */
@@ -150,7 +151,8 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
   // 원단 MOQ — 자동은 내수 원가(원)로 한 번만 정함 (₩50 올림 단위 — 내수·수출 같은 값, 관세 포함이라 조금 보수적)
   const moqHit = moq.find(b => surchargePrice(b.lot.domestic, SMALL_LOT_DECISION_RATE, 'KRW', sl.roundKrw) === 0);
   const moqAutoYd = moqHit ? moqHit.qty : SMALL_LOT_BASE_QTY;
-  const moqManualYd = manualQtyOf(fixed.moqManualYd);
+  // 직접 넣은 MOQ는 1,000YD까지 (1,000YD부터는 기본 단가 — 그 위 MOQ는 서차지 구간이 없어 1,000YD로 봄 · 2026-12-13 2차)
+  const moqManualYd = Math.min(SMALL_LOT_BASE_QTY, manualQtyOf(fixed.moqManualYd));
   // 원단 MCQ — 100kg 기준 (fixed.mcq 없으면 중량 모름 → 최소값)
   const mcqInfo = fixed.mcq || { autoYd: autoMcqYd(0, 0), manualYd: 0, yd: autoMcqYd(0, 0) };
   return {
@@ -161,6 +163,7 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
     dye: { fee: toNum(base?.dye?.fee), minKg: toNum(base?.dye?.minKg) },
     chemFeePerColorKrw: toNum(base?.chem?.feePerColor),
     chemColors: Object.fromEntries(MOQ_QUOTE_TIERS.map(t => [t.key, toNum(tiers[t.key]?.chem?.colors)])),
+    riskPct: toNum(base?.riskPct),   // 원단 위험마진(%) — 서차지 원가에도 곱함 (기준원가와 같음 — 2026-12-13 2차)
     moqYd: moqManualYd || moqAutoYd, moqAutoYd, moqManualYd,
     mcqYd: mcqInfo.yd, mcqAutoYd: mcqInfo.autoYd, mcqManualYd: mcqInfo.manualYd,
   };
@@ -173,7 +176,7 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
  * @returns {null|{
  *   market, currency, unit, baseQty, moqYd, moqAutoYd, moqManual, mcqYd, mcqAutoYd, mcqManual, minTotalYd, minColorYd,
  *   moq: [{ qty, cost, chem }], mcq: [{ qty, cost }], chemFeePerColorKrw(시험성적서 컬러당 원), chemColors(단가 구간별 이화학 컬러수),
- *   warnings: string[]
+ *   riskPct(원단 위험마진 % — 서차지에도), warnings: string[]
  * }}
  *  원단 MOQ·MCQ는 시장과 상관없이 같은 값 (buildSmallLotCosts에서 정함) — 서차지 원가·통화·올림 단위만 시장마다
  */
@@ -197,6 +200,7 @@ export const smallLotOf = (costs, market) => {
     mcq: costs.mcq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
     chemFeePerColorKrw: costs.chemFeePerColorKrw,   // 시험성적서(이화학) 컬러당 원 — 제외면 '컬러당 금액' 한 줄 · 포함이면 '추가 컬러는 컬러당'
     chemColors: { ...(costs.chemColors || {}) },    // 단가 구간마다 단가에 넣는 이화학 컬러수 (포함일 때 견적서 약관 줄)
+    riskPct: toNum(costs.riskPct),                  // 원단 위험마진(%) — 서차지 원가에도 곱함 (surchargeRiskFactor)
   };
   return { ...snap, warnings: smallLotWarnings(snap, costs) };
 };
@@ -207,6 +211,7 @@ export const smallLotOf = (costs, market) => {
  *    MOQ 구간은 1,000YD(기본 단가 수량)를 넘지 않음. 원단 MOQ·MCQ 이상 수량은 서차지 없음 (구간 없음)
  *  · 서차지 = 구간 맨 아래 수량의 서차지 원가로 (그 구간에서 가장 비쌈)
  *  · chem: 시험성적서를 단가에 넣는 견적이면 true — MOQ 서차지에 이화학 차이를 더함 (예전 품목처럼 chem 값이 없으면 0)
+ *  · 서차지 원가 × (1 + 원단 위험마진%) — 기준원가에 위험마진을 곱하는 것과 같게 (cost는 곱한 값)
  * @param {Object} snap smallLotOf 결과 (견적 품목에 저장된 값 — 예전 품목도 같은 규칙)
  * @param {{ rate?: number, factor?: number, chem?: boolean }} opts rate: 이익율(%) — 견적의 기본 단가 이익율, factor: M 견적서면 1.0936
  * @returns {{ moq: [{ from, to, cost, price }], mcq: [{ from, to, cost, price }] }}
@@ -214,17 +219,50 @@ export const smallLotOf = (costs, market) => {
 export const smallLotBrackets = (snap, { rate = SMALL_LOT_DECISION_RATE, factor = 1, chem = false } = {}) => {
   if (!snap) return { moq: [], mcq: [] };
   const price = (cost) => surchargePrice(cost, rate, snap.currency, snap.unit, factor);
+  const risk = surchargeRiskFactor(snap);
   const below = (list, limit, lastEnd, costOf) => list
     .map((b, i) => ({ b, next: list[i + 1]?.qty ?? lastEnd }))
     .filter(({ b }) => b.qty < limit)
     .map(({ b, next }) => {
-      const cost = costOf(b);
+      const cost = cleanFloat(costOf(b) * risk);
       return { from: b.qty, to: Math.min(next, limit) - 1, cost, price: price(cost) };
     });
   return {
     moq: below(snap.moq || [], Math.min(toNum(snap.moqYd), snap.baseQty), snap.baseQty, (b) => cleanFloat(toNum(b.cost) + (chem ? toNum(b.chem) : 0))),
     mcq: below(snap.mcq || [], toNum(snap.mcqYd), Infinity, (b) => toNum(b.cost)),
   };
+};
+
+/** 서차지 원가에 곱하는 위험마진 — 1 + 원단 위험마진% (스냅샷에 없으면 1 — 예전 품목) */
+export const surchargeRiskFactor = (snap) => 1 + Math.max(0, toNum(snap?.riskPct)) / 100;
+
+/**
+ * 원단이 삭제된 품목·줄의 소량 견적 값을 다른 통화로 (시장 구분을 바꿀 때 — 2026-12-13 2차: 예전엔 옛 통화로 남아 '+$850'처럼 찍힘)
+ *  서차지 원가만 환율로 바꾸고 원단 MOQ·MCQ·경계는 그대로. 올림 단위는 그 통화 기본값 (원가 설정을 모름)
+ * @param {Object} snap smallLotOf 결과 · @param {boolean} toUsd 원 → $ (false = $ → 원) · @param {number} rate 환율
+ */
+export const convertSmallLotSnap = (snap, toUsd, rate) => {
+  const r = toNum(rate);
+  if (!snap || !(r > 0)) return snap;
+  const market = toUsd ? 'export' : 'domestic';
+  if (snap.market === market) return snap;
+  const cv = (v) => cleanFloat(toUsd ? toNum(v) / r : toNum(v) * r);
+  return {
+    ...snap,
+    market,
+    currency: currencyOfMarket(market),
+    unit: toUsd ? DEFAULT_COST_SETTINGS.smallLot.roundUsd : DEFAULT_COST_SETTINGS.smallLot.roundKrw,
+    moq: (snap.moq || []).map(b => ({ ...b, cost: cv(b.cost), chem: cv(b.chem) })),
+    mcq: (snap.mcq || []).map(b => ({ ...b, cost: cv(b.cost) })),
+  };
+};
+
+/** 소량 견적 줄의 정확한 서차지 원가(smallCalc)를 다른 통화로 — convertSmallLotSnap과 같이 */
+export const convertSmallCalc = (sc, toUsd, rate) => {
+  const r = toNum(rate);
+  if (!sc || !(r > 0)) return sc;
+  const cv = (v) => cleanFloat(toUsd ? toNum(v) / r : toNum(v) * r);
+  return { ...sc, moqCost: cv(sc.moqCost), colors: (sc.colors || []).map(c => ({ ...c, mcqCost: cv(c.mcqCost) })) };
 };
 
 // 경고 — ① 직접 넣은 MOQ·MCQ가 자동보다 작음(그 사이는 그루빅 부담) ② 적은 수량 구간이 더 쌈 (서차지 · 단가 구간)

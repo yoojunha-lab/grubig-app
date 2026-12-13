@@ -200,7 +200,8 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
             {(t) => (
               <div className="flex flex-col items-center">
                 <DraftNumberInput step="any" min="0" value={quote.marginAdd?.[t.key] ?? ''} onValue={(v) => setAdd(t.key, v)} placeholder="0"
-                  className="w-12 border border-emerald-300 rounded px-0.5 py-0.5 text-center font-mono text-[11px] font-bold text-slate-700 outline-none focus:ring-2 ring-emerald-200 bg-white" />
+                  disabled={wholesale} title={wholesale ? '도매상 — YD당 정액은 판매가에 안 더해요 (브랜드 직거래로 바꾸면 이 값이 다시 더해져요)' : undefined}
+                  className="w-12 border border-emerald-300 rounded px-0.5 py-0.5 text-center font-mono text-[11px] font-bold text-slate-700 outline-none focus:ring-2 ring-emerald-200 bg-white disabled:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed" />
                 {isExport && Number(quote.marginAdd?.[t.key]) > 0 && (
                   <span className="text-[9px] text-slate-400 font-mono">≈ ${usd(Number(quote.marginAdd[t.key]) / rate)}</span>
                 )}

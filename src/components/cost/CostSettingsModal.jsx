@@ -167,7 +167,21 @@ export const CostSettingsModal = ({
       || checkBreaks(local.smallLot.moqBreaks, '소량 견적 MOQ 경계', { below: SMALL_LOT_BASE_QTY })
       || checkBreaks(local.smallLot.mcqBreaks, '소량 견적 MCQ 경계')
       || (['minTotalYd', 'minColorYd'].some(k => isBlank(local.smallLot[k]) || !Number.isInteger(Number(local.smallLot[k])) || Number(local.smallLot[k]) < 0) ? '소량 견적: 소량 최소는 0 이상 정수로 넣어 주세요.' : null)
-      || (['roundKrw', 'roundUsd'].some(k => !(Number(local.smallLot[k]) > 0)) ? '소량 견적: 서차지 올림 단위는 0보다 크게 넣어 주세요.' : null);
+      || (['roundKrw', 'roundUsd'].some(k => !(Number(local.smallLot[k]) > 0)) ? '소량 견적: 서차지 올림 단위는 0보다 크게 넣어 주세요.' : null)
+      || smallLotMinError(local.smallLot);
+  };
+
+  // 소량 최소가 첫 경계보다 작으면 그 사이 수량은 서차지 표에 없음 → 막음 (2026-12-13 2차)
+  const smallLotMinError = (sl) => {
+    const firstMoq = Math.min(...(sl.moqBreaks || []).map(Number).filter(v => v > 0));
+    const firstMcq = Math.min(...(sl.mcqBreaks || []).map(Number).filter(v => v > 0));
+    if (Number.isFinite(firstMoq) && Number(sl.minTotalYd) < firstMoq) {
+      return `소량 견적: 원단당 소량 최소(${num(sl.minTotalYd)}YD)가 MOQ 첫 경계(${num(firstMoq)}YD)보다 작아요 — 그 사이 수량은 서차지 표에 없어요. 소량 최소를 ${num(firstMoq)}YD 이상으로 넣거나 경계를 더 넣어 주세요.`;
+    }
+    if (Number.isFinite(firstMcq) && Number(sl.minColorYd) < firstMcq) {
+      return `소량 견적: 컬러당 소량 최소(${num(sl.minColorYd)}YD)가 MCQ 첫 경계(${num(firstMcq)}YD)보다 작아요 — 그 사이 수량은 서차지 표에 없어요. 소량 최소를 ${num(firstMcq)}YD 이상으로 넣거나 경계를 더 넣어 주세요.`;
+    }
+    return null;
   };
 
   const handleSave = async () => {

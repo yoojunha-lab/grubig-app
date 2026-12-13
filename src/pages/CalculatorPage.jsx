@@ -3,6 +3,7 @@ import { X, RotateCcw, Info, Plus, Save } from 'lucide-react';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
 import { num, rateForMarket, rateLabel } from '../utils/helpers';
 import { sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
+import { SMALL_LOT_BASE_QTY } from '../constants/costing';
 
 export const CalculatorPage = ({
   editingFabricId,
@@ -118,6 +119,8 @@ export const CalculatorPage = ({
               <input
                 type="number"
                 name="moqYd"
+                min="0"
+                max={SMALL_LOT_BASE_QTY}
                 value={fabricInput.moqYd || ''}
                 onChange={handleFabricChange}
                 placeholder={moqAutoYd > 0 ? `자동: ${num(moqAutoYd)} YD` : '비워두면 자동'}
@@ -126,6 +129,9 @@ export const CalculatorPage = ({
               <p className="text-[11px] text-slate-500 mt-1 leading-snug">
                 비우면 자동 <b className="font-mono text-slate-700">{moqAutoYd > 0 ? `${num(moqAutoYd)} YD` : '—'}</b> — 생지 로트 기준 (편직 정액·편직 LOSS가 차는 수량, 300·500·700·1,000YD 중). 이보다 적으면 MOQ 서차지
               </p>
+              {moqManual > SMALL_LOT_BASE_QTY && (
+                <p className="text-[11px] font-bold text-amber-700 mt-0.5">MOQ는 {num(SMALL_LOT_BASE_QTY)}YD까지예요 — {num(SMALL_LOT_BASE_QTY)}YD부터는 기본 단가라 {num(SMALL_LOT_BASE_QTY)}YD로 계산해요</p>
+              )}
               {moqManual > 0 && moqAutoYd > 0 && moqManual < moqAutoYd && (
                 <p className="text-[11px] font-bold text-amber-700 mt-0.5">자동 {num(moqAutoYd)}YD보다 작아요 — 그 사이 수량의 편직·운임 차이는 그루빅 부담</p>
               )}

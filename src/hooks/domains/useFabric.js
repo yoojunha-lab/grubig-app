@@ -9,9 +9,12 @@ import { fabricSyncHistoryEntry } from '../../utils/sheetHistory';
 // 원가 엔진에 넘기는 값 (원사 라이브러리 · 환율 · 원가 설정)
 //  환율: 평소엔 화면 위 공통 환율 두 칸 { domestic, export } → 내수 원가는 내수 환율, 수출 원가는 수출 환율
 //        환율을 따로 주면(견적 환율 등 숫자 하나) 내수·수출 모두 그 값
+//  overrideExchangeRate: 숫자(내수·수출 같은 환율) 또는 { domestic, export } (수출 견적 — 견적서 원단 MOQ를 내수 환율 원가로, 2026-12-13)
 const makeCostCtx = (yarnLibrary, exchangeRates, costSettings, overrideExchangeRate) => ({
   yarnLibrary,
-  exchangeRate: overrideExchangeRate !== null ? Number(overrideExchangeRate) : exchangeRates,
+  exchangeRate: overrideExchangeRate === null
+    ? exchangeRates
+    : (typeof overrideExchangeRate === 'object' ? overrideExchangeRate : Number(overrideExchangeRate)),
   settings: costSettings,
 });
 

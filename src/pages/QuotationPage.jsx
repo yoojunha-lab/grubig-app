@@ -377,8 +377,10 @@ export const QuotationPage = ({
                       </td>
                       {quoteTiers.map((t, i) => (
                         <td key={t.key} className={`px-1.5 py-1 ${i > 0 && quoteTiers[i - 1].group !== t.group ? 'border-l-2 border-l-slate-300' : 'border-l border-slate-100'} ${shownKeys.includes(t.key) ? 'bg-indigo-50/60' : ''} ${isWholesale ? 'opacity-40' : ''}`}>
+                          {/* 도매상 견적은 잠금 (별도 견적 줄 정액 칸과 같음 — 값은 남아 브랜드 직거래로 바꾸면 다시 더해져요) */}
                           <DraftNumberInput step="any" value={tierValue(quoteInput.marginAdd, t.key)} onValue={(v) => handleQuoteMarginChange('add', t.key, v)}
-                            className="w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-right text-xs font-bold text-slate-700 outline-none focus:border-indigo-400" placeholder="0" />
+                            disabled={isWholesale} title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요 (브랜드 직거래로 바꾸면 이 값이 다시 더해져요)' : undefined}
+                            className="w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-right text-xs font-bold text-slate-700 outline-none focus:border-indigo-400 disabled:bg-slate-100 disabled:cursor-not-allowed" placeholder="0" />
                           {showAddUsd && <div className="text-[9px] text-slate-400 text-right mt-0.5">{addInUsd(quoteInput.marginAdd?.[t.key])}</div>}
                         </td>
                       ))}

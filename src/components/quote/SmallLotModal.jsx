@@ -9,7 +9,7 @@ import { num, usd } from '../../utils/helpers';
 import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY } from '../../constants/quote';
 import {
   normalizeSmallOrder, isSmallLotRow, normalizeRunning, formatQuotePrice, getItemTierRate, getTierAddRaw,
-  getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote, getCustomExclude,
+  getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote, getCustomExclude, tierUnitLabel,
 } from '../../utils/quoteModel';
 
 /**
@@ -308,7 +308,7 @@ export const SmallLotModal = ({
               </div>
               <div className="text-[11px] text-slate-600 mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
                 <span>합계 <b className="font-mono text-slate-800">{num(total)}{unit} · {colorNums.length}컬러</b></span>
-                {row?.smallCalc && <span className="text-slate-500">단가 구간 <b className="text-slate-700">{tier.key === MOQ_BASE_TIER_KEY ? '기본 단가 (MOQ ~ 1,999YD)' : tier.label}</b></span>}
+                {row?.smallCalc && <span className="text-slate-500">단가 구간 <b className="text-slate-700">{tier.key === MOQ_BASE_TIER_KEY ? `기본 단가 (MOQ ~ 1,999${unit})` : tierUnitLabel(tier, quote)}</b></span>}
                 {snap && total > 0 && (
                   pricing?.moqSur > 0
                     ? <span className="font-bold text-orange-700">원단 MOQ {num(moqUnit)}{unit}보다 적어 MOQ 서차지 +{fmt(pricing.moqSur)}</span>

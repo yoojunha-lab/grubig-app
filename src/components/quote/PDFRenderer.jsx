@@ -5,7 +5,7 @@ import {
   calcQuotePrice, getShownTiers, getShownCustomItems, calcCustomQuotePrice, quotePriceBasis, buildQuoteTerms,
   quoteValidUntilLine, formatColorSplit,
   quoteUnit, formatUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
-  isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
+  isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
   isSmallLotRow, smallLotRowPricing, smallColorLabel, smallLotTestFee, formatQuotePrice,
 } from '../../utils/quoteModel';
 import { formatSurcharge } from '../../utils/surchargeModel';
@@ -53,7 +53,7 @@ export const PDFRenderer = ({
   const shownTiers = getShownTiers(quoteInput);
   const rows = getShownCustomItems(quoteInput);
   const isMoq = isMoqQuote(quoteInput);                                        // 소량 견적 방식 (MOQ 칸 · 서차지 표)
-  const showSurcharge = isMoq && quoteInput.showSurchargeTable === true;
+  const showSurcharge = hasSurchargeTable(quoteInput);   // [서차지 표 넣기] + 칸이 하나 이상 (없으면 약관 '요청 시' 줄)
   const col = standardColumns(shownTiers.length, isMoq);
   const priceBasis = quotePriceBasis(currency);
   const terms = buildQuoteTerms(quoteInput, isSpecial ? 'special' : 'standard'); // 내수 = 한글, 수출 = 영문

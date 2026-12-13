@@ -4,7 +4,7 @@ import {
   calcQuotePrice, getShownTiers, getShownCustomItems, calcCustomQuotePrice,
   quotePriceBasis, buildQuoteTerms, validateQuoteForExport, isRunningRow, formatColorSplit,
   quoteUnit, toUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
-  isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
+  isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
   isSmallLotRow, smallLotRowPricing, smallColorLabel, smallLotTestFee,
 } from '../../utils/quoteModel';
 
@@ -122,7 +122,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
         return row;
       });
       cols = [{ wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, ...(isMoq ? [{ wch: 14 }] : []), { wch: 13 }, ...tiers.map(() => ({ wch: isMoq ? 20 : 14 }))];
-      if (isMoq && targetQuote.showSurchargeTable === true) {
+      if (hasSurchargeTable(targetQuote)) {   // [서차지 표 넣기] + 칸이 하나 이상 (PDF·약관과 같은 판단)
         // 품목마다 MOQ 서차지(원단 총수량) · MCQ 서차지(컬러당) — 숫자 칸 (0 = '–', 그 품목에 없는 구간은 빈칸)
         const sc = quoteSurchargeColumns(targetQuote);
         const val = (v) => (v === null ? '' : v > 0 ? v : '–');

@@ -71,11 +71,20 @@ export const tempExcludeLabel = (sheet) => {
 const tempRateFallback = (k) => (LEGACY_TIER_KEYS.includes(k) ? 0 : defaultTierRate(k));
 const tempAddFallback = (k) => (LEGACY_TIER_KEYS.includes(k) ? 0 : defaultTierAdd(k, 'KRW'));
 
-/** 매출이익율 { 구간: % } — 6구간 + 2,000YD 객체로 (아주 예전 단일 숫자는 1k/3k/5k에만) */
-export const toTempTierRate = (val) => toQuoteTierRate(val, tempRateFallback, TEMP_TIER_KEYS);
+// 2,000YD(소량 견적 방식에서 새로 생긴 구간)가 비어 있으면 3,000YD 값 — 기본값(20%·₩900)이 들어가 1,000·3,000YD 사이
+//  판매가가 뒤집히지 않게 (견적서 withPriceModel과 같음 — 2026-12-13 2차)
+const twoKFollowsThreeK = (val, out) => {
+  const raw = val && typeof val === 'object' ? val : null;
+  const blank2k = !raw || raw['2k'] === undefined || raw['2k'] === null || raw['2k'] === '';
+  const has3k = typeof val === 'number' || (raw && raw['3k'] !== undefined && raw['3k'] !== null && raw['3k'] !== '');
+  return blank2k && has3k ? { ...out, '2k': out['3k'] } : out;
+};
 
-/** YD당 정액 { 구간: 원 } — 6구간 + 2,000YD 객체로 (원화) */
-export const toTempTierAdd = (val) => toQuoteTierAdd(val, tempAddFallback, TEMP_TIER_KEYS);
+/** 매출이익율 { 구간: % } — 6구간 + 2,000YD 객체로 (아주 예전 단일 숫자는 1k/3k/5k에만 · 빈 2,000YD는 3,000YD 값) */
+export const toTempTierRate = (val) => twoKFollowsThreeK(val, toQuoteTierRate(val, tempRateFallback, TEMP_TIER_KEYS));
+
+/** YD당 정액 { 구간: 원 } — 6구간 + 2,000YD 객체로 (원화 · 빈 2,000YD는 3,000YD 값) */
+export const toTempTierAdd = (val) => twoKFollowsThreeK(val, toQuoteTierAdd(val, tempAddFallback, TEMP_TIER_KEYS));
 
 /** 그 방식의 기본 이익율 · 정액 (판매가 표 [기본값으로]) — 다른 방식 구간 값은 그대로 둠 */
 export const tempDefaultMargins = (sheet) => {

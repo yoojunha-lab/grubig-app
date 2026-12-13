@@ -29,7 +29,7 @@
 
 import { smartRound, roundUsd, applyGrossMargin, num, usd, getQuoteValidUntil } from './helpers';
 import { normalizeColorQtys } from './costModel';
-import { smallLotBrackets, surchargePrice } from './surchargeModel';
+import { smallLotBrackets, surchargePrice, surchargeRiskFactor } from './surchargeModel';
 import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
   MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
@@ -275,10 +275,15 @@ export const withPriceModel = (quote, model) => {
   const next = { ...quote, priceModel };
   const keys = getQuoteTierKeys(next);
   const addBasis = getMarginAddCurrency(quote);
-  const fill = (obj, def) => ({
-    ...(obj && typeof obj === 'object' ? obj : {}),
-    ...Object.fromEntries(keys.filter(k => isBlank(obj && typeof obj === 'object' ? obj[k] : undefined)).map(k => [k, def(k)])),
-  });
+  // 빈 구간은 기본값 — 단 2,000YD(소량 견적 방식에서 새로 생긴 구간)는 3,000YD 값을 따라감 (2026-12-13 2차:
+  //  기본값 20%·₩900이 들어가 1,000·3,000YD 사이에서 판가가 뒤집히지 않게)
+  const fill = (obj, def) => {
+    const o = obj && typeof obj === 'object' ? obj : {};
+    return {
+      ...o,
+      ...Object.fromEntries(keys.filter(k => isBlank(o[k])).map(k => [k, k === '2k' && !isBlank(o['3k']) ? o['3k'] : def(k)])),
+    };
+  };
   const bulk = fill(quote?.bulkMarginRate, defaultTierRate);
   return {
     ...next,
@@ -576,7 +581,27 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
   }
   const warned = items.filter(it => (it.costWarnings || []).length > 0);
   if (warned.length) warnings.push(`'원가 확인 필요' 품목 ${warned.length}개: ${listOf(warned.map(it => it.article))}`);
+  const inverted = items.map(it => tierPriceInversion(it, quote)).filter(Boolean);
+  if (inverted.length) warnings.push(`수량이 많은 구간 판가가 더 비싼 품목 ${inverted.length}개 (이익율·YD당 정액 확인): ${listOf(inverted, 4)}`);
   return { errors, warnings };
+};
+
+/**
+ * 판가 뒤집힘 — 보이는 구간에서 수량이 많은 구간 판가가 바로 앞 구간보다 비싸면 그 글자 (없으면 '')
+ *  예: 'GB-2402 2,000 YD ₩12,000 > 기본 단가 ₩11,800' (2026-12-13 2차 — 2,000YD 이익율·정액을 비워 두면 생기던 일)
+ */
+export const tierPriceInversion = (item, quote) => {
+  const cur = quote?.currency === 'USD' ? 'USD' : 'KRW';
+  const prices = getShownTiers(quote)
+    .map(t => ({ t, price: calcQuotePrice(item, t.key, quote, cur) }))
+    .filter(x => x.price !== null);
+  for (let i = 1; i < prices.length; i++) {
+    if (prices[i].price > prices[i - 1].price) {
+      const label = (x) => (isMoqQuote(quote) && x.t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : x.t.label);
+      return `${item?.article || ''} ${label(prices[i])} ${formatQuotePrice(prices[i].price, cur)} > ${label(prices[i - 1])} ${formatQuotePrice(prices[i - 1].price, cur)}`;
+    }
+  }
+  return '';
 };
 
 // ----------------------------------------------------------------------
@@ -714,7 +739,7 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     const min = quoteSmallLotMin(quote);
     lines.push(T.moqPerUnit(unit));
     lines.push(T.moqBase(unit));
-    if (quote?.showSurchargeTable === true) {
+    if (hasSurchargeTable(quote)) {
       lines.push(T.moqTable(unit));
       lines.push(T.moqMin(num(min.total), num(min.color), unit));
     } else {
@@ -928,6 +953,16 @@ export const quoteSurchargeColumns = (quote) => {
 };
 
 /**
+ * 바이어 견적서에 서차지 표가 실제로 나가는지 — 소량 견적 방식 · [서차지 표 넣기] · 칸이 하나 이상
+ *  (품목이 모두 원단 MOQ·MCQ가 최소라 서차지가 없으면 표 대신 '소량은 요청 시' 줄 — 2026-12-13 2차) — PDF·엑셀·약관 공용
+ */
+export const hasSurchargeTable = (quote) => {
+  if (!isMoqQuote(quote) || quote?.showSurchargeTable !== true) return false;
+  const cols = quoteSurchargeColumns(quote);
+  return cols.moq.length + cols.mcq.length > 0;
+};
+
+/**
  * 품목의 그 서차지 칸 금액 — 그 칸 시작 수량이 들어가는 품목 구간의 서차지.
  *  칸 시작이 품목의 원단 MOQ·MCQ 이상이면 0 ('–' 서차지 없음), 서차지 정보 없는 품목은 null (빈칸)
  */
@@ -1094,22 +1129,25 @@ export const smallLotRowPricing = (row, quote, currency, opts = {}) => {
   if (!order || isBlank(row?.basePrice) || !sc || !Array.isArray(sc.colors) || sc.colors.length === 0) return null;
   const tierKey = sc.tierKey || MOQ_BASE_TIER_KEY;
   const rate = isBlank(row.marginRate) ? getItemTierRate(null, quote, tierKey) : clampRate(row.marginRate);
+  // 서차지 이익율 = 기본 단가 이익율 (기준 견적 서차지 표와 같음 — itemSurcharges). 줄 이익율을 직접 넣었으면 그 값 (2026-12-13 2차)
+  const surRate = isBlank(row.marginRate) ? getItemTierRate(null, quote, MOQ_BASE_TIER_KEY) : rate;
+  const risk = surchargeRiskFactor(row.smallLot);   // 서차지 원가 × (1 + 원단 위험마진%) — 기준원가와 같게
   const add = isWholesaleQuote(quote) ? 0 : (isBlank(row.marginAdd) ? getTierAdd(quote, tierKey) : toQuoteCurrencyAdd(row.marginAdd, quote));
   const meter = opts.meter ?? isMeterQuote(quote);
   const factor = meter ? YD_PER_M : 1;
   const roundUnit = row.smallLot?.unit;
   const baseYd = smartRound(applyGrossMargin(Number(row.basePrice) || 0, rate) + add, currency);
   const base = meter ? smartRound(cleanFloat(baseYd * YD_PER_M), currency) : baseYd;
-  const moqSur = surchargePrice(sc.moqCost, rate, currency, roundUnit, factor);
+  const moqSur = surchargePrice(cleanFloat((Number(sc.moqCost) || 0) * risk), surRate, currency, roundUnit, factor);
   const meterQtys = meter ? (order.colorQtysM || splitToUnit(order.colorQtys, quote)) : null;
   const lines = sc.colors.map((c, i) => {
-    const mcqSur = surchargePrice(c.mcqCost, rate, currency, roundUnit, factor);
+    const mcqSur = surchargePrice(cleanFloat((Number(c.mcqCost) || 0) * risk), surRate, currency, roundUnit, factor);
     const price = cleanFloat(base + moqSur + mcqSur);
     const qty = meter ? (meterQtys[i] ?? 0) : (Number(c.qty) || 0);
     return { qtyYd: Number(c.qty) || 0, qty, mcqSur, price, amount: currency === 'USD' ? roundUsd(price * qty) : price * qty };
   });
   return {
-    tierKey, rate, add, base, moqSur, lines,
+    tierKey, rate, surRate, add, base, moqSur, lines,
     totalQty: lines.reduce((s, l) => s + l.qty, 0),
     total: cleanFloat(lines.reduce((s, l) => s + l.amount, 0)),
   };
