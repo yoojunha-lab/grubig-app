@@ -3,7 +3,7 @@ import { num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '..
 import { MCQ_MIN_YD } from '../../constants/costing';
 import {
   QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE,
-  PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND,
+  PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND, MOQ_QUOTE_TIERS,
 } from '../../constants/quote';
 import {
   normalizeQuote, isNewMarginModel, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
@@ -11,9 +11,9 @@ import {
   getBasePrice, getShownTiers, getCustomExclude, describeTierDefaults, getMarginAddCurrency, quoteMarket,
   normalizeRunning, customRowCostOpts, sumColorQtys, validateRunning, calcCustomQuotePrice,
   ALL_QUOTE_TIER_KEYS, getQuoteTiers, getQuoteTierKeys, upgradeQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
-  quoteUnit, isMeterQuote, fromUnitQty, rowUnitQty, splitToUnit,
+  quoteUnit, isMeterQuote, fromUnitQty, rowUnitQty,
   quotePriceModel, isMoqQuote, withPriceModel,
-  normalizeSmallOrder, validateSmallOrder, smallLotRowPricing, smallLotMinWarning,
+  normalizeSmallOrder, validateSmallOrder, smallLotRowPricing, smallLotMinWarning, smallOrderTierKey, isSmallLotRow,
 } from '../../utils/quoteModel';
 import { smallLotOf, smallLotExact, priceTierForQty, convertSmallLotSnap, convertSmallCalc } from '../../utils/surchargeModel';
 
@@ -55,7 +55,17 @@ import { smallLotOf, smallLotExact, priceTierForQty, convertSmallLotSnap, conver
 // 빈 견적서 초기 상태 (신규 작성 / "새 견적서" 초기화 공용 팩토리)
 // validityOption 기본값 '2weeks' = 작성일로부터 2주
 //  [2026-12-13] 새 견적은 내수·수출 모두 소량 견적 방식 — 구간 방식 빈 견적에 withPriceModel로 2,000YD 기본값·표시 구간을 채움
-const makeBlankQuote = () => withPriceModel(makeBlankTiersQuote(), PRICE_MODEL_MOQ);
+// 새 견적 = 소량 견적 방식 — 기본·2,000·3,000·5,000YD 기본 이익율·정액을 미리 넣어 둠
+//  (2,000YD가 비어 있으면 withPriceModel이 3,000YD 값(₩800)을 따라가게 해서 기본값 ₩900이 안 들어갔음 — 2026-12-13 검토)
+const makeBlankQuote = () => {
+  const blank = makeBlankTiersQuote();
+  const keys = MOQ_QUOTE_TIERS.map(t => t.key);
+  return withPriceModel({
+    ...blank,
+    bulkMarginRate: { ...blank.bulkMarginRate, ...makeDefaultTierRates(keys) },
+    marginAdd: { ...blank.marginAdd, ...makeDefaultTierAdds('KRW', undefined, keys) },
+  }, PRICE_MODEL_MOQ);
+};
 const makeBlankTiersQuote = () => ({
   buyerName: '', attention: '', marketType: 'domestic',
   currency: 'KRW', date: todayLocalISO(),
@@ -151,12 +161,12 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  tiers: 그 견적의 구간 (기본: 지금 구간). 예전 800YD 견적에 원단을 더 넣으면 800YD도 같은 가정(2컬러)으로 수량 계산
   //  priceModel: 'moq' 소량 견적 방식이면 원단 MOQ·MCQ와 서차지 원가(smallLot)를 같이 저장 (시험성적서는 excludeChem대로 — 기본 포함).
   //   2,000YD는 원가 표에 없어 원가 엔진이 같이 낸 값(calc.smallLot.tiers)을 씀
-  const createQuoteItem = (fabric, { rate, marketType = 'domestic', marginRate, excludeVisual = false, excludeChem = false, calc: givenCalc = null, tiers = QUOTE_TIERS, priceModel = PRICE_MODEL_TIERS } = {}) => {
+  const createQuoteItem = (fabric, { rate, marketType = 'domestic', marginRate, excludeVisual = false, excludeChem = false, tiers = QUOTE_TIERS, priceModel = PRICE_MODEL_TIERS } = {}) => {
     const currency = currencyOf(marketType);
     const keys = tiers.map(t => t.key);
     const moq = priceModel === PRICE_MODEL_MOQ;
     const safeMarginRate = toQuoteTierRate(marginRate, defaultTierRate, keys);
-    const calc = givenCalc || calculateCost(fabric, costRateOf(rate, marketType));
+    const calc = calculateCost(fabric, costRateOf(rate, marketType));
     // calculateCost 반환값이 null/undefined일 때 방어 (삭제된 원단 등)
     if (!calc) {
       return {
@@ -233,12 +243,10 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     if (smallOrder) {
       const snap = smallLotOf(calc?.smallLot, marketType);
       const exact = smallLotExact((q, opts) => calculateCostAtQty(fabric, q, rate, opts), smallOrder.colorQtys, snap);
-      // 단가 구간 — YD 견적서는 YD 합계, M 견적서는 M 합계로 (넣은 M가 있으면 그 값, 없으면 YD → M)
-      const tierKey = meter
-        ? priceTierForQty(sumColorQtys(smallOrder.colorQtysM || splitToUnit(smallOrder.colorQtys, { priceUnit: 'M' }))).key
-        : exact.tierKey;
+      // 단가 구간 — YD 견적서는 YD 합계, M 견적서는 M 합계로 (quoteModel.smallOrderTierKey)
+      const tierKey = smallOrderTierKey(smallOrder, meter);
       const tierTc = calc?.smallLot?.tiers?.[tierKey]
-        || calculateCostAtQty(fabric, priceTierForQty(qty).qty, rate, { assumeMcq: true });
+        || calculateCostAtQty(fabric, (MOQ_QUOTE_TIERS.find(t => t.key === tierKey) || priceTierForQty(qty)).qty, rate, { assumeMcq: true });
       // 시험성적서 = 실제 컬러수 × 1컬러 검사비 ÷ 총수량 (그 수량·컬러로 원가 엔진 — 단가 구간 가정 컬러수 대신)
       const chemTc = calculateCostAtQty(fabric, qty, rate, { colorQtys: smallOrder.colorQtys });
       const tierParts = partsFromCost(tierTc?.[marketType]);
@@ -305,6 +313,29 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // 별도 견적 줄을 지금 원가로 다시 계산 (줄의 수량·컬러·이익율·정액·표시는 그대로)
   //  toUsd: 통화가 바뀔 때 원단이 삭제된 줄의 기준원가 환산 / addToUsd: 줄에 직접 넣은 정액을 환산할 때만 (예전 $ 정액 → 원화)
   //  convRate: 그 원↔$ 환산에 쓰는 환율 (없으면 rate) — rebuildItems와 같음 · meter: M 견적서 (소량 견적 줄 단가 구간을 M로)
+  // 견적서 단위 [YD | M] (2026-11-16) — 소량 견적 줄은 단가 구간을 그 단위 합계로 고르므로(1,850M = 기본 단가 / 2,023YD = 2,000YD)
+  //  단위를 바꾸면 구간이 바뀌는 줄만 지금 원가로 다시 만듦 (2026-12-13 검토 — 전엔 [다시 계산] 전까지 예전 구간 단가가 남았음)
+  //  원단이 지워진 줄은 다시 못 만들어 그대로 두고 알림
+  const handlePriceUnitChange = (value) => {
+    const unit = value === 'M' ? 'M' : 'YD';
+    if (quoteUnit(quoteInput) === unit) return;
+    const next = { ...quoteInput, priceUnit: unit };
+    let changed = 0;
+    let missing = 0;
+    const customItems = isMoqQuote(next)
+      ? (next.customItems || []).map(row => {
+        if (!isSmallLotRow(row) || smallOrderTierKey(row.smallOrder, unit === 'M') === row.smallCalc?.tierKey) return row;
+        const fabric = findFabric(row.fabricId);
+        if (!fabric) { missing++; return row; }
+        changed++;
+        return { ...createCustomItem(fabric, row, customOptsOf(next)), id: row.id };
+      })
+      : next.customItems;
+    setQuoteInput({ ...next, customItems });
+    if (missing > 0) showToast(`소량 견적 ${missing}줄은 원단이 지워져 단가 구간을 못 바꿨어요 — 그 줄을 다시 넣어 주세요.`, 'error');
+    else if (changed > 0) showToast(`견적서 단위를 ${unit}로 바꿔 소량 견적 ${changed}줄의 단가 구간을 다시 골랐어요 (${unit} 합계 기준).`, 'success');
+  };
+
   const rebuildCustomItems = (rows, rate, marketType, toUsd = null, exclude = {}, addToUsd = null, convRate = rate, priceModel = PRICE_MODEL_TIERS, meter = false) => {
     let missing = 0;
     const next = (rows || []).map(row => {
@@ -330,6 +361,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   };
 
   const handleQuoteSettingChange = (field, value) => {
+    if (field === 'priceUnit') { handlePriceUnitChange(value); return; }
     if (field !== 'marketType') {
       setQuoteInput(prev => ({ ...prev, [field]: value }));
       return;
@@ -838,29 +870,21 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  소량 견적 방식 견적에서만. 같은 원단은 별도 견적에 한 줄만 (일반 줄·러닝 생지 줄이 있으면 그 줄이 소량 견적 줄로 바뀜)
   //  draft (창의 입력): { rowId, fabricId, smallOrder: { colorQtys(YD), colorQtysM? }, marginRate, marginAdd }
 
-  // 창 미리보기 — 별도 견적 줄과 같은 계산(createCustomItem) + 컬러별 단가 (견적서 단위 · YD)
-  //  반환: null(원단 없음) | { row, pricing(견적서 단위), ydPricing(YD — M 견적서일 때 원가 비교용), minWarning, currency }
+  // 창 미리보기 — 저장과 같은 계산(createCustomItem · customOptsOf) + 컬러별 단가 (견적서 단위)
+  //  반환: null(원단 없음) | { row, pricing(견적서 단위) }
   const previewSmallLotRow = (draft) => {
     const fabric = findFabric(draft?.fabricId);
     if (!fabric) return null;
     const rate = quoteRateOf(quoteInput);
-    const marketType = quoteInput.marketType;
-    const currency = currencyOf(marketType);
     const existing = (quoteInput.customItems || []).find(r => r.id === draft.rowId) || null;
+    // 판가는 넣을 때 쓸 견적 환율로 (새 수출 견적은 아직 견적 환율이 비어 있을 수 있음 — 러닝 생지 창과 같음)
+    const q = { ...quoteInput, exchangeRate: rate };
     const row = createCustomItem(
       fabric,
       { ...(existing || {}), running: null, smallOrder: draft.smallOrder, marginRate: cleanRowMargin(draft.marginRate, 99), marginAdd: cleanRowMargin(draft.marginAdd, Infinity) },
-      { rate, marketType, exclude: getCustomExclude(quoteInput), priceModel: quotePriceModel(quoteInput), meter: isMeterQuote(quoteInput) }
+      customOptsOf(q)
     );
-    // 판가는 넣을 때 쓸 견적 환율로 (새 수출 견적은 아직 견적 환율이 비어 있을 수 있음 — 러닝 생지 창과 같음)
-    const q = { ...quoteInput, exchangeRate: rate };
-    return {
-      row,
-      pricing: smallLotRowPricing(row, q, currency),
-      ydPricing: isMeterQuote(q) ? smallLotRowPricing(row, q, currency, { meter: false }) : null,
-      minWarning: smallLotMinWarning(row, q),
-      currency,
-    };
+    return { row, pricing: smallLotRowPricing(row, q, currencyOf(quoteInput.marketType)) };
   };
 
   // 창의 [별도 견적에 넣기]·[저장] — 그 원단의 별도 견적 줄을 소량 견적 줄로 넣거나 고침
@@ -880,6 +904,11 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       { ...(target || {}), running: null, smallOrder: draft.smallOrder, marginRate: cleanRowMargin(draft.marginRate, 99), marginAdd: cleanRowMargin(draft.marginAdd, Infinity) },
       customOptsOf({ ...quoteInput, exchangeRate: rate })
     );
+    // 서차지 원가를 못 만들었으면(원가 계산 실패) 넣지 않음 — 나중에 출력 전 확인에서야 막히지 않게 (2026-12-13 검토)
+    if (!isSmallLotRow(built) || !built.smallCalc || !built.smallLot) {
+      showToast(`${fabric.article} — 원단 MOQ·MCQ 서차지를 계산하지 못했어요. 원가 계산기에서 원사·원가 칸을 확인해 주세요.`, 'error');
+      return false;
+    }
     setQuoteInput(prev => {
       const list = prev.customItems || [];
       // 같은 원단 줄을 prev에서 다시 찾음 — 빠르게 두 번 눌러도 줄이 두 개 생기지 않게

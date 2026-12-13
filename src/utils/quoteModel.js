@@ -29,7 +29,7 @@
 
 import { smartRound, roundUsd, applyGrossMargin, num, usd, getQuoteValidUntil } from './helpers';
 import { normalizeColorQtys } from './costModel';
-import { smallLotBrackets, surchargePrice, surchargeRiskFactor } from './surchargeModel';
+import { smallLotBrackets, surchargePrice, surchargeRiskFactor, priceTierForQty } from './surchargeModel';
 import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
   MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
@@ -268,6 +268,19 @@ export const getShownTiers = (quote) => {
  *  · 구간 이익율·YD당 정액·품목별 이익율: 새 방식 구간에 값이 없으면 기본값 (있던 값은 그대로 — 되돌리면 다시 씀)
  *  · 품목 기준원가는 부르는 쪽이 새 방식으로 다시 계산 (소량 견적 방식은 시험성적서를 빼고 원단 MOQ·MCQ를 같이 저장)
  */
+/**
+ * 빈 2,000YD는 3,000YD 값을 따라감 (견적서 방식 바꾸기 · 가설계서 판매가 칸 공용 — 2026-12-13)
+ *  2,000YD는 소량 견적 방식에서 새로 생긴 구간이라 예전 값에는 없음 → 기본값(20%·₩900)이 들어가면 1,000·3,000YD 사이에서
+ *  판가가 뒤집힘(3,000YD가 15%·₩300이면 2,000YD가 더 비쌈). 새 견적·새 가설계서는 2,000YD 기본값을 미리 넣어 둬서 해당 없음
+ * @param {*} raw 저장된 값 (구간 객체 · 아주 예전 단일 숫자 · 없음)
+ * @param {Object} filled 다른 구간을 채운 객체 (3,000YD 값이 들어 있음)
+ */
+export const twoKFollowsThreeK = (raw, filled) => {
+  const src = raw && typeof raw === 'object' ? raw : null;
+  if (src && !isBlank(src['2k'])) return filled;
+  return filled?.['3k'] === undefined ? filled : { ...filled, '2k': filled['3k'] };
+};
+
 export const withPriceModel = (quote, model) => {
   const priceModel = model === PRICE_MODEL_MOQ ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS;
   // 같은 방식이면 그대로 (값이 없는 예전 견적은 방식 이름만 적어 둠 — 견적서 표시·이익율은 건드리지 않음)
@@ -275,14 +288,11 @@ export const withPriceModel = (quote, model) => {
   const next = { ...quote, priceModel };
   const keys = getQuoteTierKeys(next);
   const addBasis = getMarginAddCurrency(quote);
-  // 빈 구간은 기본값 — 단 2,000YD(소량 견적 방식에서 새로 생긴 구간)는 3,000YD 값을 따라감 (2026-12-13 2차:
-  //  기본값 20%·₩900이 들어가 1,000·3,000YD 사이에서 판가가 뒤집히지 않게)
+  // 빈 구간은 기본값 — 단 빈 2,000YD는 3,000YD 값을 따라감 (twoKFollowsThreeK)
   const fill = (obj, def) => {
     const o = obj && typeof obj === 'object' ? obj : {};
-    return {
-      ...o,
-      ...Object.fromEntries(keys.filter(k => isBlank(o[k])).map(k => [k, k === '2k' && !isBlank(o['3k']) ? o['3k'] : def(k)])),
-    };
+    const filled = { ...o, ...Object.fromEntries(keys.filter(k => isBlank(o[k])).map(k => [k, def(k)])) };
+    return keys.includes('2k') ? twoKFollowsThreeK(obj, filled) : filled;
   };
   const bulk = fill(quote?.bulkMarginRate, defaultTierRate);
   return {
@@ -935,7 +945,8 @@ export const surchargeRangeLabel = (b) => `${num(b.fromUnit)}–${num(b.toUnit)}
 export const quoteSurchargeColumns = (quote) => {
   const collect = (kind) => {
     const ends = new Map();   // 구간 시작 → 가장 긴 끝
-    (quote?.items || []).forEach(it => (itemSurcharges(it, quote)?.[kind] || []).forEach(b => {
+    // 올려서 0이 된 구간(서차지 없음 '–')은 칸을 만들지 않음 — 모든 품목이 '–'인 칸이 생기지 않게 (2026-12-13 검토)
+    (quote?.items || []).forEach(it => (itemSurcharges(it, quote)?.[kind] || []).filter(b => b.price > 0).forEach(b => {
       ends.set(b.from, Math.max(ends.get(b.from) ?? b.to, b.to));
     }));
     const starts = [...ends.keys()].sort((a, b) => a - b);
@@ -1070,6 +1081,18 @@ export const normalizeSmallOrder = (order) => {
   const meters = normalizeColorQtys(order.colorQtysM);
   if (meters.length === colorQtys.length && meters.every((m, i) => meterToYd(m) === colorQtys[i])) out.colorQtysM = meters;
   return out;
+};
+
+/**
+ * 소량 견적 줄의 단가 구간 키 — 총수량이 속한 구간 (2,000 미만 = 기본 단가)
+ *  M 견적서는 넣은 M 합계로 (1,850M = 기본 단가 — YD로 바꾼 2,023YD가 아니라, 2026-12-13 3차)
+ *  줄을 만들 때(useQuotation.createCustomItem)와 견적서 단위를 바꿀 때 같이 씀
+ */
+export const smallOrderTierKey = (order, meter = false) => {
+  const o = normalizeSmallOrder(order);
+  if (!o) return MOQ_BASE_TIER_KEY;
+  const total = meter ? sumColorQtys(o.colorQtysM || splitToUnit(o.colorQtys, { priceUnit: 'M' })) : sumColorQtys(o.colorQtys);
+  return priceTierForQty(total).key;
 };
 
 /** 소량 견적 컬러 이름 — 넣은 이름(대문자) 또는 'COLOR 1' (견적서·엑셀·화면 공통) */

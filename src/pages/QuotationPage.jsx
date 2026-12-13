@@ -218,8 +218,8 @@ export const QuotationPage = ({
             <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
               {['YD', 'M'].map(u => (
                 <button key={u} type="button" aria-pressed={unit === u}
-                  // 이미 그 단위면 그대로 (예전 견적에 [YD]를 눌러도 '저장할까요?'가 뜨지 않게)
-                  onClick={() => { if (unit !== u) setQuoteInput({ ...quoteInput, priceUnit: u }); }}
+                  // 이미 그 단위면 그대로 (예전 견적에 [YD]를 눌러도 '저장할까요?'가 뜨지 않게) · 소량 견적 줄 단가 구간도 다시 (useQuotation)
+                  onClick={() => { if (unit !== u) handleQuoteSettingChange('priceUnit', u); }}
                   className={`flex-1 py-1.5 rounded-md text-[11px] font-bold transition-all ${unit === u ? `bg-white shadow-sm ${u === 'M' ? 'text-teal-600' : 'text-slate-700'}` : 'text-slate-400'}`}>
                   {u}
                 </button>
@@ -622,7 +622,7 @@ export const QuotationPage = ({
                 <th className="px-2 py-2">원단</th>
                 <th className="px-2 py-2 w-[196px]" title={isM ? 'M 견적서 — 수량은 M로 넣어요 (원가는 YD로 바꿔서 계산)' : undefined}>수량 ({unit}) · 컬러</th>
                 <th className="px-2 py-2 w-[78px] text-right">이익율 %</th>
-                <th className="px-2 py-2 w-[90px] text-right" title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요' : undefined}>YD당 정액 ({addSym}){isWholesale && <span className="block text-[9px] font-bold text-orange-600">도매상 — 안 더함</span>}</th>
+                <th className="px-2 py-2 w-[90px] text-right" title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요' : undefined}>YD당 정액 ({addSym}){isWholesale && <span className="block text-[10px] font-bold text-orange-600">도매상 — 안 더함</span>}</th>
                 <th className="px-2 py-2 w-[112px] text-right">판가 / YD</th>
                 <th className="px-2 py-2 w-[110px] text-right">총액</th>
                 <th className="px-2 py-2 w-[52px] text-center" title="별도 견적서(바이어용)에 이 줄을 넣을지">견적서</th>
@@ -650,7 +650,10 @@ export const QuotationPage = ({
                 const small = isSmallLotRow(row);                            // 소량 견적 줄 — 컬러마다 단가 (창에서 고침)
                 const smallPricing = small ? smallLotRowPricing(row, quoteInput, currency) : null;   // 견적서 단위 (M 견적서는 M당)
                 const smallWarn = small ? smallLotMinWarning(row, quoteInput) : '';
-                const rateDefault = getCustomRowRate({ ...row, marginRate: null }, quoteInput);
+                // 이익율 기본값 — 소량 견적 줄은 저장된 단가 구간(smallCalc.tierKey — M 견적서는 M 합계로 고름)으로, 값 계산(smallLotRowPricing)과 같게
+                const rateDefault = small
+                  ? getItemTierRate(null, quoteInput, row.smallCalc?.tierKey || MOQ_BASE_TIER_KEY)
+                  : getCustomRowRate({ ...row, marginRate: null }, quoteInput);
                 // YD당 정액 기본값 — 일반 줄은 0, 소량 견적 줄은 그 단가 구간 값 (기준 견적의 기본 단가와 같게 — 도매상은 0)
                 const addDefault = small
                   ? (isWholesale ? 0 : getTierAddRaw(quoteInput, row.smallCalc?.tierKey || MOQ_BASE_TIER_KEY))

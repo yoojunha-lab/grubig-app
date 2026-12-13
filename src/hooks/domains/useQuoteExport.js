@@ -213,7 +213,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     window.XLSX.utils.book_append_sheet(wb, ws, isSpecial ? 'Special Quotation' : 'Quotation');
     const fileParts = [quoteFilePrefix(targetQuote, isSpecial), safeFilePart(targetQuote.buyerName), targetQuote.date].filter(Boolean);
     window.XLSX.writeFile(wb, `${opts.fileName || fileParts.join('_')}.xlsx`);
-    showToast(opts.docLabel ? `${opts.docLabel}를 엑셀로 내보냈습니다.` : `${rows.length}개 ${isSpecial ? '별도 견적 줄' : '품목'}을 엑셀로 내보냈습니다.`, 'success');
+    showToast(opts.docLabel ? `${opts.docLabel}를 엑셀로 내보냈습니다.` : `${isSpecial ? specialRows.length : rows.length}개 ${isSpecial ? '별도 견적 줄' : '품목'}을 엑셀로 내보냈습니다.`, 'success');
   };
 
   return { isPdfGenerating, pdfKind, pdfQuote, handleDownloadPDF, handleDownloadQuoteExcel };

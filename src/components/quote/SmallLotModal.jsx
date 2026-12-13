@@ -123,6 +123,7 @@ export const SmallLotModal = ({
   // ④ 이익율·정액 기본값 — 그 단가 구간 값 (기준 견적과 같음)
   const tierKey = row?.smallCalc?.tierKey || tier.key;
   const rateDefault = getItemTierRate(null, quote, tierKey);
+  const surRateDefault = getItemTierRate(null, quote, MOQ_BASE_TIER_KEY);   // 비웠을 때 서차지 이익율 = 기본 단가 이익율 (smallLotRowPricing surRate)
   const addDefaultRaw = getTierAddRaw(quote, tierKey);
   const addSym = getMarginAddCurrency(quote) === 'USD' ? '$' : '₩';
 
@@ -380,7 +381,7 @@ export const SmallLotModal = ({
                   <label className="block text-[11px] font-bold text-slate-500 mb-0.5">이익율 (%)</label>
                   <input type="number" step="any" value={form.marginRate} onChange={e => setField('marginRate', e.target.value)} placeholder={String(rateDefault)}
                     className="w-full bg-white border border-indigo-200 rounded-lg px-2 py-1.5 text-right text-sm font-bold text-indigo-700 outline-none focus:border-indigo-500 placeholder:text-slate-400 placeholder:font-normal" />
-                  <p className="text-[11px] text-slate-400 mt-0.5">비우면 {tierName(tier)} {rateDefault}% · 서차지에도 같은 이익율</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">비우면 {tierName(tier)} {rateDefault}% · {tierKey === MOQ_BASE_TIER_KEY ? '서차지에도 같은 이익율' : `서차지는 기본 단가 ${surRateDefault}%`} (넣으면 서차지도 그 값)</p>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-500 mb-0.5">YD당 정액 ({addSym})</label>

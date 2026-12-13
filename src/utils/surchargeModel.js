@@ -149,7 +149,9 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
     };
   });
   // 원단 MOQ — 자동은 내수 원가(원)로 한 번만 정함 (₩50 올림 단위 — 내수·수출 같은 값, 관세 포함이라 조금 보수적)
-  const moqHit = moq.find(b => surchargePrice(b.lot.domestic, SMALL_LOT_DECISION_RATE, 'KRW', sl.roundKrw) === 0);
+  //  서차지와 같은 원가로 판단 — 원단 위험마진도 곱함 (서차지 = 원가 × (1 + 위험마진%) — 2026-12-13 검토)
+  const lotRisk = surchargeRiskFactor({ riskPct: base?.riskPct });
+  const moqHit = moq.find(b => surchargePrice(cleanFloat(b.lot.domestic * lotRisk), SMALL_LOT_DECISION_RATE, 'KRW', sl.roundKrw) === 0);
   const moqAutoYd = moqHit ? moqHit.qty : SMALL_LOT_BASE_QTY;
   // 직접 넣은 MOQ는 1,000YD까지 (1,000YD부터는 기본 단가 — 그 위 MOQ는 서차지 구간이 없어 1,000YD로 봄 · 2026-12-13 2차)
   const moqManualYd = Math.min(SMALL_LOT_BASE_QTY, manualQtyOf(fixed.moqManualYd));

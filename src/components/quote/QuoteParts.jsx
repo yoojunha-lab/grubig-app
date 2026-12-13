@@ -61,7 +61,7 @@ export const QuoteSection = ({ icon: Icon, title, count, desc, tone = 'blue', op
 export const MeterUnitBadge = ({ className = 'bg-teal-50 text-teal-700 border-teal-200' }) => (
   <span
     title="M 견적서 — 바이어 견적서(PDF·엑셀)의 단가·중량·MCQ·수량이 M로 나가요 (화면·원가는 YD)"
-    className={`inline-block align-middle whitespace-nowrap text-[9px] font-extrabold leading-none border rounded px-1 py-0.5 ${className}`}
+    className={`inline-block align-middle whitespace-nowrap text-[10px] font-extrabold leading-none border rounded px-1 py-0.5 ${className}`}
   >
     M
   </span>
@@ -72,7 +72,7 @@ export const MeterUnitBadge = ({ className = 'bg-teal-50 text-teal-700 border-te
 export const TiersQuoteBadge = () => (
   <span
     title="예전 6구간 견적 — 300~5,000YD 6구간 단가 (보낸 그대로 보이고 고쳐져요). 소량 견적 방식으로 바꾸려면 [복제] 뒤 다시 계산"
-    className="inline-block align-middle whitespace-nowrap text-[9px] font-extrabold leading-none border rounded px-1 py-0.5 bg-slate-50 text-slate-500 border-slate-300"
+    className="inline-block align-middle whitespace-nowrap text-[10px] font-extrabold leading-none border rounded px-1 py-0.5 bg-slate-50 text-slate-500 border-slate-300"
   >
     6구간
   </span>
@@ -80,7 +80,7 @@ export const TiersQuoteBadge = () => (
 export const WholesaleBadge = () => (
   <span
     title="도매상 견적 — YD당 정액 없이 이익율만"
-    className="inline-block align-middle whitespace-nowrap text-[9px] font-extrabold leading-none border rounded px-1 py-0.5 bg-orange-50 text-orange-700 border-orange-200"
+    className="inline-block align-middle whitespace-nowrap text-[10px] font-extrabold leading-none border rounded px-1 py-0.5 bg-orange-50 text-orange-700 border-orange-200"
   >
     도매
   </span>
@@ -125,7 +125,7 @@ export const ExcludeToggles = ({ label, visual, chem, onChange, note }) => (
 export const DevSourceBadge = () => (
   <span
     title="예전 개발 의뢰 원가 견적에서 온 품목이에요 (원단 리스트에 없음). 원가 견적 기능을 없애서 [현재 원가로 다시 계산]을 해도 원가는 다시 계산되지 않아요 (시장 구분을 바꾸면 환율로만 환산)."
-    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[9px] font-extrabold leading-none text-violet-700 bg-violet-50 border border-violet-200 rounded px-1 py-0.5"
+    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[10px] font-extrabold leading-none text-violet-700 bg-violet-50 border border-violet-200 rounded px-1 py-0.5"
   >
     개발
   </span>
@@ -135,7 +135,7 @@ export const DevSourceBadge = () => (
 export const RunningGreigeBadge = ({ greigeQty }) => (
   <span
     title={`러닝 생지 견적 — 원사·편직은 생지 짠 수량${Number(greigeQty) > 0 ? `(${num(greigeQty)}YD)` : ''}으로 짠 원가, 염색은 컬러별 실제 수량이에요. (바이어 견적서에는 이 표시가 안 나가요)`}
-    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[9px] font-extrabold leading-none text-teal-700 bg-teal-50 border border-teal-200 rounded px-1 py-0.5"
+    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[10px] font-extrabold leading-none text-teal-700 bg-teal-50 border border-teal-200 rounded px-1 py-0.5"
   >
     러닝 생지
   </span>
@@ -145,7 +145,7 @@ export const RunningGreigeBadge = ({ greigeQty }) => (
 export const SmallLotBadge = () => (
   <span
     title="소량 견적 — 컬러마다 단가 = 기본 단가 + MOQ 서차지 + MCQ 서차지 (정확한 수량으로). 바이어 견적서에는 컬러마다 한 줄로 나가요."
-    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[9px] font-extrabold leading-none text-orange-700 bg-orange-50 border border-orange-200 rounded px-1 py-0.5"
+    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[10px] font-extrabold leading-none text-orange-700 bg-orange-50 border border-orange-200 rounded px-1 py-0.5"
   >
     소량
   </span>

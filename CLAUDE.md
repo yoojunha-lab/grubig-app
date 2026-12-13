@@ -237,6 +237,7 @@ GRUBIG-APP/
      설계서 → 샘플 오더 `orderModel.applySheetFields` · 끝난 것 회색 `constants/production.DONE_TONE` ·
      원가 칸 옮기기(원단 ↔ 설계서 ↔ 가설계서) `costFields.pickItemCostFields` · 저장 동기화 `costFields.syncItemCostFields` ·
      견적서 ↔ 가견적서 서차지 줄 `QuoteParts.SurchargeLine` · [서차지 표 넣기] `QuoteParts.SurchargeTableToggle` · 서차지 계산 `utils/surchargeModel.js`(`smallLotBrackets` — 위험마진·시험성적서 포함까지) · 서차지 표 넣을지 `quoteModel.hasSurchargeTable` · PDF 구간 머리 줄 나누기 `quoteModel.tierHeaderLines` ·
+     빈 2,000YD = 3,000YD 값(견적서 · 가설계서) `quoteModel.twoKFollowsThreeK` · 소량 견적 줄 단가 구간(YD/M) `quoteModel.smallOrderTierKey` ·
      원단 MOQ·MCQ 값(견적서·가견적서·원가 표·원단 목록 같은 값) 원가 엔진 `calc.smallLot`·`calc.mcq` (`surchargeModel.fabricMcqInfo`) · 원단 목록 표시 `fabric/FabricLotQty`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).
    양쪽에서 따로 고치게 만들지 마. 같은 목록은 같은 정렬 · 검색 · 거르기 규칙.
