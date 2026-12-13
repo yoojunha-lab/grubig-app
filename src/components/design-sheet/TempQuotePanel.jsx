@@ -156,9 +156,7 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
         visual={exclude.excludeVisual}
         chem={exclude.excludeChem}
         onChange={(field, value) => patch({ [field]: value })}
-        note={moq
-          ? "누르면 영업 기준원가에서 그 비용을 빼고, 가견적서에 '불포함'(시험성적서는 '컬러당 금액 별도')으로 적혀요."
-          : "누르면 영업 기준원가에서 그 비용을 빼고, 가견적서에 '불포함'으로 적혀요."}
+        note="누르면 영업 기준원가에서 그 비용을 빼고, 가견적서에 '외관검사 비용 미포함' · '시험성적서 비용 제외'로 적혀요."
       />
 
       {/* 구간별 판매가 표 */}

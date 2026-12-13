@@ -5,7 +5,7 @@ import {
   quotePriceBasis, buildQuoteTerms, validateQuoteForExport, isRunningRow, formatColorSplit,
   quoteUnit, toUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
-  isSmallLotRow, smallLotRowPricing, smallColorLabel, smallLotTestFee,
+  isSmallLotRow, smallLotRowPricing, smallColorLabel,
 } from '../../utils/quoteModel';
 
 // GRUBIG ERP - 바이어 견적서 내보내기 (PDF 인쇄 · 엑셀)
@@ -161,8 +161,6 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
         [priceKey]: v.price ?? '',
         ...(hasSmall ? { 'Amount': v.amount ?? '' } : {}),
       });
-      // 시험성적서 줄 — 별도 견적에서 [시험성적서 제외]일 때만 (포함이면 단가에 들어 있음 — 2026-12-13 2차)
-      const fee = hasSmall ? smallLotTestFee(targetQuote) : null;
       rows = specialRows.flatMap((r, idx) => {
         const small = isSmallLotRow(r) ? smallLotRowPricing(r, targetQuote, cur) : null;
         const head = line({
@@ -185,10 +183,8 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
           base: small.base, moqSur: small.moqSur || '–', mcqSur: l.mcqSur || '–', price: l.price, amount: l.amount,
         }));
         const totalLine = line({ spec: '  TOTAL', qty: small.totalQty, amount: small.total });
-        const feeLine = fee
-          ? [line({ spec: `  TEST REPORT (IF REQUIRED): ${small.lines.length} × ${fee.text}`, amount: fee.amount * small.lines.length })]
-          : [];
-        return [head, ...colorLines, totalLine, ...feeLine];
+        // 시험성적서 줄은 없음 — 제외면 약관 '시험성적서 비용 제외' 한 줄만 (PDF와 같음 — 2026-12-13)
+        return [head, ...colorLines, totalLine];
       });
       cols = [
         { wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 8 },

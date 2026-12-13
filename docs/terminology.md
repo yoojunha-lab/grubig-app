@@ -157,13 +157,13 @@
 | **시장 구분 (가설계서)** | 가설계서마다 [내수 ₩ \| 수출 $] — 원가 표·판매가·가견적서가 같이 그 시장으로 (화면 위 [내수\|수출] 보기와 상관없음) | 가설계서 `marketType`, `TempMarketToggle` |
 | **가견적서 표시 · 가견적서 Spec** | 가견적서에 나갈 구간 체크(기본·2,000·3,000·5,000YD 넷 다 — 2026-12-13부터 내수·수출 같음) / Spec 칸에 나갈 글자(선택) | 가설계서 `quoteShownTiersMoq` (예전 6구간 `quoteShownTiers`는 안 씀) · `quoteSpec` |
 | **견적 방식 — 구간 방식 · 소량 견적 방식** | 구간 방식 = 300~5,000YD 6구간 단가 (예전 견적). **소량 견적 방식** = 기본 단가·2,000·3,000·5,000YD 단가 + 적은 수량은 MOQ·MCQ 서차지 (새 견적은 늘 이것 — 내수·수출 같음, 2026-12-13). **고르는 칸 없음** — 예전 6구간 견적은 그대로 보고·고치고, [복제] 때만 소량 견적 방식으로 바꿀지 물음. 시장 구분을 바꿔도 방식은 그대로. 견적 목록 예전 견적에 '6구간' 표시 · 견적서 화면 '예전 6구간 견적' 안내 줄 | 견적 `priceModel` (`'tiers'`·`'moq'`), `docs/costing-model.md` §5-E |
-| **기본 단가** | 소량 견적 방식의 첫 단가 칸 — 원단 MOQ ~ 1,999YD (1,000YD 원가). 바이어 견적서 'BASE (MOQ–1,999 YD)' | 구간 키 `1k` |
+| **기본 단가** | 소량 견적 방식의 첫 단가 칸 — 원단 MOQ ~ 1,999YD (1,000YD 원가). 바이어 견적서 'BASE (MOQ–1,999 YD)' (PDF 머리는 'BASE (MOQ–' / '1,999 YD)' 두 줄 — `quoteModel.tierHeaderLines`) | 구간 키 `1k` |
 | **원단 MOQ · 원단 MCQ** | 이 원단을 서차지 없이 받는 최소 총수량(MOQ — 생지 로트 기준, 300·500·700·1,000YD 중) / 최소 컬러당 수량(MCQ — **100kg 기준**: 한 컬러 완성 100kg가 되는 YD → 100YD 올림 · 최소 300YD). 원단마다 한 값 (내수·수출 같음). 비우면 자동, 원가 계산기에서 **직접** 넣을 수 있음 (화면 '직접 (자동 N)' / '자동') | 원단 `moqYd` · `mcqYd` (빈칸 = 자동), 견적 품목 `moqYd` · `mcqYd`, 원가 표 '소량 견적' 칸, 원단 목록 'MOQ · MCQ (YD)' 칸 |
 | **MOQ 서차지 · MCQ 서차지** | 총수량이 원단 MOQ보다 적을 때(편직 정액·LOSS·운임) / 컬러당 수량이 MCQ보다 적을 때(염색 최소 청구) 기본 단가에 더하는 YD당 금액. 둘 다 해당하면 더함 | `utils/surchargeModel.js`, 견적서 화면 품목 아래 서차지 줄 |
 | **서차지 표 넣기** | 기준 견적서·가견적서에 품목별 서차지 표를 넣을지 (기본 끔 — 끄면 '요청 시' 한 줄) | 견적 `showSurchargeTable`, 가설계서 `quoteShowSurcharge` |
 | **소량 견적** | 별도 견적의 한 종류 — 원단 하나 + 컬러별 수량 → 컬러마다 기본 단가 + MOQ·MCQ 서차지 (정확한 수량). 적힌 수량·컬러 구성에만 유효. 표에 '소량' 배지 | 별도 견적 줄 `smallOrder`, 창 `SmallLotModal` |
 | **거래 구분 — 브랜드 직거래 · 도매상** | 견적마다. 도매상은 YD당 정액 없이 이익율만 (견적 목록 '도매') — 정액 칸은 잠기고 '도매상 — 안 더함' (기준 견적·별도 견적 줄·러닝 생지 창·소량 견적 창 같은 모양) | 견적 `salesChannel`, 가설계서 `quoteSalesChannel` |
-| **시험성적서 포함 · 제외** | [시험성적서 제외] 버튼 (기본 **포함**). 포함 = 단가 구간 컬러수(기본 단가 2 · 2,000/3,000YD 4 · 5,000YD 6컬러)만큼 단가에 넣음, 약관 '시험성적서 단가 포함: … — 추가 컬러는 컬러당 ₩…'. 제외 = 단가에서 빼고 **'컬러당 금액'** 한 줄 (₩200,000 ÷ 견적 환율 → $1 올림), 약관 '시험성적서(필요 시): 컬러당 … 별도'. 소량 견적 방식도 같음 (2026-12-13 3차) | 견적 `excludeChem`·`customExcludeChem`, 가설계서 `excludeChem`, `quoteModel.quoteTestFeePerColor`·`chemIncludedParts`·`smallLotTestFee` |
+| **시험성적서 포함 · 제외** | [시험성적서 제외] 버튼 (기본 **포함**). 포함 = 단가 구간 컬러수(기본 단가 2 · 2,000/3,000YD 4 · 5,000YD 6컬러)만큼 단가에 넣음 — **바이어 견적서에는 아무 말 없음**. 제외 = 단가에서 빼고 바이어 견적서에 **'시험성적서 비용 제외'** / 'TEST REPORT COST EXCLUDED' 한 줄만 (대표님 2026-12-13 — '바이어한테 너무 복잡해'). 컬러수·컬러당 금액(₩200,000 ÷ 견적 환율 → $1 올림)은 견적서 화면 안내에만 | 견적 `excludeChem`·`customExcludeChem`, 가설계서 `excludeChem`, 약관 `TERMS_TEXT.chem`, 화면 안내 `quoteModel.quoteTestFeePerColor`·`chemIncludedParts` |
 
 > ⚠️ `공식 견적`이라고 쓰지 말 것 → **기준 견적** (대표님 표현, 2026-10-05). `특별 견적`·`추가 견적` → **별도 견적**.
 > ⚠️ `재고 생지 견적`·`비축 생지`·`스톡 견적`이라고 쓰지 말 것 → **러닝 생지 견적** (대표님 표현, 2026-10-07). 러닝 생지 창의 더 드는 실비는 화면에서 **소량 추가분**.
@@ -592,5 +592,5 @@
   예: 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (`docs/production-schedule-plan.md` '설계서 → 샘플 오더' 절).
 - 견적서 · 가설계서 가견적서는 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `MoqQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 가견적서 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
-- 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서 약관 글자는 `chemIncludedParts` · 줄은 `smallLotTestFee` (2026-12-13 3차).
+- 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 제외'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

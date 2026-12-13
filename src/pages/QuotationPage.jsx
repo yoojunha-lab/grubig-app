@@ -412,9 +412,7 @@ export const QuotationPage = ({
               visual={quoteInput.excludeVisual === true}
               chem={quoteInput.excludeChem === true}
               onChange={handleQuoteExcludeChange}
-              note={isMoq
-                ? "누르면 기준 견적 모든 품목의 기준원가에서 그 비용을 빼고, 기준 견적서에 '불포함'(시험성적서는 '컬러당 금액 별도')으로 적혀요."
-                : "누르면 기준 견적 모든 품목의 기준원가에서 그 비용을 빼고, 기준 견적서에 '불포함'으로 적혀요."}
+              note="누르면 기준 견적 모든 품목의 기준원가에서 그 비용을 빼고, 기준 견적서에 '외관검사 비용 미포함' · '시험성적서 비용 제외'로 적혀요."
             />
           </>
         )}
@@ -576,8 +574,8 @@ export const QuotationPage = ({
             chem={quoteInput.customExcludeChem === true}
             onChange={handleCustomExcludeChange}
             note={isMoq
-              ? "누르면 별도 견적 모든 줄의 기준원가에서 그 비용을 빼고, 별도 견적서에 '불포함'(시험성적서는 '컬러당 금액 별도')으로 적혀요. 소량 견적 줄은 실제 컬러수만큼 시험성적서가 들어가요."
-              : "누르면 별도 견적 모든 줄의 기준원가에서 그 비용을 빼고, 별도 견적서에 '불포함'으로 적혀요."}
+              ? "누르면 별도 견적 모든 줄의 기준원가에서 그 비용을 빼고, 별도 견적서에 '외관검사 비용 미포함' · '시험성적서 비용 제외'로 적혀요. 안 누르면 소량 견적 줄은 실제 컬러수만큼 시험성적서가 들어가요."
+              : "누르면 별도 견적 모든 줄의 기준원가에서 그 비용을 빼고, 별도 견적서에 '외관검사 비용 미포함' · '시험성적서 비용 제외'로 적혀요."}
           />
         )}
 
