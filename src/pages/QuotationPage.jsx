@@ -760,10 +760,11 @@ export const QuotationPage = ({
                         placeholder={String(rateDefault)} title={`비워 두면 수량 구간 기본값 ${rateDefault}%`} />
                     </td>
                     <td className="px-2 py-2">
-                      <input type="number" step="any" value={row.marginAdd ?? ''} onChange={(e) => handleCustomItemChange(row.id, { marginAdd: e.target.value })}
-                        className={`w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-right text-xs font-bold outline-none focus:border-indigo-400 ${row.marginAdd === null || row.marginAdd === undefined ? 'text-slate-400' : 'text-slate-700'}`}
-                        placeholder={fmtAdd(addDefault)} title={small ? '비워 두면 그 단가 구간의 정액 (기준 견적과 같음 · 서차지에는 안 붙음)' : '비워 두면 0 (별도 견적은 정액 기본값 없음)'} />
-                      {showAddUsd && Number(row.marginAdd) > 0 && <div className="text-[9px] text-slate-400 text-right mt-0.5">{addInUsd(row.marginAdd)}</div>}
+                      {/* 도매상 견적은 YD당 정액 없음 — 칸 잠금 (넣어 둔 값은 문서에 남고, 브랜드 직거래로 바꾸면 다시 씀 — 2026-12-13) */}
+                      <input type="number" step="any" value={isWholesale ? '' : (row.marginAdd ?? '')} disabled={isWholesale} onChange={(e) => handleCustomItemChange(row.id, { marginAdd: e.target.value })}
+                        className={`w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-right text-xs font-bold outline-none focus:border-indigo-400 disabled:bg-slate-100 disabled:cursor-not-allowed ${row.marginAdd === null || row.marginAdd === undefined ? 'text-slate-400' : 'text-slate-700'}`}
+                        placeholder={isWholesale ? '안 더함' : fmtAdd(addDefault)} title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요' : (small ? '비워 두면 그 단가 구간의 정액 (기준 견적과 같음 · 서차지에는 안 붙음)' : '비워 두면 0 (별도 견적은 정액 기본값 없음)')} />
+                      {!isWholesale && showAddUsd && Number(row.marginAdd) > 0 && <div className="text-[9px] text-slate-400 text-right mt-0.5">{addInUsd(row.marginAdd)}</div>}
                     </td>
                     <td className="px-2 py-2 text-right">
                       {small ? (

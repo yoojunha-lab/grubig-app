@@ -600,7 +600,7 @@ const TERMS_TEXT = {
     // 소량 견적 방식 (2026-12-13)
     moqPerUnit: (unit) => `PRICES ARE PER ${unit === 'M' ? 'METER' : 'YARD'}, BASED ON ORDER QUANTITY PER PO (SAME ARTICLE, SAME DELIVERY ONLY)`,
     moqBase: (unit) => `BASE PRICE: FROM MOQ (TOTAL PER ARTICLE) UP TO 1,999 ${unit}, WITH MCQ PER COLOR`,
-    moqTable: (unit) => `SMALL LOT: SURCHARGES PER ${unit} IN THE SURCHARGE TABLE ARE ADDED TO THE BASE PRICE. SURCHARGES ARE CUMULATIVE (MOQ + MCQ)`,
+    moqTable: (unit) => `SMALL LOT: SURCHARGES PER ${unit} IN THE SURCHARGE TABLE ARE ADDED TO THE BASE PRICE ONLY BELOW EACH ARTICLE'S MOQ (TOTAL) / MCQ (PER COLOR). SURCHARGES ARE CUMULATIVE (MOQ + MCQ)`,
     moqMin: (total, color, unit) => `MINIMUM ORDER: ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR`,
     moqAsk: (total, color, unit) => `SMALL LOT SURCHARGES AVAILABLE UPON REQUEST (FROM ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR)`,
     testFee: (fee) => `TEST REPORT (IF REQUIRED): ${fee} PER COLOR, CHARGED SEPARATELY`,
@@ -624,7 +624,7 @@ const TERMS_TEXT = {
     // 소량 견적 방식 (2026-12-13)
     moqPerUnit: (unit) => `단가는 ${unit}당 가격이며, 오더(PO)별 수량 기준입니다 (같은 원단 · 같은 납기만 합산)`,
     moqBase: (unit) => `기본 단가: 원단 MOQ(원단 총수량) ~ 1,999${unit}, 컬러별 MCQ 이상`,
-    moqTable: (unit) => `소량 오더: 서차지 표의 ${unit}당 서차지를 기본 단가에 더합니다 (MOQ 서차지 + MCQ 서차지 합산)`,
+    moqTable: (unit) => `소량 오더: 원단별 MOQ(총수량)·MCQ(컬러당)보다 적을 때만 서차지 표의 ${unit}당 서차지를 기본 단가에 더합니다 (MOQ 서차지 + MCQ 서차지 합산)`,
     moqMin: (total, color, unit) => `최소 오더: 원단당 ${total}${unit} / 컬러당 ${color}${unit}`,
     moqAsk: (total, color, unit) => `소량 오더(원단당 ${total}${unit} · 컬러당 ${color}${unit}부터)는 서차지로 견적 가능합니다`,
     testFee: (fee) => `시험성적서(필요 시): 컬러당 ${fee} 별도`,
@@ -878,24 +878,37 @@ export const itemSurcharges = (item, quote) => {
 export const surchargeRangeLabel = (b) => `${num(b.fromUnit)}–${num(b.toUnit)}`;
 
 /**
- * 견적의 서차지 표 칸 — 품목마다 경계가 다를 수 있어(원가 설정을 바꾼 뒤 넣은 품목) 모든 품목의 구간을 모음 (맨 아래 수량 순)
+ * 견적의 서차지 표 칸 — 품목들의 구간 시작(경계)을 모아 칸 하나씩 (맨 아래 수량 순)
+ *  원단마다 구간이 원단 MOQ·MCQ에서 끝나 길이가 달라서(MCQ 300 → 250–299 / MCQ 400 → 250–399) 칸은 시작으로 묶고,
+ *  끝은 다음 칸 시작 − 1 (마지막 칸은 가장 긴 품목 끝). 견적서 약관 '원단별 MOQ·MCQ보다 적을 때만'으로 원단마다의 끝을 알림
  * @returns {{ moq: [{ from, to, fromUnit, toUnit }], mcq: [...] }}
  */
 export const quoteSurchargeColumns = (quote) => {
   const collect = (kind) => {
-    const map = new Map();
+    const ends = new Map();   // 구간 시작 → 가장 긴 끝
     (quote?.items || []).forEach(it => (itemSurcharges(it, quote)?.[kind] || []).forEach(b => {
-      const k = `${b.from}-${b.to}`;
-      if (!map.has(k)) map.set(k, { from: b.from, to: b.to, fromUnit: b.fromUnit, toUnit: b.toUnit });
+      ends.set(b.from, Math.max(ends.get(b.from) ?? b.to, b.to));
     }));
-    return [...map.values()].sort((a, b) => a.from - b.from || a.to - b.to);
+    const starts = [...ends.keys()].sort((a, b) => a - b);
+    return starts.map((from, i) => {
+      const to = Math.min(ends.get(from), (starts[i + 1] ?? Infinity) - 1);
+      return { from, to, fromUnit: toUnitBreak(from, quote), toUnit: toUnitBreak(to + 1, quote) - 1 };
+    });
   };
   return { moq: collect('moq'), mcq: collect('mcq') };
 };
 
-/** 품목의 그 서차지 구간 금액 (없는 구간·서차지 정보 없는 품목은 null) */
-export const itemSurchargeAt = (surcharges, kind, col) =>
-  (surcharges?.[kind] || []).find(b => b.from === col.from && b.to === col.to)?.price ?? null;
+/**
+ * 품목의 그 서차지 칸 금액 — 그 칸 시작 수량이 들어가는 품목 구간의 서차지.
+ *  칸 시작이 품목의 원단 MOQ·MCQ 이상이면 0 ('–' 서차지 없음), 서차지 정보 없는 품목은 null (빈칸)
+ */
+export const itemSurchargeAt = (surcharges, kind, col) => {
+  if (!surcharges) return null;
+  const hit = (surcharges[kind] || []).find(b => b.from <= col.from && col.from <= b.to);
+  if (hit) return hit.price;
+  const limit = kind === 'moq' ? surcharges.moqYd : surcharges.mcqYd;
+  return col.from >= limit ? 0 : null;
+};
 
 /** 견적의 최소 오더 (견적서 단위) — 품목에 저장된 소량 최소 (없으면 300YD / 150YD) */
 export const quoteSmallLotMin = (quote) => {
@@ -931,7 +944,9 @@ export const surchargeExampleLine = (quote) => {
   const unit = quoteUnit(quote);
   const mcq = cols.mcq.find(c => first.from >= c.from && first.from <= c.to);
   const ko = quoteTermsLang(quote) === 'ko';
-  const parts = [ko ? '기본 단가' : 'BASE', `MOQ (${surchargeRangeLabel(first)})`, ...(mcq ? [`MCQ (${surchargeRangeLabel(mcq)})`] : [])];
+  // MCQ 칸은 원단마다 끝이 달라(원단 MCQ에서 끝남) '원단 MCQ보다 적을 때만'을 붙임 (2026-12-13)
+  const mcqIf = ko ? ' — 원단 MCQ보다 적을 때' : ", IF BELOW ARTICLE'S MCQ";
+  const parts = [ko ? '기본 단가' : 'BASE', `MOQ (${surchargeRangeLabel(first)})`, ...(mcq ? [`MCQ (${surchargeRangeLabel(mcq)}${mcqIf})`] : [])];
   return ko
     ? `예) ${num(first.fromUnit)}${unit} 한 컬러 = ${parts.join(' + ')}`
     : `E.G. ${num(first.fromUnit)} ${unit} × 1 COLOR = ${parts.join(' + ')}`;

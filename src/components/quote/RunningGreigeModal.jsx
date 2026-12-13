@@ -9,7 +9,7 @@ import { num, usd, roundUsd, smartRound } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
 import {
   normalizeRunning, formatQuotePrice, getCustomRowRate, getMarginAddCurrency, toQuoteCurrencyAdd,
-  quoteUnit, toUnitQty, formatUnitPrice, calcUnitAmount, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit,
+  quoteUnit, toUnitQty, formatUnitPrice, calcUnitAmount, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit, isWholesaleQuote,
 } from '../../utils/quoteModel';
 
 /**
@@ -166,7 +166,9 @@ export const RunningGreigeModal = ({
   const rateDefault = getCustomRowRate({ qty: qtyForRate, marginRate: null }, quote);
   const addBasis = getMarginAddCurrency(quote);
   const addSym = addBasis === 'USD' ? '$' : '₩';
-  const addUsd = isUsd && addBasis === 'KRW' && Number(form.marginAdd) > 0
+  // 도매상 견적은 YD당 정액 없음 — 칸 잠금 (계산도 getCustomRowAdd가 0 — 소량 견적 창과 같은 모양, 2026-12-13)
+  const wholesale = isWholesaleQuote(quote);
+  const addUsd = !wholesale && isUsd && addBasis === 'KRW' && Number(form.marginAdd) > 0
     ? `≈ $${usd(roundUsd(toQuoteCurrencyAdd(form.marginAdd, { ...quote, exchangeRate: quoteRate || quote?.exchangeRate })))}`
     : '';
   // 총액 — M 견적서는 M 단가 × 넣은 M 합계 (바이어가 보는 값)
@@ -263,7 +265,7 @@ export const RunningGreigeModal = ({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <span className="hidden sm:inline text-[10px] text-slate-400 whitespace-nowrap">
-                {isUsd ? '수출 $' : '내수 ₩'} · 견적 환율 ₩{num(quoteRate)}
+                {isUsd ? '수출 $' : '내수 ₩'}{wholesale ? ' · 도매상' : ''} · 견적 환율 ₩{num(quoteRate)}
               </span>
               <button type="button" onClick={requestClose} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-lg" title="닫기"><X className="w-5 h-5" /></button>
             </div>
@@ -454,9 +456,10 @@ export const RunningGreigeModal = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-500 mb-0.5">YD당 정액 ({addSym})</label>
-                  <input type="number" step="any" value={form.marginAdd} onChange={e => setField('marginAdd', e.target.value)} placeholder="0"
-                    className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-right text-sm font-bold text-slate-700 outline-none focus:border-indigo-400 placeholder:text-slate-400 placeholder:font-normal" />
-                  <p className="text-[10px] text-slate-400 mt-0.5">{addUsd || '비우면 0'}</p>
+                  <input type="number" step="any" value={wholesale ? '' : form.marginAdd} disabled={wholesale} onChange={e => setField('marginAdd', e.target.value)}
+                    placeholder={wholesale ? '도매상 — 안 더함' : '0'}
+                    className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-right text-sm font-bold text-slate-700 outline-none focus:border-indigo-400 placeholder:text-slate-400 placeholder:font-normal disabled:bg-slate-100 disabled:cursor-not-allowed" />
+                  <p className="text-[10px] text-slate-400 mt-0.5">{wholesale ? '도매상 견적은 정액 없이 (이익율만)' : (addUsd || '비우면 0')}</p>
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] font-bold text-slate-500">판가 / YD</div>

@@ -212,9 +212,11 @@ export const SurchargeLine = ({ sur, currency, unit, warnings = [], emptyText = 
         <span className="font-extrabold text-teal-800">서차지 ({unit}당)</span>
         <span className="font-bold text-slate-500">MOQ</span>
         {sur.moq.map((b, i) => <React.Fragment key={`m${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
+        {sur.moq.length === 0 && <span className="text-slate-400">없음</span>}
         <span className="text-slate-300 mx-1">|</span>
         <span className="font-bold text-slate-500">MCQ</span>
         {sur.mcq.map((b, i) => <React.Fragment key={`c${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
+        {sur.mcq.length === 0 && <span className="text-slate-400">없음</span>}
         <span className="text-slate-400">/ 컬러</span>
       </div>
       {(warnings || []).map(w => (

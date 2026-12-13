@@ -271,7 +271,8 @@ export const PDFRenderer = ({
 
 /**
  * 기준 견적서 서차지 표 (소량 견적 방식 · [서차지 표 넣기]) — 품목마다 MOQ 서차지(원단 총수량) · MCQ 서차지(컬러당), 견적서 단위당.
- *  '–' = 서차지 없음 (원단 MOQ·MCQ 이상 또는 올림 단위보다 작음), 빈칸 = 그 품목에는 없는 구간. 아래에 예시 줄
+ *  칸 = 구간 시작으로 묶음 (원단마다 구간이 그 원단 MOQ·MCQ에서 끝남 — 약관 'ONLY BELOW EACH ARTICLE'S MOQ / MCQ')
+ *  '–' = 서차지 없음 (원단 MOQ·MCQ 이상 또는 올림 단위보다 작음), 빈칸 = 서차지 정보 없는 품목. 아래에 예시 줄
  */
 const SurchargeTable = ({ quote, unit }) => {
   const cols = quoteSurchargeColumns(quote);
@@ -290,8 +291,8 @@ const SurchargeTable = ({ quote, unit }) => {
             {cols.mcq.length > 0 && <th colSpan={cols.mcq.length} className="py-1 font-bold text-orange-600 text-center uppercase border-l border-slate-300">MCQ surcharge<span className="block text-[8px] font-semibold text-slate-500">QTY PER COLOR ({unit})</span></th>}
           </tr>
           <tr className="border-b-2 border-slate-800">
-            {cols.moq.map((c, i) => <th key={`m${c.from}-${c.to}`} className={`py-1.5 font-bold text-slate-900 text-right font-mono ${i === 0 ? 'border-l border-slate-300' : ''}`}>{surchargeRangeLabel(c)}</th>)}
-            {cols.mcq.map((c, i) => <th key={`c${c.from}-${c.to}`} className={`py-1.5 font-bold text-slate-900 text-right font-mono ${i === 0 ? 'border-l border-slate-300' : ''}`}>{surchargeRangeLabel(c)}</th>)}
+            {cols.moq.map((c, i) => <th key={`m${c.from}`} className={`py-1.5 font-bold text-slate-900 text-right font-mono ${i === 0 ? 'border-l border-slate-300' : ''}`}>{surchargeRangeLabel(c)}</th>)}
+            {cols.mcq.map((c, i) => <th key={`c${c.from}`} className={`py-1.5 font-bold text-slate-900 text-right font-mono ${i === 0 ? 'border-l border-slate-300' : ''}`}>{surchargeRangeLabel(c)}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-200">
@@ -300,8 +301,8 @@ const SurchargeTable = ({ quote, unit }) => {
             return (
               <tr key={idx} className="avoid-break">
                 <td className="py-2 font-bold text-slate-800 uppercase break-words">{item.article}</td>
-                {cols.moq.map((c, i) => <td key={`m${c.from}-${c.to}`} className={`py-2 text-right font-mono ${i === 0 ? 'border-l border-slate-200' : ''}`}>{cell(itemSurchargeAt(sur, 'moq', c))}</td>)}
-                {cols.mcq.map((c, i) => <td key={`c${c.from}-${c.to}`} className={`py-2 text-right font-mono ${i === 0 ? 'border-l border-slate-200' : ''}`}>{cell(itemSurchargeAt(sur, 'mcq', c))}</td>)}
+                {cols.moq.map((c, i) => <td key={`m${c.from}`} className={`py-2 text-right font-mono ${i === 0 ? 'border-l border-slate-200' : ''}`}>{cell(itemSurchargeAt(sur, 'moq', c))}</td>)}
+                {cols.mcq.map((c, i) => <td key={`c${c.from}`} className={`py-2 text-right font-mono ${i === 0 ? 'border-l border-slate-200' : ''}`}>{cell(itemSurchargeAt(sur, 'mcq', c))}</td>)}
               </tr>
             );
           })}
