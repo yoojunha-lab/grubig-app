@@ -42,6 +42,9 @@ const siXml = (text) => {
   const space = /^\s|\s$/.test(t) ? ' xml:space="preserve"' : '';
   return `<si><t${space}>${escXml(t)}</t></si>`;
 };
+// 양식 글자 칸 하나 그대로 (<si>…</si>) — 굵게 · 보통이 섞인 글자(서식 있는 글자)를 살리려고 (디버깅 2026-12-14)
+//  예: SWATCH 양식 B48 회사 주소 — 'GRUBIG Co.,Ltd'만 굵게. 예전엔 글자만 꺼내 다시 써서 굵게가 빠졌음
+const parseSharedStringXml = (xml) => [...xml.matchAll(/<si>[\s\S]*?<\/si>/g)].map(m => m[0]);
 
 // ── 그림 묶음 (그림 하나 · 글상자 하나 = 묶음 하나) ──
 export const DRAWING_ANCHOR_RE = /<xdr:(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b[\s\S]*?<\/xdr:\1>/g;
@@ -126,7 +129,9 @@ const readTemplate = (templateBytes, layout) => {
 
   const sstRel = wbRels.find(r => r.Type.endsWith('/sharedStrings'));
   const sstPath = sstRel ? resolvePath(workbookPath, sstRel.Target) : `${dirOf(workbookPath)}/sharedStrings.xml`;
-  const strings = sstRel ? parseSharedStrings(text(sstPath)) : [];
+  const sstXml = sstRel ? text(sstPath) : '';
+  const strings = sstRel ? parseSharedStrings(sstXml) : [];
+  const stringXml = sstRel ? parseSharedStringXml(sstXml) : [];
 
   // 인쇄 영역 (첫 시트) — 'PW1001'!$D$2:$F$18 → $D$2:$F$18
   const printAreaDef = [...workbook.matchAll(/<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g)]
@@ -142,15 +147,15 @@ const readTemplate = (templateBytes, layout) => {
     hasOtherAnchors: anchors.length > qrAnchors.length,
     qrRelId, qrImagePath: resolvePath(drawingPath, qrRel.Target), staticRels,
     printerRelId: printerRel?.Id || null, printerPath,
-    sstPath, strings, printArea,
+    sstPath, strings, stringXml, printArea,
   };
 };
 
 // ── 시트 한 장 ──
 const CELL_RE = /<c\b([^>]*?)(\/>|>([\s\S]*?)<\/c>)/g;
 
-// 값 넣기 + 양식 글자 칸(ART · WIDTH … 이름표)은 새 공유 글자 번호로
-const fillCells = (xml, values, layout, tplStrings, sstIndex) => {
+// 값 넣기 + 양식 글자 칸(ART · WIDTH … 이름표)은 새 공유 글자 번호로 (sstOfTemplate: 양식 글자 번호 → 새 번호, 서식 그대로)
+const fillCells = (xml, values, layout, sstOfTemplate, sstIndex) => {
   const fieldByCell = Object.fromEntries(Object.entries(layout.cells).map(([key, ref]) => [ref, key]));
   const seen = new Set();
   const out = xml.replace(CELL_RE, (whole, attrStr, _end, inner) => {
@@ -166,7 +171,7 @@ const fillCells = (xml, values, layout, tplStrings, sstIndex) => {
     }
     if (attrs.t === 's' && inner) {
       const v = inner.match(/<v>(\d+)<\/v>/);
-      if (v) return `<c${attrStr}>${inner.replace(v[0], `<v>${sstIndex(tplStrings[Number(v[1])] ?? '')}</v>`)}</c>`;
+      if (v) return `<c${attrStr}>${inner.replace(v[0], `<v>${sstOfTemplate(Number(v[1]))}</v>`)}</c>`;
     }
     return whole;
   });
@@ -213,15 +218,20 @@ export const buildTemplateWorkbook = (templateBytes, pages, layout, { now = new 
   if (list.length === 0) throw new Error(layout.emptyMessage || `뽑을 ${layout.label}이 없어요.`);
   const tpl = readTemplate(templateBytes, layout);
 
-  // 공유 글자 목록 — 시트의 글자 칸은 이 목록의 번호로 적힘 (같은 글자는 한 번만)
+  // 공유 글자 목록 — 시트의 글자 칸은 이 목록의 번호로 적힘 (같은 글자는 한 번만 — <si> XML이 같으면 같은 글자)
   const sstList = [];
   const sstMap = new Map();
   let sstCount = 0;
-  const sstIndex = (s) => {
-    const key = String(s ?? '');
+  const sstAdd = (siXmlText) => {
     sstCount += 1;
-    if (!sstMap.has(key)) { sstMap.set(key, sstList.length); sstList.push(key); }
-    return sstMap.get(key);
+    if (!sstMap.has(siXmlText)) { sstMap.set(siXmlText, sstList.length); sstList.push(siXmlText); }
+    return sstMap.get(siXmlText);
+  };
+  const sstIndex = (s) => sstAdd(siXml(String(s ?? '')));
+  // 양식 글자 — 서식 있는 글자(<r> 묶음)는 양식 XML 그대로, 아니면 글자로 (예전과 같은 파일)
+  const sstOfTemplate = (i) => {
+    const raw = tpl.stringXml[i];
+    return raw && /<r>/.test(raw) ? sstAdd(raw) : sstIndex(tpl.strings[i] ?? '');
   };
 
   const out = { '[Content_Types].xml': null }; // zip 안 순서 — 내용 목록을 맨 앞에 (값은 맨 끝에 채움)
@@ -243,7 +253,7 @@ export const buildTemplateWorkbook = (templateBytes, pages, layout, { now = new 
     const name = uniqueSheetName(values.art, usedNames, layout.fallbackSheetName || layout.label);
     const sheetPath = `${sheetDir}/sheet${n}.xml`;
     const sheetRels = [];
-    let xml = tuneSheet(fillCells(tpl.sheetXml, values, layout, tpl.strings, sstIndex), i);
+    let xml = tuneSheet(fillCells(tpl.sheetXml, values, layout, sstOfTemplate, sstIndex), i);
 
     const hasQr = !!(qrPng && qrPng.length > 0);
     if (hasQr || tpl.hasOtherAnchors) {
@@ -301,7 +311,7 @@ export const buildTemplateWorkbook = (templateBytes, pages, layout, { now = new 
   });
   out[wbPath] = strToU8(workbookXml);
   out[relsPathOf(wbPath)] = strToU8(relsXml(wbRels));
-  out[tpl.sstPath] = strToU8(`${XML_DECL}<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sstCount}" uniqueCount="${sstList.length}">${sstList.map(siXml).join('')}</sst>`);
+  out[tpl.sstPath] = strToU8(`${XML_DECL}<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sstCount}" uniqueCount="${sstList.length}">${sstList.join('')}</sst>`);
 
   // 문서 정보 (시트 이름 목록 · 고친 시각) — 연결된 파일 중 있는 것만
   const rootRels = tpl.rootRels.filter(r => {

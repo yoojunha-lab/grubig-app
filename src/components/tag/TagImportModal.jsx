@@ -8,6 +8,7 @@ import {
 import { readEztexTagXlsx } from '../../utils/eztexTagXlsx';
 import { readQrFromImage } from '../../utils/hangerStickerQr';
 import { eztexQrNumber, normalizeQrInput } from '../../utils/hangerSticker';
+import { linkedSheetLookup } from '../fabric/fabricRowModel';
 
 // ============================================================
 // EZ-TEX TAG 가져오기 창 (원단 관리 머리줄 — 대표님 요청 2026-12-13)
@@ -16,6 +17,7 @@ import { eztexQrNumber, normalizeQrInput } from '../../utils/hangerSticker';
 //  · GRP에 있는 원단만 (Article 같은 것). 빈 칸만 채우고, GRP 값과 EZ-TEX 값이 다른 칸은 골라서 덮어씀 (대표님 결정)
 //  · 헹거 스티커에만 있던 값(CATEGORY · CONTENT · TYPE · CARE · QR)도 이때 원단으로 옮김
 //  · 저장 = 원단 tagInfo + 연결된 설계서 tagInfo (useTagInfo.saveFabricTagInfos). 설정 목록에 없는 값은 [설정 목록에 더하기]
+//  · 'GRP 값' = 연결된 설계서 TAG 정보 (설계서에 아직 없으면 원단 값) — 설계서 창과 같은 기준 (2026-12-14)
 //  · 고른 게 있는데 그냥 닫으면 '가져올까요?' (팝업 창 규약)
 // ============================================================
 
@@ -36,7 +38,7 @@ const shortText = (t, key) => {
   return v.length > 60 ? `${v.slice(0, 60)}…` : v;
 };
 
-export const TagImportModal = ({ fabrics = [], stickers = [], options, onSaveOptions, onSave, onClose, showToast }) => {
+export const TagImportModal = ({ fabrics = [], designSheets = [], stickers = [], options, onSaveOptions, onSave, onClose, showToast }) => {
   const [ez, setEz] = useState(null);            // { fileName, source, fetchedAt, total, rows }
   const [qrReads, setQrReads] = useState([]);    // [{ fileName, art, qr, error }]
   const [reading, setReading] = useState(false);
@@ -51,14 +53,19 @@ export const TagImportModal = ({ fabrics = [], stickers = [], options, onSaveOpt
   const xlsxRef = useRef(null);
 
   const qrByArt = useMemo(() => new Map(qrReads.filter(r => r.art && r.qr).map(r => [String(r.art).replace(/\s+/g, '').toUpperCase(), r.qr])), [qrReads]);
-  const plan = useMemo(() => planTagImport({ fabrics, stickers, ezRows: ez?.rows || [], qrByArt }), [fabrics, stickers, ez, qrByArt]);
+  const sheetOf = useMemo(() => linkedSheetLookup(designSheets), [designSheets]);
+  const plan = useMemo(() => planTagImport({ fabrics, stickers, ezRows: ez?.rows || [], qrByArt, sheetOf }), [fabrics, stickers, ez, qrByArt, sheetOf]);
   const pickedSet = (id) => new Set(picked[String(id)] || []);
   const changes = useMemo(() => plan.items
     .map(item => ({ item, next: applyTagImport(item, new Set(picked[String(item.fabric.id)] || [])) }))
     .filter(c => c.next), [plan, picked]);
   const diffCount = plan.items.reduce((n, i) => n + i.diffs.length, 0);
   const fillCount = plan.items.reduce((n, i) => n + i.fills.length, 0);
-  const pickedCount = Object.values(picked).reduce((n, l) => n + l.length, 0);
+  // 고른 다른 칸 — 지금 계획에 있는 칸만 셈 (가져오기 일부가 된 뒤 · 파일을 바꾼 뒤 남은 체크는 안 셈 — 디버깅 2026-12-14)
+  const pickedCount = plan.items.reduce((n, i) => {
+    const set = pickedSet(i.fabric.id);
+    return n + i.diffs.filter(d => set.has(d.key)).length;
+  }, 0);
   const missingOptions = useMemo(() => tagValuesMissingFromOptions(changes.map(c => c.next), options), [changes, options]);
   const missingCount = Object.values(missingOptions).reduce((n, l) => n + l.length, 0);
   const shown = plan.items.filter(i => (view === 'diff' ? i.diffs.length > 0 : view === 'fill' ? i.diffs.length === 0 && i.fills.length > 0 : true));
@@ -95,6 +102,8 @@ export const TagImportModal = ({ fabrics = [], stickers = [], options, onSaveOpt
       }
     }
     setQrReads(prev => [...prev.filter(p => !out.some(o => o.fileName === p.fileName)), ...out]);
+    // QR 값이 바뀔 수 있어서 QR 칸 체크는 다시 고르게 (예전 값을 보고 고른 체크가 새 값에 남지 않게)
+    setPicked(prev => Object.fromEntries(Object.entries(prev).map(([id, keys]) => [id, keys.filter(k => k !== 'qr')])));
     setReading(false);
   };
 
@@ -227,7 +236,7 @@ export const TagImportModal = ({ fabrics = [], stickers = [], options, onSaveOpt
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono font-extrabold text-slate-800">{item.fabric.article}</span>
                           <span className="text-slate-500 truncate max-w-[280px]">{item.fabric.itemName || item.ezName}</span>
-                          {!item.inEz && <span className="text-[10px] font-bold px-1 rounded bg-slate-100 text-slate-500 border border-slate-200">EZ-TEX 정리본에 없음</span>}
+                          {ez && !item.inEz && <span className="text-[10px] font-bold px-1 rounded bg-slate-100 text-slate-500 border border-slate-200">EZ-TEX 정리본에 없음</span>}
                           {item.notes.map(n => <span key={n} className="text-[10px] font-bold text-amber-700">{n}</span>)}
                         </div>
                         {item.fills.length > 0 && (

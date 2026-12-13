@@ -148,7 +148,10 @@ export const stickerArtDiffers = (sticker, fabric) => !!fabric
 
 /**
  * 스티커의 CATEGORY · CONTENT · TYPE · CARE · QR — 아이템(원단) 'TAG · 부가 정보'가 원본 (2026-12-13)
- *  아이템 칸이 비어 있으면 스티커에 저장돼 있던 예전 값 (EZ-TEX TAG 가져오기 전 · 아이템이 지워진 스티커)
+ *  아이템에 TAG 정보가 하나라도 있으면 아이템 값만 (아이템에서 지운 칸은 스티커에서도 빈 칸)
+ *  아이템에 TAG 정보가 하나도 없거나 아이템이 지워졌으면 스티커에 저장돼 있던 예전 값 (EZ-TEX TAG 가져오기 전 스티커)
+ *   디버깅 2026-12-14: 예전엔 칸마다 '아이템 칸이 비면 스티커 값'이라, 스티커를 저장할 때 적어 둔 값 때문에
+ *   아이템에서 지운 CATEGORY · CARE가 스티커에는 계속 찍혔음 (SWATCH TAG와 달라짐)
  *  TYPE = 아이템 FABRICATION, CATEGORY = 아이템 CATEGORY, CARE = 아이템 CARE(세탁)
  * @returns {{ title, content, type, care: string[], qr, fromItem: { title, content, type, care, qr } }}
  */
@@ -157,8 +160,13 @@ export const stickerTagOf = (sticker, fabric) => {
   const tag = fabric?.tagInfo || {};
   const has = (v) => !!String(v ?? '').trim();
   const itemCare = normalizeCare(tag.care);
+  // 아이템 TAG 정보가 있는지 — utils/tagInfo.isTagInfoEmpty 와 같은 칸 (tagInfo.js가 이 파일을 불러서 여기서 따로 셈)
+  const itemHasTag = !!fabric && (
+    ['category', 'weightClass', 'content', 'fabrication', 'remark', 'qr'].some(k => has(tag[k]))
+    || itemCare.length > 0 || (Array.isArray(tag.functions) && tag.functions.some(has))
+  );
   const fromItem = {
-    title: has(tag.category), content: has(tag.content), type: has(tag.fabrication), care: itemCare.length > 0, qr: has(tag.qr),
+    title: itemHasTag, content: itemHasTag, type: itemHasTag, care: itemHasTag, qr: itemHasTag,
   };
   return {
     title: oneLine(fromItem.title ? tag.category : s.title),

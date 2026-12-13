@@ -1862,6 +1862,7 @@ const App = () => {
         {tagImportOpen && (
           <TagImportModal
             fabrics={savedFabrics}
+            designSheets={designSheets}
             stickers={hangerStickers}
             options={hangerStickerOptions}
             onSaveOptions={saveHangerStickerOptions}

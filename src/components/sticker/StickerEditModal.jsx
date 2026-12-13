@@ -21,7 +21,7 @@ const localDateOf = (iso) => {
 // 헹거 스티커 입력 창 (기타 ▾ 헹거 스티커 — 대표님 요청 2026-10-14)
 //  · 아이템(원단 관리) 필수 — 고르면 ART(고칠 수 있음) · WIDTH · WEIGHT(고칠 수 없음, 지금 아이템 값)
 //  · CATEGORY · CONTENT · TYPE · CARE · QR = 아이템 'TAG · 부가 정보' (2026-12-13 — 설계서 · 원가 계산기에서 고침, 여기선 잠금)
-//    아이템 칸이 비어 있으면 이 스티커에 저장돼 있던 예전 값 (EZ-TEX TAG 가져오기를 하면 아이템으로 옮겨짐)
+//    아이템에 TAG 정보가 하나도 없으면 이 스티커에 저장돼 있던 예전 값 (EZ-TEX TAG 가져오기를 하면 아이템으로 옮겨짐 — 2026-12-14 칸마다 → 아이템 통째로)
 //  · 직접 넣는 칸: ART · 아래 설명 — 오른쪽에 스티커 미리보기
 //  · 저장 안 한 변경이 있으면 닫기 전에 '저장할까요?' (팝업 창 규약 — 새 스티커는 빈 양식 기준)
 // ============================================================
@@ -35,7 +35,7 @@ const LockedField = ({ label, sub, value, placeholder, old = false, className = 
   <div className={className}>
     <label className={labelCls}>{label}<ItemBadge /> {sub && <span className="font-medium text-slate-400">{sub}</span>}</label>
     <div className={`w-full rounded-lg px-2.5 py-1.5 text-sm border flex items-center gap-1.5 ${value ? (old ? 'bg-amber-50 border-amber-200 text-slate-800 font-bold' : 'bg-slate-100 border-slate-200 text-slate-800 font-bold') : 'bg-slate-50 border-dashed border-slate-300 text-slate-400'}`}
-      title={old ? '아이템 TAG 정보가 비어서 이 스티커에 저장돼 있던 예전 값을 써요' : '아이템(원단 관리) 값 그대로 — 여기서는 고칠 수 없어요'}>
+      title={old ? '아이템에 TAG 정보가 하나도 없어서 이 스티커에 저장돼 있던 예전 값을 써요' : '아이템(원단 관리) 값 그대로 — 여기서는 고칠 수 없어요'}>
       <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
       <span className="truncate">{value || placeholder}</span>
       {value && old && <span className="ml-auto shrink-0 text-[10px] font-bold text-amber-700">스티커 예전 값</span>}
@@ -70,7 +70,7 @@ export const StickerEditModal = ({
     .map(f => ({ id: String(f.id), name: `${f.article}${f.itemName ? ` · ${f.itemName}` : ''}` })), [savedFabrics]);
   const fabric = form.fabricId ? (savedFabrics || []).find(f => String(f.id) === String(form.fabricId)) || null : null;
   const spec = stickerSpecOf(form, fabric);
-  // CATEGORY · CONTENT · TYPE · CARE · QR — 아이템 TAG 정보 (비어 있으면 스티커 예전 값)
+  // CATEGORY · CONTENT · TYPE · CARE · QR — 아이템 TAG 정보 (아이템에 TAG 정보가 하나도 없으면 스티커 예전 값)
   const tag = stickerTagOf(form, fabric);
   const tagOld = (key) => !!fabric && !tag.fromItem[key];
   const tagEmpty = !!fabric && !Object.values(tag.fromItem).some(Boolean);

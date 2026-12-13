@@ -201,7 +201,7 @@ GRUBIG-APP/
 - `devRequests` (개발의뢰) ↔ `designSheets` (설계서) ↔ `fabrics` (원단)
 - 양방향 참조: `devReq.linkedDesignSheetId` ↔ `sheet.devRequestId`, `sheet.linkedFabricId` ↔ `fabric.linkedSheetId`
 - 설계서 단계: `draft → sampling → articled` (예전 `eztex`는 설계서 작성에 합침 — 2026-11-28, 목록 받을 때 `normalizeSheetStage`로 draft) (→ 원단 자동 등록 + 의뢰 `status: 'articled'` '아이템화 완료', 원단 `devSource`)
-- `hangerStickers` (헹거 스티커) → `fabrics` (원단): `sticker.fabricId` 한쪽만 (원단을 지워도 스티커 값은 남음 — 목록에 '아이템 없음'). CATEGORY·CONTENT·TYPE·CARE·QR은 원단 `tagInfo` 값 (비었으면 스티커 예전 값)
+- `hangerStickers` (헹거 스티커) → `fabrics` (원단): `sticker.fabricId` 한쪽만 (원단을 지워도 스티커 값은 남음 — 목록에 '아이템 없음'). CATEGORY·CONTENT·TYPE·CARE·QR은 원단 `tagInfo` 값 (원단 TAG 정보가 하나도 없을 때만 스티커 예전 값)
 - TAG · 부가 정보: 원단 `fabric.tagInfo` = 연결된 설계서 `sheet.tagInfo` (같은 값 — 원단 비고처럼 저장할 때 서로 옮김). 목록 = `settings/general.hangerStickerOptions` (categories·weightClasses·careItems·functions)
 - `knitFactories` (편직처 기계 현황) ↔ 설계서 `knitting.factory` · 오더 `steps.knitting.vendor`: **이름으로만** 이어짐 (띄어쓰기·대소문자 무시). 저장하면 이름이 `settings/general.knittingFactories`에도 들어감
 - `labdips` (LAB-DIP) → `devRequests`·`designSheets`: `labdip.devRequestId`·`designSheetId` 한쪽만 (원단 연결 `fabricId`와 둘 중 하나 — 2026-11-24)

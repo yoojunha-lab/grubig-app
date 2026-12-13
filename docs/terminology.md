@@ -524,7 +524,7 @@
 | **[TAG ▾]** (설계서) | 설계서 머리줄 — SWATCH TAG 엑셀 / 헹거 스티커 엑셀 (지금 화면 값) | `DesignSheetPage` |
 | **EZ-TEX TAG 가져오기** | 원단 관리 머리줄 — EZ-TEX TAG 정리본(.json) + EZ-TEX TAG 엑셀(QR) → GRP 원단만. **빈 칸만 채움**, 다른 칸은 골라서 | `components/tag/TagImportModal` |
 | **채움 · 다름** (가져오기) | 빈 칸에 들어갈 값(출처 EZ-TEX · 스티커) / GRP 값과 EZ-TEX 값이 다른 칸 (체크하면 EZ-TEX 값으로) | `planTagImport` `fills` · `diffs` |
-| **스티커 예전 값** | 아이템 TAG 정보가 비어서 헹거 스티커에 저장돼 있던 값을 씀 (노란 칸) | `stickerTagOf` `fromItem` |
+| **스티커 예전 값** | 아이템에 TAG 정보가 하나도 없어서 헹거 스티커에 저장돼 있던 값을 씀 (노란 칸 — 하나라도 있으면 아이템 값만) | `stickerTagOf` `fromItem` |
 
 > ⚠️ 이름은 EZ-TEX와 같게 **'TAG 정보' · '부가 정보'** (원단 비고 · 스펙과 섞지 말 것). 헹거 스티커 **TYPE** = TAG 정보 **FABRICATION** (같은 값).
 > ⚠️ SWATCH TAG(바이어 스와치 카드)와 **헹거 스티커**(헹거에 붙이는 작은 스티커)는 다른 양식 — 값은 같은 TAG 정보에서.

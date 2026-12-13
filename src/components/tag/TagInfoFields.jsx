@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Tag, Upload, Loader2, Settings2, Download, Printer } from 'lucide-react';
 import { tagInfoForm } from '../../utils/tagInfo';
 import { normalizeQrInput, eztexQrNumber, orderCare, STICKER_TYPE_SUGGESTIONS, STICKER_CARE_MAX_LINES } from '../../utils/hangerSticker';
@@ -125,7 +125,10 @@ const TagQrField = ({ value, onChange }) => {
  */
 export const TagInfoFields = ({ value, onChange, options, onOpenSettings, fiberBlend, onDownloadSwatch, onDownloadHanger, footnote }) => {
   const t = tagInfoForm(value);
-  const patch = (fields) => onChange({ ...t, ...fields });
+  // 늘 지금 값에 얹음 — QR 그림 읽기처럼 기다렸다 고치는 칸이 그사이 고친 다른 칸을 되돌리지 않게 (디버깅 2026-12-14)
+  const latestRef = useRef(t);
+  useEffect(() => { latestRef.current = t; });
+  const patch = (fields) => onChange({ ...latestRef.current, ...fields });
   const toggle = (key, item, order) => {
     const list = t[key] || [];
     const next = list.includes(item) ? list.filter(v => v !== item) : [...list, item];

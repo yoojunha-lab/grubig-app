@@ -1,5 +1,6 @@
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_KNIT_KG_RATE, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
 import { resolveKnitKgRate, normalizeExtraCosts } from './costModel';
+import { isTagInfoEmpty } from './tagInfo';
 
 // ============================================================
 // 원가 칸 초기값 — 원단(fabricInput) · 설계서 costInput · 가설계서 costInput 공통 (새로 작성할 때)
@@ -76,7 +77,8 @@ export const sheetPatchFromFabric = (prev, fab) => {
     fabricName: fab.itemName || '',
     fabricRemarks: String(fab.remarks || ''),
     // TAG · 부가 정보 — 원단에 있으면 원단 값 (없으면 설계서 칸 그대로 — 2026-12-13)
-    ...(fab.tagInfo ? { tagInfo: fab.tagInfo } : {}),
+    //  칸이 다 빈 원단 TAG(체크했다 푼 뒤 저장한 원단 등)는 없는 것으로 — 설계서에 적어 둔 값을 지우지 않게 (디버깅 2026-12-14, 원단 등록 registerFabricFromSheet와 같은 규칙)
+    ...(fab.tagInfo && !isTagInfoEmpty(fab.tagInfo) ? { tagInfo: fab.tagInfo } : {}),
     yarns: Array.from({ length: 4 }, (_, i) => fab.yarns?.[i] || { yarnId: '', ratio: 0 }),
     costInput: {
       ...pc,

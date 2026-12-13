@@ -1,5 +1,5 @@
 import {
-  oneLine, multiLine, uniqueUpper, normalizeCare, orderCare, normalizeQrInput, stickerFieldsFromFabric,
+  oneLine, multiLine, uniqueUpper, normalizeCare, orderCare, normalizeQrInput, stickerFieldsFromFabric, eztexQrNumber,
 } from './hangerSticker';
 import { compareArticle } from './helpers';
 
@@ -76,6 +76,9 @@ export const tagFieldText = (t, key) => {
   const v = t?.[key];
   return Array.isArray(v) ? v.join(' · ') : String(v ?? '');
 };
+// 같은 값인지 — 목록은 순서 상관없이. 글자는 띄어쓰기 · 대소문자 무시, QR은 EZ-TEX 번호가 같으면 같음
+//  (디버깅 2026-12-14 — 'Single Span' ↔ 'SINGLE SPAN', 주소 끝 '/' · http ↔ https 차이가 가져오기에서 '다른 칸'으로 나왔음)
+const textKey = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
 const sameValue = (a, b, key) => {
   const f = TAG_FIELDS.find(x => x.key === key);
   if (f?.list) {
@@ -83,7 +86,12 @@ const sameValue = (a, b, key) => {
     const y = [...(b || [])].sort();
     return x.length === y.length && x.every((v, i) => v === y[i]);
   }
-  return String(a ?? '') === String(b ?? '');
+  if (key === 'qr') {
+    const na = eztexQrNumber(a);
+    const nb = eztexQrNumber(b);
+    if (na && nb) return na === nb;
+  }
+  return textKey(a) === textKey(b);
 };
 export const tagInfoEquals = (a, b) => {
   const x = cleanTagInfo(a);
@@ -211,12 +219,17 @@ const stickerTagValues = (s) => (s ? cleanTagInfo({
 
 /**
  * 가져오기 계획 — 원단마다 채울 칸 · 다른 칸
- * @param {{ fabrics, stickers, ezRows, qrByArt }} p  qrByArt: Map(ART → QR 주소) — EZ-TEX TAG 엑셀에서 읽은 것
+ *  지금 GRP 값 = 연결된 설계서 TAG 정보 (설계서에 아직 없으면 원단 값) — 설계서를 열 때 · 저장할 때와 같은 기준 (설계서가 원본)
+ *   (디버깅 2026-12-14 — 예전엔 원단 값만 봐서, 설계서만 저장 실패한 원단은 다시 가져와도 '바뀐 것 없음'이었음)
+ *  헹거 스티커 값은 GRP 값이 하나도 없을 때만 (hangerSticker.stickerTagOf 와 같은 규칙 — 스티커에 적어 둔 값이
+ *   아이템에서 지운 칸을 다시 채우지 않게)
+ * @param {{ fabrics, stickers, ezRows, qrByArt, sheetOf }} p  qrByArt: Map(ART → QR 주소) — EZ-TEX TAG 엑셀에서 읽은 것
+ *   sheetOf: 원단 → 연결된 설계서 (fabricRowModel.linkedSheetLookup) — 없으면 원단 값만
  * @returns {{ items: Array<{ fabric, art, ezName, inEz, current, fills, diffs, notes }>, ezOnly: string[], matched, grpOnly }}
  *   fills: [{ key, value, source: 'sticker' | 'ez' }] — 빈 칸에 넣을 값 (스티커 값 먼저, 없으면 EZ-TEX)
  *   diffs: [{ key, grp, ez, grpSource: 'item' | 'sticker' }] — GRP 값과 EZ-TEX 값이 다른 칸 (고르면 EZ-TEX로)
  */
-export const planTagImport = ({ fabrics = [], stickers = [], ezRows = [], qrByArt = new Map() }) => {
+export const planTagImport = ({ fabrics = [], stickers = [], ezRows = [], qrByArt = new Map(), sheetOf = null }) => {
   const ezByArt = new Map();
   (ezRows || []).forEach(r => { const k = artKey(r?.art); if (k && !ezByArt.has(k)) ezByArt.set(k, r); });
   const stickerOf = latestStickerByFabric(stickers);
@@ -232,8 +245,9 @@ export const planTagImport = ({ fabrics = [], stickers = [], ezRows = [], qrByAr
       const { tag: ezTag, notes } = ezRow ? ezTagOf(ezRow) : { tag: makeBlankTagInfo(), notes: [] };
       const qrFromFile = qrByArt.get(art);
       if (qrFromFile) ezTag.qr = normalizeQrInput(qrFromFile);
-      const current = cleanTagInfo(fabric.tagInfo);
-      const stickerTag = stickerTagValues(stickerOf.get(String(fabric.id)));
+      const sheet = sheetOf ? sheetOf(fabric) : null;
+      const current = cleanTagInfo(sheet && sheet.tagInfo != null ? sheet.tagInfo : fabric.tagInfo);
+      const stickerTag = isTagInfoEmpty(current) ? stickerTagValues(stickerOf.get(String(fabric.id))) : null;
       const fills = [];
       const diffs = [];
       TAG_FIELDS.forEach(({ key }) => {
