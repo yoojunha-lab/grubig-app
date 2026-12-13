@@ -1,0 +1,357 @@
+import { compareArticle, todayLocalISO, getQuoteValidUntil } from './helpers';
+import { stickerFieldsFromFabric } from './hangerSticker';
+
+// ============================================================
+// GRUBIG ERP (GRP) - 영업 ▾ 고객 상담 관리 계산 — 대표님 요청 2026-12-13 (docs/counsel.md)
+//  EZ-TEX '고객 상담 관리'를 GRP로 옮김 (EZ-TEX 상담은 더 안 씀 — 예전 상담은 가져오지 않음)
+//  - 상담 한 건: 상담 번호(상담일-순번) · 상담일 · 고객사 · 브랜드 · 내수/수출 · 상담자 · 비고
+//               + 상담 원단 · 스와치 발송(보낸 날 · 완료 · 원단) · 견적(견적일 · 유효기간 · 완료 · 비고 · GRP 견적서 연결)
+//  - 원단 줄은 fabricId로 원단 관리를 가리킴 — Article · 원단명 · 폭 · 중량은 늘 지금 원단 값
+//    (헹거 스티커 · 컬렉션과 같은 규칙). 담을 때 적어 둔 값은 원단이 지워졌을 때만 씀
+//  - 화면 없는 순수 함수만 (저장은 hooks/domains/useCounsel.js)
+// ============================================================
+
+export const COUNSEL_SCHEMA = 1;
+
+/** 내수/수출 — 견적서 · 가설계서와 같은 값 ('domestic' | 'export') */
+export const COUNSEL_MARKETS = [
+  { key: 'domestic', label: '내수' },
+  { key: 'export', label: '수출' },
+];
+export const marketLabel = (m) => (m === 'export' ? '수출' : '내수');
+
+const str = (v) => String(v ?? '').trim();
+const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(str(v));
+
+// ------------------------------------------------------------
+// 1. 빈 상담 · 읽기 · 저장 모양
+// ------------------------------------------------------------
+
+const blankSwatch = () => ({ sendDate: '', done: false, fabrics: [] });
+const blankQuote = () => ({ date: '', validityOption: '2weeks', done: false, note: '', quoteIds: [] });
+
+/** 새 상담 — 상담일 오늘, 상담자 = 로그인한 사람 */
+export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO() } = {}) => ({
+  id: '',
+  counselNo: '',
+  counselDate: today,
+  buyerName: '',
+  brand: '',
+  marketType: 'domestic',
+  counselor: str(counselor),
+  note: '',
+  fabrics: [],
+  swatch: blankSwatch(),
+  quote: blankQuote(),
+  favoriteBy: [],
+});
+
+/** 원단 줄 정리 — fabricId 없는 줄도 Article 글자가 있으면 남김 (원단을 지운 뒤) */
+const normalizeFabricRow = (r) => ({
+  fabricId: str(r?.fabricId),
+  article: str(r?.article).toUpperCase(),
+  itemName: str(r?.itemName),
+  width: str(r?.width),
+  weight: str(r?.weight),
+});
+const normalizeFabricRows = (rows) => {
+  const seen = new Set();
+  return (Array.isArray(rows) ? rows : []).map(normalizeFabricRow).filter(r => {
+    if (!r.fabricId && !r.article) return false;
+    const key = r.fabricId ? `id:${r.fabricId}` : `art:${r.article}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+/** 저장소 문서 → 화면 모양 (빠진 칸 채움) */
+export const normalizeCounsel = (raw = {}) => {
+  const sw = raw.swatch || {};
+  const q = raw.quote || {};
+  return {
+    ...makeBlankCounsel({ today: str(raw.counselDate) || todayLocalISO() }),
+    id: str(raw.id),
+    counselNo: str(raw.counselNo),
+    counselDate: isYmd(raw.counselDate) ? str(raw.counselDate) : todayLocalISO(),
+    buyerName: str(raw.buyerName),
+    brand: str(raw.brand),
+    marketType: raw.marketType === 'export' ? 'export' : 'domestic',
+    counselor: str(raw.counselor),
+    note: String(raw.note ?? ''),
+    fabrics: normalizeFabricRows(raw.fabrics),
+    swatch: {
+      sendDate: isYmd(sw.sendDate) ? str(sw.sendDate) : '',
+      done: sw.done === true,
+      fabrics: normalizeFabricRows(sw.fabrics),
+    },
+    quote: {
+      date: isYmd(q.date) ? str(q.date) : '',
+      validityOption: str(q.validityOption) || '2weeks',
+      done: q.done === true,
+      note: String(q.note ?? ''),
+      quoteIds: [...new Set((Array.isArray(q.quoteIds) ? q.quoteIds : []).map(str).filter(Boolean))],
+    },
+    favoriteBy: [...new Set((Array.isArray(raw.favoriteBy) ? raw.favoriteBy : []).map(str).filter(Boolean))],
+    authorName: str(raw.authorName),
+    createdAt: raw.createdAt || '',
+    updatedAt: raw.updatedAt || '',
+    updatedBy: str(raw.updatedBy),
+  };
+};
+
+/**
+ * 저장할 칸만 (작성 화면 값 → 문서). '저장 안 한 변경' 비교는 이 모양 위에서 (counselCompareShape) —
+ *  앞뒤 띄어쓰기 · 빈 원단 줄 · 즐겨찾기(누르면 바로 저장되는 칸) · id · 날짜 기록은 비교에서 빠짐
+ */
+export const cleanCounselForSave = (c) => {
+  const n = normalizeCounsel(c);
+  return {
+    schemaVersion: COUNSEL_SCHEMA,
+    counselNo: n.counselNo,
+    counselDate: n.counselDate,
+    buyerName: n.buyerName,
+    brand: n.brand,
+    marketType: n.marketType,
+    counselor: n.counselor,
+    note: String(c?.note ?? '').replace(/\s+$/, ''),
+    fabrics: n.fabrics,
+    swatch: n.swatch,
+    quote: { ...n.quote, note: String(c?.quote?.note ?? '').replace(/\s+$/, '') },
+  };
+};
+
+/**
+ * '저장 안 한 변경' 비교 모양 — 저장할 칸과 같고, 원단 줄은 '어떤 원단이 담겼는지'만 봄.
+ *  Article · 원단명 · 폭 · 중량은 사람이 고치는 칸이 아니라 저장할 때 지금 원단 값으로 다시 적히므로,
+ *  원단 관리에서 폭을 고친 뒤 상담을 열거나 저장해도 '저장 안 한 변경'으로 잡히지 않게
+ */
+const fabricRowKeys = (rows) => (rows || []).map(r => (r.fabricId ? `id:${r.fabricId}` : `art:${r.article}`));
+export const counselCompareShape = (c) => {
+  const clean = cleanCounselForSave(c);
+  return { ...clean, fabrics: fabricRowKeys(clean.fabrics), swatch: { ...clean.swatch, fabrics: fabricRowKeys(clean.swatch.fabrics) } };
+};
+
+/** 저장 전 확인 — 문제가 있으면 알림 글, 없으면 null */
+export const validateCounsel = (clean) => {
+  if (!isYmd(clean.counselDate)) return '상담일을 넣어 주세요.';
+  if (!clean.buyerName) return '고객사를 골라 주세요.';
+  return null;
+};
+
+// ------------------------------------------------------------
+// 2. 상담 번호 — 상담일 '20261213-001' (EZ-TEX와 같은 모양, 상담일마다 001부터)
+// ------------------------------------------------------------
+
+/** 그 상담일의 다음 번호 */
+export const nextCounselNo = (counsels, date) => {
+  const day = (isYmd(date) ? str(date) : todayLocalISO()).replace(/-/g, '');
+  const max = (counsels || []).reduce((m, c) => {
+    const hit = str(c?.counselNo).match(/^(\d{8})-(\d+)$/);
+    return hit && hit[1] === day ? Math.max(m, Number(hit[2]) || 0) : m;
+  }, 0);
+  return `${day}-${String(max + 1).padStart(3, '0')}`;
+};
+
+/** 문서 id — 번호로 '없을 때만 만들기' (두 PC가 같은 번호로 동시에 저장해도 겹치지 않게 — LAB-DIP와 같음) */
+export const counselDocId = (counselNo) => `cs_${str(counselNo)}`;
+
+// ------------------------------------------------------------
+// 3. 원단 줄 — 늘 지금 원단 값 (지워졌으면 담을 때 적어 둔 값)
+// ------------------------------------------------------------
+
+/** 원단 → 원단 줄 (담을 때 적어 둘 값 — 폭 · 중량 글자는 헹거 스티커 TAG와 같은 모양) */
+export const fabricRowOf = (fabric) => {
+  const spec = stickerFieldsFromFabric(fabric);
+  return {
+    fabricId: str(fabric?.id),
+    article: spec.art,
+    itemName: str(fabric?.itemName),
+    width: spec.width,
+    weight: spec.weight,
+  };
+};
+
+/** 원단 id → 원단 (목록 한 번 만들어 두고 씀) */
+export const fabricMapOf = (fabrics) => new Map((fabrics || []).map(f => [String(f.id), f]));
+
+/** 화면에 보일 원단 줄 — { article, itemName, width, weight, missing(원단이 지워짐) } */
+export const fabricView = (row, fabricMap) => {
+  const fabric = row?.fabricId ? fabricMap?.get(String(row.fabricId)) : null;
+  if (fabric) return { ...fabricRowOf(fabric), missing: false };
+  return { ...normalizeFabricRow(row), missing: true };
+};
+
+/** 줄들 — 저장할 때마다 지금 원단 값으로 다시 적어 둠 (컬렉션과 같음 — 원단을 나중에 지워도 마지막 값이 남게) */
+export const refreshFabricRows = (rows, fabricMap) =>
+  (rows || []).map(r => {
+    const fabric = r?.fabricId ? fabricMap?.get(String(r.fabricId)) : null;
+    return fabric ? fabricRowOf(fabric) : normalizeFabricRow(r);
+  });
+
+/**
+ * 원단 담기 — 이미 있는 원단은 빼고, Article 순서 자리에 끼워 넣음
+ * @returns {{ rows, added: number, skipped: number }}
+ */
+export const addFabricRows = (rows, fabrics, fabricMap) => {
+  const list = [...(rows || [])];
+  const has = new Set(list.map(r => (r.fabricId ? `id:${r.fabricId}` : `art:${str(r.article).toUpperCase()}`)));
+  let added = 0;
+  let skipped = 0;
+  (fabrics || []).forEach(f => {
+    const row = fabricRowOf(f);
+    const key = `id:${row.fabricId}`;
+    if (!row.fabricId || has.has(key)) { skipped += 1; return; }
+    has.add(key);
+    list.push(row);
+    added += 1;
+  });
+  const articleOf = (r) => fabricView(r, fabricMap).article;
+  list.sort((a, b) => compareArticle(articleOf(a), articleOf(b)));
+  return { rows: list, added, skipped };
+};
+
+/** 원단 줄 빼기 */
+export const removeFabricRow = (rows, row) => (rows || []).filter(r => {
+  if (row.fabricId) return String(r.fabricId) !== String(row.fabricId);
+  return !!r.fabricId || str(r.article) !== str(row.article); // 원단이 없는 줄은 Article 글자로
+});
+
+/** 컬렉션 → 원단 (컬렉션 아티클 중 지금 원단 관리에 있는 것만) */
+export const fabricsOfCollection = (collection, fabricMap) =>
+  (collection?.items || []).map(it => fabricMap.get(String(it?.fabricId))).filter(Boolean);
+
+// ------------------------------------------------------------
+// 4. 스와치 · 견적 상태
+// ------------------------------------------------------------
+
+/** 스와치 — 'none'(원단 없음) | 'waiting'(아직 안 보냄) | 'sent'(보냄 — 완료 체크) */
+export const swatchStatus = (c) => {
+  const sw = c?.swatch || {};
+  if (!(sw.fabrics || []).length) return sw.done ? 'sent' : 'none';
+  return sw.done ? 'sent' : 'waiting';
+};
+
+/** 견적 — 'none'(견적 없음) | 'waiting'(견적 내야 함) | 'done'(완료) */
+export const quoteStatus = (c) => {
+  const q = c?.quote || {};
+  if (q.done) return 'done';
+  return q.date || (q.quoteIds || []).length || str(q.note) ? 'waiting' : 'none';
+};
+
+/** 견적 유효기간 끝나는 날 글자 (견적일 없으면 '') — 견적서와 같은 계산 */
+export const quoteValidUntilText = (q) => (isYmd(q?.date) ? getQuoteValidUntil(q.date, q.validityOption || '2weeks', 'ko') : '');
+
+/**
+ * 스와치 보낸 날을 넣으면 완료 자동 체크 · 완료를 체크했는데 날짜가 없으면 오늘
+ *  (EZ-TEX에서는 날짜를 넣고 완료를 안 눌러 '미완료'로 남은 상담이 많았음 — 대표님과 정함 2026-12-13)
+ */
+export const withSwatchPatch = (swatch, patch, today = todayLocalISO()) => {
+  const next = { ...(swatch || blankSwatch()), ...patch };
+  if ('sendDate' in patch && patch.sendDate && !swatch?.sendDate) next.done = true;
+  if ('done' in patch && patch.done && !next.sendDate) next.sendDate = today;
+  return next;
+};
+
+// ------------------------------------------------------------
+// 5. 목록 — 찾기 · 거르기 · 정렬
+// ------------------------------------------------------------
+
+/** 찾기 글자 — 상담 번호 · 고객사 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 */
+export const counselSearchText = (c, fabricMap) => {
+  const rows = [...(c.fabrics || []), ...(c.swatch?.fabrics || [])].map(r => fabricView(r, fabricMap));
+  return [
+    c.counselNo, c.buyerName, c.brand, c.counselor, c.note, c.quote?.note,
+    ...rows.flatMap(r => [r.article, r.itemName]),
+  ].filter(Boolean).join(' ').toUpperCase();
+};
+
+/** 찾을 곳 — 원단 Article만 따로 (EZ-TEX 'Art/No 상담 원단 · 스와치 원단') */
+export const COUNSEL_ART_SCOPES = [
+  { key: 'any', label: '어디든' },
+  { key: 'counsel', label: '상담 원단' },
+  { key: 'swatch', label: '스와치 원단' },
+];
+
+export const blankCounselFilters = () => ({
+  term: '', from: '', to: '', market: 'all', counselor: 'all', mine: false, favorite: false,
+  swatch: 'all', quote: 'all', article: '', articleIn: 'any',
+});
+
+/** 거르기 칸을 하나라도 바꿨는지 ([거르기 지우기] 보일 때) */
+export const hasCounselFilters = (f) => {
+  const b = blankCounselFilters();
+  return Object.keys(b).some(k => f[k] !== b[k]);
+};
+
+/**
+ * 상담 거르기
+ * @param {Array<{ c, text }>} items 정규화한 상담 + 찾기 글자
+ * @param {Object} f 거르기 칸 (blankCounselFilters 모양)
+ * @param {{ me, meKey, fabricMap }} ctx me = 로그인 이름(내 상담), meKey = 즐겨찾기 키
+ */
+export const filterCounsels = (items, f, { me = '', meKey = '', fabricMap } = {}) => {
+  const term = str(f.term).toUpperCase();
+  const art = str(f.article).toUpperCase();
+  return (items || []).filter(({ c, text }) => {
+    if (term && !text.includes(term)) return false;
+    if (f.from && c.counselDate < f.from) return false;
+    if (f.to && c.counselDate > f.to) return false;
+    if (f.market !== 'all' && c.marketType !== f.market) return false;
+    if (f.counselor !== 'all' && c.counselor !== f.counselor) return false;
+    if (f.mine && (!me || c.counselor !== me)) return false;
+    if (f.favorite && !(c.favoriteBy || []).includes(meKey)) return false;
+    if (f.swatch !== 'all') {
+      const s = swatchStatus(c);
+      if (f.swatch === 'has' ? s === 'none' : s !== f.swatch) return false;
+    }
+    if (f.quote !== 'all') {
+      const s = quoteStatus(c);
+      if (f.quote === 'has' ? s === 'none' : s !== f.quote) return false;
+    }
+    if (art) {
+      const rows = [
+        ...(f.articleIn === 'swatch' ? [] : c.fabrics || []),
+        ...(f.articleIn === 'counsel' ? [] : c.swatch?.fabrics || []),
+      ];
+      if (!rows.some(r => fabricView(r, fabricMap).article.includes(art))) return false;
+    }
+    return true;
+  });
+};
+
+/** 목록 순서 — 상담일 최신순, 같은 날은 번호 큰 것 먼저 (EZ-TEX와 같음) */
+export const sortCounsels = (items) => [...(items || [])].sort((a, b) =>
+  String(b.c.counselDate).localeCompare(String(a.c.counselDate))
+  || String(b.c.counselNo).localeCompare(String(a.c.counselNo))
+  || String(b.c.updatedAt || '').localeCompare(String(a.c.updatedAt || '')));
+
+/** 상담자 이름들 (목록 거르기 · 작성 칸 고르기) — 많이 쓴 순 */
+export const counselorNames = (counsels) => {
+  const count = new Map();
+  (counsels || []).forEach(c => { const n = str(c?.counselor); if (n) count.set(n, (count.get(n) || 0) + 1); });
+  return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([n]) => n);
+};
+
+/** 그 고객사에 쓴 브랜드들 (작성 칸 고르기) */
+export const brandsOfBuyer = (counsels, buyerName) => {
+  const key = str(buyerName).toUpperCase();
+  return [...new Set((counsels || [])
+    .filter(c => str(c?.buyerName).toUpperCase() === key)
+    .map(c => str(c?.brand)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+};
+
+// ------------------------------------------------------------
+// 6. 복제 — 같은 원단으로 다른 고객사 상담 (EZ-TEX에서 같은 38개를 고객사마다 다시 담던 것)
+// ------------------------------------------------------------
+
+/** 복제 — 원단 · 스와치 원단 · 내수/수출만 가져가고, 번호 · 고객사 · 날짜 · 진행 기록은 새로 */
+export const duplicateCounsel = (src, { counselor = '', today = todayLocalISO() } = {}) => {
+  const s = normalizeCounsel(src);
+  return {
+    ...makeBlankCounsel({ counselor: counselor || s.counselor, today }),
+    marketType: s.marketType,
+    fabrics: s.fabrics,
+    swatch: { ...blankSwatch(), fabrics: s.swatch.fabrics },
+  };
+};

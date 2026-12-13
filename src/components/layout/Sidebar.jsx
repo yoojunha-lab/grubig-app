@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Cloud, Menu, Layers, Home, Globe, FileSpreadsheet, Box, FileText, LogOut, DollarSign, Activity,
   FileCheck, FlaskConical, LayoutDashboard, TrendingUp, ChevronDown, X, Boxes, FileSignature, SwatchBook, ExternalLink, Calculator, Tag, Factory,
-  ClipboardCheck,
+  ClipboardCheck, MessagesSquare,
 } from 'lucide-react';
 import { rateLabel } from '../../utils/helpers';
 import { useMarketRate, NAVER_FX_URL } from '../../hooks/useMarketRate';
@@ -40,6 +40,7 @@ const NAV_GROUPS = [
     label: '영업',
     color: 'indigo',
     items: [
+      { tab: 'counsel',      label: '고객 상담 관리', icon: MessagesSquare }, // EZ-TEX 고객 상담을 GRP로 — 상담 · 스와치 발송 · 견적 연결 (2026-12-13)
       { tab: 'quotation',    label: '견적서', icon: FileText },
       { tab: 'proformaInvoice', label: 'PI / 거래확인서', icon: FileSignature },
       { tab: 'collection',   label: '컬렉션 관리', icon: Boxes },

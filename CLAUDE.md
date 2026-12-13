@@ -23,6 +23,7 @@
 | 개발 ▾ 고도화 — 의뢰 → 설계서 → 샘플 → 아이템화 (메인/QC 저장 결과·비고·중복 확인, 설계서 칸 사유·칸 이력(확인칸 없앰 — 적혀 있던 스펙 칸을 바꾸면 저장할 때 칸마다 사유·빈 칸은 '처음 씀'·칸 오른쪽 위 🕘 누가·언제·사유·원가 칸은 빼고 아래 사유 한 줄)·새 설계서 폭/GSM 빈칸·내폭≤외폭·가설계서 불러오기는 새 설계서만·아이템화 설계서 🗑 없음, 의뢰서 폭/중량·바이어 특이사항 칸, 원사 삭제 전 가설계서 확인, 개발/설계 현황 '샘플 진행 (생산 현황)' 표·지연/임박 합산, 의뢰 '아이템화 완료' 자동·원단 devSource, 개발 통계(의뢰→아이템화 %·일수·Drop 사유·바이어별), 의뢰 고치면 설계서·샘플 오더 납기/바이어 묻기, 회신 대기 N일·담당자 거르기 · 개발/설계 현황 단계별 칸(한 페이지 — 의뢰 접수·분석 중·대기 중·개발 확정·설계서 작성·샘플 진행, 바로 가기 줄·칸 접기·'← ○○에서'·샘플 진행 표 처음엔 접힘)·EZ-TEX 단계는 설계서 작성에 합침·납기 연장(지연·임박 [연장] — 새 납기·사유·같이 미뤄요·연장 N회) / 3단계: 설계서 인쇄(편직처용·염색소용, 원가 없이, 제 N판)·설계서 안 샘플 오더 칸(실측 vs 설계 ±5%)·메인/QC 생산 현황에서 고르기(오더·컬러·LOT)·상세창 메인/QC 결과·변경 이력 옛 값→새 값·원사 교체·피더·원단 관리 수정·가설계서 정식 전환됨·보관함 원사/바이어/GSM 찾기·정렬·Drop 사유·자체개발 Drop 사유) + 설계서 보강 (생지 목표(통/개폭·g/yd·롤)·스판(원사·투입 베어/커버링·드래프트 — 베어 스판만 스판장치 알람)·침 배열·리피트·염색 방식·프리세팅(→ 샘플 오더)·가공 후 밀도·인쇄 스와치 칸·원사 섬유 조성 → 섬유 혼용률 자동) | `docs/dev-flow.md` (정한 것·1단계 빈틈 표·2단계 ①~⑤·3단계 ①~⑩·단계별 칸·EZ-TEX 단계 합치기·설계서 보강·4단계 후보·파일·확인한 것) |
 | 생산 ▾ 시험성적서 (KOTITI 기본 시험 의뢰서 A4 인쇄 — 같은 바이어 지난 의뢰 항목 미리 체크·의뢰자 정보 · 성적서 PDF 자동 읽기(국문·영문 — pdfjs, PDF는 구글 드라이브) → 생산 현황 컬러 발행중·합격·불합격·재합격 · 아이템별 결과(가장 낮은 등급) · 그루빅 FDS(DATASHEET) 만들기·인쇄 · 생산 현황 컬러 창 [시험 의뢰서 만들기] · 투입 양식(KOTITI 기본 · 등록된 바이어 양식 — 코오롱스포츠 시험분석신청서 엑셀 그대로 채우기 · 기타 바이어 양식은 기록만 · 새 양식은 받을 때마다 Claude와 하나씩) · 재투입(불합격 컬러·항목만 — 코오롱은 '재검사')) | `docs/test-report.md` (대표님 양식 위치·모양·정한 것·흐름·데이터·PDF 읽기 규칙·확인한 것·다음 후보, 바이어 양식·재투입·새 양식 넣는 법은 §8) |
 | 생산 ▾ LAB-DIP (예전 영업 ▾ Lab-Dip 발송 — 공장 의뢰 + 바이어 발송 묶음: L/D NO. GB26023~(연도마다 001 · 2차 의뢰부터 GB26023-2 · -3 — 의뢰서·바이어 시트·파일 이름)·공장에 의뢰/바이어 발송만(EZ-TEX)·원단 ARTICLE·ITEM NAME·GSM·폭·울 종류(원사 SW → 슈퍼워시)·광원·PANTONE/바이어 스와치, 컬러마다 공장 진행중→L/D 도착→컨펌대기→컨펌·리젝(같은 번호 2차)·Drop, 진행중·컨펌대기중·완료 탭·공장/바이어 납기, 공장 의뢰서(바이어 안 찍힘)·바이어 시트(공장 안 찍힘), 예전 기록, 개발 건 연결(원단 없이 개발 의뢰·아이템화 전 설계서에서 ARTICLE·ITEM NAME·GSM·폭 — '개발 F-26D011' 칩·아이템화 → PW1060, 개발/설계 현황·설계서에 L/D 요약 배지)) | `docs/labdip.md` (요청·정한 것·흐름·번호·상태·인쇄 규칙·데이터·예전 기록·확인한 것, 개발 건 연결은 §13) |
+| 영업 ▾ 고객 상담 관리 (EZ-TEX '고객 상담 관리'를 GRP로 — EZ-TEX 상담은 더 안 씀·예전 상담은 안 가져옴: 상담 번호 상담일-순번(20261213-001)·상담일·고객사(거래처)·브랜드·내수/수출·상담자·비고 · 상담 원단 · 스와치 발송(보낸 날 → 발송 완료 자동·[상담 원단 그대로]) · 견적(견적일·유효기간·완료·비고 + GRP 견적서 연결·[PDF] — 단가는 견적서에서) · [원단 추가]·[컬렉션에서 담기] · 거르기(기간·내수/수출·상담자·내 상담·즐겨찾기(사람마다)·스와치·견적·Article 찾을 곳) · [복제] · [TAG 뽑기]는 다음 차례(헹거 스티커 양식·QR은 EZ-TEX 그대로)) | `docs/counsel.md` (요청·정한 것·화면·데이터·파일·확인한 것·다음 차례) |
 
 트리거 예시:
 - "생산 스케줄 다음 단계 하자" / "오더 관련 기능 추가해줘" / "간트 차트 만들자" / "알람 붙이자" / "선염 계산기·원사 컬러 배분·멜란지 비율" / "가납기·간트 메모" / "가납기 일수·기준일" / "편직 예상 종료일·기계별 생산량·프리세팅·공정 추가" / "생지 부분출고·시험성적서·브랜드 컨펌·외관검사·LOT" / "배색량·예상 YD·프리세팅·외관검사 1차 2차·재가공" / "남은 배색량·생지kg(예전 작지kg)·와이드 모니터에서 현황표·간트 넓게" / "원사 사종·발주대기·발주완료·입고완료·중지·재고 사용·원사염색" / "오더 마무리·원사재고정리·EZTEX 종결·마무리 대기" / "선염/후염·생지 출고 한 번에·출고 kg" / "간트 날짜 눌러 공정 넣기" / "샘플 오더·메인/샘플·설계서 샘플 진행·생산 현황에서 아이템화" / "개발 의뢰 현황·EZ-TEX 등록·자체개발 설계서" / "샘플 Drop·복원·아이템화 대기·샘플 끝내기·리포트 메인/샘플" / "샘플/메인 바꾸기·구분 잠금·신제품/재샘플·종류 미정·설계서 없음·아이템 선택·구분 바꾸기" / "편직 재고 사용·생지 재고·컨펌/외관검사 안 함·진행 안 함·마무리 안 됨 모아 보기·메모 칸 위치" / "완료 탭으로 언제 가나·출고 끝 자동 완료·마무리 대기·완료로 넘기기" → 위 docs 2개를 먼저 읽고 작업 시작
@@ -31,6 +32,7 @@
 - "헹거 스티커 칸 추가·양식 바꾸기" / "TAG 엑셀·스티커 QR" / "스티커 여러 장 뽑기" / "CATEGORY·CARE 목록·스티커 설정" / "스티커 WIDTH·WEIGHT·G/YD" → `docs/hanger-sticker.md` 먼저 읽고 작업 시작
 - "L/D를 개발 의뢰·설계서에 연결" / "개발 건 칩·L/D 요약 배지" → `docs/labdip.md` §13 먼저
 - "L/D·랩딥·LAB-DIP" / "L/D 의뢰서·공장 의뢰" / "바이어 시트·L/D 발송" / "L/D 번호·GB 번호" / "2차 의뢰 번호·B/T 번호 -2 -3(차수 번호)" / "슈퍼워시·울 종류" / "컨펌대기·리젝·2차 의뢰" / "EZ-TEX L/D" / "L/D를 생산 현황에 연결" → `docs/labdip.md` 먼저 읽고 작업 시작
+- "고객 상담·상담 번호·상담 원단" / "스와치 발송·스와치 TAG·TAG 뽑기·미발송" / "상담에 견적서 연결·견적 미완료" / "컬렉션에서 담기·상담 복제·내 상담·즐겨찾기" / "EZ-TEX 상담 옮기기" → `docs/counsel.md` 먼저 읽고 작업 시작 (용어 `docs/terminology.md` §2-Q)
 - "설계서 인쇄·편직처용·염색소용·판 번호" / "설계서 안 샘플 오더·실측 vs 설계" / "QC 오더·LOT 고르기·메인/QC 결과" / "변경 이력 옛 값 새 값" / "가설계서 정식 전환됨" / "설계서 보관함 찾기·정렬·Drop 사유" → `docs/dev-flow.md` 3단계 먼저 읽고 작업 시작
 - "개발 의뢰 현황 단계별로·단계별 칸·바로 가기·칸 접기" / "EZ-TEX 단계·설계서 단계 3칸" → `docs/dev-flow.md` '단계별 칸 · EZ-TEX 단계 합치기' 절 먼저
 - "납기 연장·연장 사유·연장 N회·샘플 진행 표 접기" → `docs/dev-flow.md` '샘플 진행 표 접기 · 납기 연장' 절 먼저
@@ -86,6 +88,7 @@ GRUBIG-APP/
 │   │   ├── QuoteHistoryPage.jsx        # 견적 이력
 │   │   ├── ProductionCalcPage.jsx      # 생산 ▾ 계산기 (선염 — 스트라이프 원사 배분·멜란지 수량 비율, 저장 목록)
 │   │   ├── KnitFactoryPage.jsx         # 개발 ▾ 편직처 기계 현황 ([편직처] 목록 → 상세 / [기계로 찾기] / [지도] · 기계 종류 설정 · 정리본 가져오기)
+│   │   ├── CounselPage.jsx             # 영업 ▾ 고객 상담 관리 (목록 · 거르기 · 좁은 목록 + 작성 화면 · '저장할까요?')
 │   │   ├── LabdipPage.jsx              # 생산 ▾ LAB-DIP (진행중·컨펌대기중·완료 탭 · 목록 · 작성 화면 · 진행 창)
 │   │   ├── TestReportPage.jsx          # 생산 ▾ 시험성적서 (결과 대기·성적서 받음·아이템별 결과 · FDS 탭 · 의뢰서/FDS 인쇄 · 성적서 PDF 올리기)
 │   │   └── HangerStickerPage.jsx       # 기타 ▾ 헹거 스티커 (저장된 스티커 목록 · 체크해서 엑셀 다운로드)
@@ -111,6 +114,7 @@ GRUBIG-APP/
 │   │       ├── useYarnDyeCalc.js       # 생산 ▾ 계산기 — 선염 계산 저장·불러오기·삭제 (Firestore yarnDyeCalcs)
 │   │       ├── useKnitFactory.js       # 개발 ▾ 편직처 기계 현황 — 저장·삭제·메모·확인일·지금 가마 바꾸기·지도 위치·종류 이름 바꾸기·정리본 가져오기 (Firestore knitFactories) + 설계서 편직처 목록 이름 넣기/빼기
 │   │       ├── useTestReport.js        # 생산 ▾ 시험성적서 — 의뢰·성적서 저장(testReports) + 생산 현황 컬러 발행중·합격·불합격 · FDS 저장(fabricDataSheets)
+│   │       ├── useCounsel.js           # 영업 ▾ 고객 상담 관리 — 저장(상담 번호 붙이기)·삭제·즐겨찾기(사람마다)·복제·저장 안 한 변경 (Firestore counsels)
 │   │       ├── useLabdip.js            # 생산 ▾ LAB-DIP — 저장(L/D NO. 붙이기)·진행 버튼(도착·발송·결과·2차 의뢰·Drop·되돌리기)·복제·삭제 (Firestore labdips)
 │   │       ├── useHangerSticker.js     # 헹거 스티커 저장·삭제 (Firestore hangerStickers) + 엑셀 다운로드 (양식 그대로)
 │   │       └── useQuotation.js         # 견적
@@ -130,6 +134,7 @@ GRUBIG-APP/
 │   │   ├── sticker/             # 헹거 스티커 — StickerEditModal(입력 창: 아이템·CATEGORY·CARE 체크·잠긴 WIDTH/WEIGHT·QR 그림 올리기), StickerPreview(엑셀 칸 크기 그대로 미리보기), StickerSettingsModal(CATEGORY·CARE 목록)
 │   │   ├── knitFactory/         # 편직처 기계 현황 — KnitFactoryList(전체 목록 — 편직처·기계 종류별·우리 작업/메모 줄), KnitFactoryDetail(상세·메모·작업 이력), KnitMachineSearch(기계로 찾기 — 보기·고르기 공용), KnitMapView(카카오 지도·방문 순서·키 안내), KnitFactoryEditModal(입력 창 — 기계·보유 가마), KnitTypeSettingsModal(기계 종류·계열), KnitImportModal(정리본 가져오기), KnitMachinePickerModal(설계서 [기계 현황에서 고르기] — body 포털), KnitParts(종류 칩·게이지 칩·침수·확인일·목록 요약·KnitBlocks 기계 현황·지금 가마 바꾸기)
 │   │   ├── testReport/          # 시험성적서 — TestRequestModal(의뢰서 작성 창 — 맨 위 투입 양식 고르기), BuyerFormSections(등록된 바이어 양식 칸 — 칸 지도대로), RequestParts(의뢰서 창 공용 부품), KotitiRequestPrint(KOTITI 양식 A4 인쇄), ReportReviewModal(성적서 확인·고치기·직접 입력), FdsEditorModal(FDS 만들기·고치기), FdsPrintSheet(DATASHEET 인쇄), TestSettingsModal(의뢰자 정보)
+│   │   ├── counsel/             # 고객 상담 관리 — CounselForm(작성 화면 — 기본 정보·상담 원단·스와치 발송·견적), CounselParts(내수/수출 배지·★·스와치 칸·견적 칸·원단 요약·원단 표), CounselPickers([컬렉션에서 담기] 창·[견적서 연결] 창)
 │   │   ├── labdip/              # LAB-DIP — LabdipForm(작성 화면·진행 상황), LabdipColorCard(컬러 칸·[기록]·되돌리기·Drop), LabdipDialogs(L/D 도착·바이어 발송·결과·2차 의뢰 창), LabdipParts(단계 칩·[+ 새 L/D ▾]), LabdipRequestSheet(공장 의뢰서 인쇄), LabdipPrintSheet(바이어 시트 인쇄)
 │   │   └── domain/              # (도메인 컴포넌트 - 현재 비어있음)
 │   │
@@ -156,6 +161,7 @@ GRUBIG-APP/
 │   │   ├── yarnDyeCalc.js       # 선염 계산 (스트라이프 원사 컬러 배분·같은 컬러 합치기 / 멜란지 수량 비율 / O/D·ARTICLE(원사) 불러오기 / 결과 복사)
 │   │   ├── knitFactoryModel.js  # 편직처 기계 현황 (문서 모양·종류/계열 설정·종류+인치 묶음·침수 계산·기계로 찾기·설계서에 넣을 값·카카오 링크·정리본 읽기)
 │   │   ├── kakaoMap.js          # 카카오맵 SDK 불러오기 · 편직처 주소 → 좌표 (브라우저 전용)
+│   │   ├── counselModel.js      # 고객 상담 계산 (빈 상담·저장 모양·비교 모양·상담 번호·원단 줄 담기/빼기/지금 값·스와치 보낸 날 → 완료·상태·찾기·거르기·정렬·복제)
 │   │   ├── labdipModel.js       # LAB-DIP 계산 (L/D NO.·컬러 단계·탭·납기·울 종류(SW)·차수·예전 기록 읽기·공장 의뢰서/바이어 시트 인쇄 모양·개발 건 연결(labdipDevOptions·fieldsFromDev·labdipDevLink·labdipsOfDev·labdipDevSummary))
 │   │   ├── hangerSticker.js     # 헹거 스티커 칸 계산 (WIDTH 내폭/외폭 · WEIGHT 실제 G/YD — 늘 아이템 값 · CATEGORY·CARE 설정 목록 · QR 번호 → EZ-TEX 주소 · 저장 모양)
 │   │   ├── hangerStickerExcel.js # 헹거 스티커 엑셀 만들기 (양식 첫 시트를 스티커마다 복사해 값만 바꿈 — fflate, Node에서도 돌아감)
@@ -187,6 +193,7 @@ GRUBIG-APP/
 - `labdips` (LAB-DIP) → `devRequests`·`designSheets`: `labdip.devRequestId`·`designSheetId` 한쪽만 (원단 연결 `fabricId`와 둘 중 하나 — 2026-11-24)
 - `testReports` (시험성적서) → `orders` · `fabrics`: `orderId` · `samples[].colorId` · `fabricId` 한쪽만 (Article 글자로도 묶음). 저장하면 그 오더 컬러 `testReport` 기록에 발행중 · 합격 · 불합격. `fabricDataSheets` (FDS) id = `fds_<ARTICLE>`
 - `labdips` (LAB-DIP) → `fabrics` (원단): `labdip.fabricId` 한쪽만 — ARTICLE·ITEM NAME·GSM·폭은 고를 때 복사 (의뢰서에 적은 값이 남게). 공장 = `settings/general.dyeingFactories`
+- `counsels` (고객 상담) → `fabrics` · `quotes`: 원단 줄 `fabricId` · 견적 `quote.quoteIds` 한쪽만 — 원단 값은 늘 지금 원단 값(저장할 때 다시 적어 둠 — 원단을 지우면 마지막 값 + '원단 없음'). 고객사 = 거래처(`partners`) 이름
 
 ---
 
@@ -241,6 +248,7 @@ GRUBIG-APP/
      빈 2,000YD = 3,000YD 값(견적서 · 가설계서) `quoteModel.twoKFollowsThreeK` · 소량 견적 줄 단가 구간(YD/M) `quoteModel.smallOrderTierKey` ·
      원단 MOQ·MCQ 값(견적서·가견적서·원가 표·원단 목록 같은 값) 원가 엔진 `calc.smallLot`·`calc.mcq` (`surchargeModel.fabricMcqInfo`) · 원단 목록 표시 `fabric/FabricLotQty` · 직접 넣는 칸(원가 계산기·설계서·가설계서) `fabric/FabricLotQtyInputs` ·
      원단 ↔ 설계서 찾기 `fabricRowModel.findLinkedSheet` (양쪽 연결 다 봄) · 원단 값 → 설계서 칸 `costFields.sheetPatchFromFabric` · 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침) ·
+     원단 여러 개 고르기 창 `collection/AddArticleModal` (`title` · `hint` — 컬렉션 · 고객 상담) · 원단 폭 · 중량 글자 `hangerSticker.stickerFieldsFromFabric` (헹거 스티커 · 고객 상담 원단 표) · 내수/수출 `marketType` 'domestic' · 'export' ·
      원가 구간 칸(원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기 = 견적서 단가 구간 기본·2K·3K·5K) `constants/costing.COST_TABLE_TIERS` · 값 `calc.tier1k·tier2k·tier3k·tier5k`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).
    양쪽에서 따로 고치게 만들지 마. 같은 목록은 같은 정렬 · 검색 · 거르기 규칙.

@@ -602,3 +602,33 @@ export const DEV_SAMPLE_LABDIPS = [
     createdAt: '2026-10-20T01:00:00.000Z', updatedAt: '2026-10-26T01:00:00.000Z',
   },
 ];
+
+// ── [DEV 검증 전용] 영업 ▾ 고객 상담 관리 샘플 (2026-12-13 — docs/counsel.md) ──
+//   스와치 미발송(상담 원단 = 스와치 원단) · 스와치 보냄 + 견적 미완료(지워진 원단 1개 — '원단 없음') · 상담만(스와치 · 견적 없음)
+const csFab = (fabricId, article, itemName, width = '', weight = '') => ({ fabricId, article, itemName, width, weight });
+export const DEV_SAMPLE_COUNSELS = [
+  {
+    id: 'cs_20261211-001', counselNo: '20261211-001', counselDate: '2026-12-11', schemaVersion: 1,
+    buyerName: 'ICHIOKA', brand: '', marketType: 'export', counselor: '길태현', note: '',
+    fabrics: [csFab('fab_dev_1', 'GB-2401', 'Wool Jersey'), csFab('fab_dev_3', 'GB-2403', 'Poly Interlock'), csFab('fab_dev_7', 'PW1050', 'W/N=87/13 SINGLE STRIPE')],
+    swatch: { sendDate: '', done: false, fabrics: [csFab('fab_dev_1', 'GB-2401', 'Wool Jersey'), csFab('fab_dev_3', 'GB-2403', 'Poly Interlock'), csFab('fab_dev_7', 'PW1050', 'W/N=87/13 SINGLE STRIPE')] },
+    quote: { date: '', validityOption: '2weeks', done: false, note: '', quoteIds: [] },
+    favoriteBy: [], authorName: '길태현', createdAt: '2026-12-11T06:07:00.000Z', updatedAt: '2026-12-11T06:07:00.000Z',
+  },
+  {
+    id: 'cs_20261208-002', counselNo: '20261208-002', counselDate: '2026-12-08', schemaVersion: 1,
+    buyerName: '케일(CAYL)', brand: 'CAYL', marketType: 'domestic', counselor: 'DEV 검증용', note: "'분기 방문 상담'\n신제품 들고 감.",
+    fabrics: [],
+    swatch: { sendDate: '2026-12-09', done: true, fabrics: [csFab('fab_dev_2', 'GB-2402', 'Cotton Span Rib'), csFab('fab_dev_5', 'GB-2405', 'Cotton Single'), csFab('fab_dev_gone', 'PW9999', '지운 원단 (확인용)', '50.0/52.0', '150 g/㎡ 181 g/yd')] },
+    quote: { date: '2026-12-08', validityOption: '2weeks', done: false, note: '타겟 단가 확인 후 재견적', quoteIds: [] },
+    favoriteBy: ['dev@grubig.kr'], authorName: 'DEV 검증용', createdAt: '2026-12-08T08:37:00.000Z', updatedAt: '2026-12-09T01:00:00.000Z',
+  },
+  {
+    id: 'cs_20261208-001', counselNo: '20261208-001', counselDate: '2026-12-08', schemaVersion: 1,
+    buyerName: '영원무역', brand: '', marketType: 'domestic', counselor: 'DEV 검증용', note: '티셔츠감 · 스웨터 느낌 제품 추천',
+    fabrics: [csFab('fab_dev_4', 'GB-2404', 'Wool/Poly Melange')],
+    swatch: { sendDate: '', done: false, fabrics: [] },
+    quote: { date: '', validityOption: '2weeks', done: false, note: '', quoteIds: [] },
+    favoriteBy: [], authorName: 'DEV 검증용', createdAt: '2026-12-08T05:51:00.000Z', updatedAt: '2026-12-08T05:51:00.000Z',
+  },
+];

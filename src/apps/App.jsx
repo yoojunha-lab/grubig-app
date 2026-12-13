@@ -12,7 +12,7 @@ import { saveDocument, createDocument, deleteDocument, saveBatchDocuments, updat
 // ⚙️ 공통 상수 & 유틸리티 연동
 import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '../constants/common';
 import { getStepDefs, normalizeCustomSteps } from '../constants/production';
-import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES } from '../constants/devSamples';
+import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES, DEV_SAMPLE_COUNSELS } from '../constants/devSamples';
 import { useXLSX } from '../hooks/useExternalScripts';
 
 // ⚓️ 도메인 로직 훅 연동
@@ -28,6 +28,7 @@ import { useCollection } from '../hooks/domains/useCollection';
 import { useProformaInvoice } from '../hooks/domains/useProformaInvoice';
 import { usePartner } from '../hooks/domains/usePartner';
 import { useLabdip } from '../hooks/domains/useLabdip';
+import { useCounsel } from '../hooks/domains/useCounsel';
 import { useYarnDyeCalc } from '../hooks/domains/useYarnDyeCalc';
 import { useHangerSticker } from '../hooks/domains/useHangerSticker';
 import { useKnitFactory } from '../hooks/domains/useKnitFactory';
@@ -71,6 +72,7 @@ import { PIPrintSheet } from '../components/pi/PIPrintSheet';
 import { PISettingsModal } from '../components/pi/PISettingsModal';
 import { CostSettingsModal } from '../components/cost/CostSettingsModal';
 import { LabdipPage } from '../pages/LabdipPage';
+import { CounselPage } from '../pages/CounselPage';
 import { TestReportPage } from '../pages/TestReportPage';
 import { useTestReport } from '../hooks/domains/useTestReport';
 import { LabdipPrintSheet } from '../components/labdip/LabdipPrintSheet';
@@ -152,6 +154,7 @@ const App = () => {
     setIsCostSettingsOpen(true);
   };
   const [labdips, setLabdips] = useState([]);
+  const [counsels, setCounsels] = useState([]); // 영업 ▾ 고객 상담 관리 (counsels, 2026-12-13 — docs/counsel.md)
   // 인쇄할 L/D 시트 — labdipModel.buildBuyerSheet(바이어 시트) / buildFactorySheet(공장 의뢰서) 결과
   const [labdipPrint, setLabdipPrint] = useState(null);
   const [yarnDyeCalcs, setYarnDyeCalcs] = useState([]); // 생산 ▾ 계산기 — 저장된 선염 계산 (yarnDyeCalcs)
@@ -251,6 +254,7 @@ const App = () => {
       setDesignSheets(DEV_SAMPLE_DESIGN_SHEETS.map(withSheetStage));
       setOrders(DEV_SAMPLE_ORDERS);            // 생산 현황 v8 샘플 (옛 형식 1건 포함)
       setLabdips(DEV_SAMPLE_LABDIPS);          // LAB-DIP 샘플 (예전 기록 1건 포함)
+      setCounsels(DEV_SAMPLE_COUNSELS);        // 고객 상담 샘플 (스와치 미발송 · 보냄 · 견적 미완료)
       setDyeingFactories(DEV_SAMPLE_DYEING_FACTORIES);
       setSyncStatus('saved');
       return; // 실제 Firestore 구독 건너뜀
@@ -342,6 +346,8 @@ const App = () => {
     const unsubPIs = onSnapshot(collection(db, 'proformaInvoices'), (snapshot) => setProformaInvoices(snapshot.docs.map(doc => doc.data())));
     // Lab-Dip 발송 기록 구독
     const unsubLabdips = onSnapshot(collection(db, 'labdips'), (snapshot) => setLabdips(snapshot.docs.map(doc => doc.data())));
+    // 영업 ▾ 고객 상담 관리 (2026-12-13)
+    const unsubCounsels = onSnapshot(collection(db, 'counsels'), (snapshot) => setCounsels(snapshot.docs.map(doc => doc.data())));
     // 거래처(Partner) 구독
     const unsubPartners = onSnapshot(collection(db, 'partners'), (snapshot) => { setPartners(snapshot.docs.map(doc => doc.data())); setPartnersLoaded(true); });
     // 생산 ▾ 계산기 — 저장된 선염 계산 구독
@@ -353,7 +359,7 @@ const App = () => {
     // 생산 ▾ 시험성적서 · FDS (2026-11-29)
     const unsubTestReports = onSnapshot(collection(db, 'testReports'), (snapshot) => setTestReports(snapshot.docs.map(doc => doc.data())));
     const unsubFds = onSnapshot(collection(db, 'fabricDataSheets'), (snapshot) => setFabricDataSheets(snapshot.docs.map(doc => doc.data())));
-    return () => { unsubSettings(); unsubYarns(); unsubFabrics(); unsubQuotes(); unsubDevReqs(); unsubDesignSheets(); unsubMainDetails(); unsubTempDesignSheets(); unsubOrders(); unsubCollections(); unsubPIs(); unsubLabdips(); unsubPartners(); unsubYarnDyeCalcs(); unsubHangerStickers(); unsubKnitFactories(); unsubTestReports(); unsubFds(); };
+    return () => { unsubSettings(); unsubYarns(); unsubFabrics(); unsubQuotes(); unsubDevReqs(); unsubDesignSheets(); unsubMainDetails(); unsubTempDesignSheets(); unsubOrders(); unsubCollections(); unsubPIs(); unsubLabdips(); unsubCounsels(); unsubPartners(); unsubYarnDyeCalcs(); unsubHangerStickers(); unsubKnitFactories(); unsubTestReports(); unsubFds(); };
   }, [user]);
 
   // 원사 검색/필터가 바뀌면 목록을 1페이지로 되돌림
@@ -384,7 +390,7 @@ const App = () => {
     fabrics: (update) => setSavedFabrics(prev => sortByArticle(typeof update === 'function' ? update(prev) : update)),
     quotes: setSavedQuotes, devRequests: setDevRequests, designSheets: setDesignSheets,
     mainDetails: setMainDetails, tempDesignSheets: setTempDesignSheets, orders: setOrders,
-    proformaInvoices: setProformaInvoices, labdips: setLabdips, partners: setPartners,
+    proformaInvoices: setProformaInvoices, labdips: setLabdips, counsels: setCounsels, partners: setPartners,
     yarnDyeCalcs: setYarnDyeCalcs, hangerStickers: setHangerStickers, knitFactories: setKnitFactories,
     testReports: setTestReports, fabricDataSheets: setFabricDataSheets,
   };
@@ -842,6 +848,9 @@ const App = () => {
 
   // ⚓️ 생산 ▾ LAB-DIP 훅 — 공장 의뢰 · L/D 도착 · 바이어 발송 · 결과 · 2차 의뢰 (LabdipPage에 통째로 넘김)
   const labdipHook = useLabdip(labdips, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
+
+  // ⚓️ 영업 ▾ 고객 상담 관리 훅 — 상담 · 상담 원단 · 스와치 발송 · 견적 연결 (CounselPage에 통째로 넘김, 2026-12-13)
+  const counselHook = useCounsel(counsels, savedFabrics, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
 
   // ⚓️ 생산 ▾ 계산기 — 선염 계산 (스트라이프 원사 배분 · 멜란지 수량 비율) 저장·불러오기
   const {
@@ -1574,6 +1583,23 @@ const App = () => {
             updateArticleMemo={updateArticleMemo}
             moveArticle={moveArticle}
             sortCollectionArticles={sortCollectionArticles}
+          />
+        )}
+
+        {/* TAB: 고객 상담 관리 (영업) — 상담 · 상담 원단 · 스와치 발송 · 견적 연결 (EZ-TEX 상담을 GRP로, 2026-12-13) */}
+        {activeTab === 'counsel' && (
+          <CounselPage
+            {...counselHook}
+            counsels={counsels}
+            savedFabrics={savedFabrics}
+            yarnLibrary={yarnLibrary}
+            collections={collections}
+            quotes={savedQuotes}
+            onPrintQuote={(q) => handleDownloadPDF(q, 'standard')}
+            navGuardRef={navGuardRef}
+            user={user}
+            showToast={showToast}
+            {...partnerBag}
           />
         )}
 

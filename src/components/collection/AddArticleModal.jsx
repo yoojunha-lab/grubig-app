@@ -4,6 +4,7 @@ import { X, Search, Check, Package, Plus } from 'lucide-react';
 // 원단 리스트(savedFabrics)에서 아티클을 검색·다중선택해서 컬렉션에 담는 모달
 //  - 이미 담긴 원단(existingFabricIds)은 비활성 + "담김" 배지 표시
 //  - onConfirm(selectedFabrics): 선택된 원단 객체 배열을 부모로 전달
+//  - title · hint: 다른 화면에서 같이 쓸 때 제목 · 안내 글 (영업 ▾ 고객 상담 — 2026-12-13). 비우면 컬렉션 글 그대로
 export const AddArticleModal = ({
   isOpen,
   onClose,
@@ -11,6 +12,8 @@ export const AddArticleModal = ({
   existingFabricIds = [],
   yarnLibrary = [],
   collectionName = '',
+  title = '아티클 추가',
+  hint = '',
   onConfirm,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -75,9 +78,10 @@ export const AddArticleModal = ({
         <div className="p-5 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <Package className="w-5 h-5 text-indigo-600" /> 아티클 추가
+              <Package className="w-5 h-5 text-indigo-600" /> {title}
             </h3>
-            {collectionName && (
+            {hint && <p className="text-xs text-slate-500 mt-1">{hint}</p>}
+            {!hint && collectionName && (
               <p className="text-xs text-slate-500 mt-1">
                 <span className="font-bold text-indigo-600">{collectionName}</span> 컬렉션에 담을 원단을 선택하세요.
               </p>
