@@ -6,14 +6,14 @@ import React from 'react';
 import { num } from '../../utils/helpers';
 
 const ManualTag = ({ autoYd }) => (
-  <span className="text-[10px] font-bold text-indigo-600 ml-0.5" title={`원가 계산기에 직접 넣은 값 (자동 ${num(autoYd)} YD)`}>직접</span>
+  <span className="text-[10px] font-bold text-indigo-600 ml-0.5" title={`원가 계산기 · 설계서에 직접 넣은 값 (자동 ${num(autoYd)} YD)`}>직접</span>
 );
 
 const valueText = (v) => (v > 0 ? num(v) : '—');
 
 /** PC 표 칸 — 두 줄 (MOQ / MCQ) */
 export const FabricLotQtyCell = ({ q }) => (
-  <div className="flex flex-col items-end gap-0.5 font-mono text-[12px] whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 원가 계산기에서 고침 (비우면 자동)">
+  <div className="flex flex-col items-end gap-0.5 font-mono text-[12px] whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 원가 계산기 · 설계서에서 고침 (비우면 자동)">
     <div><span className="font-sans text-[10px] font-bold text-slate-500 mr-1">MOQ</span><b className="text-teal-700">{valueText(q.moqYd)}</b>{q.moqManual && <ManualTag autoYd={q.moqAutoYd} />}</div>
     <div><span className="font-sans text-[10px] font-bold text-slate-500 mr-1">MCQ</span><b className="text-orange-600">{valueText(q.mcqYd)}</b>{q.mcqManual && <ManualTag autoYd={q.mcqAutoYd} />}</div>
   </div>

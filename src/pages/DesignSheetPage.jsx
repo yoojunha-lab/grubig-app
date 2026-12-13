@@ -8,7 +8,8 @@ import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers
 import { TempQuotePanel, TempMarketToggle } from '../components/design-sheet/TempQuotePanel';
 import { tempMarket } from '../utils/tempQuoteModel';
 import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
-import { pickItemCostFields } from '../utils/costFields';
+import { sheetPatchFromFabric } from '../utils/costFields';
+import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
@@ -1004,6 +1005,27 @@ export const DesignSheetPage = ({
             : <p className="text-[9px] text-slate-500 font-bold bg-slate-100 px-2 py-0.5 rounded border border-slate-200">※ 색칠된 칸이 최종 거래 스펙 및 가격의 기준이 됩니다.</p>}
         </div>
 
+        {/* 원단 MOQ · MCQ · 원단 비고 — 원가 계산기와 같은 칸 (2026-12-13 원단 관리 · 설계서 보관함을 합치면서 설계서 있는 원단은 이 창 하나로 고침)
+            설계서 저장 때 연결된 원단으로 같이 넘어감 (utils/costFields.ITEM_COST_SYNC_KEYS · fabricRemarks). 인쇄에는 안 나옴 (소량 견적 줄에 MOQ·MCQ) */}
+        <div className="mb-1.5 border border-slate-300 rounded px-2 py-1 bg-slate-50 space-y-1 print:hidden">
+          <FabricLotQtyInputs
+            compact
+            moqYd={sheetInput.costInput?.moqYd}
+            mcqYd={sheetInput.costInput?.mcqYd}
+            calc={costData}
+            onChange={(name, value) => setSheetInput?.(prev => ({ ...prev, costInput: { ...(prev.costInput || {}), [name]: value } }))}
+          />
+          {!isTempMode && (
+            <label className="flex items-center gap-1.5 text-[11px]">
+              <span className="font-extrabold text-slate-600 shrink-0" title="원단 관리 목록에 보이는 원단 비고 — 원가 계산기 '특이사항'과 같은 값">원단 비고</span>
+              <input type="text" value={sheetInput.fabricRemarks || ''}
+                onChange={e => { const v = e.target.value; setSheetInput?.(prev => ({ ...prev, fabricRemarks: v })); }}
+                placeholder="원단 특이사항 메모 (예: 효성 크레오라 사용 요청) — 원단 관리 목록에 보여요"
+                className="flex-1 min-w-0 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] outline-none focus:ring-1 ring-blue-400" />
+            </label>
+          )}
+        </div>
+
         <CostBreakdownTable
           cost={sheetInput.costInput || {}}
           yarns={sheetInput.yarns}
@@ -1105,38 +1127,8 @@ export const DesignSheetPage = ({
                 const fab = (savedFabrics || []).find(f => String(f.id) === fabId);
                 if (!fab) return;
                 if (window.confirm(`[${fab.article}] 원단의 스펙을 불러와 이 설계서에 덮어씁니다.\n계속하시겠습니까?`)) {
-                  // 설계서에 원단 데이터(15개 변수 전체) 일괄 반영
-                  if (setSheetInput) {
-                    setSheetInput(prev => ({
-                      ...prev,
-                      linkedFabricId: String(fabId),
-                      articleNo: fab.article || '',
-                      fabricName: fab.itemName || '',
-                      yarns: Array.from({ length: 4 }, (_, i) => fab.yarns?.[i] || { yarnId: '', ratio: 0 }),
-                      costInput: {
-                        ...(prev.costInput || {}),
-                        widthFull: fab.widthFull ?? prev.costInput?.widthFull,
-                        widthCut: fab.widthCut ?? prev.costInput?.widthCut,
-                        gsm: fab.gsm ?? prev.costInput?.gsm,
-                        costGYd: fab.costGYd ?? prev.costInput?.costGYd,
-                        knittingFee1k: fab.knittingFee1k ?? prev.costInput?.knittingFee1k,
-                        knittingFee3k: fab.knittingFee3k ?? prev.costInput?.knittingFee3k,
-                        knittingFee5k: fab.knittingFee5k ?? prev.costInput?.knittingFee5k,
-                        dyeingFee: fab.dyeingFee ?? prev.costInput?.dyeingFee,
-                        extraFee1k: fab.extraFee1k ?? prev.costInput?.extraFee1k,
-                        extraFee3k: fab.extraFee3k ?? prev.costInput?.extraFee3k,
-                        extraFee5k: fab.extraFee5k ?? prev.costInput?.extraFee5k,
-                        losses: fab.losses || { tier1k: { knit: 5, dye: 10 }, tier3k: { knit: 3, dye: 10 }, tier5k: { knit: 3, dye: 9 } },
-                        marginTier: fab.marginTier ?? 3,
-                        brandExtra: fab.brandExtra || { tier1k: 1000, tier3k: 700, tier5k: 500 },
-                        // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형 + 후가공·추가비용·위험마진도 원단 값으로
-                        //   (안 가져오면 설계서 저장 시 역동기화로 원단 값이 설계서 기본값으로 덮어써짐)
-                        //   (원단 수정 열기 · 아이템화 등록과 같은 함수 — utils/costFields)
-                        ...pickItemCostFields(fab),
-                        riskMarginPct: fab.riskMarginPct ?? 0
-                      }
-                    }));
-                  }
+                  // 설계서에 원단 값 일괄 반영 — 스펙 · 원가 칸 · 원단 MOQ·MCQ · 원단 비고 (원단 관리 [설계서 만들기]와 같은 함수 — utils/costFields)
+                  if (setSheetInput) setSheetInput(prev => ({ ...prev, ...sheetPatchFromFabric(prev, fab) }));
                 } else {
                   e.target.value = '';
                 }

@@ -3,8 +3,9 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp } from 'luci
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricFiberLabel, fabricYarnMix, findLinkedSheet, fabricLotQty } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText } from './fabricRowModel';
 import { FabricLotQtyCell } from './FabricLotQty';
+import { FabricSheetCell, FabricSheetStrip } from './FabricSheetParts';
 
 // 펼친 칸 구간 표 — 항목 칸 + 4구간 (견적서 단가 구간 · COST_TABLE_TIERS)
 const TIER_GRID = { gridTemplateColumns: `1.25fr repeat(${COST_TABLE_TIERS.length}, minmax(0, 1fr))` };
@@ -15,26 +16,31 @@ const COST_PART_ROWS = [
   { l: '검사·운임 등', k: 'extraFeeYd' },
 ];
 
+// 원단 관리 목록 PC 한 줄 (2026-12-13 원단 관리 · 설계서 보관함 합침 — 원단 하나에 한 줄)
+//  row: fabricRowModel.buildFabricRows 한 줄 (원단 + 연결된 설계서 · 개발번호 · 바이어)
+//  onEdit(row): 설계서 있으면 설계서 창, 없으면 원가 계산기 · onOpenSheet(sheet) · onMakeSheet(f): [설계서 만들기]
 export const DesktopFabricRow = React.memo(({
-  f,
+  row,
+  knitAlarm = '',
   viewMode,
   isExpanded,
   onToggleExpand,
-  handleEditFabric,
+  onEdit,
+  onOpenSheet,
+  onMakeSheet,
   handleDeleteFabric,
-  setActiveTab,
   calculateCost,
   yarnLibrary,
-  designSheets,
-  handleEditSheet,
-  setIsDesignSheetModalOpen,
 }) => {
+  const { f, sheet } = row;
   // calculateCost를 f와 calculateCost 의존성으로만 재계산 (렌더 최적화)
   //  (원가 설정·환율이 바뀌면 calculateCost가 새로 만들어져 다시 계산됨 — 아래 memo 비교에도 포함)
   const c = useMemo(() => calculateCost(f), [f, calculateCost]);
   const fiberLabel = useMemo(() => fabricFiberLabel(f, yarnLibrary), [f, yarnLibrary]);
   const sym = viewMode === 'domestic' ? '￦' : '$';
   const tierCount = (Array.isArray(f.knitKgRateTiers) ? f.knitKgRateTiers : []).filter(t => Number(t?.fromKg) > 0).length;
+  const risk = Number(f.riskMarginPct || 0);
+  const knitSpec = sheetKnitText(sheet);
 
   return (
     <React.Fragment>
@@ -48,29 +54,14 @@ export const DesktopFabricRow = React.memo(({
             {Number(f.widthCut) > Number(f.widthFull) && (
               <span title="오류: 내폭이 외폭보다 큽니다" className="cursor-help cursor-help-icon text-red-500 shrink-0">🚨</span>
             )}
+            {/* 위험마진 — 있을 때만 작은 표시 (예전엔 칸 하나를 다 씀 — 2026-12-13) */}
+            {risk > 0 && <span title="위험마진 — 순원가에 더해서 영업 기준원가 (메인 전 · 위험 원단)" className="text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1 py-px whitespace-nowrap">위험 +{risk}%</span>}
           </div>
           <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">{f.itemName}</div>
         </td>
-        {/* 새 연동 설계서 컬럼 */}
-        <td className="p-2 border-r border-slate-50 text-center align-middle">
-          {(() => {
-            const sheet = findLinkedSheet(f, designSheets);
-
-            return sheet ? (
-              <div className="flex flex-col items-center justify-center gap-0.5">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleEditSheet(sheet);
-                    setIsDesignSheetModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded border border-indigo-200 shadow-sm whitespace-nowrap cursor-pointer transition-colors active:scale-95"
-                >
-                  🔗 {sheet.devOrderNo || '연결됨'}
-                </button>
-              </div>
-            ) : <span className="text-slate-300 text-[10px]">-</span>;
-          })()}
+        {/* 설계서 (개발번호 · 바이어) — 누르면 설계서 창 / 설계서 없음 + [설계서 만들기] */}
+        <td className="p-2 border-r border-slate-50 align-middle">
+          <FabricSheetCell row={row} onOpenSheet={onOpenSheet} onMakeSheet={onMakeSheet} />
         </td>
         <td className="p-2 border-r border-slate-50 align-middle">
           <div className="flex flex-col gap-1 w-full text-[11px]">
@@ -107,6 +98,14 @@ export const DesktopFabricRow = React.memo(({
 
         <td className="p-2 border-r border-slate-50 text-[11px] font-mono align-middle min-w-[180px]">
           <div className="flex flex-col gap-1.5">
+            {/* 편직처 · 기종 · 게이지 — 설계서에 적힌 값 (예전 설계서 보관함 칸 — 2026-12-13 합침) */}
+            {sheet && (sheet.knitting?.factory || knitSpec) && (
+              <div className="font-sans border-b border-slate-100 pb-1 leading-tight" title={knitAlarm || undefined}>
+                <span className="font-extrabold text-indigo-800">{sheet.knitting?.factory || '편직처 미정'}</span>
+                {knitAlarm && <span className="ml-1 text-[10px] font-extrabold text-red-600">⚠</span>}
+                {knitSpec && <span className="block text-[10px] font-mono text-slate-500">{knitSpec}</span>}
+              </div>
+            )}
             <div className="flex items-center justify-between border-b border-slate-100 pb-1 gap-2">
               <span className="text-slate-500 font-bold text-[10px] font-sans">난이도</span>
               <span className="text-indigo-700 font-bold bg-indigo-50 px-1.5 rounded">{c.knitGrade?.name} <span className="font-normal text-indigo-400">정액 {fmtMan(c.knitGrade?.fixedFee)}</span></span>
@@ -120,6 +119,10 @@ export const DesktopFabricRow = React.memo(({
 
         <td className="p-2 border-r border-slate-50 text-[11px] font-mono align-middle min-w-[170px]">
           <div className="flex flex-col gap-1.5">
+            {/* 염색처 — 설계서에 적힌 값 */}
+            {sheet?.dyeing?.factory && (
+              <div className="font-sans font-extrabold text-violet-800 border-b border-slate-100 pb-1 leading-tight">{sheet.dyeing.factory}</div>
+            )}
             <div className="flex items-center justify-between border-b border-slate-100 pb-1 gap-2">
               <span className="text-slate-500 font-bold text-[10px] font-sans">유형</span>
               <span className="text-orange-600 font-bold">{c.processType?.name} <span className="font-normal">LOSS {c.processLossPct}%</span></span>
@@ -134,12 +137,6 @@ export const DesktopFabricRow = React.memo(({
               <span className="text-slate-700 font-bold font-sans truncate">{c.visualInspector?.name} <span className="font-normal font-mono text-slate-500">￦{num(c.visualInspector?.perYd)}/yd</span></span>
             </div>
           </div>
-        </td>
-
-        <td className="p-2 border-r border-slate-50 text-center align-middle">
-          <span className="font-extrabold text-[12px] text-rose-700 bg-rose-50 border border-rose-100 rounded px-2 py-1 inline-flex items-center justify-center">
-            {Number(f.riskMarginPct || 0)}%
-          </span>
         </td>
 
         {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준, 원가 엔진 값) */}
@@ -159,15 +156,19 @@ export const DesktopFabricRow = React.memo(({
 
         <td className="p-3 text-center border-l border-slate-50 relative">
           <div className="flex justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-            <button onClick={(e) => { e.stopPropagation(); handleEditFabric(f, setActiveTab); }} className="p-1.5 hover:bg-blue-100 text-blue-500 rounded transition-colors"><Edit2 className="w-4 h-4" /></button>
-            <button onClick={(e) => { e.stopPropagation(); handleDeleteFabric(f.id); }} className="p-1.5 hover:bg-red-100 text-red-500 rounded transition-colors"><Trash2 className="w-4 h-4" /></button>
+            <button onClick={(e) => { e.stopPropagation(); onEdit(row); }} title={sheet ? '고치기 — 설계서 창 (저장하면 원단에도 같이)' : '고치기 — 원가 계산기'} className="p-1.5 hover:bg-blue-100 text-blue-500 rounded transition-colors"><Edit2 className="w-4 h-4" /></button>
+            <button onClick={(e) => { e.stopPropagation(); handleDeleteFabric(f.id); }} title="원단 삭제" className="p-1.5 hover:bg-red-100 text-red-500 rounded transition-colors"><Trash2 className="w-4 h-4" /></button>
           </div>
         </td>
       </tr>
 
       {isExpanded && (
         <tr className="bg-slate-50/80 border-b-2 border-blue-200 shadow-inner">
-          <td colSpan="14" className="p-3 sm:p-4 cursor-default relative overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <td colSpan="13" className="p-3 sm:p-4 cursor-default relative overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            {/* 설계서 띠 — 개발번호 · 바이어 · 편직 · 염색 · 변경 이력 / 설계서 없음 + [설계서 만들기] */}
+            <div className="max-w-[1100px] mb-3 relative z-10">
+              <FabricSheetStrip row={row} knitAlarm={knitAlarm} onOpenSheet={onOpenSheet} onMakeSheet={onMakeSheet} />
+            </div>
             <CostWarningBox warnings={c.costWarnings} className="max-w-[900px] mb-3 relative z-10" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:gap-4 max-w-[900px] w-full relative z-10">
 
@@ -224,7 +225,7 @@ export const DesktopFabricRow = React.memo(({
                   </div>
 
                   <div className="bg-rose-50/30 rounded-lg p-2.5 border border-rose-100/50">
-                    <div className="flex justify-between items-center mb-1"><span className="text-[10px] font-bold text-slate-500">위험 마진</span><span className="font-bold text-rose-600">{Number(f.riskMarginPct || 0)}%</span></div>
+                    <div className="flex justify-between items-center mb-1"><span className="text-[10px] font-bold text-slate-500">위험 마진</span><span className="font-bold text-rose-600">{risk}%</span></div>
                     <div className="text-[10px] text-slate-400 leading-tight">메인 전·위험 원단 추가 마진. 순원가에 가산되어 '영업 기준원가'가 됩니다. (판매마진은 견적에서)</div>
                   </div>
 
@@ -246,11 +247,12 @@ export const DesktopFabricRow = React.memo(({
     </React.Fragment>
   );
 }, (prevProps, nextProps) => {
-  return prevProps.f === nextProps.f &&
+  //  row 는 원단 · 설계서 · 의뢰가 바뀔 때만 새로 만들어짐 (FabricListPage useMemo) — 고치기 버튼도 그때 최신 함수로
+  return prevProps.row === nextProps.row &&
+         prevProps.knitAlarm === nextProps.knitAlarm &&
          prevProps.viewMode === nextProps.viewMode &&
          prevProps.isExpanded === nextProps.isExpanded &&
          prevProps.yarnLibrary === nextProps.yarnLibrary &&
-         prevProps.designSheets === nextProps.designSheets &&
          // 공통 환율(내수·수출)이 바뀌면 원가가 달라지므로 반드시 재렌더 (calculateCost가 환율을 내포)
          prevProps.exchangeRates === nextProps.exchangeRates &&
          // 원가 설정(편직 정액·LOSS 구간·가공 유형 등)이 바뀌면 모든 품목 원가가 달라지므로 재렌더

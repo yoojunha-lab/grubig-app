@@ -55,7 +55,6 @@ import { QuotationWorkspacePage } from '../pages/QuotationWorkspacePage';
 import { PDFRenderer } from '../components/quote/PDFRenderer';
 import { DesignSheetPage } from '../pages/DesignSheetPage';
 import { SpecReasonDialog } from '../components/design-sheet/SpecReasonDialog';
-import { DesignSheetListPage } from '../pages/DesignSheetListPage';
 import { DevStatusPage } from '../pages/DevStatusPage';
 import { MainDetailPage } from '../pages/MainDetailPage';
 import { TempDesignSheetListPage } from '../pages/TempDesignSheetListPage';
@@ -605,7 +604,7 @@ const App = () => {
     resetSheetForm, setStage, registerEztexOrderNo, syncEztexFromOrder,
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
-    loadSheetAsTemplate, applyDevDeadlineToSheet,
+    loadSheetAsTemplate, applyDevDeadlineToSheet, startSheetFromFabric,
     saveSheetAndRegisterFabric, getBlankSheetInput,
     specReasonAsk, answerSpecReasons
   } = useDesignSheet(designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink, costSettings);
@@ -1368,11 +1367,6 @@ const App = () => {
     return matchCategory && matchSupplier && matchSearch;
   });
 
-  const filteredFabrics = savedFabrics.filter(fabric =>
-    String(fabric.article || '').toLowerCase().includes(String(fabricSearchTerm || '').toLowerCase()) ||
-    String(fabric.itemName || '').toLowerCase().includes(String(fabricSearchTerm || '').toLowerCase())
-  );
-
   const uniqueAuthors = ['All', ...new Set(savedQuotes.map(q => String(q.authorName || 'Unknown')))];
   const filteredQuotesList = savedQuotes.filter(q => {
     const matchAuthor = quoteAuthorFilter === 'All' || String(q.authorName || 'Unknown') === quoteAuthorFilter;
@@ -1416,8 +1410,8 @@ const App = () => {
         {(activeTab === 'calculator' || activeTab === 'list') && (
           <FabricWorkspacePage
             navGuardRef={navGuardRef}
-            // ── 리스트(FabricListPage)용 ──
-            filteredFabrics={filteredFabrics}
+            // ── 리스트(FabricListPage)용 — 원단 + 설계서 보관함 합침 (2026-12-13): 찾기 · 거르기 · 정렬은 FabricListPage 안에서 ──
+            fabrics={savedFabrics}
             viewMode={viewMode}
             fabricSearchTerm={fabricSearchTerm}
             setFabricSearchTerm={setFabricSearchTerm}
@@ -1430,8 +1424,15 @@ const App = () => {
             handleDeleteFabric={handleDeleteFabric}
             setActiveTab={setActiveTab}
             designSheets={designSheets}
+            devRequests={devRequests}
+            knitFactories={knitFactories}
+            knitConfig={knitConfig}
             handleEditSheet={handleEditSheet}
             setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
+            resetSheetForm={resetSheetForm}
+            startSheetFromFabric={startSheetFromFabric}
+            restoreFromDrop={restoreFromDrop}
+            handleDeleteSheet={handleDeleteSheet}
             // ── 등록/편집 폼(CalculatorPage)용 ──
             editingFabricId={editingFabricId}
             resetFabricForm={resetFabricForm}
@@ -1712,7 +1713,7 @@ const App = () => {
                 yarnLibrary={yarnLibrary}
                 user={user}
                 viewMode={viewMode}
-                setActiveTab={(tab) => { if (tab === 'devStatus' || tab === 'designList') setIsDesignSheetModalOpen(false); }}
+                setActiveTab={(tab) => { if (tab === 'devStatus' || tab === 'list') setIsDesignSheetModalOpen(false); }}
                 exchangeRates={exchangeRates}
                 devRequests={devRequests}
                 setSheetInput={setSheetInput}
@@ -1761,25 +1762,6 @@ const App = () => {
         />
         {/* 설계서 저장할 때 '바꾼 칸 사유' 창 — 저장 버튼 · 단계 이동 · 인쇄 · 원단 등록 · 닫을 때 저장 모두 (2026-11-30) */}
         <SpecReasonDialog ask={specReasonAsk} onAnswer={answerSpecReasons} />
-
-        {/* TAB: 설계서 목록 */}
-        {activeTab === 'designList' && (
-          <DesignSheetListPage
-            knitFactories={knitFactories}
-            knitConfig={knitConfig}
-            designSheets={designSheets}
-            devRequests={devRequests}
-            handleEditSheet={(sheet) => { handleEditSheet(sheet); setIsDesignSheetModalOpen(true); }}
-            handleDeleteSheet={handleDeleteSheet}
-            getDesignCost={getDesignCost}
-            user={user}
-            viewMode={viewMode}
-            yarnLibrary={yarnLibrary}
-            restoreFromDrop={restoreFromDrop}
-            resetSheetForm={resetSheetForm}
-            setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
-          />
-        )}
 
         {/* TAB: 가설계서(레시피) 관리 */}
         {activeTab === 'tempDesign' && (

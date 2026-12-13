@@ -127,6 +127,9 @@ export const fabricSyncHistoryEntry = ({ before, after, yarnName = () => '', by 
   //  편직 난이도 · kg단가 · 가공 유형은 예전 설계서의 빈 값 = 기본값으로 보고 비교 (설계서 저장과 같은 규칙)
   ['widthFull', 'widthCut', 'gsm', 'costGYd', 'dyeingFee', 'knitGrade', 'knitKgRate', 'processType', 'marginTier', 'riskMarginPct']
     .forEach(k => put(`costInput.${k}`, defaultedCostValue(before.costInput, k), defaultedCostValue(after.costInput, k), !TEXT_COST_KEYS.has(k)));
+  //  원단 MOQ · MCQ · 원단 비고 (2026-12-13 설계서에도 칸) — 설계서에 칸이 아직 없던 값은 비교 안 함 (처음 넘어올 때 헛 이력 막기)
+  ['moqYd', 'mcqYd'].forEach(k => put(`costInput.${k}`, before.costInput?.[k] ?? after.costInput?.[k] ?? '', after.costInput?.[k] ?? '', true));
+  put('fabricRemarks', before.fabricRemarks ?? after.fabricRemarks ?? '', after.fabricRemarks ?? '');
   //  외관검사 검사소는 이름으로 비교 · 기록 (costSettings — 원가 설정의 검사소 목록)
   put('costInput.visualInspector', inspectorHistoryText(costSettings, before.costInput), inspectorHistoryText(costSettings, after.costInput));
   //  kg단가 구간 · 후가공 · 추가비용 목록도 (예전엔 원단 관리에서 고쳐도 설계서 이력에 안 남았음)

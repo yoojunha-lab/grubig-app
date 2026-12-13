@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Cloud, Menu, Layers, Home, Globe, FileSpreadsheet, Box, FileText, LogOut, DollarSign, Activity, Archive,
+  Cloud, Menu, Layers, Home, Globe, FileSpreadsheet, Box, FileText, LogOut, DollarSign, Activity,
   FileCheck, FlaskConical, LayoutDashboard, TrendingUp, ChevronDown, X, Boxes, FileSignature, SwatchBook, ExternalLink, Calculator, Tag, Factory,
   ClipboardCheck,
 } from 'lucide-react';
@@ -33,16 +33,8 @@ const fmtLiveTime = (d) => {
 };
 
 // 그룹 정의: 활성 탭이 어느 그룹에 속하는지 판단 + 드롭다운 항목 렌더링
+//  2026-12-13 대표님 '원단 카테고리 없애고 개발 쪽으로 모두 옮기자' — 원단 관리(설계서 보관함과 합침) · 원사 라이브러리는 개발 아래로
 const NAV_GROUPS = [
-  {
-    key: 'fabric',
-    label: '원단',
-    color: 'blue',
-    items: [
-      { tab: 'list',       label: '원단 관리', icon: FileSpreadsheet },
-      { tab: 'yarns',      label: '원사 라이브러리', icon: Box },
-    ],
-  },
   {
     key: 'sales',
     label: '영업',
@@ -58,11 +50,12 @@ const NAV_GROUPS = [
     label: '개발',
     color: 'violet',
     items: [
-      { tab: 'mainDetail', label: '메인/QC 디테일 시트', icon: FileCheck },
       { tab: 'devStatus',  label: '개발/설계 현황', icon: Activity },
-      { tab: 'designList', label: '설계서 보관함', icon: Archive },
+      { tab: 'list',       label: '원단 관리', icon: FileSpreadsheet },  // 원단 + 설계서 보관함 합침 (설계서 있는 원단 · 설계 없이 등록한 원단 — 2026-12-13)
       { tab: 'tempDesign', label: '가설계서 (레시피)', icon: FlaskConical },
+      { tab: 'yarns',      label: '원사 라이브러리', icon: Box },
       { tab: 'knitFactory', label: '편직처 기계 현황', icon: Factory },   // 예전 편직처 엑셀 — 게이지·인치로 기계 찾기 (2026-11-23)
+      { tab: 'mainDetail', label: '메인/QC 디테일 시트', icon: FileCheck },
     ],
   },
   {

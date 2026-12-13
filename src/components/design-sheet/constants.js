@@ -25,6 +25,8 @@ export const FIELD_LABELS = {
   // 원가 표의 나머지 항목 (2026-10-06부터 이력에 남김 — 값은 바뀌기 전 내용을 요약한 글자)
   'costInput.riskMarginPct': '위험마진(%)', 'costInput.knitKgRateTiers': '편직 kg단가 구간',
   'costInput.finishing': '후가공(원가)', 'costInput.etcCosts': '품목별 추가비용',
+  // 원단 관리 · 설계서 보관함 합침 (2026-12-13) — 설계서에도 원단 MOQ · MCQ · 원단 비고 칸
+  'costInput.moqYd': '원단 MOQ(YD)', 'costInput.mcqYd': 'MCQ(YD/컬러)', fabricRemarks: '원단 비고',
   // 2026-11-24부터 이력에 남김 (개발 고도화 3단계)
   'knitting.hasOpenWidth': '개폭선', 'knitting.isOpenWidth': '오픈개폭', 'knitting.feeders': '조직도(피더 줄)',
   'knitting.structureDiagram': '조직도 메모',

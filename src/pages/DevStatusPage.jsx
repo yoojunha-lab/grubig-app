@@ -579,7 +579,7 @@ export const DevStatusPage = ({
     const data = createDesignSheetFromDev(devReq);
     initFromDevRequest(data);
     if (setIsDesignSheetModalOpen) setIsDesignSheetModalOpen(true);
-    else setActiveTab('designList');
+    else setActiveTab('list'); // 설계서 보관함은 원단 관리에 합침 (2026-12-13)
   };
 
   const openNewModal = () => { resetDevForm(); setShowDevModal(true); };

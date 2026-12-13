@@ -333,7 +333,7 @@
 
 | 표준 용어 | 뜻 | 필드 / 위치 |
 |---|---|---|
-| **기타** (메뉴) | 원단·영업·개발·생산에 안 맞는 메뉴 묶음 (지금은 헹거 스티커 하나) | `Sidebar` `NAV_GROUPS` key `etc` |
+| **기타** (메뉴) | 영업·개발·생산에 안 맞는 메뉴 묶음 (지금은 헹거 스티커 하나 — 예전 '원단' 메뉴는 2026-12-13 개발 ▾로 옮김) | `Sidebar` `NAV_GROUPS` key `etc` |
 | **헹거 스티커** | TAG 엑셀 양식(대표님 TAG.xlsx 첫 시트) 그대로 뽑는 스티커 — 1장 = 시트 1장 | 탭 `hangerSticker`, Firestore `hangerStickers` |
 | **아이템** (헹거 스티커) | 원단 관리의 원단 — **꼭 골라야 저장됨**. 고르면 ART(고칠 수 있음) · WIDTH · WEIGHT(고칠 수 없음) | 스티커 `fabricId` |
 | **WIDTH · WEIGHT** (헹거 스티커) | 늘 **지금 아이템 값** (🔒 잠긴 칸 — 원단 관리에서 고치면 따라감). WEIGHT g/yd = 원단 관리 **'실제 G/YD'** 그대로. 아이템이 지워지면 마지막 저장 값 | `stickerSpecOf` |
@@ -471,6 +471,19 @@
 
 ---
 
+## 2-P. 개발 ▾ 원단 관리 — 원단 · 설계서 보관함 합침 (2026-12-13 — 상세는 `docs/dev-flow.md` '원단 관리 · 설계서 보관함 합침' 절)
+
+| 표준 용어 | 뜻 | 필드 / 위치 |
+|---|---|---|
+| **원단 관리** (메뉴) | 개발 ▾ — 아이템 원단 목록 (예전 '원단' ▾ 원단 관리 + 개발 ▾ 설계서 보관함을 합침). 원단 하나에 한 줄 | 탭 `list`, `FabricListPage` |
+| **설계서** (원단 관리 칸) | 연결된 설계서 — 개발번호(없으면 '자체 설계') · 바이어. 누르면 설계서 창 | `fabricRowModel.findLinkedSheet` (원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다) |
+| **설계서 없음** | 설계 없이 원가만 등록한 원단 (회색) — 원가 계산기에서 고침 | |
+| **설계서로 시작 · 설계 없이 등록** | [+ 새 원단 ▾] 두 가지 — 개발 흐름(설계서 → 샘플 → 아이템화하면 목록에) / 원가만(원가 계산기, 목록에 바로) | `FabricSheetParts.NewFabricMenu` |
+| **설계서 만들기** | 설계서 없는 원단에 설계서를 붙임 — 원단 값으로 채운 새 설계서(단계 '아이템화'), 저장하면 연결 | `useDesignSheet.startSheetFromFabric` · `costFields.sheetPatchFromFabric` |
+| **원단 비고** | 원단 관리 목록 비고 — 원가 계산기 '특이사항(비고)' · 설계서 '원단 비고' 칸이 같은 값 | 원단 `remarks` = 설계서 `fabricRemarks` |
+
+> ⚠️ 메뉴 이름은 **'원단 관리'** 그대로 ('원단 · 설계서'·'아이템 목록'으로 바꿔 쓰지 말 것). 설계서 있는 원단은 **설계서 창 하나**로 고침 — 원가 계산기로 열지 않음.
+
 ## 3. 저장 규약 (데이터 유실 방지)
 
 - 폼 저장 핸들러는 `saveDocToCloud(...)`(App.jsx)를 **`await`** 하고, **성공(`true`)했을 때만** 폼 리셋·성공 토스트·모달 닫기를 수행합니다. 실패 시 입력값을 보존하고 에러를 표면화합니다.
@@ -577,11 +590,14 @@
 - 긴 이름은 한 줄 '…' 대신 두 줄까지 (`line-clamp-2`), 전체는 마우스를 올리면.
 - 표 안 버튼: `px-2 py-0.5 text-[11px] font-bold rounded` + 색 — 주 동작은 진한 색(흰 글자), 보조는 `bg-○○-50 · border-○○-200`, Drop은 빨강, 🗑은 아이콘만.
 - **다른 곳이 기준인 칸은 잠금** — 칸을 누르면 기준 화면이 열리고, 잠금 표시 글자는 따로 쓰지 않음 (마우스를 올리면 설명. 예: 생산 현황 샘플 article# · detail → 설계서).
+- **긴 칸은 접어 둠** (2026-12-13 대표님 '긴 건 눌러야 보이게') — 머리는 `components/common/FoldHead` (▸ 접힘 · ▾ 펼침 · 접히면 요약 한 줄 · '눌러서 펼치기'),
+  열고 닫은 건 `hooks/useFoldPref(localStorage 키, 처음 값)`로 이 컴퓨터에 기억 (키 `grubig.<화면>.<칸>.open`). **인쇄는 늘 펼친 내용** (내용은 `hidden print:block`, 머리는 `print:hidden`).
+  경고 · 결과처럼 꼭 봐야 하는 건 접는 칸 밖에 둠 (예: 원가 표 — ③ 구간별 산출 · 소량 견적 칸은 접힘, 원가 확인 경고 · ④ 납품 단위는 늘 보임).
 
 ### 5-D. [글자 크기] (보통 · 크게 · 아주 크게)
 
 - 넓은 표 · 간트 화면은 머리 · 툴바에 **'가 가 가'** 버튼 — `components/common/ZoomToggle` + `hooks/useZoomPref(localStorage 키, 처음 값)`.
-  키는 화면마다 `grubig.<화면>.zoom` (생산 현황 `grubig.production.zoom` 처음 '크게' · 개발/설계 현황 `grubig.devStatus.zoom` 처음 '보통').
+  키는 화면마다 `grubig.<화면>.zoom` (생산 현황 `grubig.production.zoom` 처음 '크게' · 개발/설계 현황 `grubig.devStatus.zoom` · 원단 관리 `grubig.fabricList.zoom` 처음 '보통').
 - CSS `zoom` 1 · 1.15 · 1.3 — 글자 · 칸 폭이 같이 커짐. **PC만** (`md:` — 모바일 카드는 그대로), 팝업 창은 확대하는 칸 밖에 둠 (§4).
 - 화면 px로 계산하는 코드(스크롤 위치 · 누른 위치 → 날짜 · 고정 칸 폭)는 zoom을 곱하거나 나눔 (간트 · 현황표 `keepFocusVisible` 참고).
 
@@ -592,8 +608,11 @@
   예: 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (`docs/production-schedule-plan.md` '설계서 → 샘플 오더' 절).
 - 견적서 · 가설계서 가견적서는 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기 · 가설계서 판매가 칸 같이), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 가견적서 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
+  직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 원가 계산기(두 칸 + 설명) · 설계서 · 가설계서(`compact` 한 줄)가 같이 씀.
+- 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` 한 곳 (원단 관리 목록 · 원단 저장 · 원단 삭제 확인 — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 봄).
+  원단 값 → 설계서 칸은 `costFields.sheetPatchFromFabric` 한 곳 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기]). 저장 때 같이 넘어가는 원가 칸은 `costFields.ITEM_COST_SYNC_KEYS` (MOQ · MCQ 포함) + 원단 비고(`remarks` ↔ `fabricRemarks`) — 2026-12-13
 - 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 미포함'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
 - **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).
-  원가 표 ③·④ · 원단 관리 · 설계서 보관함 · 가설계서 목록 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).
+  원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).
   값은 원가 엔진 `calc.tier1k`·`tier2k`·`tier3k`·`tier5k` (= 견적서 `calc.smallLot.tiers` 같은 값). 그보다 적은 수량은 서차지 (`surchargeModel`) — 2026-12-13 (`docs/costing-model.md` §5-E 6차)
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

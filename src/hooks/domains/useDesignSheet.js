@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { DESIGN_STAGES, DEV_DROP_REASONS } from '../../constants/common';
-import { makeInitialCostFields, pickItemCostFields, syncItemCostFields } from '../../utils/costFields';
+import { makeInitialCostFields, pickItemCostFields, syncItemCostFields, pickItemLotFields, sheetPatchFromFabric, ITEM_LOT_KEYS } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange, inspectorHistoryText } from '../../utils/sheetHistory';
@@ -882,6 +882,22 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         changedFields['costInput.riskMarginPct'] = prevRisk;
         changedTo['costInput.riskMarginPct'] = String(finalInput.costInput?.riskMarginPct ?? '');
       }
+      // 원단 MOQ · MCQ · 원단 비고 (2026-12-13 설계서에 칸 — 칸이 없던 예전 설계서는 연결된 원단 값과 비교해 헛 이력을 안 남김)
+      {
+        const lf = existing.linkedFabricId ? (savedFabrics || []).find(f => String(f.id) === String(existing.linkedFabricId)) : null;
+        ITEM_LOT_KEYS.forEach(key => {
+          const prev = existing.costInput?.[key] ?? lf?.[key] ?? '';
+          if (!sameHistoryValue(prev, finalInput.costInput?.[key] ?? '', { numeric: true })) {
+            changedFields[`costInput.${key}`] = String(prev);
+            changedTo[`costInput.${key}`] = String(finalInput.costInput?.[key] ?? '');
+          }
+        });
+        const prevRemarks = String(existing.fabricRemarks ?? lf?.remarks ?? '');
+        if (prevRemarks.trim() !== String(finalInput.fabricRemarks ?? '').trim()) {
+          changedFields.fabricRemarks = prevRemarks;
+          changedTo.fabricRemarks = String(finalInput.fabricRemarks ?? '');
+        }
+      }
       //  (요약 글자 · 비교는 원단 관리 동기화 이력과 같은 함수 — utils/sheetHistory, 리팩토링 2026-11-24)
       Object.keys(COST_LIST_SUMMARIES).forEach(key => {
         const c = costListChange(key, existing.costInput?.[key], finalInput.costInput?.[key]);
@@ -952,6 +968,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형·외관검사 검사소·후가공·추가비용·위험마진 (원단은 맨 위 칸에 보관)
           //  (원단 → 설계서 동기화와 같은 칸 목록 — utils/costFields.ITEM_COST_SYNC_KEYS)
           ...syncItemCostFields(ci, linkedFabric),
+          // 원단 비고 — 설계서 '원단 비고' 칸 (원단 관리 목록 · 원가 계산기 '특이사항'과 같은 값 — 2026-12-13)
+          remarks: itemToSave.fabricRemarks ?? linkedFabric.remarks ?? '',
           yarns: itemToSave.yarns || linkedFabric.yarns || []
         };
         await saveDocToCloud('fabrics', fabricToSync);
@@ -987,14 +1005,45 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // 수정 모드 진입
   const handleEditSheet = (sheet) => {
     const initial = getInitialSheetInput();
+    const spec = normalizeSheetSpec(sheet, initial);
+    // 원단이 연결된 설계서 — '원단 비고' · 원단 MOQ · MCQ 칸이 아직 없으면(예전 설계서) 원단 값으로 채움 (2026-12-13)
+    //  설계서 창 하나로 고치게 되면서 생긴 칸 — 열자마자 '저장할까요?'가 뜨지 않게 처음 값으로 (저장하면 그대로 원단에)
+    const fab = sheet.linkedFabricId ? (savedFabrics || []).find(f => String(f.id) === String(sheet.linkedFabricId)) : null;
+    const fromFab = fab ? {
+      ...(sheet.fabricRemarks == null ? { fabricRemarks: String(fab.remarks || '') } : {}),
+      costInput: { ...spec.costInput, ...Object.fromEntries(ITEM_LOT_KEYS.filter(k => sheet.costInput?.[k] == null).map(k => [k, fab[k] ?? ''])) },
+    } : {};
     setSheetInput({
       ...initial,
       ...sheet,
-      ...normalizeSheetSpec(sheet, initial),
+      ...spec,
+      ...fromFab,
       orderNumbers: sheet.orderNumbers || []
     });
     setEditingSheetId(sheet.id);
     loadedLinksRef.current = pickLinkFields({ ...Object.fromEntries(LINK_KEYS.map(k => [k, null])), ...sheet });
+  };
+
+  // [설계서 만들기 — 원단 관리 합침 2026-12-13] 설계서 없이 등록한 원단에 설계서를 붙임
+  //  원단 값(스펙 · 원사 · 원가 칸 · MOQ · MCQ · 비고)으로 새 설계서 폼을 채우고 그 원단에 연결 — 이미 아이템이라 단계는 '아이템화'
+  //  저장하면 원단에도 설계서가 연결됨 (handleSaveSheet 의 원단 동기화 — linkedSheetId). 편직 · 염가공 칸은 설계서 창에서 채움
+  //  반환: 폼을 채웠으면 true (이미 설계서가 있는 원단이면 false)
+  const startSheetFromFabric = (fab) => {
+    if (!fab) return false;
+    const taken = (designSheets || []).find(s => String(s.linkedFabricId) === String(fab.id) || (fab.linkedSheetId && String(s.id) === String(fab.linkedSheetId)));
+    if (taken) {
+      showToast(`이 원단에는 이미 설계서가 있어요 (${sheetSourceLabel(taken)}).`, 'error');
+      return false;
+    }
+    const initial = getInitialSheetInput();
+    setSheetInput({
+      ...initial,
+      ...sheetPatchFromFabric(initial, fab),
+      stage: 'articled',   // 저장할 때 stageEnteredAt.articled = 저장한 때
+    });
+    setEditingSheetId(null);
+    loadedLinksRef.current = null;
+    return true;
   };
 
   // [기존 설계서 불러오기 — 대표님 요청 2026-11-11] 새 설계서(저장 전)에 다른 설계서의 스펙을 복사해서 시작
@@ -1032,6 +1081,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         ...prev,
         fabricName: (!prevName || nameFromPrevLoad) ? String(source.fabricName || '') : prev.fabricName,
         ...spec,
+        // 원단 MOQ · MCQ 직접 값은 원단마다 정하는 값이라 불러오지 않음 — 이 설계서 칸 그대로 (2026-12-13)
+        costInput: { ...spec.costInput, ...pickItemLotFields(prev.costInput) },
         knitting: {
           ...spec.knitting,
           ...(Array.isArray(spec.knitting.feeders) ? { feeders: spec.knitting.feeders.map(f => ({ ...f })) } : {})
@@ -1223,11 +1274,13 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       // [원가 개편] 원가 모델 칸 (없으면 A · 옛 편직료 · 일반 · 기본 검사소) + 위험마진 보존
       //  (원단 수정 열기 · 설계서에 원단 불러오기와 같은 함수 — utils/costFields)
       ...pickItemCostFields(ci),
+      ...pickItemLotFields(ci),   // 원단 MOQ · MCQ 직접 값 (설계서 칸 — 2026-12-13)
       riskMarginPct: Number(ci.riskMarginPct || 0),
       yarns: normalizeYarnSlots(sheet.yarns),
       // 어느 개발 건에서 왔는지 — 개발번호 · 바이어 (2026-11-24 — 예전엔 개발번호만 메모에)
       devSource: srcDev ? { devRequestId: srcDev.id, devOrderNo: srcDev.devOrderNo || sheet.devOrderNo || '', buyerName: srcDev.buyerName || '' } : null,
-      remarks: (() => {
+      //  설계서 '원단 비고' 칸에 적었으면 그 글 (2026-12-13), 아니면 예전처럼 어디서 왔는지
+      remarks: String(sheet.fabricRemarks || '').trim() || (() => {
         const src = [sheet.devOrderNo || srcDev?.devOrderNo, srcDev?.buyerName].filter(Boolean).join(' · ');
         return `설계서 아이템화 자동 등록${src ? ` (${src})` : ''}`;
       })()
@@ -1435,6 +1488,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
     loadSheetAsTemplate,
+    startSheetFromFabric,      // 원단 관리 [설계서 만들기] (2026-12-13)
     saveSheetAndRegisterFabric,
     applyDevDeadlineToSheet,
     getBlankSheetInput: getInitialSheetInput, // 저장 안 한 변경 확인용 빈 양식 (새 설계서 기준)

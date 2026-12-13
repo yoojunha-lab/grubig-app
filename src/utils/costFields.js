@@ -49,8 +49,53 @@ export const pickItemCostFields = (src) => {
   };
 };
 
-/** 원단 ↔ 설계서 저장 동기화로 같이 옮기는 원가 모델 칸 (위 칸 + 위험마진) */
-export const ITEM_COST_SYNC_KEYS = ['knitGrade', 'knitKgRate', 'knitKgRateTiers', 'processType', 'visualInspector', 'finishing', 'etcCosts', 'riskMarginPct'];
+/**
+ * 원단 MOQ · MCQ 직접 넣은 값 ('' = 자동) — 원단은 맨 위 칸, 설계서 · 가설계서는 costInput (2026-12-13 설계서에도 칸)
+ *  원단마다 정하는 값이라 pickItemCostFields(다른 설계서 · 가설계서 불러오기에도 씀)에는 안 넣음 — 원단 ↔ 설계서 연결 때만 옮김
+ */
+export const ITEM_LOT_KEYS = ['moqYd', 'mcqYd'];
+export const pickItemLotFields = (src) => Object.fromEntries(ITEM_LOT_KEYS.map(k => [k, src?.[k] ?? '']));
+
+/** 원단 ↔ 설계서 저장 동기화로 같이 옮기는 원가 모델 칸 (위 칸 + 위험마진 + 원단 MOQ · MCQ) */
+export const ITEM_COST_SYNC_KEYS = ['knitGrade', 'knitKgRate', 'knitKgRateTiers', 'processType', 'visualInspector', 'finishing', 'etcCosts', 'riskMarginPct', ...ITEM_LOT_KEYS];
 /** 저장 동기화 — 고친 쪽(from) 값, 없으면 상대 쪽(fallback)에 있던 값 그대로 */
 export const syncItemCostFields = (from, fallback) =>
   Object.fromEntries(ITEM_COST_SYNC_KEYS.map(k => [k, from?.[k] ?? fallback?.[k]]));
+
+/**
+ * 원단 → 설계서 칸 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기] 같이 — 2026-12-13 한 곳으로)
+ *  prev: 지금 설계서 폼 · fab: 원단. 원단 값이 없는 칸은 설계서 값 그대로
+ *  fabricRemarks = 원단 비고 (원단 관리 목록 · 원가 계산기 '특이사항'과 같은 값 — 설계서 저장 때 원단으로)
+ */
+export const sheetPatchFromFabric = (prev, fab) => {
+  const pc = prev?.costInput || {};
+  return {
+    linkedFabricId: String(fab.id),
+    articleNo: fab.article || '',
+    fabricName: fab.itemName || '',
+    fabricRemarks: String(fab.remarks || ''),
+    yarns: Array.from({ length: 4 }, (_, i) => fab.yarns?.[i] || { yarnId: '', ratio: 0 }),
+    costInput: {
+      ...pc,
+      widthFull: fab.widthFull ?? pc.widthFull,
+      widthCut: fab.widthCut ?? pc.widthCut,
+      gsm: fab.gsm ?? pc.gsm,
+      costGYd: fab.costGYd ?? pc.costGYd,
+      knittingFee1k: fab.knittingFee1k ?? pc.knittingFee1k,
+      knittingFee3k: fab.knittingFee3k ?? pc.knittingFee3k,
+      knittingFee5k: fab.knittingFee5k ?? pc.knittingFee5k,
+      dyeingFee: fab.dyeingFee ?? pc.dyeingFee,
+      extraFee1k: fab.extraFee1k ?? pc.extraFee1k,
+      extraFee3k: fab.extraFee3k ?? pc.extraFee3k,
+      extraFee5k: fab.extraFee5k ?? pc.extraFee5k,
+      losses: fab.losses || { tier1k: { knit: 5, dye: 10 }, tier3k: { knit: 3, dye: 10 }, tier5k: { knit: 3, dye: 9 } },
+      marginTier: fab.marginTier ?? 3,
+      brandExtra: fab.brandExtra || { tier1k: 1000, tier3k: 700, tier5k: 500 },
+      // 편직 난이도·kg단가·구간 단가·가공 유형 + 후가공·추가비용·위험마진 · 원단 MOQ·MCQ도 원단 값으로
+      //  (안 가져오면 설계서 저장 때 원단으로 넘어가는 값이 설계서 기본값으로 덮어써짐)
+      ...pickItemCostFields(fab),
+      ...pickItemLotFields(fab),
+      riskMarginPct: fab.riskMarginPct ?? 0,
+    },
+  };
+};

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { clampNum, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { calculateCostTiers, computeCostAtQty } from '../../utils/costModel';
 import { makeInitialCostFields, pickItemCostFields, syncItemCostFields } from '../../utils/costFields';
+import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
 import { fabricSyncHistoryEntry } from '../../utils/sheetHistory';
 
 // GRUBIG ERP - 원단(Fabric) 도메인 로직 및 비용 계산 훅
@@ -137,7 +138,12 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     }
 
     // [기획오류 #6 수정] ID를 문자열(fab_)로 통일 — useDesignSheet의 registerFabricFromSheet와 동일한 포맷
-    const itemToSave = { id: editingFabricId || `fab_${Date.now()}`, date: new Date().toLocaleDateString(), ...fabricInput };
+    // updatedAt: 원단 관리 목록 '최근 수정 순' (2026-12-13 — 예전 원단엔 없어서 id 의 만든 때로 봄)
+    const itemToSave = { id: editingFabricId || `fab_${Date.now()}`, date: new Date().toLocaleDateString(), ...fabricInput, updatedAt: new Date().toISOString() };
+    // 연결된 설계서 — 원단 쪽 linkedSheetId 가 없어도 설계서 쪽 linkedFabricId 로 찾음 (원단 관리 목록 칩과 같은 규칙 — fabricRowModel.findLinkedSheet)
+    //  한쪽만 이어진 예전 자료면 원단에도 이어 줌 (2026-12-13 — 예전엔 칩은 보이는데 저장은 설계서로 안 넘어갔음)
+    const linkedSheet = editingFabricId ? findLinkedSheet(itemToSave, designSheets) : null;
+    if (linkedSheet && !itemToSave.linkedSheetId) itemToSave.linkedSheetId = linkedSheet.id;
 
     savingRef.current = true; // 검증 통과 → 저장 시작 (가드 잠금)
     try {
@@ -147,9 +153,7 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     // [양방향 동기화] 사용자가 원단을 직접 편집했고 연결된 설계서가 있으면 설계서로 역동기화한다.
     //   설계서 → 원단 동기화(useDesignSheet.handleSaveSheet)는 DB에 직접 쓰므로 이 핸들러를
     //   거치지 않는다. 즉 두 동기화 경로가 서로의 save 핸들러를 호출하지 않아 무한루프가 발생하지 않는다.
-    if (itemToSave.linkedSheetId) {
-       const linkedSheet = designSheets?.find(s => String(s.id) === String(itemToSave.linkedSheetId));
-       if (linkedSheet) {
+    if (linkedSheet) {
           const syncedSheet = {
              ...linkedSheet,
              // [기획오류 #7 수정] 원단→설계서 역방향 article/fabricName 동기화
@@ -175,6 +179,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
                 //  (설계서 → 원단 동기화와 같은 칸 목록 — utils/costFields.ITEM_COST_SYNC_KEYS)
                 ...syncItemCostFields(itemToSave, linkedSheet.costInput),
              },
+             // 원단 비고 → 설계서 '원단 비고' 칸 (2026-12-13)
+             fabricRemarks: itemToSave.remarks ?? linkedSheet.fabricRemarks ?? '',
              yarns: itemToSave.yarns || linkedSheet.yarns || [],
              updatedAt: new Date().toISOString()
           };
@@ -187,7 +193,6 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
           //  설계서가 저장됐을 때만 (리팩토링 · 디버깅 2026-12-03 — 예전엔 설계서 저장이 실패해도 오더가 먼저 바뀌었음)
           const sheetSaved = await saveDocToCloud('designSheets', syncedSheet);
           if (sheetSaved !== false) onSheetSynced?.(syncedSheet);
-       }
     }
 
     resetFabricForm();
@@ -207,12 +212,13 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     const usedCount = usedInQuotes.length;
     // 연결된 설계서 — 지우면 연결이 풀리고, 아이템화 단계였으면 샘플 진행으로 돌아감 (아래 [B2])
     const fabric = (fabricsNow || []).find(f => f.id === id);
-    const sheet = fabric?.linkedSheetId ? (sheetsNow || []).find(s => String(s.id) === String(fabric.linkedSheetId)) : null;
+    //  (원단 관리 목록 칩과 같은 규칙 — 원단 쪽 linkedSheetId 가 없어도 설계서 쪽 linkedFabricId 로 — 2026-12-13)
+    const sheet = fabric ? findLinkedSheet(fabric, sheetsNow) : null;
     const linkedSheet = sheet?.linkedFabricId && String(sheet.linkedFabricId) === String(id) ? sheet : null;
     const baseMsg = "정말로 이 원단을 삭제하시겠습니까? (이 결정은 되돌릴 수 없습니다.)";
     const notes = [];
     if (usedCount > 0) notes.push(`⚠️ 이 원단은 견적 ${usedCount}건에서 사용 중입니다. (기존 견적 이력은 유지됩니다)`);
-    if (linkedSheet) notes.push(`🔗 연결된 설계서(${linkedSheet.fabricName || linkedSheet.articleNo || '이름 없음'})는 연결이 풀려요${linkedSheet.stage === 'articled' ? " — '샘플 진행' 단계로 돌아가요" : ''}.`);
+    if (linkedSheet) notes.push(`🔗 설계서(${[linkedSheet.devOrderNo, linkedSheet.fabricName || linkedSheet.articleNo].filter(Boolean).join(' · ') || '이름 없음'})는 지우지 않고 연결만 풀려요${linkedSheet.stage === 'articled' ? " — 아이템화 단계라 '샘플 진행'으로 돌아가고, 원단 관리 목록에서 빠져 개발/설계 현황에 다시 보여요" : ''}.`);
     const warnMsg = notes.length > 0 ? `${notes.join('\n')}\n\n${baseMsg}` : baseMsg;
     if (!window.confirm(warnMsg)) return;
 

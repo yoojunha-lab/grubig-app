@@ -3,24 +3,28 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp, DollarSign,
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricFiberLabel, fabricYarnMix, findLinkedSheet, fabricLotQty } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText } from './fabricRowModel';
 import { FabricLotQtyLine } from './FabricLotQty';
+import { FabricSheetCell, FabricSheetStrip } from './FabricSheetParts';
 
+// 원단 관리 목록 모바일 카드 (2026-12-13 원단 관리 · 설계서 보관함 합침 — PC 한 줄 DesktopFabricRow 와 같은 값 · 같은 버튼)
 export const MobileFabricCard = React.memo(({
-  f,
+  row,
+  knitAlarm = '',
   viewMode,
   isExpanded,
   onToggleExpand,
-  handleEditFabric,
+  onEdit,
+  onOpenSheet,
+  onMakeSheet,
   handleDeleteFabric,
-  setActiveTab,
   calculateCost,
   yarnLibrary,
-  designSheets,
-  handleEditSheet,
-  setIsDesignSheetModalOpen,
   // exchangeRates — 화면에서 직접 쓰지 않지만 아래 memo 비교에 써서 환율이 바뀌면 다시 그림
 }) => {
+  const { f, sheet } = row;
+  const risk = Number(f.riskMarginPct || 0);
+  const knitSpec = sheetKnitText(sheet);
   const c = useMemo(() => calculateCost(f), [f, calculateCost]);
   const fiberLabel = useMemo(() => fabricFiberLabel(f, yarnLibrary), [f, yarnLibrary]);
   const sym = viewMode === 'domestic' ? '￦' : '$';
@@ -34,6 +38,7 @@ export const MobileFabricCard = React.memo(({
             {Number(f.widthCut) > Number(f.widthFull) && (
               <span title="오류: 내폭이 외폭보다 큽니다" className="text-sm cursor-help text-red-500">🚨</span>
             )}
+            {risk > 0 && <span className="text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1 py-px normal-case">위험 +{risk}%</span>}
           </div>
           <div className="text-xs text-slate-500 font-medium">{f.itemName}</div>
           {/* 원가 확인 필요 — 터치 화면은 마우스 올리기가 없어 카드를 펼치면 사유 목록이 보임 */}
@@ -42,29 +47,19 @@ export const MobileFabricCard = React.memo(({
             <span className="bg-slate-200/50 px-1.5 py-0.5 rounded">{f.widthCut}/{f.widthFull}"</span>
             <span className="bg-slate-200/50 px-1.5 py-0.5 rounded">{f.gsm}g</span>
           </div>
-          {/* 모바일 뷰 연동 설계서 표시 */}
-          {(() => {
-            const sheet = findLinkedSheet(f, designSheets);
-
-            return sheet ? (
-              <div className="mt-1.5">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleEditSheet(sheet);
-                    setIsDesignSheetModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded border border-indigo-200 shadow-sm cursor-pointer transition-colors active:scale-95"
-                >
-                  🔗 연동 설계서: {sheet.devOrderNo || '조회'}
-                </button>
-              </div>
-            ) : null;
-          })()}
+          {/* 설계서 (개발번호 · 바이어) / 설계서 없음 + [설계서 만들기] — PC 와 같은 부품 */}
+          <div className="mt-1.5"><FabricSheetCell row={row} onOpenSheet={onOpenSheet} onMakeSheet={onMakeSheet} inline /></div>
+          {sheet && (sheet.knitting?.factory || sheet.dyeing?.factory) && (
+            <div className="text-[11px] mt-1 text-slate-600">
+              {sheet.knitting?.factory && <span className="font-bold text-indigo-800">편직 {sheet.knitting.factory}{knitAlarm ? ' ⚠' : ''}</span>}
+              {knitSpec && <span className="font-mono text-slate-500"> · {knitSpec}</span>}
+              {sheet.dyeing?.factory && <span className="font-bold text-violet-800 ml-2">염색 {sheet.dyeing.factory}</span>}
+            </div>
+          )}
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className="flex gap-1.5">
-            <button onClick={(e) => { e.stopPropagation(); handleEditFabric(f, setActiveTab); }} className="p-1.5 text-blue-600 bg-blue-50 border border-blue-100 rounded-lg shadow-sm active:scale-95 transition-all"><Edit2 className="w-4 h-4" /></button>
+            <button onClick={(e) => { e.stopPropagation(); onEdit(row); }} title={sheet ? '고치기 — 설계서 창' : '고치기 — 원가 계산기'} className="p-1.5 text-blue-600 bg-blue-50 border border-blue-100 rounded-lg shadow-sm active:scale-95 transition-all"><Edit2 className="w-4 h-4" /></button>
             <button onClick={(e) => { e.stopPropagation(); handleDeleteFabric(f.id); }} className="p-1.5 text-red-600 bg-red-50 border border-red-100 rounded-lg shadow-sm active:scale-95 transition-all"><Trash2 className="w-4 h-4" /></button>
           </div>
           {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400 mr-2 mt-1" /> : <ChevronDown className="w-4 h-4 text-slate-400 mr-2 mt-1" />}
@@ -99,15 +94,14 @@ export const MobileFabricCard = React.memo(({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="bg-emerald-50/30 p-2.5 rounded-lg border border-emerald-100/50 flex flex-col justify-center items-center">
-            <div className="text-[10px] text-emerald-600/70 font-bold mb-0.5 uppercase tracking-wide">영업 기준원가 (3K)</div>
-            <div className="font-mono font-extrabold text-emerald-700 text-sm">{sym}{num(c.tier3k[viewMode]?.finalCostYd, viewMode)}</div>
-          </div>
-          <div className="bg-rose-100 rounded-lg border border-rose-200 shadow-sm flex flex-col justify-center items-center p-2.5">
-            <div className="text-rose-800 font-extrabold text-sm">{Number(f.riskMarginPct || 0)}%</div>
-            <div className="text-[10px] text-rose-700/80 font-bold uppercase tracking-wide">위험마진</div>
-          </div>
+        {/* 영업 기준원가 — 견적서 단가 구간 4칸 (기본 · 2K · 3K · 5K), 3K 강조 (위험마진은 머리에 작게 — 2026-12-13) */}
+        <div className="grid grid-cols-4 gap-1 text-center bg-emerald-50/30 rounded-lg border border-emerald-100/50 p-1.5">
+          {COST_TABLE_TIERS.map(t => (
+            <div key={t.key} title={t.sub} className={t.main ? 'bg-white rounded border border-emerald-200 py-1' : 'py-1'}>
+              <div className={`text-[10px] font-bold ${t.main ? 'text-emerald-700' : 'text-slate-500'}`}>{t.short}</div>
+              <div className={`font-mono ${t.main ? 'text-sm font-extrabold text-emerald-700' : 'text-[11px] font-bold text-emerald-600'}`}>{sym}{num(c[t.key]?.[viewMode]?.finalCostYd, viewMode)}</div>
+            </div>
+          ))}
         </div>
         {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준) */}
         <div className="mt-2"><FabricLotQtyLine q={fabricLotQty(c)} /></div>
@@ -115,6 +109,7 @@ export const MobileFabricCard = React.memo(({
 
       {isExpanded && (
         <div className="p-4 bg-slate-50/80 space-y-3">
+          <FabricSheetStrip row={row} knitAlarm={knitAlarm} onOpenSheet={onOpenSheet} onMakeSheet={onMakeSheet} />
           <CostWarningBox warnings={c.costWarnings} />
           <div className="bg-white rounded-lg border border-slate-200 p-3 shadow-sm">
             <h4 className="text-[11px] font-bold text-slate-700 mb-2.5 flex items-center gap-1.5"><Factory className="w-3.5 h-3.5 text-slate-400" /> 3,000YD 기준 생산 조건 (자동 계산)</h4>
@@ -128,7 +123,7 @@ export const MobileFabricCard = React.memo(({
           <div className="bg-white rounded-lg border border-slate-200 p-3 shadow-sm">
             <h4 className="text-[11px] font-bold text-slate-700 mb-2.5 flex items-center gap-1.5"><TrendingUp className="w-3.5 h-3.5 text-rose-500" /> 위험 마진</h4>
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between items-center"><span className="text-slate-500">위험 마진</span><span className="font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">{Number(f.riskMarginPct || 0)}%</span></div>
+              <div className="flex justify-between items-center"><span className="text-slate-500">위험 마진</span><span className="font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">{risk}%</span></div>
               <div className="text-[10px] text-slate-400 leading-tight">순원가에 가산 → 영업 기준원가. 판매마진은 견적에서 적용.</div>
             </div>
           </div>
@@ -164,11 +159,11 @@ export const MobileFabricCard = React.memo(({
     </div>
   );
 }, (prevProps, nextProps) => {
-  return prevProps.f === nextProps.f &&
+  return prevProps.row === nextProps.row &&
+         prevProps.knitAlarm === nextProps.knitAlarm &&
          prevProps.viewMode === nextProps.viewMode &&
          prevProps.isExpanded === nextProps.isExpanded &&
          prevProps.yarnLibrary === nextProps.yarnLibrary &&
-         prevProps.designSheets === nextProps.designSheets &&
          // 공통 환율(내수·수출)이 바뀌면 원가가 달라지므로 반드시 재렌더 (calculateCost가 환율을 내포)
          prevProps.exchangeRates === nextProps.exchangeRates &&
          // 원가 설정(편직 정액·LOSS 구간·가공 유형 등)이 바뀌면 모든 품목 원가가 달라지므로 재렌더

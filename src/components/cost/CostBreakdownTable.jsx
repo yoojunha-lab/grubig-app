@@ -5,6 +5,8 @@ import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../..
 import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry, finishingUnitOf } from '../../utils/costModel';
 import { COST_TABLE_TIERS, COST_TABLE_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
+import { FoldHead } from '../common/FoldHead';
+import { useFoldPref } from '../../hooks/useFoldPref';
 import { smallLotOf, smallLotBrackets, formatSurcharge, SMALL_LOT_DECISION_RATE } from '../../utils/surchargeModel';
 
 /**
@@ -44,6 +46,8 @@ export const CostBreakdownTable = ({
   compact = false,     // 설계서 A4 2장 압축용 — 패딩·폰트 축소 (계산기는 기본 off)
   costSettings = null, onOpenCostSettings,
 }) => {
+  // ③ 구간별 산출 접기 — 처음엔 접힘, 이 컴퓨터에 기억 (원가 계산기 · 설계서 · 가설계서 같은 기억 — 2026-12-13)
+  const tierFold = useFoldPref('grubig.cost.tiers.open', false);
   const isExport = viewMode === 'export';
   const sym = isExport ? '$' : '₩';
   // 표시는 정수(내수)/2자리(수출). 내부 계산은 정확값 — 반올림은 최종원가에서만.
@@ -375,13 +379,28 @@ export const CostBreakdownTable = ({
         </div>
       </div>
 
-      {/* ③ 구간별 산출 (모두 자동 계산) */}
+      {/* ③ 구간별 산출 (모두 자동 계산) — 처음엔 접힘 (대표님 2026-12-13 '긴 건 눌러야 보이게'). 결과는 아래 ④ 납품 단위에 늘 보임
+          접힘 · 펼침은 이 컴퓨터에 기억 (useFoldPref). 인쇄는 늘 펼친 내용 */}
       <div className={secP}>
-        <div className={`${compact ? 'text-xs mb-1' : 'text-sm mb-2'} font-extrabold text-slate-700 flex items-center justify-between`}>
-          ③ 구간별 산출 (자동 계산)
-          <span className="sm:hidden text-[10px] font-semibold text-slate-400 print:hidden">← 옆으로 밀어서 보기 →</span>
-        </div>
-        {/* 6구간이라 폰에서는 칸이 좁아짐 → 최소 너비를 두고 옆으로 밀어 보게 함 (PC·설계서 A4는 그대로) */}
+        <div className={`hidden print:block ${compact ? 'text-xs mb-1' : 'text-sm mb-2'} font-extrabold text-slate-700`}>③ 구간별 산출 (자동 계산)</div>
+        <FoldHead
+          open={tierFold.open}
+          onToggle={tierFold.toggle}
+          title="③ 구간별 산출 (자동 계산)"
+          titleCls={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}
+          className={tierFold.open ? (compact ? 'mb-1' : 'mb-2') : ''}
+          summary={<span className="text-[11px] text-slate-600">
+            <span className="font-bold text-slate-500">순원가</span>{' '}
+            {TIERS.map((t, i) => (
+              <span key={t.key} className={t.main ? 'font-bold text-blue-700' : ''}>
+                {i > 0 && <span className="text-slate-400"> · </span>}{t.short} <span className="font-mono">{sym}{fmt(tv(t.key).totalCostYd)}</span>
+              </span>
+            ))}
+          </span>}
+          right={<span className="sm:hidden text-[10px] font-semibold text-slate-400">← 옆으로 밀어서 보기 →</span>}
+        />
+        <div className={tierFold.open ? '' : 'hidden print:block'}>
+        {/* 폰에서는 칸이 좁아짐 → 최소 너비를 두고 옆으로 밀어 보게 함 (PC·설계서 A4는 그대로) */}
         <div className="border border-slate-300 rounded-lg overflow-x-auto">
           <div className={minTableW}>
           {Head()}
@@ -481,6 +500,7 @@ export const CostBreakdownTable = ({
             <div>편직비·이화학·운임은 오더 총액을 수량으로 나눈 값이에요. 칸에 마우스를 올리면 계산 과정이 보여요.</div>
           </div>
         )}
+        </div>
       </div>
 
       {/* 소량 견적 — 원단 MOQ · MCQ와 견적서 서차지 (대표님 결정 2026-12-13, utils/surchargeModel.js) — 화면에만 */}
@@ -538,6 +558,8 @@ const QtySourceTag = ({ manual, autoYd }) => (manual
   : <span className="text-[10px] font-bold text-slate-400 ml-1">자동</span>);
 
 const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
+  // 처음엔 접힘 — 접힌 줄에 MOQ · MCQ 요약 (대표님 2026-12-13 '긴 건 눌러야 보이게'), 이 컴퓨터에 기억
+  const fold = useFoldPref('grubig.cost.smallLot.open', false);
   const snap = smallLotOf(calc?.smallLot, viewMode);
   if (!snap) return null;
   const dyeMinKg = Number(calc?.smallLot?.dye?.minKg) || 100;
@@ -557,10 +579,19 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
       {sumLine(br.mcq, '/컬러') && <> · MCQ {sumLine(br.mcq, '/컬러')}</>}
     </div>
     <div className={`${secP} border-t border-slate-200 bg-teal-50/40 print:hidden`}>
-      <div className="flex items-baseline justify-between gap-2 flex-wrap">
-        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-teal-800`}>소량 견적 — 원단 MOQ · MCQ와 서차지</div>
-        <div className="text-[10px] text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</div>
-      </div>
+      <FoldHead
+        open={fold.open}
+        onToggle={fold.toggle}
+        title="소량 견적 — 원단 MOQ · MCQ와 서차지"
+        titleCls={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-teal-800`}
+        summary={<>
+          <span className="text-[11px] font-bold font-mono text-slate-700">MOQ {num(snap.moqYd)} YD · MCQ {num(snap.mcqYd)} YD/컬러</span>
+          <span className="text-[11px] text-slate-500">— 그보다 적으면 서차지</span>
+          {snap.warnings.length > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700"><AlertTriangle className="w-3.5 h-3.5" /> 확인 {snap.warnings.length}</span>}
+        </>}
+        right={<span className="text-[10px] font-normal text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</span>}
+      />
+      {fold.open && <>
       <div className={`grid sm:grid-cols-2 gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
@@ -598,6 +629,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
           ))}
         </div>
       )}
+      </>}
     </div>
     </>
   );
