@@ -141,6 +141,17 @@ export const RunningGreigeBadge = ({ greigeQty }) => (
   </span>
 );
 
+// 생지 러닝 아이템 표시 (원단 관리 [생지 러닝] 체크 — 2026-12-13 7차). 예전 [러닝 생지 견적] 줄 표시(RunningGreigeBadge)와 다른 것:
+//  이건 원단에 붙는 표시 — MOQ 없음 · 수량 상관없이 2,000YD 단가부터 · MCQ 서차지만 (바이어 견적서에는 'NO MOQ' · 'ANY Q'TY'로)
+export const GreigeRunningBadge = () => (
+  <span
+    title="생지 러닝 아이템 — 생지를 크게 짜 두고 파는 원단이라 MOQ가 없고, 수량 상관없이 2,000YD 단가예요. 컬러당 MCQ보다 적을 때만 MCQ 서차지. 1,000YD 이하 오더는 시험성적서 비용 별도 (원단 관리에서 체크)"
+    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[10px] font-extrabold leading-none text-teal-800 bg-teal-100 border border-teal-300 rounded px-1 py-0.5"
+  >
+    생지 러닝
+  </span>
+);
+
 // 소량 견적 줄 표시 (별도 견적 — 컬러마다 단가 = 기본 + MOQ·MCQ 서차지, 2026-12-13). 바이어 견적서에는 컬러별 줄로 나감
 export const SmallLotBadge = () => (
   <span
@@ -194,8 +205,9 @@ export const AddFromListButton = ({ onClick, tone = 'indigo' }) => (
  * 품목 아래 서차지 줄 (소량 견적 방식 — 내부 화면에는 늘 보임, 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
  *  sur: quoteModel.itemSurcharges 결과 (없으면 안내 글자 — emptyText)
  *  'MOQ 서차지 300–499 +$1.85 · 500–699 +$0.70 · 700–999 –  |  MCQ 서차지 150–249 +$3.05 · 250–399 +$0.95' + 경고
+ *  생지 러닝 아이템(sur.greigeRunning)은 MOQ 자리에 'MOQ 없음 · 2,000YD 단가부터' (+ testSeparate면 '1,000YD 이하 시험성적서 별도')
  */
-export const SurchargeLine = ({ sur, currency, unit, warnings = [], emptyText = '원단 MOQ·MCQ가 없어요 — [현재 원가로 다시 계산]을 누르면 채워져요. (원단이 삭제된 품목은 안 채워져요)' }) => {
+export const SurchargeLine = ({ sur, currency, unit, warnings = [], testSeparate = false, emptyText = '원단 MOQ·MCQ가 없어요 — [현재 원가로 다시 계산]을 누르면 채워져요. (원단이 삭제된 품목은 안 채워져요)' }) => {
   if (!sur) {
     return <div className="text-[11px] text-amber-700">{emptyText}</div>;
   }
@@ -210,8 +222,16 @@ export const SurchargeLine = ({ sur, currency, unit, warnings = [], emptyText = 
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="font-extrabold text-teal-800">서차지 ({unit}당)</span>
         <span className="font-bold text-slate-500">MOQ</span>
-        {sur.moq.map((b, i) => <React.Fragment key={`m${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
-        {sur.moq.length === 0 && <span className="text-slate-400">없음</span>}
+        {sur.greigeRunning ? (
+          <span className="font-bold text-teal-700" title="생지 러닝 아이템 — 견적서에 기본 · 2,000 칸을 합쳐 2,000 단가 + '수량 무관'. 적은 오더의 운임 차이는 그루빅 부담">
+            없음 (생지 러닝 — 수량 상관없이 2,000{unit} 단가{testSeparate ? ` · 1,000${unit} 이하 오더는 시험성적서 별도` : ''})
+          </span>
+        ) : (
+          <>
+            {sur.moq.map((b, i) => <React.Fragment key={`m${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
+            {sur.moq.length === 0 && <span className="text-slate-400">없음</span>}
+          </>
+        )}
         <span className="text-slate-300 mx-1">|</span>
         <span className="font-bold text-slate-500">MCQ</span>
         {sur.mcq.map((b, i) => <React.Fragment key={`c${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}

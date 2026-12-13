@@ -1173,11 +1173,15 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
   // --- Cost 연동 ---
   // 설계서의 costInput + yarns 데이터를 기존 calculateCost에 전달
+  //  생지 러닝 아이템은 원단에만 있는 값 (원단 관리 [생지 러닝] 체크) — 연결된 원단 값을 같이 넘김 (설계서 MOQ 칸 · 원가 표 'MOQ 없음', 2026-12-13 7차)
   const getDesignCost = (sheet) => {
     if (!sheet || !calculateCost) return null;
+    const linked = (savedFabrics || []).find(f => (sheet.linkedFabricId && String(f.id) === String(sheet.linkedFabricId))
+      || (sheet.id && String(f.linkedSheetId) === String(sheet.id)));
     const fabricData = {
       ...(sheet.costInput || {}),
-      yarns: sheet.yarns || []
+      yarns: sheet.yarns || [],
+      ...(linked?.greigeRunning === true ? { greigeRunning: true } : {}),
     };
     return calculateCost(fabricData);
   };

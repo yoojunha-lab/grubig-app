@@ -9,7 +9,12 @@ import { SMALL_LOT_BASE_QTY } from '../../constants/costing';
 //  견적서(내수·수출) · 가견적서 · 원단 목록 · 원가 표 소량 견적 칸이 같은 값
 //
 //  moqYd · mcqYd: 칸 값 ('' = 자동) · onChange(name, value) · calc: 원가 엔진 결과 · compact: 설계서 A4 (한 줄)
+//  생지 러닝 아이템(calc.smallLot.greigeRunning — 원단 관리 [생지 러닝] 체크, 2026-12-13 7차): MOQ 칸 대신 'MOQ 없음' 글자
+//   (여기서는 못 바꿈 — 원단 관리 목록 MOQ · MCQ 칸에서. 적어 둔 MOQ 값은 남지만 안 씀)
 // ============================================================
+
+const RUNNING_MOQ_TEXT = '생지 러닝 — MOQ 없음 (원단 관리에서 바꿔요)';
+const RUNNING_MOQ_HINT = '생지 러닝 아이템 — 견적서는 수량 상관없이 2,000YD 단가부터 · MOQ 서차지 없음 · 컬러당 MCQ보다 적을 때만 MCQ 서차지. 원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크로 켜고 꺼요';
 
 /** 자동값 · 경고 — 두 모양이 같이 씀 */
 const lotInfoOf = (calc, moqYd, mcqYd) => {
@@ -31,7 +36,8 @@ const lotInfoOf = (calc, moqYd, mcqYd) => {
 };
 
 export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, compact = false }) => {
-  const info = lotInfoOf(calc, moqYd, mcqYd);
+  const running = calc?.smallLot?.greigeRunning === true;
+  const info = lotInfoOf(calc, running ? '' : moqYd, mcqYd);
   const moqHint = `비우면 자동 ${info.moqAutoYd > 0 ? `${num(info.moqAutoYd)} YD` : '—'} — 생지 로트 기준 (편직 정액·편직 LOSS가 차는 수량, 300·500·700·1,000YD 중). 이보다 적으면 MOQ 서차지`;
   const mcqHint = `비우면 자동 ${info.mcqInfo ? `${num(info.mcqInfo.autoYd)} YD` : '—'} — ${num(info.dyeMinKg || 100)}kg 기준`
     + (info.mcqRawYd > 0 ? ` (한 컬러 완성 ${num(info.dyeMinKg)}kg ≈ ${num(Math.round(info.mcqRawYd))} YD · G/YD ${num(info.mcqGYd)})` : '')
@@ -43,12 +49,19 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, compact = fal
     const inCls = 'w-20 text-right bg-white border border-slate-300 rounded px-1 py-0.5 text-[11px] font-mono font-bold outline-none focus:ring-1 ring-blue-400';
     return (
       <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px]">
-        <label className="flex items-center gap-1" title={moqHint}>
-          <span className="font-extrabold text-teal-700">원단 MOQ</span>
-          <input type="number" min="0" max={SMALL_LOT_BASE_QTY} value={moqYd || ''} onChange={set('moqYd')}
-            placeholder={info.moqAutoYd > 0 ? `자동 ${num(info.moqAutoYd)}` : '자동'} className={`${inCls} text-teal-700`} />
-          <span className="text-slate-500">YD</span>
-        </label>
+        {running ? (
+          <span className="flex items-center gap-1" title={RUNNING_MOQ_HINT}>
+            <span className="font-extrabold text-teal-700">원단 MOQ</span>
+            <span className="font-bold text-teal-800 bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5">{RUNNING_MOQ_TEXT}</span>
+          </span>
+        ) : (
+          <label className="flex items-center gap-1" title={moqHint}>
+            <span className="font-extrabold text-teal-700">원단 MOQ</span>
+            <input type="number" min="0" max={SMALL_LOT_BASE_QTY} value={moqYd || ''} onChange={set('moqYd')}
+              placeholder={info.moqAutoYd > 0 ? `자동 ${num(info.moqAutoYd)}` : '자동'} className={`${inCls} text-teal-700`} />
+            <span className="text-slate-500">YD</span>
+          </label>
+        )}
         <label className="flex items-center gap-1" title={mcqHint}>
           <span className="font-extrabold text-orange-600">MCQ</span>
           <input type="number" min="0" value={mcqYd || ''} onChange={set('mcqYd')}
@@ -68,17 +81,26 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, compact = fal
         <label className="block text-xs font-bold text-teal-700 mb-1">
           MOQ <span className="text-[10px] text-teal-500 font-normal">(원단 총수량 · YD)</span>
         </label>
-        <input
-          type="number"
-          name="moqYd"
-          min="0"
-          max={SMALL_LOT_BASE_QTY}
-          value={moqYd || ''}
-          onChange={set('moqYd')}
-          placeholder={info.moqAutoYd > 0 ? `자동: ${num(info.moqAutoYd)} YD` : '비워두면 자동'}
-          className="w-full bg-teal-50 border border-teal-100 rounded-lg px-3 py-2 text-right font-bold text-teal-700 focus:ring-2 focus:ring-teal-500 outline-none transition-shadow"
-        />
-        <p className="text-[11px] text-slate-500 mt-1 leading-snug">{moqHint}</p>
+        {running ? (
+          <>
+            <div className="w-full bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 text-right font-bold text-teal-800">{RUNNING_MOQ_TEXT}</div>
+            <p className="text-[11px] text-slate-500 mt-1 leading-snug">{RUNNING_MOQ_HINT}</p>
+          </>
+        ) : (
+          <>
+            <input
+              type="number"
+              name="moqYd"
+              min="0"
+              max={SMALL_LOT_BASE_QTY}
+              value={moqYd || ''}
+              onChange={set('moqYd')}
+              placeholder={info.moqAutoYd > 0 ? `자동: ${num(info.moqAutoYd)} YD` : '비워두면 자동'}
+              className="w-full bg-teal-50 border border-teal-100 rounded-lg px-3 py-2 text-right font-bold text-teal-700 focus:ring-2 focus:ring-teal-500 outline-none transition-shadow"
+            />
+            <p className="text-[11px] text-slate-500 mt-1 leading-snug">{moqHint}</p>
+          </>
+        )}
       </div>
       <div className="col-span-1">
         <label className="block text-xs font-bold text-orange-600 mb-1">

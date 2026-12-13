@@ -3,7 +3,7 @@ import { num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '..
 import { MCQ_MIN_YD } from '../../constants/costing';
 import {
   QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE,
-  PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND, MOQ_QUOTE_TIERS,
+  PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND, MOQ_QUOTE_TIERS, GREIGE_RUNNING_START_TIER_KEY,
 } from '../../constants/quote';
 import {
   normalizeQuote, isNewMarginModel, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
@@ -147,6 +147,8 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       gYd: calc?.theoreticalGYd ?? 0,
       mcqYd: lot ? lot.mcqYd : (Number(calc?.mcq?.yd) || MCQ_MIN_YD),
       ...(lot ? { moqYd: lot.moqYd } : {}),
+      // 생지 러닝 아이템 (원단 관리 체크 — 소량 견적 방식만, 2026-12-13 7차): MOQ 없음 · 2,000YD 단가부터 (quoteModel 7-B절)
+      ...(lot?.greigeRunning ? { greigeRunning: true } : {}),
       // 표시용 출처 (예전 개발 의뢰 원가 견적 품목 'devRequest' — 견적서 화면의 '개발' 배지. 지금 원단에는 없음)
       ...(fabric.sourceType ? { sourceType: fabric.sourceType } : {}),
     };
@@ -222,9 +224,11 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const qty = split ? sumColorQtys(split.colorQtys) : Math.round(Number(row.qty) || 0);
     const colors = split ? split.colorQtys.length : Math.round(Number(row.colors) || 0);
     const calc = calculateCost(fabric, costRateOf(rate, marketType));
+    // 생지 러닝 아이템 — 지금 원단 값으로 (예전 줄에 남은 표시는 버림 — fabricSpec이 다시 적음)
+    const grRunning = priceModel === PRICE_MODEL_MOQ && calc?.smallLot?.greigeRunning === true;
     const {
       excludeVisual: _oldVisual, excludeChem: _oldChem, running: _oldRunning, moqYd: _oldMoq,
-      smallOrder: _oldSmall, smallCalc: _oldSmallCalc, smallLot: _oldSmallLot, ...rest
+      smallOrder: _oldSmall, smallCalc: _oldSmallCalc, smallLot: _oldSmallLot, greigeRunning: _oldGreige, ...rest
     } = row;
     const base = {
       ...rest,
@@ -243,12 +247,13 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     if (smallOrder) {
       const snap = smallLotOf(calc?.smallLot, marketType);
       const exact = smallLotExact((q, opts) => calculateCostAtQty(fabric, q, rate, opts), smallOrder.colorQtys, snap);
-      // 단가 구간 — YD 견적서는 YD 합계, M 견적서는 M 합계로 (quoteModel.smallOrderTierKey)
-      const tierKey = smallOrderTierKey(smallOrder, meter);
+      // 단가 구간 — YD 견적서는 YD 합계, M 견적서는 M 합계로 (quoteModel.smallOrderTierKey) · 생지 러닝 아이템은 2,000YD부터
+      const tierKey = smallOrderTierKey(smallOrder, meter, grRunning);
       const tierTc = calc?.smallLot?.tiers?.[tierKey]
-        || calculateCostAtQty(fabric, (MOQ_QUOTE_TIERS.find(t => t.key === tierKey) || priceTierForQty(qty)).qty, rate, { assumeMcq: true });
+        || calculateCostAtQty(fabric, (MOQ_QUOTE_TIERS.find(t => t.key === tierKey) || priceTierForQty(qty, grRunning)).qty, rate, { assumeMcq: true });
       // 시험성적서 = 실제 컬러수 × 1컬러 검사비 ÷ 총수량 (그 수량·컬러로 원가 엔진 — 단가 구간 가정 컬러수 대신)
-      const chemTc = calculateCostAtQty(fabric, qty, rate, { colorQtys: smallOrder.colorQtys });
+      //  생지 러닝 아이템은 단가 구간 값 그대로 (2,000YD 단가 — 1,000YD 이하는 견적서에 '시험성적서 비용 별도', 7-B절)
+      const chemTc = grRunning ? tierTc : calculateCostAtQty(fabric, qty, rate, { colorQtys: smallOrder.colorQtys });
       const tierParts = partsFromCost(tierTc?.[marketType]);
       const chemYd = Number(chemTc?.[marketType]?.chemYd) || 0;
       const costParts = { ...tierParts, raw: tierParts.raw - tierParts.chem + chemYd, chem: chemYd };
@@ -262,7 +267,10 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
         dye: null,
       };
     }
-    const tc = calculateCostAtQty(fabric, qty, rate, customRowCostOpts({ running, colors }));
+    // 생지 러닝 아이템의 일반 줄 — 2,000YD보다 적어도 원사·편직·운임·이화학은 2,000YD 기준, 염색만 이 수량·컬러대로 (7-B절)
+    //  ([러닝 생지 견적] 줄은 넣은 생지 짠 수량 그대로)
+    const runningFrom = grRunning && !running ? (MOQ_QUOTE_TIERS.find(t => t.key === GREIGE_RUNNING_START_TIER_KEY)?.qty || 0) : 0;
+    const tc = calculateCostAtQty(fabric, qty, rate, { ...customRowCostOpts({ running, colors }), ...(runningFrom > 0 ? { runningFromQty: runningFrom } : {}) });
     const costParts = partsFromCost(tc?.[marketType]);
     return {
       ...base,
@@ -324,7 +332,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     let missing = 0;
     const customItems = isMoqQuote(next)
       ? (next.customItems || []).map(row => {
-        if (!isSmallLotRow(row) || smallOrderTierKey(row.smallOrder, unit === 'M') === row.smallCalc?.tierKey) return row;
+        if (!isSmallLotRow(row) || smallOrderTierKey(row.smallOrder, unit === 'M', row.greigeRunning === true) === row.smallCalc?.tierKey) return row;
         const fabric = findFabric(row.fabricId);
         if (!fabric) { missing++; return row; }
         changed++;

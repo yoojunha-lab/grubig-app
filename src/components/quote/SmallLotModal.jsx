@@ -4,9 +4,10 @@ import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { CostWarningBadge } from '../cost/CostWarnings';
+import { GreigeRunningBadge } from './QuoteParts';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { num, usd } from '../../utils/helpers';
-import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY } from '../../constants/quote';
+import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 import {
   normalizeSmallOrder, isSmallLotRow, normalizeRunning, formatQuotePrice, getItemTierRate, getTierAddRaw,
   getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote, getCustomExclude, tierUnitLabel,
@@ -19,6 +20,8 @@ import {
  *  ① 원단 (원단 MOQ·MCQ)  ② 컬러별 수량 (최소 미달은 경고만)  ③ 컬러별 단가  ④ 이익율 · YD당 정액 (비우면 그 단가 구간 값 — 기준 견적과 같음)
  *  계산: useQuotation.previewSmallLotRow (별도 견적 줄과 같은 계산) · 모양: RunningGreigeModal과 같음
  *  M 견적서: 컬러별 수량은 M로 넣고 YD로 바꿔 계산 (넣은 M는 smallOrder.colorQtysM — 견적서에 그대로), 단가도 M당
+ *  생지 러닝 아이템 (2026-12-13 7차): MOQ 없음 · 단가 구간 2,000YD부터 · MCQ 서차지만. 시험성적서는 2,000YD 단가 몫 그대로
+ *   (1,000YD 이하면 견적서에 '시험성적서 비용 별도' — quoteModel 7-B절)
  */
 
 const BLANK_FORM = { rowId: null, fabricId: '', colorQtys: ['', ''], colorNames: ['', ''], marginRate: '', marginAdd: '' };
@@ -114,6 +117,8 @@ export const SmallLotModal = ({
 
   // 원단 MOQ·MCQ · 소량 최소 (견적서 단위 — M는 1M 올림)
   const moqUnit = snap ? toUnitBreak(snap.moqYd, quote) : null;
+  const greigeRunning = snap?.greigeRunning === true;   // 생지 러닝 아이템 — MOQ 없음 · 2,000YD 단가부터
+  const testSeparate = greigeRunning && !chemOut && total > 0 && total <= GREIGE_RUNNING_TEST_SEPARATE_MAX;   // 1,000 이하 — 견적서에 '시험성적서 비용 별도'
   const mcqUnit = snap ? toUnitBreak(snap.mcqYd, quote) : null;
   const minTotalUnit = toUnitBreak(snap?.minTotalYd ?? 300, quote);
   const minColorUnit = toUnitBreak(snap?.minColorYd ?? 150, quote);
@@ -240,8 +245,9 @@ export const SmallLotModal = ({
               {row && (
                 <div className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1.5 flex-wrap">
                   <span>{row.widthCut}/{row.widthFull}" · {row.gsm}g</span>
-                  {snap && (
-                    <span className="font-bold text-orange-700">원단 MOQ {num(moqUnit)}{unit} · MCQ {num(mcqUnit)}{unit}/컬러</span>
+                  {snap && (greigeRunning
+                    ? <><GreigeRunningBadge /><span className="font-bold text-teal-700">MOQ 없음 · MCQ {num(mcqUnit)}{unit}/컬러 · 수량 상관없이 2,000{unit} 단가</span></>
+                    : <span className="font-bold text-orange-700">원단 MOQ {num(moqUnit)}{unit} · MCQ {num(mcqUnit)}{unit}/컬러</span>
                   )}
                   {!isEdit && <CostWarningBadge warnings={row.costWarnings} />}
                 </div>
@@ -310,7 +316,10 @@ export const SmallLotModal = ({
               <div className="text-[11px] text-slate-600 mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
                 <span>합계 <b className="font-mono text-slate-800">{num(total)}{unit} · {colorNums.length}컬러</b></span>
                 {row?.smallCalc && <span className="text-slate-500">단가 구간 <b className="text-slate-700">{tier.key === MOQ_BASE_TIER_KEY ? `기본 단가 (MOQ ~ 1,999${unit})` : tierUnitLabel(tier, quote)}</b></span>}
-                {snap && total > 0 && (
+                {snap && total > 0 && greigeRunning && (
+                  <span className="text-teal-700 font-bold">생지 러닝 — MOQ 서차지 없음{testSeparate ? ` · ${num(GREIGE_RUNNING_TEST_SEPARATE_MAX)}${unit} 이하라 견적서에 '시험성적서 비용 별도'` : ''}</span>
+                )}
+                {snap && total > 0 && !greigeRunning && (
                   pricing?.moqSur > 0
                     ? <span className="font-bold text-orange-700">원단 MOQ {num(moqUnit)}{unit}보다 적어 MOQ 서차지 +{fmt(pricing.moqSur)}</span>
                     : <span className="text-slate-500">원단 MOQ {num(moqUnit)}{unit} 이상 — MOQ 서차지 없음</span>
@@ -366,7 +375,7 @@ export const SmallLotModal = ({
                     </tfoot>
                   </table>
                   <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
-                    원가 — 기본 {formatQuotePrice(row?.basePrice ?? null, currency)}/YD ({tier.key === MOQ_BASE_TIER_KEY ? '1,000YD' : tier.label} 원가 · {chemOut ? '시험성적서 뺌 — 견적서에 \'시험성적서 비용 미포함\'' : `시험성적서 ${pricing.lines.length}컬러 포함`} · 위험마진 포함)
+                    원가 — 기본 {formatQuotePrice(row?.basePrice ?? null, currency)}/YD ({tier.key === MOQ_BASE_TIER_KEY ? '1,000YD' : tier.label} 원가 · {chemOut ? '시험성적서 뺌 — 견적서에 \'시험성적서 비용 미포함\'' : greigeRunning ? `시험성적서는 ${tier.label} 단가 몫만${testSeparate ? ' — 견적서에 \'시험성적서 비용 별도\'' : ''}` : `시험성적서 ${pricing.lines.length}컬러 포함`} · 위험마진 포함)
                     · MOQ 서차지 원가 {fmt(row?.smallCalc?.moqCost || 0)}/YD · 서차지는 이익율만 적용(정액 없음)하고 {fmt(snap?.unit || (isUsd ? 0.05 : 50))} 단위로 올려요. 금액은 화면에서만 보여요.
                   </p>
                 </div>

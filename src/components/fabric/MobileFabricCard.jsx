@@ -5,6 +5,7 @@ import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
 import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText, sameFabricRowProps } from './fabricRowModel';
 import { FabricLotQtyLine } from './FabricLotQty';
+import { GreigeRunningBadge } from '../quote/QuoteParts';
 import { FabricSheetCell, FabricSheetStrip } from './FabricSheetParts';
 
 // 원단 관리 목록 모바일 카드 (2026-12-13 원단 관리 · 설계서 보관함 합침 — PC 한 줄 DesktopFabricRow 와 같은 값 · 같은 버튼)
@@ -17,6 +18,7 @@ export const MobileFabricCard = React.memo(({
   onEdit,
   onOpenSheet,
   onMakeSheet,
+  onToggleGreigeRunning,   // [생지 러닝] 체크 (f, on) — PC 줄과 같음
   handleDeleteFabric,
   calculateCost,
   yarnLibrary,
@@ -39,6 +41,7 @@ export const MobileFabricCard = React.memo(({
               <span title="오류: 내폭이 외폭보다 큽니다" className="text-sm cursor-help text-red-500">🚨</span>
             )}
             {risk > 0 && <span className="text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1 py-px normal-case">위험 +{risk}%</span>}
+            {f.greigeRunning === true && <GreigeRunningBadge />}
           </div>
           <div className="text-xs text-slate-500 font-medium">{f.itemName}</div>
           {/* 원가 확인 필요 — 터치 화면은 마우스 올리기가 없어 카드를 펼치면 사유 목록이 보임 */}
@@ -104,7 +107,7 @@ export const MobileFabricCard = React.memo(({
           ))}
         </div>
         {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준) */}
-        <div className="mt-2"><FabricLotQtyLine q={fabricLotQty(c)} /></div>
+        <div className="mt-2"><FabricLotQtyLine q={fabricLotQty(c)} log={f.greigeRunningLog} onToggleGreigeRunning={onToggleGreigeRunning ? (on) => onToggleGreigeRunning(f, on) : null} /></div>
       </div>
 
       {isExpanded && (

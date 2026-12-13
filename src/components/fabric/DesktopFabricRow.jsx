@@ -6,6 +6,7 @@ import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
 import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText, sameFabricRowProps } from './fabricRowModel';
 import { FabricLotQtyCell } from './FabricLotQty';
 import { FabricSheetCell, FabricSheetStrip } from './FabricSheetParts';
+import { GreigeRunningBadge } from '../quote/QuoteParts';
 
 // 펼친 칸 구간 표 — 항목 칸 + 4구간 (견적서 단가 구간 · COST_TABLE_TIERS)
 const TIER_GRID = { gridTemplateColumns: `1.25fr repeat(${COST_TABLE_TIERS.length}, minmax(0, 1fr))` };
@@ -28,6 +29,7 @@ export const DesktopFabricRow = React.memo(({
   onEdit,
   onOpenSheet,
   onMakeSheet,
+  onToggleGreigeRunning,   // [생지 러닝] 체크 (f, on) — useFabric.handleToggleGreigeRunning (최신 원단으로 저장)
   handleDeleteFabric,
   calculateCost,
   yarnLibrary,
@@ -56,6 +58,7 @@ export const DesktopFabricRow = React.memo(({
             )}
             {/* 위험마진 — 있을 때만 작은 표시 (예전엔 칸 하나를 다 씀 — 2026-12-13) */}
             {risk > 0 && <span title="위험마진 — 순원가에 더해서 영업 기준원가 (메인 전 · 위험 원단)" className="text-[10px] font-extrabold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1 py-px whitespace-nowrap">위험 +{risk}%</span>}
+            {f.greigeRunning === true && <GreigeRunningBadge />}
           </div>
           <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">{f.itemName}</div>
         </td>
@@ -141,7 +144,7 @@ export const DesktopFabricRow = React.memo(({
 
         {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준, 원가 엔진 값) */}
         <td className="p-2 border-r border-slate-50 text-right align-middle">
-          <FabricLotQtyCell q={fabricLotQty(c)} />
+          <FabricLotQtyCell q={fabricLotQty(c)} log={f.greigeRunningLog} onToggleGreigeRunning={onToggleGreigeRunning ? (on) => onToggleGreigeRunning(f, on) : null} />
         </td>
 
         {/* 영업 기준원가 — 견적서 단가 구간과 같은 4칸 (기본 단가 = 1,000YD 원가 · 2,000 · 3,000 · 5,000YD — 2026-12-13) */}

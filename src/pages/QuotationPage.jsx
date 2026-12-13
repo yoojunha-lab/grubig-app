@@ -13,6 +13,7 @@ import {
   quoteUnit, formatUnitPrice, calcUnitAmount, toUnitQty, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit,
   isMoqQuote, isWholesaleQuote, itemSurcharges, quoteTestFeePerColor, chemIncludedParts,
   isSmallLotRow, smallLotRowPricing, smallLotMinWarning, getTierAddRaw,
+  isGreigeRunningItem, itemTierCells, findQuoteTier,
 } from '../utils/quoteModel';
 import { FabricPickerModal } from '../components/quote/FabricPickerModal';
 import { RunningGreigeModal } from '../components/quote/RunningGreigeModal';
@@ -20,7 +21,7 @@ import { SmallLotModal } from '../components/quote/SmallLotModal';
 import { CostWarningBadge } from '../components/cost/CostWarnings';
 import {
   DraftNumberInput, QuoteSection, ExportButtons, ExcludeToggles, ArticleQuickAdd, PasteHint,
-  AddFromListButton, DevSourceBadge, RunningGreigeBadge, SmallLotBadge, SurchargeLine, SurchargeTableToggle,
+  AddFromListButton, DevSourceBadge, RunningGreigeBadge, SmallLotBadge, SurchargeLine, SurchargeTableToggle, GreigeRunningBadge,
 } from '../components/quote/QuoteParts';
 
 // ============================================================
@@ -467,6 +468,7 @@ export const QuotationPage = ({
                 const id = String(item.fabricId);
                 const checked = selStd.includes(id);
                 const sur = isMoq ? itemSurcharges(item, quoteInput) : null;   // 소량 견적 방식 — 서차지 (견적서 단위 · 그 품목 기본 단가 이익율)
+                const greigeRunning = isMoq && isGreigeRunningItem(item);      // 생지 러닝 아이템 — MOQ 없음 · 기본 단가 칸 = 2,000YD 단가 (칸 합침)
                 return (
                   <React.Fragment key={item.fabricId + '_' + idx}>
                   <tr className={`group transition-colors divide-x divide-slate-100 ${checked ? 'bg-indigo-50/40' : 'hover:bg-slate-50'}`}>
@@ -475,6 +477,7 @@ export const QuotationPage = ({
                     <td className="px-2 py-2 font-bold text-slate-800 text-[13px] uppercase break-words">
                       {item.article}
                       {item.sourceType === DEV_QUOTE_SOURCE && <DevSourceBadge />}
+                      {greigeRunning && <GreigeRunningBadge />}
                     </td>
                     <td className="px-2 py-2 text-slate-600 text-[13px]">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -487,16 +490,21 @@ export const QuotationPage = ({
                     <td className="px-2 py-2 text-slate-500 text-center text-[13px]">{item.widthFull}"</td>
                     <td className="px-2 py-2 text-right text-slate-500 text-[13px]">{item.gsm}</td>
                     <td className="px-2 py-2 text-right text-slate-500 font-mono text-[13px]">{num(item.gYd)}</td>
-                    {isMoq && <td className="px-2 py-2 text-right text-teal-700 font-bold font-mono bg-teal-50/30 text-[13px]">{item.moqYd ? num(item.moqYd) : '—'}</td>}
+                    {isMoq && (greigeRunning
+                      ? <td className="px-2 py-2 text-right text-teal-700 font-bold bg-teal-50/30 text-[12px]" title="생지 러닝 아이템 — MOQ 없음 (원단 관리 [생지 러닝] 체크)">없음</td>
+                      : <td className="px-2 py-2 text-right text-teal-700 font-bold font-mono bg-teal-50/30 text-[13px]">{item.moqYd ? num(item.moqYd) : '—'}</td>)}
                     <td className="px-2 py-2 text-right text-orange-600 font-bold font-mono bg-orange-50/30 text-[13px]">{num(item.mcqYd || 300)}</td>
 
-                    {/* 구간별 판가 + 원가, 그 아래 작게 원단별 매출이익율(%) 개별 입력 */}
-                    {shownTiers.map(t => {
-                      const price = calcQuotePrice(item, t.key, quoteInput, currency);
-                      const base = getBasePrice(item, t.key);
-                      const rate = tierValue(item.marginRate, t.key) === '' ? getItemTierRate(item, quoteInput, t.key) : tierValue(item.marginRate, t.key);
+                    {/* 구간별 판가 + 원가, 그 아래 작게 원단별 매출이익율(%) 개별 입력
+                        생지 러닝 아이템은 기본 · 2,000YD 칸을 합쳐 2,000YD 단가 (이익율도 2,000YD 값 — quoteModel.itemTierCells) */}
+                    {itemTierCells(item, shownTiers, quoteInput).map(cell => {
+                      const t = findQuoteTier(cell.key) || shownTiers.find(x => x.key === cell.keys[0]);   // 판가 구간 (합친 칸은 2,000YD)
+                      const main = shownTiers.some(x => x.main && cell.keys.includes(x.key));
+                      const price = calcQuotePrice(item, cell.key, quoteInput, currency);
+                      const base = getBasePrice(item, cell.key);
+                      const rate = tierValue(item.marginRate, cell.key) === '' ? getItemTierRate(item, quoteInput, cell.key) : tierValue(item.marginRate, cell.key);
                       return (
-                        <td key={t.key} className={`p-2 align-top ${t.main ? 'bg-indigo-50/30' : 'bg-slate-50'}`}>
+                        <td key={cell.keys.join('_')} colSpan={cell.span > 1 ? cell.span : undefined} className={`p-2 align-top ${main ? 'bg-indigo-50/30' : 'bg-slate-50'}`}>
                           {base === null ? (
                             <div className="text-right" title="예전에 넣은 품목이라 이 구간 단가가 없어요. [현재 원가로 다시 계산]을 누르면 채워져요. (원단이 삭제된 품목은 채워지지 않아요 — 품목을 빼거나 구간 표시를 끄세요)">
                               <div className="font-mono text-[13px] text-slate-300">—</div>
@@ -504,9 +512,10 @@ export const QuotationPage = ({
                             </div>
                           ) : (
                             <>
-                              <div className={`font-mono text-[13px] text-right ${t.main ? 'font-bold text-indigo-700' : 'text-slate-600'}`}>{formatQuotePrice(price, currency)}</div>
+                              <div className={`font-mono text-[13px] text-right ${main ? 'font-bold text-indigo-700' : 'text-slate-600'}`}>{formatQuotePrice(price, currency)}</div>
                               {isM && <div className="text-[10px] font-bold text-teal-600 mt-0.5 text-right" title={`M 견적서에 '${t.label.replace(/ YD$/, ' M')}' 단가로 나가요 (YD 판가 × 1.0936)`}>{meterPrice(price)}</div>}
                               <div className="text-[10px] text-slate-400 mt-0.5 text-right">원가 {formatQuotePrice(base, currency)}</div>
+                              {cell.anyQty && <div className="text-[10px] font-bold text-teal-700 mt-0.5 text-right" title="생지 러닝 아이템 — 수량 상관없이 2,000YD 단가 (견적서에 칸을 합쳐 '수량 무관')">생지 러닝 · 수량 무관</div>}
                             </>
                           )}
                           {!isLegacy && (
@@ -514,7 +523,7 @@ export const QuotationPage = ({
                               <DraftNumberInput
                                 step="any"
                                 value={rate}
-                                onValue={(v) => handleQuoteItemMarginChange(idx, t.key, v)}
+                                onValue={(v) => handleQuoteItemMarginChange(idx, cell.key, v)}
                                 className="w-full bg-white border border-indigo-200 rounded pl-1.5 pr-4 py-0.5 text-right text-[11px] font-bold text-indigo-700 outline-none focus:border-indigo-500"
                                 placeholder="0"
                                 title="이 원단의 해당 구간 매출이익율(%)"
@@ -532,7 +541,7 @@ export const QuotationPage = ({
                     <tr className={checked ? 'bg-indigo-50/40' : ''} style={{ borderTopWidth: 0 }}>
                       <td colSpan={2} />
                       <td colSpan={9 + shownTiers.length} className="px-2 pb-2 pt-0">
-                        <SurchargeLine sur={sur} currency={currency} unit={unit} warnings={item.smallLot?.warnings} />
+                        <SurchargeLine sur={sur} currency={currency} unit={unit} warnings={item.smallLot?.warnings} testSeparate={quoteInput.excludeChem !== true} />
                       </td>
                     </tr>
                   )}

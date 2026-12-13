@@ -5,7 +5,7 @@ import {
   calcQuotePrice, normalizeQuote, getShownTiers, getShownCustomItems, calcCustomQuotePrice,
   normalizeRunning, formatColorSplit, isMeterQuote, isSmallLotRow, smallLotRowPricing, formatQuotePrice,
   quoteUnit, formatUnitPrice, toUnitMcq, tierUnitLabel, rowUnitQty,
-  isMoqQuote, isWholesaleQuote, toUnitBreak,
+  isMoqQuote, isWholesaleQuote, toUnitBreak, isGreigeRunningItem,
 } from '../utils/quoteModel';
 import { RunningGreigeBadge, MeterUnitBadge, TiersQuoteBadge, WholesaleBadge, SmallLotBadge } from '../components/quote/QuoteParts';
 
@@ -176,7 +176,7 @@ export const QuoteHistoryPage = ({
                                       <tr key={idx} className="hover:bg-slate-50">
                                         <td className="py-2 px-3 font-bold text-slate-800 uppercase whitespace-nowrap">{item.article}</td>
                                         <td className="py-2 px-3 text-slate-600 truncate max-w-[150px]" title={item.itemName}>{item.itemName}</td>
-                                        {isMoqQuote(quote) && <td className="py-2 px-3 text-right text-teal-700 font-bold whitespace-nowrap">{item.moqYd ? `${num(toUnitBreak(item.moqYd, quote))} ${quoteUnit(quote)}` : '—'}</td>}
+                                        {isMoqQuote(quote) && <td className="py-2 px-3 text-right text-teal-700 font-bold whitespace-nowrap" title={isGreigeRunningItem(item) ? '생지 러닝 아이템 — MOQ 없음 · 수량 상관없이 2,000YD 단가' : undefined}>{isGreigeRunningItem(item) ? '없음 (생지 러닝)' : item.moqYd ? `${num(toUnitBreak(item.moqYd, quote))} ${quoteUnit(quote)}` : '—'}</td>}
                                         <td className="py-2 px-3 text-right text-orange-600 font-bold whitespace-nowrap">{num(toUnitMcq(item.mcqYd, quote))} {quoteUnit(quote)}</td>
                                         {getShownTiers(quote).map(t => (
                                           <td key={t.key} className={`py-2 px-3 text-right font-mono whitespace-nowrap ${t.main ? 'text-blue-700 font-bold' : 'text-slate-500'}`}>{formatUnitPrice(calcQuotePrice(item, t.key, quote, cur), quote, cur)}</td>

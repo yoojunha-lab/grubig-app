@@ -556,6 +556,9 @@ const emptyTier = (qty = 0) => ({
 //  opts.greigeQty: 러닝 생지 — 생지 짠 수량(YD). 원사·편직은 이 수량으로 짠 원가 중 이 오더 몫 (없으면 이 오더로 새로 짬)
 //  opts.colorQtys: 컬러별 수량(YD) 예) [250, 182, 242] — 컬러수 = 칸 수, 염색 최소 청구를 컬러마다 실제 수량으로
 //                  (qty는 컬러별 수량의 합계로 넘김)
+//  opts.runningFromQty: 생지 러닝 아이템 (2026-12-13 7차 — 견적서 별도 견적 일반 줄) — 이 수량(2,000YD)보다 적은 오더도
+//                  원사·편직은 이 수량으로 짠 원가, 운임·이화학은 이 수량 기준 YD당 (적은 오더의 운임은 그루빅 부담 ·
+//                  1,000YD 이하 시험성적서는 견적서에 '별도'). 염색은 이 오더 그대로 (컬러마다 최소 청구)
 const costAtQty = (p, qtyRaw, opts = {}) => {
   const qty = Math.max(0, toNum(qtyRaw));
   if (qty <= 0) return emptyTier(0);
@@ -569,7 +572,8 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
   // ── 러닝 생지(미리 짜 둔 생지): 원사·편직은 '생지 짠 수량'으로 짠 원가 → 이 오더 몫(수량 비율)만 ──
   //   편직 LOSS·편직비(정액·kg단가 구간)·수입 원사 운반비 구간 모두 생지를 짤 때의 kg로 정함.
   //   생지 짠 수량이 없거나 오더 수량 이하면 지금처럼 이 오더 수량으로 새로 짠다고 봄
-  const lotQty = Math.max(qty, toNum(opts.greigeQty));
+  const runFromQty = toNum(opts.runningFromQty);
+  const lotQty = Math.max(qty, toNum(opts.greigeQty), runFromQty);
   const isRunning = lotQty > qty;
   const lotGreigeKg = isRunning ? lotQty * p.weightPerYdKg * lossFactor : greigeKg;
   const knitLossPct = getKnitLossPct(s, lotGreigeKg);
@@ -581,8 +585,12 @@ const costAtQty = (p, qtyRaw, opts = {}) => {
   const knit = isRunning ? { ...knitLot, total: knitLot.total * (qty / lotQty) } : knitLot;
   const colorQtys = normalizeColorQtys(opts.colorQtys);
   const colors = colorQtys.length > 0 ? colorQtys.length : resolveOrderColors(s, qty, opts.colors);
-  const chemTotal = colors * s.chemTest.feePerColor;
-  const freightTotal = getFreightAmount(s, qty);
+  // 생지 러닝 아이템: 운임 · 이화학은 runningFromQty 수량(2,000YD) 기준 YD당 몫만 (그 수량 가정 컬러수 — 단가 구간과 같음)
+  const overheadQty = runFromQty > qty ? runFromQty : qty;
+  const chemTotal = overheadQty > qty
+    ? resolveOrderColors(s, overheadQty) * s.chemTest.feePerColor * (qty / overheadQty)
+    : colors * s.chemTest.feePerColor;
+  const freightTotal = overheadQty > qty ? getFreightAmount(s, overheadQty) * (qty / overheadQty) : getFreightAmount(s, qty);
   const visualTotal = p.visualInspector.perYd * qty; // 품목이 고른 검사소의 YD당 단가
 
   // ── 염색: 생지 kg 기준 청구. 컬러마다 따로 염색 → 한 컬러의 완성(가공지) kg가 최소 청구 kg(설정)보다 적으면
@@ -774,6 +782,7 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
   const known = Object.fromEntries(ENGINE_TIERS.filter(t => t.assumeMcq).map(t => [t.qty, out[t.key]]));
   //  원단 MOQ·MCQ — 원단에 직접 넣은 값(moqYd · mcqYd)이 있으면 그 값, MCQ 자동은 100kg 기준 (완성 G/YD)
   out.mcq = fabricMcqInfo(fabric, p.effectiveGYd, p.settings.dyeMinKgPerColor);
-  out.smallLot = buildSmallLotCosts((q, o) => costAtQty(p, q, o), p.settings, known, { mcq: out.mcq, moqManualYd: fabric.moqYd });
+  //  생지 러닝 아이템(원단 관리 [생지 러닝] 체크 — fabric.greigeRunning)이면 MOQ 없음 · 2,000YD 단가부터 (2026-12-13 7차)
+  out.smallLot = buildSmallLotCosts((q, o) => costAtQty(p, q, o), p.settings, known, { mcq: out.mcq, moqManualYd: fabric.moqYd, greigeRunning: fabric.greigeRunning === true });
   return out;
 };

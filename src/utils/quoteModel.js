@@ -26,6 +26,8 @@
 //     시험성적서: [시험성적서 제외]로 고름 (기본 포함 — 단가 구간 컬러수만큼 단가·MOQ 서차지에. 제외면 '컬러당 금액 별도' 한 줄 — 2026-12-13 2차)
 //   · 거래 구분 quote.salesChannel: 'brand' 브랜드 직거래(기본 — YD당 정액 더함) / 'wholesale' 도매상(정액 없음) — 두 방식 모두
 //   · 소량 견적 (별도 견적 줄의 한 종류 — row.smallOrder): 원단 하나 · 컬러별 수량 → 컬러마다 단가 + MOQ·MCQ 서차지 (7-A절)
+//   · 생지 러닝 아이템 (2026-12-13 7차 — item.greigeRunning): MOQ 없음 · 기본 단가 칸 = 2,000YD 단가 (견적서는 두 칸 합침) ·
+//     1,000YD 이하 오더는 시험성적서 비용 별도 (7-B절)
 
 import { smartRound, roundUsd, applyGrossMargin, num, usd, getQuoteValidUntil } from './helpers';
 import { normalizeColorQtys } from './costModel';
@@ -33,7 +35,7 @@ import { smallLotBrackets, surchargePrice, surchargeRiskFactor, priceTierForQty 
 import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
   MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
-  SALES_CHANNEL_WHOLESALE,
+  SALES_CHANNEL_WHOLESALE, GREIGE_RUNNING_START_TIER_KEY, GREIGE_RUNNING_TEST_SEPARATE_MAX,
 } from '../constants/quote';
 
 const isBlank = (v) => v === undefined || v === null || v === '';
@@ -410,7 +412,9 @@ export const getTierAdd = (quote, tier) => (isWholesaleQuote(quote) ? 0 : toQuot
  * 기준 견적 판매가 (화면·PDF·엑셀·견적 목록 공통). 기준원가가 없으면 null ('—' 표시).
  * 아주 옛날 extraMargin 견적은 예전 마크업 방식으로 숫자 보존.
  */
-export const calcQuotePrice = (item, tier, quote, currency) => {
+export const calcQuotePrice = (item, tierKey, quote, currency) => {
+  // 생지 러닝 아이템은 기본 단가 칸도 2,000YD 단가 (기준원가 · 이익율 · 정액 모두 2,000YD — 7-B절)
+  const tier = quotePriceTierKey(item, tierKey, quote);
   const base = getBasePrice(item, tier);
   if (base === null) return null;
   const isNewModel =
@@ -654,6 +658,9 @@ const TERMS_TEXT = {
     chemPart: (label, n) => `${label} UP TO ${n} ${n === 1 ? 'COLOR' : 'COLORS'}`,
     chemBase: 'BASE',
     smallValid: 'SMALL LOT PRICES (PER COLOR, INCL. SURCHARGES) ARE VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY. IF QUANTITY PER COLOR CHANGES, THE PRICE WILL BE RE-QUOTED',
+    // 생지 러닝 아이템 (2026-12-13 7차) — 표에 'NO MOQ' · 합친 칸 'ANY Q'TY'
+    running: (start, unit) => `RUNNING ITEMS: NO MOQ — ${start} ${unit} PRICE APPLIES TO ANY QUANTITY (MCQ SURCHARGE ONLY BELOW MCQ PER COLOR)`,
+    runningTest: (max, unit) => `RUNNING ITEMS: TEST REPORT CHARGED SEPARATELY FOR ORDERS OF ${max} ${unit} OR LESS`,
   },
   ko: {
     tolerance: '중량·폭 ±5% 오차 허용',
@@ -678,6 +685,9 @@ const TERMS_TEXT = {
     chemPart: (label, n) => `${label} ${n}컬러까지`,
     chemBase: '기본 단가',
     smallValid: '소량 오더 단가(컬러별 · 서차지 포함)는 적힌 수량·컬러 구성에만 적용되며, 컬러별 수량이 바뀌면 다시 견적합니다',
+    // 생지 러닝 아이템 (2026-12-13 7차) — 표에 '없음 · 생지 러닝' · 합친 칸 '수량 무관'
+    running: (start, unit) => `생지 러닝 아이템: MOQ 없음 — 수량 상관없이 ${start}${unit} 단가 (컬러당 MCQ보다 적을 때만 MCQ 서차지)`,
+    runningTest: (max, unit) => `생지 러닝 아이템: ${max}${unit} 이하 오더는 시험성적서 비용 별도`,
   },
 };
 
@@ -729,6 +739,10 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     if (small > 0) lines.push(T.smallValid);
     if (ex.excludeVisual) lines.push(T.visual);
     if (ex.excludeChem) lines.push(T.chem);
+    // 생지 러닝 아이템 줄 중 1,000YD(견적서 단위 숫자) 이하가 있으면 — 시험성적서 포함일 때만 (7-B절)
+    else if (shown.some(r => isGreigeRunningItem(r) && rowUnitQty(r, quote) > 0 && rowUnitQty(r, quote) <= GREIGE_RUNNING_TEST_SEPARATE_MAX)) {
+      lines.push(T.runningTest(num(GREIGE_RUNNING_TEST_SEPARATE_MAX), unit));
+    }
     if (isKrw) lines.push(T.vat);
     lines.push(T.specialOther);
     return lines;
@@ -744,6 +758,11 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
       lines.push(T.moqMin(num(min.total), num(min.color), unit));
     } else {
       lines.push(T.moqAsk(num(min.total), num(min.color), unit));
+    }
+    // 생지 러닝 아이템이 있으면 — MOQ 없음 · 2,000YD 단가 한 줄 + (시험성적서 포함이면) 1,000YD 이하 시험성적서 별도 (7-B절)
+    if ((quote?.items || []).some(isGreigeRunningItem)) {
+      lines.push(T.running(num(greigeRunningStartTier().qty), unit));
+      if (quote?.excludeChem !== true) lines.push(T.runningTest(num(GREIGE_RUNNING_TEST_SEPARATE_MAX), unit));
     }
     if (quote?.excludeChem === true) lines.push(T.chem);
     if (quote?.excludeVisual === true) lines.push(T.visual);
@@ -930,6 +949,7 @@ export const itemSurcharges = (item, quote) => {
     moqYd: snap.moqYd, mcqYd: snap.mcqYd,
     moqUnit: toUnitBreak(snap.moqYd, quote), mcqUnit: toUnitBreak(snap.mcqYd, quote),
     moq: br.moq.map(conv), mcq: br.mcq.map(conv),
+    greigeRunning: snap.greigeRunning === true,   // 생지 러닝 아이템 — MOQ 없음 (moq 구간 없음)
   };
 };
 
@@ -980,9 +1000,13 @@ export const itemSurchargeAt = (surcharges, kind, col) => {
   return col.from >= limit ? 0 : null;
 };
 
-/** 견적의 최소 오더 (견적서 단위) — 품목에 저장된 소량 최소 (없으면 300YD / 150YD) */
+/**
+ * 견적의 최소 오더 (견적서 단위) — 품목에 저장된 소량 최소 (없으면 300YD / 150YD)
+ *  생지 러닝 아이템은 원단당 최소가 없어(컬러당 = 원단당) 일반 품목 값을 먼저 (품목이 모두 생지 러닝이면 그 값)
+ */
 export const quoteSmallLotMin = (quote) => {
-  const snap = (quote?.items || []).find(it => it?.smallLot)?.smallLot;
+  const withSnap = (quote?.items || []).filter(it => it?.smallLot);
+  const snap = (withSnap.find(it => !isGreigeRunningItem(it)) || withSnap[0])?.smallLot;
   return {
     total: toUnitBreak(snap?.minTotalYd ?? 300, quote),
     color: toUnitBreak(snap?.minColorYd ?? 150, quote),
@@ -1087,12 +1111,13 @@ export const normalizeSmallOrder = (order) => {
  * 소량 견적 줄의 단가 구간 키 — 총수량이 속한 구간 (2,000 미만 = 기본 단가)
  *  M 견적서는 넣은 M 합계로 (1,850M = 기본 단가 — YD로 바꾼 2,023YD가 아니라, 2026-12-13 3차)
  *  줄을 만들 때(useQuotation.createCustomItem)와 견적서 단위를 바꿀 때 같이 씀
+ *  greigeRunning: 생지 러닝 아이템이면 2,000YD 미만도 2,000YD 단가 (7-B절)
  */
-export const smallOrderTierKey = (order, meter = false) => {
+export const smallOrderTierKey = (order, meter = false, greigeRunning = false) => {
   const o = normalizeSmallOrder(order);
-  if (!o) return MOQ_BASE_TIER_KEY;
+  if (!o) return greigeRunning ? GREIGE_RUNNING_START_TIER_KEY : MOQ_BASE_TIER_KEY;
   const total = meter ? sumColorQtys(o.colorQtysM || splitToUnit(o.colorQtys, { priceUnit: 'M' })) : sumColorQtys(o.colorQtys);
-  return priceTierForQty(total).key;
+  return priceTierForQty(total, greigeRunning).key;
 };
 
 /** 소량 견적 컬러 이름 — 넣은 이름(대문자) 또는 'COLOR 1' (견적서·엑셀·화면 공통) */
@@ -1167,3 +1192,58 @@ export const smallLotRowPricing = (row, quote, currency, opts = {}) => {
     total: cleanFloat(lines.reduce((s, l) => s + l.amount, 0)),
   };
 };
+
+// ----------------------------------------------------------------------
+// 7-B. 생지 러닝 아이템 (대표님 결정 2026-12-13 7차 — docs/costing-model.md §5-E)
+//  · 원단 관리 [생지 러닝] 체크 (fabric.greigeRunning) → 소량 견적 방식 품목·줄에 greigeRunning: true (넣을 때 값 — 다시 계산하면 지금 원단 값)
+//  · 기준 견적: 원단 MOQ 없음 · 기본 단가 칸 = 2,000YD 단가 (기준원가 · 이익율 · 정액 모두 2,000YD — calcQuotePrice) →
+//    바이어 견적서는 기본 · 2,000YD 두 칸을 합쳐 한 단가 + 'ANY Q'TY' (itemTierCells), MOQ 칸 'NO MOQ' / '없음'
+//  · 서차지: MOQ 서차지 없음 · MCQ 서차지 그대로 / 소량 견적 줄 단가 구간 2,000YD부터 (smallOrderTierKey)
+//  · 시험성적서 포함 견적이면 약관 '1,000YD 이하 오더는 시험성적서 비용 별도' (단가는 2,000YD 단가 그대로 — 적은 오더의 운임은 그루빅 부담)
+//  · 예전 6구간 견적 · 가설계서는 해당 없음 (소량 견적 방식 품목만)
+// ----------------------------------------------------------------------
+
+/** 생지 러닝 아이템 품목·별도 견적 줄인지 (소량 견적 방식 견적에서 넣을 때 적어 둔 값) */
+export const isGreigeRunningItem = (item) => item?.greigeRunning === true;
+
+/** 생지 러닝 아이템이 시작하는 단가 구간 (2,000YD) */
+export const greigeRunningStartTier = () => MOQ_QUOTE_TIERS.find(t => t.key === GREIGE_RUNNING_START_TIER_KEY);
+
+/**
+ * 판가를 낼 단가 구간 키 — 생지 러닝 아이템의 기본 단가 칸(2,000YD보다 적은 구간)은 2,000YD (그 밖은 그대로)
+ *  기준원가가 없는 예전 품목(2,000YD 값 없음)은 그대로 둠
+ */
+export const quotePriceTierKey = (item, tierKey, quote) => {
+  if (!isMoqQuote(quote) || !isGreigeRunningItem(item)) return tierKey;
+  const start = greigeRunningStartTier();
+  const tier = findQuoteTier(tierKey);
+  if (!start || !tier || tier.qty >= start.qty) return tierKey;
+  return getBasePrice(item, start.key) === null ? tierKey : start.key;
+};
+
+/**
+ * 품목 한 줄의 단가 칸 — 생지 러닝 아이템은 2,000YD 단가까지 칸을 합침 (바이어 견적서 · 견적서 화면 · 견적 목록 공용)
+ *  [{ key: 판가 구간 키(합친 칸은 2,000YD), keys: 합친 구간 키들, span: 칸 수, anyQty: 수량 무관 칸 }]
+ *  예) 보이는 구간 기본 · 2,000 · 3,000 · 5,000 → [{ key '2k', keys ['1k','2k'], span 2, anyQty }, 3k, 5k]
+ */
+export const itemTierCells = (item, tiers, quote) => {
+  const out = [];
+  (tiers || []).forEach(t => {
+    const key = quotePriceTierKey(item, t.key, quote);
+    const merge = isMoqQuote(quote) && isGreigeRunningItem(item) && (key !== t.key || key === GREIGE_RUNNING_START_TIER_KEY);
+    const last = out[out.length - 1];
+    if (merge && last?.anyQty && last.key === key) {
+      last.keys.push(t.key);
+      last.span += 1;
+      return;
+    }
+    out.push({ key, keys: [t.key], span: 1, anyQty: merge });
+  });
+  return out;
+};
+
+/** 생지 러닝 아이템 글자 — 견적서 말(내수 한글 · 수출 영문)로: MOQ 칸 · 합친 단가 칸 아래 줄 */
+export const greigeRunningLabels = (quote) => (quoteTermsLang(quote) === 'ko'
+  ? { moq: '없음', moqSub: '생지 러닝', anyQty: '수량 무관' }
+  : { moq: 'NO MOQ', moqSub: 'RUNNING ITEM', anyQty: "ANY Q'TY" });
+

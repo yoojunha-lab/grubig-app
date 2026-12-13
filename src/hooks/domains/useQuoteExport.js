@@ -6,6 +6,7 @@ import {
   quoteUnit, toUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
   isSmallLotRow, smallLotRowPricing, smallColorLabel,
+  isGreigeRunningItem, greigeRunningLabels,
 } from '../../utils/quoteModel';
 
 // GRUBIG ERP - 바이어 견적서 내보내기 (PDF 인쇄 · 엑셀)
@@ -106,6 +107,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
       // 기준 견적서: 고른 구간만 (PDF와 같은 판매가·같은 조건 문구)
       const tiers = getShownTiers(targetQuote);
       const isMoq = isMoqQuote(targetQuote);
+      const runningText = greigeRunningLabels(targetQuote);   // 생지 러닝 아이템 글자 (내수 한글 · 수출 영문 — PDF와 같음)
       rows = (targetQuote.items || []).map((item, idx) => {
         const row = {
           'No': idx + 1,
@@ -115,7 +117,8 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
           'Full(inch)': item.widthFull ?? '',
           'GSM': item.gsm ?? '',
           [`g/${unit}`]: toUnitWeight(item.gYd, targetQuote),
-          ...(isMoq ? { [`MOQ(${unit}/article)`]: item.moqYd ? toUnitBreak(item.moqYd, targetQuote) : '' } : {}),
+          // 생지 러닝 아이템 — MOQ 'NO MOQ (RUNNING ITEM)' / '없음 (생지 러닝)', 기본 단가 칸 = 2,000YD 단가 (calcQuotePrice — quoteModel 7-B절)
+          ...(isMoq ? { [`MOQ(${unit}/article)`]: isGreigeRunningItem(item) ? `${runningText.moq} (${runningText.moqSub})` : item.moqYd ? toUnitBreak(item.moqYd, targetQuote) : '' } : {}),
           [`MCQ(${unit}/color)`]: toUnitMcq(item.mcqYd, targetQuote),
         };
         tiers.forEach(t => { row[`${tierUnitLabel(t, targetQuote).replace(/ (YD|M)$/, '$1')} (${cur})`] = cell(calcQuotePrice(item, t.key, targetQuote, cur)); });

@@ -254,6 +254,30 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     showToast("삭제되었습니다.", "success");
   };
 
+  // 생지 러닝 아이템 켜고 끄기 — 원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크 (대표님 결정 2026-12-13 7차, docs/costing-model.md §5-E)
+  //  켜면 견적서: MOQ 없음 · 수량 상관없이 2,000YD 단가부터 · 컬러당 MCQ보다 적을 때만 MCQ 서차지 · 1,000YD 이하 시험성적서 별도
+  //  누르면 확인 뒤 바로 저장 (원단에만 — 설계서를 저장해도 원단의 이 값은 그대로 남음). 누가 · 언제 바꿨는지 greigeRunningLog
+  //  누른 순간의 최신 원단으로 (목록 줄은 memo라 옛 값이 올 수 있음 — latestRef)
+  const handleToggleGreigeRunning = async (fabric, on) => {
+    const cur = (latestRef.current.savedFabrics || []).find(f => String(f.id) === String(fabric?.id)) || fabric;
+    if (!cur?.id) return false;
+    const name = cur.article || '이 원단';
+    const msg = on
+      ? `${name}을(를) 생지 러닝 아이템으로 바꿀까요?\n\n· 견적서: MOQ 없음 · 수량 상관없이 2,000YD 단가부터 (컬러당 MCQ보다 적을 때만 MCQ 서차지)\n· 시험성적서를 단가에 넣는 견적이면 '1,000YD 이하 오더는 시험성적서 비용 별도' 한 줄\n· 이미 만든 견적은 [현재 원가로 다시 계산]을 눌러야 바뀌어요`
+      : `${name}의 생지 러닝을 풀까요?\n\n· 견적서에 원단 MOQ와 MOQ 서차지가 다시 붙어요\n· 이미 만든 견적은 [현재 원가로 다시 계산]을 눌러야 바뀌어요`;
+    if (!window.confirm(msg)) return false;
+    const now = new Date().toISOString();
+    const ok = await saveDocToCloud('fabrics', {
+      ...cur,
+      greigeRunning: on === true,
+      greigeRunningLog: { on: on === true, by: editorNameOf(user), at: now },
+      updatedAt: now,
+    });
+    if (ok === false) return false;
+    showToast(on ? `${name} — 생지 러닝 아이템으로 바꿨어요 (MOQ 없음 · 2,000YD 단가부터)` : `${name} — 생지 러닝을 풀었어요`, 'success');
+    return true;
+  };
+
   // ----------------------------------------------------------------------
   // 원가 계산 (Cost Calculation) — 계산식은 utils/costModel.js (docs/costing-model.md)
   //  · 편직비 = max(난이도 정액, 생지kg × kg단가), 편직 LOSS = 생지kg 구간, 가공 LOSS = 가공 유형별
@@ -278,7 +302,7 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     fabricInput, setFabricInput,
     editingFabricId, expandedFabricId, setExpandedFabricId,
     handleFabricChange, handleYarnSlotChange,
-    handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm,
+    handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm, handleToggleGreigeRunning,
     calculateCost, calculateCostAtQty
   };
 };

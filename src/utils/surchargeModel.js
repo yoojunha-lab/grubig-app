@@ -20,12 +20,14 @@
 //     원가 설정 ⑨ MCQ 경계(150·250·400)는 MCQ 서차지 구간을 나누는 곳 (구간은 원단 MCQ에서 끝남 — 150–249 · 250–299)
 // ■ 견적서 서차지 = 구간 맨 아래 수량의 서차지 원가 ÷ (1 − 견적 이익율) → 올림 (수출 $0.05 · 내수 ₩50, 그보다 작으면 0 '–')
 //   원가는 수량이 늘면 줄기만 해서(운임도 구간을 이어 붙임) 구간 맨 아래 수량이 그 구간에서 가장 비쌈
+// ■ 생지 러닝 아이템 (2026-12-13 7차 — fabric.greigeRunning, 원단 관리 [생지 러닝] 체크): 원단 MOQ 없음(0) · 단가 구간은 2,000YD부터
+//   (priceTierForQty(…, true) — 기본 단가 자리 = 2,000YD 단가) · MOQ 서차지 없음 · MCQ 서차지는 그대로 · 소량 최소는 컬러당만(원단당 = 컬러당)
 // ■ 이 파일은 costModel을 부르지 않음 (costModel.calculateCostTiers가 이 파일을 부름 — 서로 부르지 않게).
 //   엔진은 at(수량, 옵션) 함수로 받음
 
 import { applyGrossMargin, num, usd } from './helpers';
 import { SMALL_LOT_BASE_QTY, MCQ_ROUND_YD, MCQ_MIN_YD, DEFAULT_COST_SETTINGS } from '../constants/costing';
-import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY } from '../constants/quote';
+import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, GREIGE_RUNNING_START_TIER_KEY } from '../constants/quote';
 
 const MARKETS = ['domestic', 'export'];
 const toNum = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -100,11 +102,15 @@ export const surchargePrice = (cost, rate, currency, unit, factor = 1) => {
   return cleanFloat(Math.ceil(cleanFloat(v / u)) * u);
 };
 
-/** 총수량이 속한 단가 구간 — 2,000YD 미만은 기본 단가 (1,000YD 원가), 그 위는 그 수량 이하 중 가장 큰 구간 */
-export const priceTierForQty = (qty) => {
+/**
+ * 총수량이 속한 단가 구간 — 2,000YD 미만은 기본 단가 (1,000YD 원가), 그 위는 그 수량 이하 중 가장 큰 구간
+ *  greigeRunning: 생지 러닝 아이템이면 2,000YD 미만도 2,000YD 단가 (2026-12-13 7차)
+ */
+export const priceTierForQty = (qty, greigeRunning = false) => {
   const q = toNum(qty);
-  let found = MOQ_QUOTE_TIERS.find(t => t.key === MOQ_BASE_TIER_KEY) || MOQ_QUOTE_TIERS[0];
-  MOQ_QUOTE_TIERS.forEach(t => { if (q >= t.qty) found = t; });
+  const startKey = greigeRunning ? GREIGE_RUNNING_START_TIER_KEY : MOQ_BASE_TIER_KEY;
+  let found = MOQ_QUOTE_TIERS.find(t => t.key === startKey) || MOQ_QUOTE_TIERS[0];
+  MOQ_QUOTE_TIERS.forEach(t => { if (q >= t.qty && t.qty > found.qty) found = t; });
   return found;
 };
 
@@ -113,7 +119,8 @@ export const priceTierForQty = (qty) => {
  * @param {(qty: number, opts: Object) => Object} at 수량 → 원가 엔진 결과 (같은 원단 준비값으로)
  * @param {Object} settings resolveCostSettings 결과 (smallLot · 염색 최소 청구)
  * @param {Object} known 이미 계산한 'MCQ 충족' 수량 원가 { [qty]: 결과 } (원가 표 1,000·3,000·5,000YD — 다시 안 돌리게)
- * @param {{ mcq?: Object, moqManualYd?: number }} fixed mcq: fabricMcqInfo 결과 (원단 MCQ) · moqManualYd: 직접 넣은 MOQ
+ * @param {{ mcq?: Object, moqManualYd?: number, greigeRunning?: boolean }} fixed mcq: fabricMcqInfo 결과 (원단 MCQ) · moqManualYd: 직접 넣은 MOQ
+ *   · greigeRunning: 생지 러닝 아이템 (원단 관리 체크) — 원단 MOQ 0(없음), 자동·직접 값은 참고로만 남김
  * @returns {{
  *   smallLot,                                    // 쓴 설정 (경계 · 소량 최소 · 올림 단위)
  *   tiers: { '1k', '2k', '3k', '5k' },          // 단가 구간 원가 (엔진 결과 — MCQ 충족 가정)
@@ -122,7 +129,8 @@ export const priceTierForQty = (qty) => {
  *   mcq: [{ qty, cost: {domestic, export}, shortKg }],                  // 경계 수량(컬러당)의 MCQ 서차지 원가 (YD당) — shortKg = 최소 청구로 더 내는 kg
  *   dye: { fee, minKg }, chemFeePerColorKrw, chemColors: { '1k': 2, '2k': 4, … },   // 단가 구간마다 단가에 넣는 이화학 컬러수
  *   riskPct,                                     // 원단 위험마진(%) — 서차지 원가에도 곱함
- *   moqYd, moqAutoYd, moqManualYd, mcqYd, mcqAutoYd, mcqManualYd   // 원단 MOQ·MCQ (내수·수출 같은 값)
+ *   moqYd, moqAutoYd, moqManualYd, mcqYd, mcqAutoYd, mcqManualYd,  // 원단 MOQ·MCQ (내수·수출 같은 값 — 생지 러닝이면 moqYd 0)
+ *   greigeRunning                               // 생지 러닝 아이템 (MOQ 없음 · 2,000YD 단가부터)
  * }}
  */
 export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
@@ -157,6 +165,7 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
   const moqManualYd = Math.min(SMALL_LOT_BASE_QTY, manualQtyOf(fixed.moqManualYd));
   // 원단 MCQ — 100kg 기준 (fixed.mcq 없으면 중량 모름 → 최소값)
   const mcqInfo = fixed.mcq || { autoYd: autoMcqYd(0, 0), manualYd: 0, yd: autoMcqYd(0, 0) };
+  const greigeRunning = fixed.greigeRunning === true;
   return {
     smallLot: sl,
     tiers,
@@ -166,8 +175,9 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
     chemFeePerColorKrw: toNum(base?.chem?.feePerColor),
     chemColors: Object.fromEntries(MOQ_QUOTE_TIERS.map(t => [t.key, toNum(tiers[t.key]?.chem?.colors)])),
     riskPct: toNum(base?.riskPct),   // 원단 위험마진(%) — 서차지 원가에도 곱함 (기준원가와 같음 — 2026-12-13 2차)
-    moqYd: moqManualYd || moqAutoYd, moqAutoYd, moqManualYd,
+    moqYd: greigeRunning ? 0 : (moqManualYd || moqAutoYd), moqAutoYd, moqManualYd,
     mcqYd: mcqInfo.yd, mcqAutoYd: mcqInfo.autoYd, mcqManualYd: mcqInfo.manualYd,
+    ...(greigeRunning ? { greigeRunning: true } : {}),
   };
 };
 
@@ -178,31 +188,34 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
  * @returns {null|{
  *   market, currency, unit, baseQty, moqYd, moqAutoYd, moqManual, mcqYd, mcqAutoYd, mcqManual, minTotalYd, minColorYd,
  *   moq: [{ qty, cost, chem }], mcq: [{ qty, cost }], chemFeePerColorKrw(시험성적서 컬러당 원), chemColors(단가 구간별 이화학 컬러수),
- *   riskPct(원단 위험마진 % — 서차지에도), warnings: string[]
+ *   riskPct(원단 위험마진 % — 서차지에도), greigeRunning(생지 러닝 아이템 — 있을 때만 true), warnings: string[]
  * }}
  *  원단 MOQ·MCQ는 시장과 상관없이 같은 값 (buildSmallLotCosts에서 정함) — 서차지 원가·통화·올림 단위만 시장마다
+ *  생지 러닝 아이템: moqYd 0 (MOQ 서차지 구간 없음) · 소량 최소 원단당 = 컬러당 (원단당 300YD 최소 없음)
  */
 export const smallLotOf = (costs, market) => {
   if (!costs) return null;
   const currency = currencyOfMarket(market);
   const sl = costs.smallLot;
   const unit = currency === 'USD' ? sl.roundUsd : sl.roundKrw;
+  const running = costs.greigeRunning === true;
   const snap = {
     market, currency, unit,
     baseQty: SMALL_LOT_BASE_QTY,
-    moqYd: toNum(costs.moqYd) || SMALL_LOT_BASE_QTY,
+    moqYd: running ? 0 : (toNum(costs.moqYd) || SMALL_LOT_BASE_QTY),
     moqAutoYd: toNum(costs.moqAutoYd) || SMALL_LOT_BASE_QTY,
-    moqManual: toNum(costs.moqManualYd) > 0,
+    moqManual: !running && toNum(costs.moqManualYd) > 0,
     mcqYd: toNum(costs.mcqYd) || MCQ_MIN_YD,
     mcqAutoYd: toNum(costs.mcqAutoYd) || MCQ_MIN_YD,
     mcqManual: toNum(costs.mcqManualYd) > 0,
-    minTotalYd: sl.minTotalYd,
+    minTotalYd: running ? sl.minColorYd : sl.minTotalYd,
     minColorYd: sl.minColorYd,
     moq: costs.moq.map(b => ({ qty: b.qty, cost: b.cost[market], chem: toNum(b.chem?.[market]) })),
     mcq: costs.mcq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
     chemFeePerColorKrw: costs.chemFeePerColorKrw,   // 시험성적서(이화학) 컬러당 원 — 제외면 '컬러당 금액' 한 줄 · 포함이면 '추가 컬러는 컬러당'
     chemColors: { ...(costs.chemColors || {}) },    // 단가 구간마다 단가에 넣는 이화학 컬러수 (포함일 때 견적서 약관 줄)
     riskPct: toNum(costs.riskPct),                  // 원단 위험마진(%) — 서차지 원가에도 곱함 (surchargeRiskFactor)
+    ...(running ? { greigeRunning: true } : {}),    // 생지 러닝 아이템 — MOQ 없음 · 2,000YD 단가부터 (2026-12-13 7차)
   };
   return { ...snap, warnings: smallLotWarnings(snap, costs) };
 };
@@ -301,7 +314,7 @@ const smallLotWarnings = (snap, costs) => {
  * 소량 견적 — 정확한 수량(컬러별 수량)의 서차지 원가 (YD당, 시장 통화)
  *  · 총수량 ≥ 원단 MOQ면 MOQ 서차지 0, 아니면 그 총수량 원가 − 1,000YD 원가 (MCQ 충족 · 이화학 뺌)
  *  · 컬러 수량 ≥ 원단 MCQ면 MCQ 서차지 0, 아니면 그 컬러 수량의 염색 최소 청구분
- *  · 단가 구간 = 총수량이 속한 구간 (2,000YD 미만 = 기본 단가)
+ *  · 단가 구간 = 총수량이 속한 구간 (2,000YD 미만 = 기본 단가 — 생지 러닝 아이템은 2,000YD 단가, MOQ 없음)
  * @param {(qty: number, opts: Object) => Object} at 수량 → 원가 엔진 결과 (견적 환율로)
  * @param {number[]} colorQtys 컬러별 수량 (YD)
  * @param {Object} snap smallLotOf 결과 (그 원단 · 그 시장)
@@ -310,7 +323,7 @@ const smallLotWarnings = (snap, costs) => {
 export const smallLotExact = (at, colorQtys, snap) => {
   const qtys = (Array.isArray(colorQtys) ? colorQtys : []).map(q => Math.round(toNum(q))).filter(q => q > 0);
   const total = qtys.reduce((s, q) => s + q, 0);
-  const tierKey = priceTierForQty(total).key;
+  const tierKey = priceTierForQty(total, snap?.greigeRunning === true).key;
   if (!snap || total === 0) return { total, tierKey, moqCost: 0, colors: qtys.map(qty => ({ qty, mcqCost: 0 })) };
   const m = snap.market;
   const needMoq = total < snap.moqYd;

@@ -40,6 +40,8 @@ export const useExcelIO = ({
         RiskMarginPct: Number(f.riskMarginPct || 0),
         // 원단 MOQ · MCQ 직접 넣은 값 (2026-12-13 — 비어 있으면 자동, 다시 올리면 그대로 읽힘)
         MoqYd: Number(f.moqYd) > 0 ? Number(f.moqYd) : '', McqYd: Number(f.mcqYd) > 0 ? Number(f.mcqYd) : '',
+        // 생지 러닝 아이템 'Y' (원단 관리 [생지 러닝] 체크 — 2026-12-13 7차, 다시 올리면 그대로 읽힘)
+        GreigeRunning: f.greigeRunning === true ? 'Y' : '',
         Remarks: f.remarks || '',
         ...yarnCols,
       };
@@ -68,11 +70,12 @@ export const useExcelIO = ({
   //   예전 양식(KnittingFee1k~5k·KnitLoss·DyeLoss 등)으로 올려도 등록됨 — kg단가는 KnittingFee5k로 대신 채움
   //   VisualInspector: 외관검사 검사소 이름 (원가 설정 ⑦, 2026-12-09) — 비우거나 없는 열이면 기본 검사소
   //   MoqYd · McqYd: 원단 MOQ(총수량) · MCQ(컬러당) 직접 넣는 값 (2026-12-13) — 비우거나 없는 열이면 자동 (원가 계산기와 같음)
-  const EXCEL_HEADERS = ['Article', 'ItemName', 'WidthFull', 'WidthCut', 'GSM', 'CostGYd', 'KnitGrade', 'KnitKgRate', 'ProcessType', 'DyeingFee', 'VisualInspector', 'RiskMarginPct', 'MoqYd', 'McqYd', 'Remarks', 'Yarn1_Name', 'Yarn1_Ratio', 'Yarn2_Name', 'Yarn2_Ratio', 'Yarn3_Name', 'Yarn3_Ratio', 'Yarn4_Name', 'Yarn4_Ratio'];
+  //   GreigeRunning: 생지 러닝 아이템이면 'Y' (2026-12-13 7차 — MOQ 없음 · 견적서 2,000YD 단가부터). 비우면 아님
+  const EXCEL_HEADERS = ['Article', 'ItemName', 'WidthFull', 'WidthCut', 'GSM', 'CostGYd', 'KnitGrade', 'KnitKgRate', 'ProcessType', 'DyeingFee', 'VisualInspector', 'RiskMarginPct', 'MoqYd', 'McqYd', 'GreigeRunning', 'Remarks', 'Yarn1_Name', 'Yarn1_Ratio', 'Yarn2_Name', 'Yarn2_Ratio', 'Yarn3_Name', 'Yarn3_Ratio', 'Yarn4_Name', 'Yarn4_Ratio'];
 
   const handleDownloadTemplate = () => {
     if (!isXlsxReady) return;
-    const exampleRow = ['SAMPLE-01', 'Cotton Jersey', 58, 56, 300, 320, 'A', 2000, '일반', 8800, findVisualInspector(costSettings).name, 0, '', '', '바이어 요청 샘플', 'CM 30S', 100, '', 0, '', 0, '', 0];
+    const exampleRow = ['SAMPLE-01', 'Cotton Jersey', 58, 56, 300, 320, 'A', 2000, '일반', 8800, findVisualInspector(costSettings).name, 0, '', '', '', '바이어 요청 샘플', 'CM 30S', 100, '', 0, '', 0, '', 0];
     const ws = window.XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, exampleRow]);
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, "원단일괄등록");
@@ -166,6 +169,7 @@ export const useExcelIO = ({
             visualInspector: findIdByName(costSettings.visualInspectors, row.VisualInspector, DEFAULT_VISUAL_INSPECTOR_ID, '외관검사 검사소'),
             riskMarginPct: Math.max(0, parsePercentCell(row.RiskMarginPct, text.RiskMarginPct) ?? 0),
             moqYd: lotQty('MoqYd'), mcqYd: lotQty('McqYd'),
+            ...(parseYesCell(row.GreigeRunning) ? { greigeRunning: true } : {}),
             etcCosts: [],
             // 염가공료: 0(염색 없음)은 0 그대로, 빈 칸만 기본 8,800원 (예전엔 0을 넣어도 8,800이 됐음)
             dyeingFee: dyeingFee === null ? 8800 : Math.max(0, dyeingFee),

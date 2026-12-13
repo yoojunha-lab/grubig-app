@@ -162,11 +162,13 @@
 | **MOQ 서차지 · MCQ 서차지** | 총수량이 원단 MOQ보다 적을 때(편직 정액·LOSS·운임) / 컬러당 수량이 MCQ보다 적을 때(염색 최소 청구) 기본 단가에 더하는 YD당 금액. 둘 다 해당하면 더함 | `utils/surchargeModel.js`, 견적서 화면 품목 아래 서차지 줄 |
 | **서차지 표 넣기** | 기준 견적서·가견적서에 품목별 서차지 표를 넣을지 (기본 끔 — 끄면 '요청 시' 한 줄) | 견적 `showSurchargeTable`, 가설계서 `quoteShowSurcharge` |
 | **소량 견적** | 별도 견적의 한 종류 — 원단 하나 + 컬러별 수량 → 컬러마다 기본 단가 + MOQ·MCQ 서차지 (정확한 수량). 적힌 수량·컬러 구성에만 유효. 표에 '소량' 배지 | 별도 견적 줄 `smallOrder`, 창 `SmallLotModal` |
+| **생지 러닝 아이템** | 생지를 크게 짜 두고 파는 원단 — **원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크**로 켬 (원단에 붙는 표시). MOQ 없음 · 견적서는 수량 상관없이 **2,000YD 단가부터** (기본 · 2,000 칸을 합쳐 '수량 무관' / 'ANY Q'TY') · MCQ 서차지만 · 1,000YD 이하 오더는 시험성적서 비용 별도 (약관 한 줄) · 운임 차이는 그루빅 부담. 화면 칩 '생지 러닝', 바이어 견적서 MOQ 'NO MOQ / RUNNING ITEM' (내수 '없음 / 생지 러닝') (2026-12-13 7차) | 원단 `greigeRunning` · `greigeRunningLog`, 견적 품목 · 줄 `greigeRunning`, `quoteModel` 7-B절, 칩 `QuoteParts.GreigeRunningBadge`, `docs/costing-model.md` §5-E 7차 |
 | **거래 구분 — 브랜드 직거래 · 도매상** | 견적마다. 도매상은 YD당 정액 없이 이익율만 (견적 목록 '도매') — 정액 칸은 잠기고 '도매상 — 안 더함' (기준 견적·별도 견적 줄·러닝 생지 창·소량 견적 창 같은 모양) | 견적 `salesChannel`, 가설계서 `quoteSalesChannel` |
 | **시험성적서 포함 · 제외** | [시험성적서 제외] 버튼 (기본 **포함**). 포함 = 단가 구간 컬러수(기본 단가 2 · 2,000/3,000YD 4 · 5,000YD 6컬러)만큼 단가에 넣음 — **바이어 견적서에는 아무 말 없음**. 제외 = 단가에서 빼고 바이어 견적서에 **'시험성적서 비용 미포함'** / 'TEST REPORT NOT INCLUDED' 한 줄만 (대표님 2026-12-13 — '바이어한테 너무 복잡해'). 컬러수·컬러당 금액(₩200,000 ÷ 견적 환율 → $1 올림)은 견적서 화면 안내에만 | 견적 `excludeChem`·`customExcludeChem`, 가설계서 `excludeChem`, 약관 `TERMS_TEXT.chem`, 화면 안내 `quoteModel.quoteTestFeePerColor`·`chemIncludedParts` |
 
 > ⚠️ `공식 견적`이라고 쓰지 말 것 → **기준 견적** (대표님 표현, 2026-10-05). `특별 견적`·`추가 견적` → **별도 견적**.
 > ⚠️ `재고 생지 견적`·`비축 생지`·`스톡 견적`이라고 쓰지 말 것 → **러닝 생지 견적** (대표님 표현, 2026-10-07). 러닝 생지 창의 더 드는 실비는 화면에서 **소량 추가분**.
+> ⚠️ **러닝 생지 견적**(별도 견적 줄 한 종류 — 이번 오더의 생지 짠 수량을 넣음)과 **생지 러닝 아이템**(원단 표시 — MOQ 없음 · 2,000YD 단가부터)은 다른 것 (2026-12-13). 원단 표시는 늘 '생지 러닝', 견적 줄은 늘 '러닝 생지'.
 > ⚠️ 소량 견적 방식의 MOQ·MCQ 아래 금액은 **서차지** (대표님 기획서 표현 2026-12-13 — 'MOQ 서차지'·'MCQ 서차지'). `소량 할증`·`추가 요금`이라고 쓰지 말 것. 바이어 견적서는 'SURCHARGE'.
 
 ---
@@ -662,6 +664,7 @@
 - **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).
   원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).
   값은 원가 엔진 `calc.tier1k`·`tier2k`·`tier3k`·`tier5k` (= 견적서 `calc.smallLot.tiers` 같은 값). 그보다 적은 수량은 서차지 (`surchargeModel`) — 2026-12-13 (`docs/costing-model.md` §5-E 6차)
+- **생지 러닝 아이템은 원단 관리 [생지 러닝] 체크 한 곳에서만 켜고 끔** (원가 계산기 · 설계서 MOQ 칸은 글자만). 단가 칸 합치기는 `quoteModel.itemTierCells` · 가격 구간은 `quotePriceTierKey` 한 곳 — 견적서 화면 · PDF가 같이 씀. 글자(내수 한글 · 수출 영문)는 `greigeRunningLabels` · 칩은 `QuoteParts.GreigeRunningBadge` (원단 관리 · 견적서 · 소량 견적 창) — 2026-12-13 (`docs/costing-model.md` §5-E 7차)
 - **성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄는 `components/testReport/useReportFdsActions` 한 곳** — 생산 ▾ 시험성적서 화면 · 설계서 '성적서 · FDS' 칸이 같이 씀 (2026-12-13). A4 종이 인쇄(body.printing-sheet)는 `hooks/useSheetPrint`.
   FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

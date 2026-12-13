@@ -10,6 +10,7 @@ import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
 import {
   normalizeRunning, formatQuotePrice, getCustomRowRate, getMarginAddCurrency, toQuoteCurrencyAdd,
   quoteUnit, toUnitQty, formatUnitPrice, calcUnitAmount, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit, isWholesaleQuote,
+  greigeRunningStartTier,
 } from '../../utils/quoteModel';
 
 /**
@@ -197,7 +198,10 @@ export const RunningGreigeModal = ({
     const existing = customItems.find(r => String(r.fabricId) === id) || null;
     const isRunning = !!normalizeRunning(existing?.running);
     if (!existing) {
-      setForm({ ...base, fabricId: id, rowId: null });
+      // 생지 러닝 아이템(원단 관리 체크)이면 생지 짠 수량 기본값 2,000YD (비어 있을 때만 — 2026-12-13 7차)
+      const fab = (fabrics || []).find(f => String(f.id) === id);
+      const greigeDefault = fab?.greigeRunning === true && isBlank(String(base.greigeQty).trim()) ? String(greigeRunningStartTier()?.qty || 2000) : base.greigeQty;
+      setForm({ ...base, fabricId: id, rowId: null, greigeQty: greigeDefault });
     } else if (isRunning) {
       setForm(formFromRow(existing, quote)); // 이미 있는 러닝 생지 줄 — 그 조건을 불러옴
     } else {

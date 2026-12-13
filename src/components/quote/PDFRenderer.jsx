@@ -7,6 +7,7 @@ import {
   quoteUnit, formatUnitPrice, toUnitMcq, toUnitWeight, tierHeaderLines, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
   isSmallLotRow, smallLotRowPricing, smallColorLabel, formatQuotePrice,
+  isGreigeRunningItem, itemTierCells, greigeRunningLabels,
 } from '../../utils/quoteModel';
 import { formatSurcharge } from '../../utils/surchargeModel';
 
@@ -28,6 +29,8 @@ import { formatSurcharge } from '../../utils/surchargeModel';
 //    [서차지 표 넣기]를 켰을 때만 표 아래에 품목별 MOQ·MCQ 서차지 표와 예시 줄 (끄면 약관에 '요청 시' 한 줄 — quoteModel 7절)
 //  · [2026-12-13] 별도 견적서의 소량 견적 줄: 원단 줄 아래에 컬러별 작은 표 (COLOR · Q'TY · BASE · MOQ · MCQ · UNIT PRICE · AMOUNT)
 //    + 합계 — 단가 칸은 'BY COLOR' (quoteModel 7-A절 smallLotRowPricing). 시험성적서 줄은 없음 (약관 '시험성적서 비용 미포함' 한 줄만 — 2026-12-13)
+//  · [2026-12-13 7차] 생지 러닝 아이템: MOQ 칸 'NO MOQ / RUNNING ITEM'(내수 '없음 / 생지 러닝'), 기본 · 2,000YD 칸을 합쳐 2,000YD 단가 +
+//    'ANY Q'TY'(내수 '수량 무관') — quoteModel 7-B절 itemTierCells. 약관에 MOQ 없음 · 1,000YD 이하 시험성적서 별도 줄
 
 // 기준 견적서 열 너비(%) — 구간 수에 따라 스펙 칸과 가격 칸을 나눔 (소량 견적 방식은 MOQ 칸이 하나 더)
 const standardColumns = (n, withMoq = false) => {
@@ -63,6 +66,7 @@ export const PDFRenderer = ({
   const unit = quoteUnit(quoteInput);                                           // 견적서 단위 'YD' / 'M'
   const isM = unit === 'M';
   const unitPrice = (ydPrice) => formatUnitPrice(ydPrice, quoteInput, currency); // YD 판가 → 견적서 단위 판가
+  const runningText = greigeRunningLabels(quoteInput);                          // 생지 러닝 아이템 글자 (내수 한글 · 수출 영문)
 
   // [PDF 좌측 잘림 v4 — native window.print() 방식]
   //   Chrome native 인쇄(window.print) + @media print CSS (index.css) 로 출력.
@@ -153,21 +157,30 @@ export const PDFRenderer = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {items.map((item, idx) => (
-                  <tr key={idx} className="avoid-break">
-                    <td className="py-3 font-bold text-slate-800 uppercase break-words">{item.article}</td>
-                    <td className="py-3 text-slate-600 break-words leading-tight">{item.itemName}</td>
-                    <td className="py-3 text-center text-slate-500">{item.widthCut}"</td>
-                    <td className="py-3 text-center text-slate-500">{item.widthFull}"</td>
-                    <td className="py-3 text-right text-slate-500">{item.gsm}</td>
-                    <td className="py-3 text-right text-slate-500 font-mono">{num(toUnitWeight(item.gYd, quoteInput))}</td>
-                    {isMoq && <td className="py-3 text-right text-slate-900 font-mono font-bold whitespace-nowrap">{item.moqYd ? `${num(toUnitBreak(item.moqYd, quoteInput))} ${unit}` : '—'}</td>}
-                    <td className="py-3 text-right text-slate-900 font-mono font-bold whitespace-nowrap">{num(toUnitMcq(item.mcqYd, quoteInput))} {unit}</td>
-                    {shownTiers.map(t => (
-                      <td key={t.key} className={`py-3 text-right font-mono ${t.main ? 'font-bold' : ''}`}>{unitPrice(calcQuotePrice(item, t.key, quoteInput, currency))}</td>
-                    ))}
-                  </tr>
-                ))}
+                {items.map((item, idx) => {
+                  const running = isMoq && isGreigeRunningItem(item);   // 생지 러닝 아이템 — MOQ 없음 · 2,000YD 단가부터 (칸 합침)
+                  return (
+                    <tr key={idx} className="avoid-break">
+                      <td className="py-3 font-bold text-slate-800 uppercase break-words">{item.article}</td>
+                      <td className="py-3 text-slate-600 break-words leading-tight">{item.itemName}</td>
+                      <td className="py-3 text-center text-slate-500">{item.widthCut}"</td>
+                      <td className="py-3 text-center text-slate-500">{item.widthFull}"</td>
+                      <td className="py-3 text-right text-slate-500">{item.gsm}</td>
+                      <td className="py-3 text-right text-slate-500 font-mono">{num(toUnitWeight(item.gYd, quoteInput))}</td>
+                      {isMoq && (running
+                        ? <td className="py-3 text-right text-slate-900 font-bold whitespace-nowrap">{runningText.moq}<span className="block text-[8px] font-semibold text-slate-500">{runningText.moqSub}</span></td>
+                        : <td className="py-3 text-right text-slate-900 font-mono font-bold whitespace-nowrap">{item.moqYd ? `${num(toUnitBreak(item.moqYd, quoteInput))} ${unit}` : '—'}</td>)}
+                      <td className="py-3 text-right text-slate-900 font-mono font-bold whitespace-nowrap">{num(toUnitMcq(item.mcqYd, quoteInput))} {unit}</td>
+                      {itemTierCells(item, shownTiers, quoteInput).map(c => (
+                        <td key={c.keys.join('_')} colSpan={c.span > 1 ? c.span : undefined}
+                          className={`py-3 font-mono ${c.span > 1 ? 'text-center' : 'text-right'} ${shownTiers.some(t => t.main && c.keys.includes(t.key)) ? 'font-bold' : ''}`}>
+                          {unitPrice(calcQuotePrice(item, c.key, quoteInput, currency))}
+                          {c.anyQty && <span className="block text-[8px] font-sans font-semibold text-slate-500">{runningText.anyQty}</span>}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           ) : (

@@ -540,7 +540,7 @@ const App = () => {
   const {
     fabricInput, setFabricInput, editingFabricId, expandedFabricId, setExpandedFabricId,
     handleFabricChange, handleYarnSlotChange,
-    handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm, calculateCost, calculateCostAtQty
+    handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm, handleToggleGreigeRunning, calculateCost, calculateCostAtQty
   } = useFabric(
     yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user,
     (sheet) => sheetOrderLink.syncFromSheet(sheet, { note: '원단 관리 수정 → 설계서 따라옴' })
@@ -1471,6 +1471,7 @@ const App = () => {
             calculateCost={calculateCost}
             handleEditFabric={handleEditFabric}
             handleDeleteFabric={handleDeleteFabric}
+            handleToggleGreigeRunning={handleToggleGreigeRunning}
             setActiveTab={setActiveTab}
             designSheets={designSheets}
             devRequests={devRequests}

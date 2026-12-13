@@ -102,7 +102,8 @@ export const fdsSourceOf = ({ fabric = null, sheet = null, calc = null, yarnLibr
     density: cpi || wpi ? `${[cpi && `${cpi} courses`, wpi && `${wpi} wales`].filter(Boolean).join(' x ')} /inch` : '',
     dyeMethod: dye.dyeMethod === 'yarn' ? 'YARN DYED' : dye.dyeMethod === 'piece' ? 'PIECE DYED' : '',
     gauge: s(knit.gauge) ? `${s(knit.gauge).replace(/G$/i, '')}G${s(knit.machineInch) ? ` × ${s(knit.machineInch).replace(/"$/, '')}"` : ''}` : '',
-    moq: q?.moqYd ? `${num(q.moqYd)} YD PER ARTICLE` : '',
+    // 생지 러닝 아이템 (원단 관리 [생지 러닝] 체크 — 2026-12-13 7차)은 MOQ 없음 — 바이어 견적서 'NO MOQ'와 같은 말
+    moq: q?.greigeRunning ? 'NO MOQ (RUNNING ITEM)' : q?.moqYd ? `${num(q.moqYd)} YD PER ARTICLE` : '',
     mcq: q?.mcqYd ? `${num(q.mcqYd)} YD PER COLOR` : '',
     care: sheetCare.length ? sheetCare : normalizeCare(fabric?.tagInfo?.care),
   };

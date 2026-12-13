@@ -570,11 +570,14 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
   const range = (b, unit = 'YD') => `${num(b.from)}–${num(b.to)} ${unit}`;
   const cell = compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs';
   const sumLine = (list, unit) => list.filter(b => b.price > 0).map(b => `${num(b.from)}–${num(b.to)}${unit} +${formatSurcharge(b.price, cur)}`).join(' · ');
+  // 생지 러닝 아이템 (원단 관리 [생지 러닝] 체크 — 2026-12-13 7차): MOQ 없음 · 수량 상관없이 2,000YD 단가 · MCQ 서차지만
+  const running = snap.greigeRunning === true;
+  const moqText = running ? 'MOQ 없음 (생지 러닝)' : `MOQ ${num(snap.moqYd)} YD`;
   return (
     <>
     {/* 인쇄용 한 줄 — 화면 칸은 인쇄 안 함 (설계서 인쇄본에도 소량 정보가 남게 — 2026-12-13) */}
     <div className={`hidden print:block ${secP} border-t border-slate-200 text-[11px] text-slate-700`}>
-      <b>소량 견적</b> — 원단 MOQ {num(snap.moqYd)} YD · MCQ {num(snap.mcqYd)} YD/컬러 — 그보다 적으면 서차지 (이익율 {SMALL_LOT_DECISION_RATE}% 기준)
+      <b>소량 견적</b> — 원단 {moqText} · MCQ {num(snap.mcqYd)} YD/컬러 — {running ? '수량 상관없이 2,000YD 단가 · 컬러당 MCQ보다 적으면 MCQ 서차지' : '그보다 적으면 서차지'} (이익율 {SMALL_LOT_DECISION_RATE}% 기준)
       {sumLine(br.moq, '') && <> · MOQ {sumLine(br.moq, '')}</>}
       {sumLine(br.mcq, '/컬러') && <> · MCQ {sumLine(br.mcq, '/컬러')}</>}
     </div>
@@ -585,8 +588,8 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
         title="소량 견적 — 원단 MOQ · MCQ와 서차지"
         titleCls={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-teal-800`}
         summary={<>
-          <span className="text-[11px] font-bold font-mono text-slate-700">MOQ {num(snap.moqYd)} YD · MCQ {num(snap.mcqYd)} YD/컬러</span>
-          <span className="text-[11px] text-slate-500">— 그보다 적으면 서차지</span>
+          <span className="text-[11px] font-bold font-mono text-slate-700">{moqText} · MCQ {num(snap.mcqYd)} YD/컬러</span>
+          <span className="text-[11px] text-slate-500">{running ? '— 수량 상관없이 2,000YD 단가 · MCQ 서차지만' : '— 그보다 적으면 서차지'}</span>
           {snap.warnings.length > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700"><AlertTriangle className="w-3.5 h-3.5" /> 확인 {snap.warnings.length}</span>}
         </>}
         right={<span className="text-[10px] font-normal text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</span>}
@@ -596,16 +599,24 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
             <span className="text-[11px] font-bold text-slate-500" title="자동: 편직 쪽(원사·편직 정액·편직 LOSS·수입 운반비) 서차지가 올림 단위보다 작아지는 첫 경계 — 생지 로트가 차는 수량 (내수 원가로 한 번 — 내수·수출 같은 값). 원가 계산기 MOQ 칸에 넣으면 그 값">원단 MOQ (총수량)</span>
-            <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.moqYd)} YD<QtySourceTag manual={snap.moqManual} autoYd={snap.moqAutoYd} /></span>
+            {running
+              ? <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold text-teal-700`} title="원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크">없음 <span className="text-[10px] font-bold">생지 러닝</span></span>
+              : <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.moqYd)} YD<QtySourceTag manual={snap.moqManual} autoYd={snap.moqAutoYd} /></span>}
           </div>
-          {br.moq.map(b => (
+          {running && (
+            <div className={`text-slate-600 leading-snug ${cell}`}>
+              생지를 크게 짜 두고 파는 아이템 — 견적서는 수량 상관없이 <b>2,000YD 단가</b> (기본 · 2,000 칸을 합쳐 '수량 무관'), MOQ 서차지 없음.
+              <span className="block text-[10px] text-slate-500 mt-0.5">1,000YD 이하 오더는 시험성적서 비용 별도 (견적서 한 줄) · 적은 오더의 운임 차이는 그루빅 부담 · 생지 로트 기준 MOQ였다면 {num(snap.moqAutoYd)} YD</span>
+            </div>
+          )}
+          {!running && br.moq.map(b => (
             <div key={b.from} className={`flex justify-between border-t border-slate-100 first:border-t-0 ${cell}`} title={`서차지 원가 ${money(b.cost)}/yd (${num(b.from)}YD − 1,000YD 원가 · 시험성적서 포함 견적 기준 — 제외 견적은 이화학 차이만큼 작아요)`}>
               <span className="text-slate-500">{range(b)}</span>
               <span className={`font-mono font-bold ${b.price > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{b.price > 0 ? `+${formatSurcharge(b.price, cur)}` : '–'}</span>
             </div>
           ))}
-          {br.moq.length === 0 && <div className={`text-slate-400 ${cell}`}>서차지 없음</div>}
-          <div className={`text-[10px] text-slate-400 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>{num(snap.moqYd)} ~ 1,999 YD는 기본 단가 · {num(snap.minTotalYd)} YD 미만은 소량 견적으로</div>
+          {!running && br.moq.length === 0 && <div className={`text-slate-400 ${cell}`}>서차지 없음</div>}
+          {!running && <div className={`text-[10px] text-slate-400 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>{num(snap.moqYd)} ~ 1,999 YD는 기본 단가 · {num(snap.minTotalYd)} YD 미만은 소량 견적으로</div>}
         </div>
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">

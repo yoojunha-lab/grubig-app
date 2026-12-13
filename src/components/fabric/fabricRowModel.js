@@ -120,8 +120,10 @@ export const articledSheetsWithoutFabric = (designSheets, fabrics) => {
 /**
  * 원단 MOQ(총수량) · MCQ(컬러당) — 원가 엔진 값 그대로 (견적서·가견적서·원가 표와 같은 값, 내수·수출 같음 — 2026-12-13)
  *  c: calculateCost(원단) 결과. 원가 계산기 MOQ·MCQ 칸에 직접 넣은 값이면 manual (자동값은 autoYd)
+ *  greigeRunning: 생지 러닝 아이템 (원단 관리 [생지 러닝] 체크 — MOQ 없음 · moqYd 0, 2026-12-13 7차)
  */
 export const fabricLotQty = (c) => ({
+  greigeRunning: c?.smallLot?.greigeRunning === true,
   moqYd: Number(c?.smallLot?.moqYd) || 0,
   moqAutoYd: Number(c?.smallLot?.moqAutoYd) || 0,
   moqManual: Number(c?.smallLot?.moqManualYd) > 0,

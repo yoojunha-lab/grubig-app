@@ -73,8 +73,10 @@ export const FabricListPage = ({
   costSettings,
   onOpenCostSettings,
   onOpenTagImport,   // [EZ-TEX TAG 가져오기] — TAG · 부가 정보 + QR (2026-12-13)
+  handleToggleGreigeRunning,   // [생지 러닝] 체크 (MOQ · MCQ 칸 — useFabric, 2026-12-13 7차)
 }) => {
   const [linkFilter, setLinkFilter] = useState('all');
+  const [runningOnly, setRunningOnly] = useState(false);   // [생지 러닝 N] — 생지 러닝 아이템만
   const [knitFactoryFilter, setKnitFactoryFilter] = useState(ALL);
   const [machineTypeFilter, setMachineTypeFilter] = useState(ALL);
   const [gaugeFilter, setGaugeFilter] = useState(ALL);
@@ -108,7 +110,8 @@ export const FabricListPage = ({
 
   const counts = useMemo(() => {
     const withSheet = rows.filter(r => r.sheet).length;
-    return { all: rows.length, sheet: withSheet, nosheet: rows.length - withSheet };
+    const running = rows.filter(r => r.f.greigeRunning === true).length;
+    return { all: rows.length, sheet: withSheet, nosheet: rows.length - withSheet, running };
   }, [rows]);
 
   const visibleRows = useMemo(() => {
@@ -116,6 +119,7 @@ export const FabricListPage = ({
     const list = rows.filter(r => {
       if (linkFilter === 'sheet' && !r.sheet) return false;
       if (linkFilter === 'nosheet' && r.sheet) return false;
+      if (runningOnly && r.f.greigeRunning !== true) return false;
       //  글자로 비교 — 예전 설계서는 게이지가 숫자(28)로 저장된 것도 있어서 고르는 칸 값('28')과 안 맞았음 (디버깅 2026-12-13)
       const k = r.sheet?.knitting || {};
       if (knitFactoryFilter !== ALL && String(k.factory ?? '') !== knitFactoryFilter) return false;
@@ -126,7 +130,7 @@ export const FabricListPage = ({
     if (sortKey === 'updated') return list.sort((a, b) => b.touchedAt.localeCompare(a.touchedAt));
     if (sortKey === 'articled') return list.sort((a, b) => String(b.articledAt).localeCompare(String(a.articledAt)));
     return list.sort((a, b) => compareArticle(a.f.article, b.f.article) || String(a.f.id).localeCompare(String(b.f.id)));
-  }, [rows, linkFilter, knitFactoryFilter, machineTypeFilter, gaugeFilter, fabricSearchTerm, sortKey, yarnNameMap]);
+  }, [rows, linkFilter, runningOnly, knitFactoryFilter, machineTypeFilter, gaugeFilter, fabricSearchTerm, sortKey, yarnNameMap]);
 
   // Drop된 설계서 (예전 설계서 보관함 [DROP 보관함] 그대로)
   const droppedSheets = useMemo(() =>
@@ -191,9 +195,9 @@ export const FabricListPage = ({
     </div>
   );
 
-  const filtersOn = linkFilter !== 'all' || specFilterOn || !!String(fabricSearchTerm || '').trim();
+  const filtersOn = linkFilter !== 'all' || runningOnly || specFilterOn || !!String(fabricSearchTerm || '').trim();
   const clearFilters = () => {
-    setLinkFilter('all'); setKnitFactoryFilter(ALL); setMachineTypeFilter(ALL); setGaugeFilter(ALL);
+    setLinkFilter('all'); setRunningOnly(false); setKnitFactoryFilter(ALL); setMachineTypeFilter(ALL); setGaugeFilter(ALL);
     setFabricSearchTerm?.(''); setPage?.(0);
   };
   const rowProps = (row) => ({
@@ -205,6 +209,7 @@ export const FabricListPage = ({
     onEdit: editRow,
     onOpenSheet: (sheet) => openSheet(sheet, row.f),
     onMakeSheet: makeSheet,
+    onToggleGreigeRunning: handleToggleGreigeRunning,
     handleDeleteFabric,
     calculateCost,
     yarnLibrary,
@@ -269,6 +274,13 @@ export const FabricListPage = ({
             </button>
           ))}
         </div>
+        {(counts.running > 0 || runningOnly) && (
+          <button type="button" onClick={() => withFirstPage(setRunningOnly)(!runningOnly)} aria-pressed={runningOnly}
+            title="생지 러닝 아이템만 — MOQ 없음 · 견적서는 수량 상관없이 2,000YD 단가부터 (MOQ · MCQ 칸에서 체크)"
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${runningOnly ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-teal-200 text-teal-800 hover:bg-teal-50'}`}>
+            생지 러닝 <span className="font-mono">{counts.running}</span>
+          </button>
+        )}
         {factories.length > 0 && (
           <select value={knitFactoryFilter} onChange={e => withFirstPage(setKnitFactoryFilter)(e.target.value)} className={selCls} title="설계서의 편직처">
             <option value={ALL}>편직처 - 전체</option>

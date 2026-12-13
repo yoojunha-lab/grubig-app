@@ -38,6 +38,12 @@ export const MOQ_EXTRA_TIERS = [
 export const MOQ_QUOTE_TIERS = [...QUOTE_TIERS.filter(t => ['1k', '3k', '5k'].includes(t.key)), ...MOQ_EXTRA_TIERS]
   .sort((a, b) => a.qty - b.qty);
 export const MOQ_BASE_TIER_KEY = '1k';
+// ■ 생지 러닝 아이템 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E 7차)
+//   원단 관리에서 [생지 러닝]을 체크한 원단 = 생지를 크게 짜 두고 파는 아이템 → MOQ 없음 · 수량 상관없이 2,000YD 단가부터
+//   (기본 단가 칸 = 2,000YD 단가 — 견적서는 두 칸을 합쳐 보여 줌), 컬러당 MCQ보다 적으면 MCQ 서차지만.
+//   1,000YD 이하 오더는 시험성적서 비용 별도 (시험성적서 포함 견적만 — 견적서 약관 한 줄), 적은 오더의 운임 차이는 그루빅 부담
+export const GREIGE_RUNNING_START_TIER_KEY = '2k';
+export const GREIGE_RUNNING_TEST_SEPARATE_MAX = 1000;
 // 소량 견적 방식 새 견적서에서 바이어 견적서에 기본으로 보여줄 단가 구간 — 넷 다 (기본 · 2,000 · 3,000 · 5,000YD)
 export const DEFAULT_MOQ_SHOWN_TIERS = MOQ_QUOTE_TIERS.map(t => t.key);
 // 소량 견적 방식 구간 묶음 머리 (구간 설정 표) — 한 묶음
