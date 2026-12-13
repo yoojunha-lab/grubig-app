@@ -3,11 +3,11 @@ import { Search, X, Trash2, Copy, ChevronDown, ChevronRight, CheckCircle2, FileT
 import { num } from '../utils/helpers';
 import {
   calcQuotePrice, normalizeQuote, getShownTiers, getShownCustomItems, calcCustomQuotePrice,
-  normalizeRunning, formatColorSplit, isMeterQuote,
+  normalizeRunning, formatColorSplit, isMeterQuote, isSmallLotRow, smallLotRowPricing, formatQuotePrice,
   quoteUnit, formatUnitPrice, toUnitMcq, tierUnitLabel, rowUnitQty,
   isMoqQuote, isWholesaleQuote, toUnitBreak,
 } from '../utils/quoteModel';
-import { RunningGreigeBadge, MeterUnitBadge, MoqQuoteBadge, WholesaleBadge } from '../components/quote/QuoteParts';
+import { RunningGreigeBadge, MeterUnitBadge, MoqQuoteBadge, WholesaleBadge, SmallLotBadge } from '../components/quote/QuoteParts';
 
 export const QuoteHistoryPage = ({
   quoteBuyerFilter,
@@ -208,20 +208,27 @@ export const QuoteHistoryPage = ({
                                   <tbody className="divide-y divide-slate-100">
                                     {quote.customItems.map((row, idx) => {
                                       // 러닝 생지 견적 줄 (2026-10-07) — 배지 + 수량 칸 아래 컬러별 수량
+                                      //  소량 견적 줄 (2026-12-13) — 배지 + 컬러별 수량 + 판가 칸에 컬러별 단가 (견적서 단위)
                                       const running = normalizeRunning(row.running);
+                                      const small = isSmallLotRow(row) ? smallLotRowPricing(row, quote, quote.currency) : null;
                                       return (
                                         <tr key={row.id || idx} className={row.show === false ? 'opacity-50' : ''}>
                                           <td className="py-2 px-3 font-bold text-slate-800 uppercase whitespace-nowrap">
                                             {row.article}
                                             {running && <RunningGreigeBadge greigeQty={running.greigeQty} />}
+                                            {isSmallLotRow(row) && <SmallLotBadge />}
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono whitespace-nowrap">
                                             {/* M 견적서는 견적서에 나간 M 수량 (M로 넣은 러닝 생지 줄은 넣은 M 그대로) */}
                                             {num(rowUnitQty(row, quote))} {quoteUnit(quote)}
-                                            {running && <span className="block text-[10px] text-teal-700">{formatColorSplit(row, { quote })}</span>}
+                                            {(running || isSmallLotRow(row)) && <span className={`block text-[10px] ${running ? 'text-teal-700' : 'text-orange-700'}`}>{formatColorSplit(row, { quote })}</span>}
                                           </td>
                                           <td className="py-2 px-3 text-center font-mono">{num(row.colors)}</td>
-                                          <td className="py-2 px-3 text-right font-mono font-bold text-amber-800 whitespace-nowrap">{formatUnitPrice(calcCustomQuotePrice(row, quote, quote.currency), quote, quote.currency)}</td>
+                                          <td className="py-2 px-3 text-right font-mono font-bold text-amber-800 whitespace-nowrap">
+                                            {small
+                                              ? small.lines.map((l, i) => <span key={i} className="block text-orange-800">{formatQuotePrice(l.price, quote.currency)}</span>)
+                                              : formatUnitPrice(calcCustomQuotePrice(row, quote, quote.currency), quote, quote.currency)}
+                                          </td>
                                         </tr>
                                       );
                                     })}

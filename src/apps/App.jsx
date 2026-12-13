@@ -545,6 +545,7 @@ const App = () => {
     handleRemoveItemFromQuote, handleRemoveItemsFromQuote,
     handleCopyToCustom, handleAddCustomFabric, handleCustomItemChange, handleRemoveCustomItems, handleCustomExcludeChange,
     previewRunningRow, handleSaveRunningRow, handleReleaseRunningRow,
+    previewSmallLotRow, handleSaveSmallLotRow, handleReleaseSmallLotRow,
     handleNewQuote, handleSaveQuote, handleDeleteQuote, handleDuplicateQuote
   } = useQuotation(savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty);
 
@@ -1520,6 +1521,9 @@ const App = () => {
             previewRunningRow={previewRunningRow}
             handleSaveRunningRow={handleSaveRunningRow}
             handleReleaseRunningRow={handleReleaseRunningRow}
+            previewSmallLotRow={previewSmallLotRow}
+            handleSaveSmallLotRow={handleSaveSmallLotRow}
+            handleReleaseSmallLotRow={handleReleaseSmallLotRow}
             selectedFabricIdForQuote={selectedFabricIdForQuote}
             setSelectedFabricIdForQuote={setSelectedFabricIdForQuote}
             savedFabrics={savedFabrics}

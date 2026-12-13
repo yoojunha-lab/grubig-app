@@ -6,6 +6,7 @@ import {
   quoteValidUntilLine, formatColorSplit,
   quoteUnit, formatUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
+  isSmallLotRow, smallLotRowPricing, smallColorLabel, quoteTestFeePerColor, formatQuotePrice,
 } from '../../utils/quoteModel';
 import { formatSurcharge } from '../../utils/surchargeModel';
 
@@ -25,6 +26,8 @@ import { formatSurcharge } from '../../utils/surchargeModel';
 //    구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산). 폭은 인치 그대로
 //  · [2026-12-13] 소량 견적 방식 (quote.priceModel 'moq'): MOQ 칸 · 'BASE (MOQ–1,999 YD)' 단가 칸.
 //    [서차지 표 넣기]를 켰을 때만 표 아래에 품목별 MOQ·MCQ 서차지 표와 예시 줄 (끄면 약관에 '요청 시' 한 줄 — quoteModel 7절)
+//  · [2026-12-13] 별도 견적서의 소량 견적 줄: 원단 줄 아래에 컬러별 작은 표 (COLOR · Q'TY · BASE · MOQ · MCQ · UNIT PRICE · AMOUNT)
+//    + 합계 + 시험성적서(컬러수 × 컬러당 금액) — 단가 칸은 'BY COLOR' (quoteModel 7-A절 smallLotRowPricing)
 
 // 기준 견적서 열 너비(%) — 구간 수에 따라 스펙 칸과 가격 칸을 나눔 (소량 견적 방식은 MOQ 칸이 하나 더)
 const standardColumns = (n, withMoq = false) => {
@@ -198,7 +201,32 @@ export const PDFRenderer = ({
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {rows.map((row, idx) => {
-                  const split = formatColorSplit(row, { wrap: true, quote: quoteInput }); // 러닝 생지 줄 — 컬러가 많아도 수량 칸 안에서 줄바꿈 (M 견적서는 컬러별 M)
+                  const split = formatColorSplit(row, { wrap: true, quote: quoteInput }); // 러닝 생지·소량 견적 줄 — 컬러가 많아도 수량 칸 안에서 줄바꿈 (M 견적서는 컬러별 M)
+                  const small = isSmallLotRow(row) ? smallLotRowPricing(row, quoteInput, currency) : null;
+                  if (small) {
+                    return (
+                      <React.Fragment key={row.id || idx}>
+                        <tr className="avoid-break">
+                          <td className="pt-3 pb-1 font-bold text-slate-800 uppercase break-words">{row.article}</td>
+                          <td className="pt-3 pb-1 text-slate-600 break-words leading-tight">{row.itemName}</td>
+                          <td className="pt-3 pb-1 text-center text-slate-500">{row.widthCut}"</td>
+                          <td className="pt-3 pb-1 text-center text-slate-500">{row.widthFull}"</td>
+                          <td className="pt-3 pb-1 text-right text-slate-500">{row.gsm}</td>
+                          <td className="pt-3 pb-1 text-right text-slate-500 font-mono">{num(toUnitWeight(row.gYd, quoteInput))}</td>
+                          <td className="pt-3 pb-1 text-right text-slate-900 font-mono font-bold">{num(rowUnitQty(row, quoteInput))} {unit}</td>
+                          <td className="pt-3 pb-1 text-center text-slate-900 font-mono font-bold">{num(row.colors)}</td>
+                          <td className="pt-3 pb-1 text-right text-slate-900 font-mono">{num(toUnitMcq(row.mcqYd, quoteInput))} {unit}</td>
+                          <td className="pt-3 pb-1 text-right font-bold text-slate-500 uppercase" style={{ fontSize: '9px' }}>By color ↓</td>
+                        </tr>
+                        <tr className="avoid-break" style={{ borderTopWidth: 0 }}>
+                          <td />
+                          <td colSpan={9} className="pb-3 pt-0">
+                            <SmallLotLines row={row} pricing={small} quote={quoteInput} currency={currency} unit={unit} />
+                          </td>
+                        </tr>
+                      </React.Fragment>
+                    );
+                  }
                   return (
                     <tr key={row.id || idx} className="avoid-break">
                       <td className="py-3 font-bold text-slate-800 uppercase break-words">{row.article}</td>
@@ -281,5 +309,62 @@ const SurchargeTable = ({ quote, unit }) => {
       </table>
       {example && <p className="text-[10px] text-slate-600 font-bold mt-2 avoid-break">{example}</p>}
     </div>
+  );
+};
+
+/**
+ * 별도 견적서 — 소량 견적 줄의 컬러별 표 (대표님 결정 2026-12-13 · 예시 견적서 모양 그대로)
+ *  COLOR · Q'TY · BASE · MOQ SUR. · MCQ SUR. · UNIT PRICE · AMOUNT + 합계 + 시험성적서(컬러수 × 컬러당 금액, 필요 시)
+ *  단가·서차지는 견적서 단위 (M 견적서는 M당) — quoteModel.smallLotRowPricing
+ */
+const SmallLotLines = ({ row, pricing, quote, currency, unit }) => {
+  const money = (v) => formatQuotePrice(v, currency);
+  const sur = (v) => (Number(v) > 0 ? `+${formatSurcharge(v, currency)}` : '–');
+  const fee = quoteTestFeePerColor(quote);
+  const colors = pricing.lines.length;
+  const feeTotal = fee ? fee.amount * colors : null;   // 컬러수 × 컬러당 금액 (단가에는 안 들어감 — 따로 청구)
+  return (
+    <table className="w-full border border-slate-200 text-[10px]" style={{ tableLayout: 'fixed' }}>
+      <colgroup>
+        <col style={{ width: '22%' }} /><col style={{ width: '12%' }} /><col style={{ width: '13%' }} />
+        <col style={{ width: '12%' }} /><col style={{ width: '12%' }} /><col style={{ width: '14%' }} /><col style={{ width: '15%' }} />
+      </colgroup>
+      <thead className="bg-slate-50 text-slate-500 uppercase">
+        <tr>
+          <th className="py-1 px-2 text-left font-bold">Color</th>
+          <th className="py-1 px-2 text-right font-bold">Q'TY</th>
+          <th className="py-1 px-2 text-right font-bold">Base</th>
+          <th className="py-1 px-2 text-right font-bold">MOQ sur.</th>
+          <th className="py-1 px-2 text-right font-bold">MCQ sur.</th>
+          <th className="py-1 px-2 text-right font-bold text-slate-800">Unit price / {unit}</th>
+          <th className="py-1 px-2 text-right font-bold">Amount</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {pricing.lines.map((l, i) => (
+          <tr key={i}>
+            <td className="py-1 px-2 font-bold text-slate-700 uppercase break-words">{smallColorLabel(row, i)}</td>
+            <td className="py-1 px-2 text-right font-mono">{num(l.qty)} {unit}</td>
+            <td className="py-1 px-2 text-right font-mono text-slate-600">{money(pricing.base)}</td>
+            <td className="py-1 px-2 text-right font-mono text-slate-600">{sur(pricing.moqSur)}</td>
+            <td className="py-1 px-2 text-right font-mono text-slate-600">{sur(l.mcqSur)}</td>
+            <td className="py-1 px-2 text-right font-mono font-bold text-slate-900">{money(l.price)}</td>
+            <td className="py-1 px-2 text-right font-mono text-slate-700">{money(l.amount)}</td>
+          </tr>
+        ))}
+        <tr className="border-t border-slate-300">
+          <td className="py-1 px-2 font-bold text-slate-800 uppercase">Total</td>
+          <td className="py-1 px-2 text-right font-mono font-bold">{num(pricing.totalQty)} {unit}</td>
+          <td colSpan={4} />
+          <td className="py-1 px-2 text-right font-mono font-bold text-slate-900">{money(pricing.total)}</td>
+        </tr>
+        {fee && (
+          <tr>
+            <td colSpan={6} className="py-1 px-2 text-slate-500 uppercase">Test report (if required) · {colors} {colors === 1 ? 'color' : 'colors'} × {fee.text}</td>
+            <td className="py-1 px-2 text-right font-mono text-slate-500">{money(feeTotal)}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
   );
 };

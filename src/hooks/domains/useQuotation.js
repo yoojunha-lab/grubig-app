@@ -12,8 +12,9 @@ import {
   ALL_QUOTE_TIER_KEYS, getQuoteTiers, getQuoteTierKeys, upgradeQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
   quoteUnit, isMeterQuote, fromUnitQty, rowUnitQty,
   quotePriceModel, isMoqQuote, withPriceModel,
+  normalizeSmallOrder, validateSmallOrder, smallLotRowPricing, smallLotMinWarning,
 } from '../../utils/quoteModel';
-import { smallLotOf } from '../../utils/surchargeModel';
+import { smallLotOf, smallLotExact, priceTierForQty } from '../../utils/surchargeModel';
 
 // GRUBIG ERP - 견적서(Quotation) 도메인 로직 및 훅
 //
@@ -38,6 +39,9 @@ import { smallLotOf } from '../../utils/surchargeModel';
 //  · [소량 견적 방식 — 2026-12-13, docs/costing-model.md §5-E] quote.priceModel 'moq': 기준 견적 단가 = 기본(1,000YD 원가)·2,000·
 //    3,000·5,000YD (시험성적서 뺌 — excludeOf), 품목에 원단 MOQ·MCQ와 서차지 원가(item.smallLot) 저장. 새 수출 견적의 기본 —
 //    시장 구분을 수출로 바꾸면 소량 견적 방식, 내수로 바꾸면 구간 방식 (withPriceModel). 수출 견적은 [견적 방식]으로 바꿀 수 있음
+//  · [소량 견적 — 2026-12-13] 별도 견적 줄의 한 종류 (row.smallOrder = { colorQtys 컬러별 수량 }) — 소량 견적 방식 견적에서만.
+//    컬러마다 단가 = 단가 구간 판가 + MOQ 서차지 + MCQ 서차지 (정확한 수량 — surchargeModel.smallLotExact). [소량 견적] 창에서 넣고 고침
+//    (previewSmallLotRow·handleSaveSmallLotRow·handleReleaseSmallLotRow). 구간 방식으로 바꾸면 수량·컬러수 그대로 일반 줄이 됨
 //    (handlePriceModelChange). [현재 원가로 다시 계산]은 방식 그대로, 복제(다시 계산)할 때 수출 구간 방식 견적은 소량 견적 방식으로
 //    · 거래 구분 quote.salesChannel 'brand'(기본)/'wholesale'(도매상 — YD당 정액 없음) · quote.showSurchargeTable (기본 끔)
 
@@ -81,6 +85,11 @@ const PRICE_MODEL_LABEL = { [PRICE_MODEL_MOQ]: '소량 견적 방식(MOQ·MCQ �
 const priceModelAsk = (model) => (model === PRICE_MODEL_MOQ
   ? '소량 견적 방식으로 바꿔요 — 단가는 기본(MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지, 시험성적서는 컬러당 따로'
   : '구간 방식(300~5,000YD 6구간)으로 바꿔요');
+// 구간 방식으로 바꿀 때 — 소량 견적 줄은 일반 줄이 됨 (수량·컬러수 그대로). 확인 창 한 줄 (없으면 '')
+const smallRowsAsk = (rows, model) => {
+  const n = model === PRICE_MODEL_TIERS ? (rows || []).filter(r => normalizeSmallOrder(r?.smallOrder)).length : 0;
+  return n > 0 ? `· 소량 견적 ${n}줄은 일반 별도 견적 줄로 바뀌어요 (수량·컬러수 그대로, 컬러별로 고르게 나눈 기준)\n` : '';
+};
 
 // [견적 환율 원칙 — 대표님 결정 2026-10-03]
 //  · 견적 품목의 기준원가는 넣을 때의 원가·견적 환율(exchangeRate)로 저장하고, 환율이 바뀌어도 자동으로 다시 계산하지 않음
@@ -193,25 +202,50 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  [러닝 생지 견적] row.running이 있으면 원사·편직은 생지 짠 수량으로 짠 원가, 염색은 컬러별 실제 수량.
   //   수량 = 컬러별 합계, 컬러 = 칸 수로 맞춰 둠 (견적서·견적 목록·출력 전 확인이 일반 줄과 같이 읽음)
   //  priceModel: 소량 견적 방식 견적이면 MCQ는 원단 MCQ (기준 견적과 같은 값 — fabricSpec)
+  //  [소량 견적] row.smallOrder가 있고 소량 견적 방식이면 — 기준원가 = 총수량이 속한 단가 구간 원가 (MCQ 충족 · 시험성적서 뺌),
+  //   서차지 원가 = 정확한 수량으로 (smallCalc — MOQ 서차지 원가 · 컬러마다 MCQ 서차지 원가), 원단 MOQ·MCQ 스냅샷(smallLot)
+  //   구간 방식 견적이면 소량 조건을 버리고 일반 줄 (수량 = 컬러별 합계 · 컬러 = 칸 수 그대로 — 고르게 나눈다고 봄)
   const createCustomItem = (fabric, row, { rate, marketType = 'domestic', exclude = {}, priceModel = PRICE_MODEL_TIERS }) => {
     const currency = currencyOf(marketType);
     const running = normalizeRunning(row.running);
-    const qty = running ? sumColorQtys(running.colorQtys) : Math.round(Number(row.qty) || 0);
-    const colors = running ? running.colorQtys.length : Math.round(Number(row.colors) || 0);
+    const smallOrder = !running && priceModel === PRICE_MODEL_MOQ ? normalizeSmallOrder(row.smallOrder) : null;
+    const split = running || smallOrder;   // 컬러별 수량이 적힌 줄
+    const qty = split ? sumColorQtys(split.colorQtys) : Math.round(Number(row.qty) || 0);
+    const colors = split ? split.colorQtys.length : Math.round(Number(row.colors) || 0);
     const calc = calculateCost(fabric, rate);
-    const { excludeVisual: _oldVisual, excludeChem: _oldChem, running: _oldRunning, moqYd: _oldMoq, ...rest } = row;
+    const {
+      excludeVisual: _oldVisual, excludeChem: _oldChem, running: _oldRunning, moqYd: _oldMoq,
+      smallOrder: _oldSmall, smallCalc: _oldSmallCalc, smallLot: _oldSmallLot, ...rest
+    } = row;
     const base = {
       ...rest,
       id: row.id || newRowId(),
       ...fabricSpec(fabric, calc, { marketType, priceModel }),
-      qty: running ? qty : row.qty, colors: running ? colors : row.colors,
+      qty: split ? qty : row.qty, colors: split ? colors : row.colors,
       ...(running ? { running } : {}),                                // 러닝 생지 줄만 (일반 줄에는 이 칸이 없음)
+      ...(smallOrder ? { smallOrder } : {}),                          // 소량 견적 줄만
       marginRate: isBlank(row.marginRate) ? null : row.marginRate,   // 비우면 수량 구간의 견적 일괄값
       marginAdd: isBlank(row.marginAdd) ? null : row.marginAdd,      // 비우면 수량 구간의 견적 정액
       show: row.show !== false,                                       // 별도 견적서에 표시
       costWarnings: calc?.costWarnings || [],
     };
     if (!(qty > 0 && colors > 0) || !calculateCostAtQty) return { ...base, basePrice: null, costParts: null, dye: null };
+    if (smallOrder) {
+      const snap = smallLotOf(calc?.smallLot, marketType);
+      const exact = smallLotExact((q, opts) => calculateCostAtQty(fabric, q, rate, opts), smallOrder.colorQtys, snap);
+      const tierTc = calc?.smallLot?.tiers?.[exact.tierKey]
+        || calculateCostAtQty(fabric, priceTierForQty(qty).qty, rate, { assumeMcq: true });
+      const costParts = partsFromCost(tierTc?.[marketType]);
+      return {
+        ...base,
+        qty, colors,
+        costParts, riskPct: Number(tierTc?.riskPct) || 0,
+        basePrice: computeBaseFromParts(costParts, tierTc?.riskPct, { ...exclude, excludeChem: true }, currency),
+        ...(snap ? { smallLot: snap } : {}),
+        smallCalc: { tierKey: exact.tierKey, moqCost: exact.moqCost, colors: exact.colors },
+        dye: null,
+      };
+    }
     const tc = calculateCostAtQty(fabric, qty, rate, customRowCostOpts({ running, colors }));
     const costParts = partsFromCost(tc?.[marketType]);
     return {
@@ -316,6 +350,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       `시장 구분을 ${toUsd ? '수출($)' : '내수(₩)'}로 바꿉니다.\n\n` +
       (hasItems ? `· 기준 견적·별도 견적 단가를 현재 원가로 다시 계산해요\n   적용 환율: ₩${num(oldRate)} → ₩${num(rate)} (지금 ${rateLabel(value)})\n` : '') +
       (modelChange && items.length > 0 ? `· 기준 견적을 ${priceModelAsk(nextModel)}\n` : '') +
+      (modelChange ? smallRowsAsk(rows, nextModel) : '') +
       (tierUpgrade ? `· ${tierUpgradeAsk(tierUpgrade)}\n` : '') +
       (rateChanges ? `· ${rateChanges}\n` : '') +
       (hasAdd ? `· 예전 수출 견적의 YD당 정액($)을 이 견적의 환율 ₩${num(convRate)}로 원화로 바꿔요\n` : '') +
@@ -367,6 +402,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       `견적 방식을 ${PRICE_MODEL_LABEL[target]}으로 바꿉니다.\n\n` +
       `· 기준 견적 ${items.length}개 · 별도 견적 ${rows.length}줄 단가를 지금 원가(원가 설정·원사 단가)로 다시 계산해요 — 견적 환율 ₩${num(rate)} 그대로\n` +
       `· 견적서 표시 구간은 그 방식 기본으로 바뀌어요 (이익율·정액은 그대로, 새 구간은 기본값)\n` +
+      smallRowsAsk(rows, target) +
       (tierUpgrade ? `· ${tierUpgradeAsk(tierUpgrade)}\n` : '') +
       `\n계속할까요?`
     )) return;
@@ -720,7 +756,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     if (!row) return;
     const next = { ...row, ...patch };
     let updated = next;
-    if ('qty' in patch || 'colors' in patch || 'running' in patch) {
+    if ('qty' in patch || 'colors' in patch || 'running' in patch || 'smallOrder' in patch) {
       const fabric = findFabric(row.fabricId);
       if (!fabric) { showToast('원단이 삭제되어 수량·컬러를 바꿔 다시 계산할 수 없어요.', 'error'); return; }
       updated = createCustomItem(fabric, next, customOptsOf(quoteInput));
@@ -830,6 +866,81 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     if (!findFabric(row.fabricId)) { showToast('원단이 삭제되어 다시 계산할 수 없어요.', 'error'); return false; }
     const unitQty = rowUnitQty(row, quoteInput);
     handleCustomItemChange(rowId, { running: null, ...(isMeterQuote(quoteInput) ? { qty: fromUnitQty(unitQty, quoteInput) } : {}) });
+    showToast(`${row.article} — 일반 별도 견적 줄로 되돌렸어요 (${num(unitQty)}${quoteUnit(quoteInput)} · ${num(row.colors)}컬러, 컬러별로 고르게 나눈 기준)`, 'success');
+    return true;
+  };
+
+  // ── 소량 견적 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E) ──
+  //  원단 하나 · 컬러별 수량 → 컬러마다 단가 = 단가 구간 판가 + MOQ 서차지 + MCQ 서차지 (별도 견적 줄의 한 종류 — row.smallOrder)
+  //  소량 견적 방식 견적에서만. 같은 원단은 별도 견적에 한 줄만 (일반 줄·러닝 생지 줄이 있으면 그 줄이 소량 견적 줄로 바뀜)
+  //  draft (창의 입력): { rowId, fabricId, smallOrder: { colorQtys(YD), colorQtysM? }, marginRate, marginAdd }
+
+  // 창 미리보기 — 별도 견적 줄과 같은 계산(createCustomItem) + 컬러별 단가 (견적서 단위 · YD)
+  //  반환: null(원단 없음) | { row, pricing(견적서 단위), ydPricing(YD — M 견적서일 때 원가 비교용), minWarning, currency }
+  const previewSmallLotRow = (draft) => {
+    const fabric = findFabric(draft?.fabricId);
+    if (!fabric) return null;
+    const rate = quoteRateOf(quoteInput);
+    const marketType = quoteInput.marketType;
+    const currency = currencyOf(marketType);
+    const existing = (quoteInput.customItems || []).find(r => r.id === draft.rowId) || null;
+    const row = createCustomItem(
+      fabric,
+      { ...(existing || {}), running: null, smallOrder: draft.smallOrder, marginRate: cleanRowMargin(draft.marginRate, 99), marginAdd: cleanRowMargin(draft.marginAdd, Infinity) },
+      { rate, marketType, exclude: getCustomExclude(quoteInput), priceModel: quotePriceModel(quoteInput) }
+    );
+    // 판가는 넣을 때 쓸 견적 환율로 (새 수출 견적은 아직 견적 환율이 비어 있을 수 있음 — 러닝 생지 창과 같음)
+    const q = { ...quoteInput, exchangeRate: rate };
+    return {
+      row,
+      pricing: smallLotRowPricing(row, q, currency),
+      ydPricing: isMeterQuote(q) ? smallLotRowPricing(row, q, currency, { meter: false }) : null,
+      minWarning: smallLotMinWarning(row, q),
+      currency,
+    };
+  };
+
+  // 창의 [별도 견적에 넣기]·[저장] — 그 원단의 별도 견적 줄을 소량 견적 줄로 넣거나 고침
+  //  반환: 넣었으면 true (막히면 알림 후 false — 창은 그대로)
+  const handleSaveSmallLotRow = (draft) => {
+    if (!isMoqQuote(quoteInput)) { showToast('소량 견적은 소량 견적 방식 견적에서만 넣을 수 있어요. (수출 · [견적 방식])', 'error'); return false; }
+    const problem = validateSmallOrder(draft?.smallOrder);
+    if (problem) { showToast(problem, 'error'); return false; }
+    const fabric = findFabric(draft?.fabricId);
+    if (!fabric) { showToast('원단을 찾을 수 없어요. (삭제된 원단)', 'error'); return false; }
+    const rows = quoteInput.customItems || [];
+    const target = rows.find(r => (draft.rowId ? r.id === draft.rowId : String(r.fabricId) === String(fabric.id))) || null;
+    if (!target && blockLegacyAdd()) return false;
+    const rate = quoteRateOf(quoteInput);
+    const built = createCustomItem(
+      fabric,
+      { ...(target || {}), running: null, smallOrder: draft.smallOrder, marginRate: cleanRowMargin(draft.marginRate, 99), marginAdd: cleanRowMargin(draft.marginAdd, Infinity) },
+      customOptsOf({ ...quoteInput, exchangeRate: rate })
+    );
+    setQuoteInput(prev => {
+      const list = prev.customItems || [];
+      // 같은 원단 줄을 prev에서 다시 찾음 — 빠르게 두 번 눌러도 줄이 두 개 생기지 않게
+      const idx = list.findIndex(r => (target ? r.id === target.id : String(r.fabricId) === String(fabric.id)));
+      const nextList = idx >= 0 ? list.map((r, i) => (i === idx ? { ...built, id: r.id } : r)) : [...list, built];
+      return { ...prev, exchangeRate: prev.exchangeRate || rate, customItems: nextList };
+    });
+    const head = `${fabric.article} — 소량 견적을 ${target ? '고쳤어요' : '별도 견적에 넣었어요'} (${num(rowUnitQty(built, quoteInput))}${quoteUnit(quoteInput)} · ${built.colors}컬러)`;
+    const under = smallLotMinWarning(built, quoteInput);
+    const warns = built.costWarnings || [];
+    if (warns.length > 0) showToast(`${head} ⚠ 원가 확인 필요 — ${warns[0]}`, 'error');
+    else if (under) showToast(`${head} ⚠ 소량 최소 미달 — ${under}`, 'error');
+    else showToast(head, 'success');
+    return true;
+  };
+
+  // [소량 견적 해제] — 일반 별도 견적 줄로 (수량·컬러수 그대로, 컬러별로 고르게 나눈다고 보고 다시 계산 — 러닝 생지 해제와 같음)
+  //  반환: 바꿨으면 true
+  const handleReleaseSmallLotRow = (rowId) => {
+    const row = (quoteInput.customItems || []).find(r => r.id === rowId);
+    if (!row) return false;
+    if (!findFabric(row.fabricId)) { showToast('원단이 삭제되어 다시 계산할 수 없어요.', 'error'); return false; }
+    const unitQty = rowUnitQty(row, quoteInput);
+    handleCustomItemChange(rowId, { smallOrder: null, ...(isMeterQuote(quoteInput) ? { qty: fromUnitQty(unitQty, quoteInput) } : {}) });
     showToast(`${row.article} — 일반 별도 견적 줄로 되돌렸어요 (${num(unitQty)}${quoteUnit(quoteInput)} · ${num(row.colors)}컬러, 컬러별로 고르게 나눈 기준)`, 'success');
     return true;
   };
@@ -954,6 +1065,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     handleRemoveItemFromQuote, handleRemoveItemsFromQuote,
     handleCopyToCustom, handleAddCustomFabric, handleCustomItemChange, handleRemoveCustomItems, handleCustomExcludeChange,
     previewRunningRow, handleSaveRunningRow, handleReleaseRunningRow,
+    previewSmallLotRow, handleSaveSmallLotRow, handleReleaseSmallLotRow,
     handleNewQuote, handleSaveQuote, handleDeleteQuote, handleDuplicateQuote,
   };
 };

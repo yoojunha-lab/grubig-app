@@ -140,6 +140,16 @@ export const RunningGreigeBadge = ({ greigeQty }) => (
   </span>
 );
 
+// 소량 견적 줄 표시 (별도 견적 — 컬러마다 단가 = 기본 + MOQ·MCQ 서차지, 2026-12-13). 바이어 견적서에는 컬러별 줄로 나감
+export const SmallLotBadge = () => (
+  <span
+    title="소량 견적 — 컬러마다 단가 = 기본 단가 + MOQ 서차지 + MCQ 서차지 (정확한 수량으로). 바이어 견적서에는 컬러마다 한 줄로 나가요."
+    className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[9px] font-extrabold leading-none text-orange-700 bg-orange-50 border border-orange-200 rounded px-1 py-0.5"
+  >
+    소량
+  </span>
+);
+
 // 표 아래 Article 입력(Enter)·엑셀 세로 복붙 칸 — 기준·별도 견적 공통
 export const ArticleQuickAdd = ({ onAdd, tone = 'indigo' }) => (
   <input

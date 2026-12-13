@@ -24,10 +24,11 @@
 //     소량은 구간 단가 대신 MOQ·MCQ 서차지 (품목에 원단 MOQ·MCQ와 서차지 원가 smallLot 저장 — utils/surchargeModel.js).
 //     시험성적서는 단가에서 빼고 '컬러당 금액' 한 줄. 서차지 표는 [서차지 표 넣기]를 켤 때만 바이어 견적서에 (7절)
 //   · 거래 구분 quote.salesChannel: 'brand' 브랜드 직거래(기본 — YD당 정액 더함) / 'wholesale' 도매상(정액 없음) — 두 방식 모두
+//   · 소량 견적 (별도 견적 줄의 한 종류 — row.smallOrder): 원단 하나 · 컬러별 수량 → 컬러마다 단가 + MOQ·MCQ 서차지 (7-A절)
 
 import { smartRound, roundUsd, applyGrossMargin, num, usd, getQuoteValidUntil } from './helpers';
 import { normalizeColorQtys } from './costModel';
-import { smallLotBrackets } from './surchargeModel';
+import { smallLotBrackets, surchargePrice } from './surchargeModel';
 import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
   MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
@@ -429,8 +430,15 @@ export const getCustomRowAddRaw = (row, _quote) =>
 /** 견적 통화로 바꾼 별도 견적 줄 YD당 정액 (판매가 계산용) — 도매상 견적은 0 (2026-12-13) */
 export const getCustomRowAdd = (row, quote) => (isWholesaleQuote(quote) ? 0 : toQuoteCurrencyAdd(getCustomRowAddRaw(row, quote), quote));
 
-/** 별도 견적 판매가 (YD당). 기준원가가 없으면(수량·컬러 미입력) null */
+/**
+ * 별도 견적 판매가 (YD당). 기준원가가 없으면(수량·컬러 미입력) null
+ *  소량 견적 줄은 컬러마다 단가가 달라 평균 단가 (총액 ÷ 총수량) — 견적서·화면은 컬러별 단가(smallLotRowPricing)를 씀
+ */
 export const calcCustomQuotePrice = (row, quote, currency) => {
+  if (isSmallLotRow(row)) {
+    const p = smallLotRowPricing(row, quote, currency, { meter: false });
+    return p && p.totalQty > 0 ? smartRound(p.total / p.totalQty, currency) : null;
+  }
   if (isBlank(row?.basePrice)) return null;
   return smartRound(applyGrossMargin(Number(row.basePrice) || 0, getCustomRowRate(row, quote)) + getCustomRowAdd(row, quote), currency);
 };
@@ -438,10 +446,10 @@ export const calcCustomQuotePrice = (row, quote, currency) => {
 /** 바이어 별도 견적서에 나갈 줄 (견적서 표시 체크된 줄) */
 export const getShownCustomItems = (quote) => (quote?.customItems || []).filter(r => r && r.show !== false);
 
-/** 별도 견적 전체 — 외관검사 / 시험성적서 제외 */
+/** 별도 견적 전체 — 외관검사 / 시험성적서 제외. 소량 견적 방식은 시험성적서를 늘 뺌 (견적서에 컬러당 금액 한 줄 — 2026-12-13) */
 export const getCustomExclude = (quote) => ({
   excludeVisual: quote?.customExcludeVisual === true,
-  excludeChem: quote?.customExcludeChem === true,
+  excludeChem: isMoqQuote(quote) || quote?.customExcludeChem === true,
 });
 
 // ----------------------------------------------------------------------
@@ -490,9 +498,12 @@ export const customRowCostOpts = (row) => {
  *  quote: 주면 그 견적서 단위로 (M 견적서는 컬러별 M — 합계가 수량 칸의 M와 맞게 나눔, 6절 splitToUnit). 안 주면 YD 그대로
  */
 export const formatColorSplit = (row, { wrap = false, quote = null } = {}) => {
-  const running = normalizeRunning(row?.running);
-  return running ? (quote ? rowUnitSplit(row, quote) : running.colorQtys).map(q => num(q)).join(wrap ? '/\u200B' : '/') : '';
+  const split = rowColorSplit(row);
+  return split ? (quote ? rowUnitSplit(row, quote) : split.colorQtys).map(q => num(q)).join(wrap ? '/\u200B' : '/') : '';
 };
+
+/** 컬러별 수량이 적힌 줄의 조건 — 러닝 생지(row.running) 또는 소량 견적(row.smallOrder). 둘 다 아니면 null */
+export const rowColorSplit = (row) => normalizeRunning(row?.running) || normalizeSmallOrder(row?.smallOrder);
 
 /**
  * 러닝 생지 조건 확인 — 막는 사유 문구 (없으면 null)
@@ -525,6 +536,12 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
     if (bad.length) errors.push(`수량·컬러가 비어 있거나 원가가 없는 줄이 있어요: ${listOf(bad.map(r => r.article))}`);
     const warned = rows.filter(r => (r.costWarnings || []).length > 0);
     if (warned.length) warnings.push(`'원가 확인 필요' 줄 ${warned.length}개: ${listOf(warned.map(r => r.article))}`);
+    // 소량 견적 줄 — 서차지 계산이 없으면 막고, 소량 최소(원단당 · 컬러당) 미달은 확인만 (대표님 결정 — 막지 않음)
+    const small = rows.filter(isSmallLotRow);
+    const noCalc = small.filter(r => !r.smallCalc || !r.smallLot);
+    if (noCalc.length) errors.push(`소량 견적 서차지가 계산되지 않은 줄이 있어요: ${listOf(noCalc.map(r => r.article))}\n→ [현재 원가로 다시 계산]을 누르거나 소량 견적 창에서 다시 저장하세요.`);
+    const under = small.map(r => ({ r, msg: smallLotMinWarning(r, quote) })).filter(x => x.msg);
+    if (under.length) warnings.push(`소량 최소 미달 ${under.length}줄: ${listOf(under.map(x => `${x.r.article} (${x.msg})`), 4)}`);
     return { errors, warnings };
   }
   const items = quote?.items || [];
@@ -587,6 +604,7 @@ const TERMS_TEXT = {
     moqMin: (total, color, unit) => `MINIMUM ORDER: ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR`,
     moqAsk: (total, color, unit) => `SMALL LOT SURCHARGES AVAILABLE UPON REQUEST (FROM ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR)`,
     testFee: (fee) => `TEST REPORT (IF REQUIRED): ${fee} PER COLOR, CHARGED SEPARATELY`,
+    smallValid: 'SMALL LOT PRICES (PER COLOR, INCL. SURCHARGES) ARE VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY. IF QUANTITY PER COLOR CHANGES, THE PRICE WILL BE RE-QUOTED',
   },
   ko: {
     tolerance: '중량·폭 ±5% 오차 허용',
@@ -610,6 +628,7 @@ const TERMS_TEXT = {
     moqMin: (total, color, unit) => `최소 오더: 원단당 ${total}${unit} / 컬러당 ${color}${unit}`,
     moqAsk: (total, color, unit) => `소량 오더(원단당 ${total}${unit} · 컬러당 ${color}${unit}부터)는 서차지로 견적 가능합니다`,
     testFee: (fee) => `시험성적서(필요 시): 컬러당 ${fee} 별도`,
+    smallValid: '소량 오더 단가(컬러별 · 서차지 포함)는 적힌 수량·컬러 구성에만 적용되며, 컬러별 수량이 바뀌면 다시 견적합니다',
   },
 };
 
@@ -648,15 +667,22 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     //  고르지 않게 나눠 어느 컬러가 MCQ보다 적어지면 염색 최소 청구가 더 붙으므로 단가 조정
     //  [러닝 생지 견적 2026-10-07] 컬러별 수량이 적힌 줄은 그 수량 기준 단가 — 견적서에 나가는 줄이 모두 그렇다면
     //  '고르게 나눈 기준' 두 줄은 빼고, 하나라도 있으면 '컬러별 수량이 적힌 줄' 한 줄을 더함 (대표님 OK)
+    //  [소량 견적 2026-12-13] 소량 견적 줄도 컬러별 수량이 적힌 줄 — 'VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY' 한 줄
+    //   소량 견적 방식 견적은 시험성적서를 단가에서 빼고 컬러당 금액 한 줄 ('NOT INCLUDED' 대신)
     const shown = getShownCustomItems(quote);
-    const stated = shown.filter(isRunningRow).length;
-    if (!(shown.length > 0 && stated === shown.length)) {
+    const running = shown.filter(isRunningRow).length;
+    const small = shown.filter(isSmallLotRow).length;
+    if (!(shown.length > 0 && running + small === shown.length)) {
       lines.push(T.specialSplit);
       lines.push(T.specialUneven(unit));
     }
-    if (stated > 0) lines.push(T.specialStated);
+    if (running > 0) lines.push(T.specialStated);
+    if (small > 0) lines.push(T.smallValid);
     if (ex.excludeVisual) lines.push(T.visual);
-    if (ex.excludeChem) lines.push(T.chem);
+    if (isMoqQuote(quote)) {
+      const fee = quoteTestFeePerColor(quote);
+      if (fee !== null) lines.push(T.testFee(fee.text));
+    } else if (ex.excludeChem) lines.push(T.chem);
     if (isKrw) lines.push(T.vat);
     lines.push(T.specialOther);
     return lines;
@@ -760,16 +786,16 @@ export const fromUnitQty = (v, quote) => (isMeterQuote(quote) ? meterToYd(v) : N
  *  M 견적서: M로 넣은 줄은 넣은 M 그대로, YD로 넣은 줄은 합계가 수량 칸과 맞게 나눠 환산 (splitToUnit)
  */
 export const rowUnitSplit = (row, quote) => {
-  const running = normalizeRunning(row?.running);
-  if (!running) return [];
-  if (isMeterQuote(quote) && running.colorQtysM) return running.colorQtysM;
-  return splitToUnit(running.colorQtys, quote);
+  const split = rowColorSplit(row);   // 러닝 생지 · 소량 견적 줄
+  if (!split) return [];
+  if (isMeterQuote(quote) && split.colorQtysM) return split.colorQtysM;
+  return splitToUnit(split.colorQtys, quote);
 };
 
-/** 별도 견적 줄 수량 — 견적서 단위로 (M로 넣은 러닝 생지 줄은 컬러별 M 합계 = 넣은 숫자 그대로) */
+/** 별도 견적 줄 수량 — 견적서 단위로 (M로 넣은 러닝 생지 · 소량 견적 줄은 컬러별 M 합계 = 넣은 숫자 그대로) */
 export const rowUnitQty = (row, quote) => {
-  const running = normalizeRunning(row?.running);
-  if (isMeterQuote(quote) && running?.colorQtysM) return running.colorQtysM.reduce((sum, q) => sum + q, 0);
+  const split = rowColorSplit(row);
+  if (isMeterQuote(quote) && split?.colorQtysM) return split.colorQtysM.reduce((sum, q) => sum + q, 0);
   return toUnitQty(row?.qty, quote);
 };
 
@@ -886,7 +912,8 @@ export const quoteSmallLotMin = (quote) => {
  * @returns {null|{ krw: number, amount: number, currency: string, text: string }}
  */
 export const quoteTestFeePerColor = (quote) => {
-  const krw = Math.max(0, ...(quote?.items || []).map(it => Number(it?.smallLot?.chemFeePerColorKrw) || 0));
+  const rows = [...(quote?.items || []), ...(quote?.customItems || [])];   // 기준 견적 품목 · 별도 견적 줄 (소량 견적 방식이면 둘 다 원단 스냅샷이 있음)
+  const krw = Math.max(0, ...rows.map(it => Number(it?.smallLot?.chemFeePerColorKrw) || 0));
   if (!(krw > 0)) return null;
   const isUsdQuote = quote?.currency === 'USD';
   const amount = isUsdQuote ? Math.ceil(cleanFloat(krw / safeRate(quote?.exchangeRate))) : krw;
@@ -908,4 +935,105 @@ export const surchargeExampleLine = (quote) => {
   return ko
     ? `예) ${num(first.fromUnit)}${unit} 한 컬러 = ${parts.join(' + ')}`
     : `E.G. ${num(first.fromUnit)} ${unit} × 1 COLOR = ${parts.join(' + ')}`;
+};
+
+// ----------------------------------------------------------------------
+// 7-A. 소량 견적 — 별도 견적 줄의 한 종류 (대표님 결정 2026-12-13 — row.smallOrder = { colorQtys, colorQtysM? })
+//  · 원단 하나 · 컬러별 수량 → 컬러마다 단가 = 단가 구간 판가 + MOQ 서차지(총수량) + 그 컬러 MCQ 서차지
+//    서차지는 정확한 수량으로 계산해 올림 (서차지 표처럼 구간 맨 아래 수량이 아님 — surchargeModel.smallLotExact)
+//  · 단가 구간 = 총수량 (2,000YD 미만 기본 단가). 총수량 ≥ 원단 MOQ면 MOQ 서차지 0, 컬러 수량 ≥ 원단 MCQ면 MCQ 서차지 0
+//  · 이익율·YD당 정액을 비우면 그 단가 구간 값 (기준 견적과 같음 — 도매상은 정액 없음). 서차지에는 정액이 안 붙음
+//  · 최소(원단당 300 · 컬러당 150YD) 미달은 막지 않고 경고만. 견적서: 컬러마다 한 줄 + 'VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY'
+//  · 줄에 저장(useQuotation.createCustomItem): basePrice(단가 구간 기준원가 — 시험성적서 뺌) ·
+//    smallCalc { tierKey, moqCost, colors: [{ qty, mcqCost }] } (서차지 원가, 견적 통화) · smallLot(원단 MOQ·MCQ 스냅샷)
+//  · M 견적서: 컬러별 수량은 M로 넣고 YD로 바꿔 계산 (넣은 M는 colorQtysM — 러닝 생지와 같음), 단가 = M 판가 + M당 서차지(× 1.0936 뒤 올림)
+// ----------------------------------------------------------------------
+
+/**
+ * 소량 견적 조건 정리 — 컬러별 수량(0보다 큰 정수 YD) · 컬러 이름(선택 — 'BLACK'). 없으면 null (= 소량 견적 줄 아님)
+ *  M로 넣은 값은 YD와 하나하나 맞을 때만 남김. 컬러 이름은 수량 칸과 같은 자리끼리 (빈 수량 칸을 빼도 어긋나지 않게)
+ */
+export const normalizeSmallOrder = (order) => {
+  if (!order || typeof order !== 'object') return null;
+  const names = Array.isArray(order.colorNames) ? order.colorNames : [];
+  const kept = (Array.isArray(order.colorQtys) ? order.colorQtys : [])
+    .map((q, i) => ({ qty: Math.round(Number(q) || 0), name: String(names[i] ?? '').trim().slice(0, 40) }))
+    .filter(c => c.qty > 0);
+  if (kept.length === 0) return null;
+  const colorQtys = kept.map(c => c.qty);
+  const out = { colorQtys };
+  if (kept.some(c => c.name)) out.colorNames = kept.map(c => c.name);
+  const meters = normalizeColorQtys(order.colorQtysM);
+  if (meters.length === colorQtys.length && meters.every((m, i) => meterToYd(m) === colorQtys[i])) out.colorQtysM = meters;
+  return out;
+};
+
+/** 소량 견적 컬러 이름 — 넣은 이름(대문자) 또는 'COLOR 1' (견적서·엑셀·화면 공통) */
+export const smallColorLabel = (row, i) => {
+  const name = normalizeSmallOrder(row?.smallOrder)?.colorNames?.[i];
+  return name ? name.toUpperCase() : `COLOR ${i + 1}`;
+};
+
+/** 소량 견적 줄인지 */
+export const isSmallLotRow = (row) => normalizeSmallOrder(row?.smallOrder) !== null;
+
+/** 소량 견적 조건 확인 — 막는 사유 (없으면 null). 최소 미달은 막지 않음 (smallLotMinWarning) */
+export const validateSmallOrder = (order) => (normalizeSmallOrder(order) ? null : '컬러별 수량을 넣어 주세요.');
+
+/**
+ * 소량 최소 미달 글자 — '총 250YD < 300YD · 컬러 120YD < 150YD' (미달 없으면 '')
+ *  quote를 주면 견적서 단위로 (M 견적서: 컬러별 M · 최소는 1M 올림 — '컬러 92/91M < 138M')
+ */
+export const smallLotMinWarning = (row, quote = null) => {
+  const order = normalizeSmallOrder(row?.smallOrder);
+  if (!order) return '';
+  const unit = quote ? quoteUnit(quote) : 'YD';
+  const toUnit = (yd) => (quote ? toUnitBreak(yd, quote) : yd);
+  const minTotal = toUnit(Number(row?.smallLot?.minTotalYd ?? 300) || 0);
+  const minColor = toUnit(Number(row?.smallLot?.minColorYd ?? 150) || 0);
+  const qtys = quote ? rowUnitSplit(row, quote) : order.colorQtys;
+  const total = qtys.reduce((s, q) => s + q, 0);
+  const lowColors = qtys.filter(q => q < minColor);
+  return [
+    total < minTotal ? `총 ${num(total)}${unit} < ${num(minTotal)}${unit}` : '',
+    lowColors.length ? `컬러 ${lowColors.map(q => num(q)).join('/')}${unit} < ${num(minColor)}${unit}` : '',
+  ].filter(Boolean).join(' · ');
+};
+
+/**
+ * 소량 견적 줄 컬러별 단가 (화면·견적서·엑셀 공통)
+ * @param {{ meter?: boolean }} opts meter: 견적서 단위(M)로 낼지 — 기본은 그 견적 단위. 화면 표는 false (YD 판가, M는 따로 보여 줌)
+ * @returns {null|{
+ *   tierKey, rate, add,                    // 단가 구간 · 쓴 이익율(%) · 더한 YD당 정액(견적 통화)
+ *   base,                                  // 단가 구간 판가 (그 단위 — YD 판가 또는 M 판가)
+ *   moqSur,                                // MOQ 서차지 (그 단위당, 올림)
+ *   lines: [{ qtyYd, qty, mcqSur, price, amount }],   // 컬러마다 — qty는 그 단위 수량, price = base + MOQ + MCQ
+ *   totalQty, total                        // 그 단위 총수량 · 총액
+ * }}
+ */
+export const smallLotRowPricing = (row, quote, currency, opts = {}) => {
+  const order = normalizeSmallOrder(row?.smallOrder);
+  const sc = row?.smallCalc;
+  if (!order || isBlank(row?.basePrice) || !sc || !Array.isArray(sc.colors) || sc.colors.length === 0) return null;
+  const tierKey = sc.tierKey || MOQ_BASE_TIER_KEY;
+  const rate = isBlank(row.marginRate) ? getItemTierRate(null, quote, tierKey) : clampRate(row.marginRate);
+  const add = isWholesaleQuote(quote) ? 0 : (isBlank(row.marginAdd) ? getTierAdd(quote, tierKey) : toQuoteCurrencyAdd(row.marginAdd, quote));
+  const meter = opts.meter ?? isMeterQuote(quote);
+  const factor = meter ? YD_PER_M : 1;
+  const roundUnit = row.smallLot?.unit;
+  const baseYd = smartRound(applyGrossMargin(Number(row.basePrice) || 0, rate) + add, currency);
+  const base = meter ? smartRound(cleanFloat(baseYd * YD_PER_M), currency) : baseYd;
+  const moqSur = surchargePrice(sc.moqCost, rate, currency, roundUnit, factor);
+  const meterQtys = meter ? (order.colorQtysM || splitToUnit(order.colorQtys, quote)) : null;
+  const lines = sc.colors.map((c, i) => {
+    const mcqSur = surchargePrice(c.mcqCost, rate, currency, roundUnit, factor);
+    const price = cleanFloat(base + moqSur + mcqSur);
+    const qty = meter ? (meterQtys[i] ?? 0) : (Number(c.qty) || 0);
+    return { qtyYd: Number(c.qty) || 0, qty, mcqSur, price, amount: currency === 'USD' ? roundUsd(price * qty) : price * qty };
+  });
+  return {
+    tierKey, rate, add, base, moqSur, lines,
+    totalQty: lines.reduce((s, l) => s + l.qty, 0),
+    total: cleanFloat(lines.reduce((s, l) => s + l.amount, 0)),
+  };
 };

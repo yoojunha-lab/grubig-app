@@ -5,6 +5,7 @@ import {
   quotePriceBasis, buildQuoteTerms, validateQuoteForExport, isRunningRow, formatColorSplit,
   quoteUnit, toUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
+  isSmallLotRow, smallLotRowPricing, smallColorLabel, quoteTestFeePerColor,
 } from '../../utils/quoteModel';
 
 // GRUBIG ERP - 바이어 견적서 내보내기 (PDF 인쇄 · 엑셀)
@@ -139,25 +140,62 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     } else {
       // 별도 견적서: '견적서' 체크한 줄만 (수량·컬러·조건·단가)
       //  러닝 생지 줄이 있으면 'Qty per Color(YD)' 열(250/182/242)을 Colors 옆에 더함 — 없으면 예전 모양 그대로 (2026-10-07)
-      const hasSplit = specialRows.some(isRunningRow);
-      rows = specialRows.map((r, idx) => ({
-        'No': idx + 1,
-        'Article': r.article || '',
-        'Spec': r.itemName || '',
-        'Cut(inch)': r.widthCut ?? '',
-        'Full(inch)': r.widthFull ?? '',
-        'GSM': r.gsm ?? '',
-        [`g/${unit}`]: toUnitWeight(r.gYd, targetQuote),
-        [`Q'TY(${unit})`]: rowUnitQty(r, targetQuote), // M 견적서에서 M로 넣은 러닝 생지 줄은 넣은 M 합계 그대로
-        'Colors': Number(r.colors) || 0,
-        ...(hasSplit ? { [`Qty per Color(${unit})`]: formatColorSplit(r, { quote: targetQuote }) } : {}),
-        [`MCQ(${unit}/color)`]: toUnitMcq(r.mcqYd, targetQuote), // 컬러당 최소 수량 — 약관: 고르지 않게 나눠 MCQ 미만이면 단가 조정
-        [`Price/${unit} (${cur})`]: cell(calcCustomQuotePrice(r, targetQuote, cur)),
-      }));
+      //  [소량 견적 2026-12-13] 소량 견적 줄이 있으면 Base · MOQ sur. · MCQ sur. · Amount 열을 더하고,
+      //   그 원단 줄(단가 'BY COLOR') 아래에 컬러마다 한 줄 + 합계 + 시험성적서 줄 (PDF 컬러별 표와 같은 값)
+      const hasSplit = specialRows.some(r => isRunningRow(r) || isSmallLotRow(r));
+      const hasSmall = specialRows.some(isSmallLotRow);
+      const priceKey = `Price/${unit} (${cur})`;
+      const line = (v) => ({
+        'No': v.no ?? '',
+        'Article': v.article ?? '',
+        'Spec': v.spec ?? '',
+        'Cut(inch)': v.cut ?? '',
+        'Full(inch)': v.full ?? '',
+        'GSM': v.gsm ?? '',
+        [`g/${unit}`]: v.gyd ?? '',
+        [`Q'TY(${unit})`]: v.qty ?? '',
+        'Colors': v.colors ?? '',
+        ...(hasSplit ? { [`Qty per Color(${unit})`]: v.split ?? '' } : {}),
+        [`MCQ(${unit}/color)`]: v.mcq ?? '',
+        ...(hasSmall ? { 'Base': v.base ?? '', 'MOQ sur.': v.moqSur ?? '', 'MCQ sur.': v.mcqSur ?? '' } : {}),
+        [priceKey]: v.price ?? '',
+        ...(hasSmall ? { 'Amount': v.amount ?? '' } : {}),
+      });
+      const fee = hasSmall ? quoteTestFeePerColor(targetQuote) : null;
+      rows = specialRows.flatMap((r, idx) => {
+        const small = isSmallLotRow(r) ? smallLotRowPricing(r, targetQuote, cur) : null;
+        const head = line({
+          no: idx + 1,
+          article: r.article || '',
+          spec: r.itemName || '',
+          cut: r.widthCut ?? '',
+          full: r.widthFull ?? '',
+          gsm: r.gsm ?? '',
+          gyd: toUnitWeight(r.gYd, targetQuote),
+          qty: rowUnitQty(r, targetQuote), // M 견적서에서 M로 넣은 러닝 생지·소량 견적 줄은 넣은 M 합계 그대로
+          colors: Number(r.colors) || 0,
+          split: formatColorSplit(r, { quote: targetQuote }),
+          mcq: toUnitMcq(r.mcqYd, targetQuote), // 컬러당 최소 수량 — 약관: 고르지 않게 나눠 MCQ 미만이면 단가 조정
+          price: small ? 'BY COLOR' : cell(calcCustomQuotePrice(r, targetQuote, cur)),
+        });
+        if (!small) return [head];
+        const colorLines = small.lines.map((l, i) => line({
+          spec: `  ${smallColorLabel(r, i)}`, qty: l.qty, colors: 1,
+          base: small.base, moqSur: small.moqSur || '–', mcqSur: l.mcqSur || '–', price: l.price, amount: l.amount,
+        }));
+        const totalLine = line({ spec: '  TOTAL', qty: small.totalQty, amount: small.total });
+        const feeLine = fee
+          ? [line({ spec: `  TEST REPORT (IF REQUIRED): ${small.lines.length} × ${fee.text}`, amount: fee.amount * small.lines.length })]
+          : [];
+        return [head, ...colorLines, totalLine, ...feeLine];
+      });
       cols = [
         { wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 8 },
         ...(hasSplit ? [{ wch: 18 }] : []),
-        { wch: 13 }, { wch: 16 },
+        { wch: 13 },
+        ...(hasSmall ? [{ wch: 10 }, { wch: 10 }, { wch: 10 }] : []),
+        { wch: 16 },
+        ...(hasSmall ? [{ wch: 14 }] : []),
       ];
     }
 
