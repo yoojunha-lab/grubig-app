@@ -19,10 +19,11 @@
 // ■ 견적서 단위 YD / M (대표님 요청 2026-11-16 — M로 견적을 원하는 바이어): 원가·화면은 늘 YD, 바이어 견적서(PDF·엑셀)만
 //   M로 환산해서 내보냄 (quote.priceUnit 'M' — 견적마다 저장, 없으면 YD). 구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산 — 6절)
 // ■ 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E): quote.priceModel
-//   · 'tiers' 구간 방식 (값이 없는 예전 견적 · 내수): 300~5,000YD 6구간 단가
-//   · 'moq'   소량 견적 방식 (새 수출 견적): 단가 = 기본(원단 MOQ ~ 1,999YD — 1,000YD 원가) · 2,000 · 3,000 · 5,000YD,
-//     소량은 구간 단가 대신 MOQ·MCQ 서차지 (품목에 원단 MOQ·MCQ와 서차지 원가 smallLot 저장 — utils/surchargeModel.js).
-//     시험성적서는 단가에서 빼고 '컬러당 금액' 한 줄. 서차지 표는 [서차지 표 넣기]를 켤 때만 바이어 견적서에 (7절)
+//   · 'tiers' 구간 방식 (값이 없는 예전 견적): 300~5,000YD 6구간 단가 — 6구간 그대로 보고·고침
+//   · 'moq'   소량 견적 방식 (새 견적은 늘 — 내수·수출 같음, 고르는 칸 없음): 단가 = 기본(원단 MOQ ~ 1,999YD — 1,000YD 원가) ·
+//     2,000 · 3,000 · 5,000YD, 소량은 구간 단가 대신 MOQ·MCQ 서차지 (품목에 원단 MOQ·MCQ와 서차지 원가 smallLot 저장 —
+//     utils/surchargeModel.js). 서차지 표는 [서차지 표 넣기]를 켤 때만 바이어 견적서에 (7절)
+//     시험성적서: [시험성적서 제외]로 고름 (기본 포함 — 단가 구간 컬러수만큼 단가·MOQ 서차지에. 제외면 '컬러당 금액 별도' 한 줄 — 2026-12-13 2차)
 //   · 거래 구분 quote.salesChannel: 'brand' 브랜드 직거래(기본 — YD당 정액 더함) / 'wholesale' 도매상(정액 없음) — 두 방식 모두
 //   · 소량 견적 (별도 견적 줄의 한 종류 — row.smallOrder): 원단 하나 · 컬러별 수량 → 컬러마다 단가 + MOQ·MCQ 서차지 (7-A절)
 
@@ -227,16 +228,24 @@ export const describeTierUpgrade = (quote) => getRetiredTiersInUse(quote)
  */
 export const customRateChangesOnUpgrade = (quote) => {
   if (!usesRetiredTiers(quote)) return [];
-  const upgraded = upgradeQuoteTiers(quote);
-  return (quote.customItems || [])
-    .filter(r => r && isBlank(r.marginRate))
-    .map(r => ({ qty: Number(r.qty) || 0, from: getCustomRowRate(r, quote), to: getCustomRowRate(r, upgraded) }))
-    .filter(c => c.from !== c.to);
+  return customRateChangesBetween(quote, upgradeQuoteTiers(quote));
 };
 
-/** 위 줄들을 안내 한 줄로 — 예: '별도 견적 2줄은 이익율을 비워 둬서 새 구간 이익율을 따라요: 750YD 25% → 23%, 720YD 25% → 23%' ('' = 없음) */
-export const describeCustomRateChanges = (quote) => {
-  const changes = customRateChangesOnUpgrade(quote);
+/**
+ * 견적이 바뀌면(구간·견적 방식) 이익율이 달라지는 별도 견적 줄 — 이익율을 비워 둔 줄만 (소량 견적 줄은 빼고)
+ *  예: 6구간 → 소량 견적 방식이면 500YD 줄 25% → 기본 단가 20% (복제(다시 계산) 확인 창 — 2026-12-13 검토)
+ */
+export const customRateChangesBetween = (from, to) => (from?.customItems || [])
+  .filter(r => r && isBlank(r.marginRate) && !isSmallLotRow(r))
+  .map(r => ({ qty: Number(r.qty) || 0, from: getCustomRowRate(r, from), to: getCustomRowRate(r, to) }))
+  .filter(c => c.from !== c.to);
+
+/**
+ * 위 줄들을 안내 한 줄로 — 예: '별도 견적 2줄은 이익율을 비워 둬서 새 구간 이익율을 따라요: 750YD 25% → 23%, 720YD 25% → 23%' ('' = 없음)
+ *  next: 바꾼 뒤 견적 (없으면 예전 800YD → 700YD 구간 바꾸기)
+ */
+export const describeCustomRateChanges = (quote, next = null) => {
+  const changes = next ? customRateChangesBetween(quote, next) : customRateChangesOnUpgrade(quote);
   if (changes.length === 0) return '';
   const examples = changes.slice(0, 3).map(c => `${num(c.qty)}YD ${c.from}% → ${c.to}%`).join(', ');
   return `별도 견적 ${changes.length}줄은 이익율을 비워 둬서 새 구간 이익율을 따라요: ${examples}${changes.length > 3 ? ' …' : ''}`;
@@ -253,7 +262,8 @@ export const getShownTiers = (quote) => {
 };
 
 /**
- * 견적 방식 바꾸기 — 구간 방식 ↔ 소량 견적 방식 (시장 구분 전환 · [견적 방식] · 복제(다시 계산) 때, 다시 계산하기 전에)
+ * 견적 방식 바꾸기 — 구간 방식 → 소량 견적 방식 (새 견적 · 복제(다시 계산) 때, 다시 계산하기 전에. 시장 구분 전환은 같은 방식 그대로)
+ *  ([견적 방식] 고르는 칸은 2026-12-13 2차에 없앰 — 예전 6구간 견적은 6구간 그대로)
  *  · 견적서 표시: 그 방식의 기본 (구간 방식 500·700·1,000·3,000YD / 소량 견적 방식 넷 다)
  *  · 구간 이익율·YD당 정액·품목별 이익율: 새 방식 구간에 값이 없으면 기본값 (있던 값은 그대로 — 되돌리면 다시 씀)
  *  · 품목 기준원가는 부르는 쪽이 새 방식으로 다시 계산 (소량 견적 방식은 시험성적서를 빼고 원단 MOQ·MCQ를 같이 저장)

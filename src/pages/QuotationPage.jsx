@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { PartnerSelectField } from '../components/common/PartnerSelectField';
 import { num, usd, roundUsd, QUOTE_VALIDITY_OPTIONS, rateForMarket, rateLabel } from '../utils/helpers';
-import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS } from '../constants/quote';
+import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS } from '../constants/quote';
 import {
   calcQuotePrice, formatQuotePrice, getBasePrice, getItemTierRate, getShownTiers, isNewMarginModel,
   calcCustomQuotePrice, getCustomRowRate, getCustomRowAddRaw, getMarginAddCurrency, toQuoteCurrencyAdd, quoteMarket,
@@ -39,9 +39,10 @@ import {
 //    M면 판가 아래에 바이어 견적서에 나갈 M 단가('→ ₩14,500/M') (quoteModel 6절)
 //    별도 견적은 수량 칸을 M로 넣고 YD로 바꿔 계산 (2026-11-16 2차 — 1,000M → 1,094YD, 칸 아래 '= 1,094YD로 계산'),
 //    컬러당 수량·MCQ·총액도 M로. 러닝 생지 컬러별 수량도 창에서 M로 (RunningGreigeModal)
-//  · 소량 견적 방식 (2026-12-13 — docs/costing-model.md §5-E): 새 견적 기본 (내수·수출 같음). 단가 = 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD,
+//  · 소량 견적 방식 (2026-12-13 — docs/costing-model.md §5-E): 새 견적은 늘 이 방식 (내수·수출 같음 — [견적 방식] 고르는 칸 없음,
+//    예전 6구간 견적은 6구간 그대로 보이고 고쳐짐). 단가 = 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD,
 //    품목마다 원단 MOQ·MCQ 칸과 서차지 줄(내부 화면에는 늘), [서차지 표 넣기]를 켜면 바이어 견적서에도 서차지 표.
-//    시험성적서는 단가에서 빼고 컬러당 금액 한 줄. [거래 구분] 도매상은 YD당 정액 없음 (두 방식 모두)
+//    시험성적서는 [시험성적서 제외]로 고름 (기본 포함 — 단가 구간 컬러수만큼). [거래 구분] 도매상은 YD당 정액 없음 (두 방식 모두)
 // ============================================================
 
 export const QuotationPage = ({
@@ -55,7 +56,6 @@ export const QuotationPage = ({
   handleNewQuote,
   handleQuoteSettingChange,
   handleRecalcQuote,
-  handlePriceModelChange, // 견적 방식 — 소량 견적 방식 ↔ 구간 방식 (내수·수출, useQuotation)
   handleQuoteMarginChange,
   handleBulkMarginRateChange,
   handleQuoteItemMarginChange,
@@ -232,7 +232,7 @@ export const QuotationPage = ({
             {rateDiffers && <div className="text-[10px] text-amber-700 mt-0.5 text-right">지금 {rateLabel(market)} ￦{num(currentRate)}</div>}
           </div>
 
-          {/* 3행 (2026-12-13): 거래 구분 · 견적 방식 */}
+          {/* 3행 (2026-12-13): 거래 구분 (견적 방식 고르는 칸은 없앰 — 새 견적은 늘 소량 견적 방식, 2026-12-13 2차) */}
           <div className="sm:col-span-1 lg:col-span-2" title="브랜드 직거래는 판매가에 YD당 정액을 더하고, 도매상은 정액 없이 이익율만 (기준·별도 견적 모두)">
             <label className="block text-xs font-bold text-slate-500 mb-1">거래 구분</label>
             <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
@@ -248,21 +248,14 @@ export const QuotationPage = ({
               })}
             </div>
           </div>
-          {handlePriceModelChange && (
-            <div className="sm:col-span-1 lg:col-span-3" title="소량 견적 방식: 단가는 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지 — 새 견적 기본 (내수·수출 같음). 구간 방식: 300~5,000YD 6구간 단가 (예전 견적)">
-              <label className="block text-xs font-bold text-slate-500 mb-1">견적 방식</label>
-              <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
-                {[{ key: PRICE_MODEL_MOQ, label: '소량 견적 (MOQ·MCQ 서차지)' }, { key: PRICE_MODEL_TIERS, label: '구간 (300~5,000YD 6구간)' }].map(m => {
-                  const on = (isMoq ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS) === m.key;
-                  return (
-                    <button key={m.key} type="button" aria-pressed={on}
-                      onClick={() => { if (!on) handlePriceModelChange(m.key); }}
-                      className={`flex-1 py-1.5 rounded-md text-[11px] font-bold transition-all ${on ? `bg-white shadow-sm ${m.key === PRICE_MODEL_MOQ ? 'text-teal-600' : 'text-slate-700'}` : 'text-slate-400'}`}>
-                      {m.label}
-                    </button>
-                  );
-                })}
-              </div>
+          {/* 예전 6구간 견적 (견적 방식 고르는 칸을 없앰 — 2026-12-13 2차): 6구간 그대로 보이고 고쳐짐. 바꾸려면 복제(다시 계산) */}
+          {!isMoq && !isLegacy && (
+            <div className="sm:col-span-1 lg:col-span-4 self-end flex items-start gap-2 bg-slate-50 border border-slate-200 text-slate-600 rounded-lg px-3 py-2 text-[11px]">
+              <Info className="w-4 h-4 shrink-0 mt-px text-slate-400" />
+              <span>
+                <b>예전 6구간 견적</b> — 300~5,000YD 6구간 그대로 보이고 고쳐져요 (원단 추가·다시 계산도 6구간).
+                {' '}소량 견적 방식으로 바꾸려면 견적 목록에서 <b>[복제]</b> → <b>[확인]</b>(지금 원가로 다시 계산)을 눌러요.
+              </span>
             </div>
           )}
         </div>

@@ -7,7 +7,7 @@ import {
   quoteUnit, formatUnitPrice, toUnitMcq, tierUnitLabel, rowUnitQty,
   isMoqQuote, isWholesaleQuote, toUnitBreak,
 } from '../utils/quoteModel';
-import { RunningGreigeBadge, MeterUnitBadge, MoqQuoteBadge, WholesaleBadge, SmallLotBadge } from '../components/quote/QuoteParts';
+import { RunningGreigeBadge, MeterUnitBadge, TiersQuoteBadge, WholesaleBadge, SmallLotBadge } from '../components/quote/QuoteParts';
 
 export const QuoteHistoryPage = ({
   quoteBuyerFilter,
@@ -103,8 +103,8 @@ export const QuoteHistoryPage = ({
                       <span className={`text-[9px] px-1 py-0.5 rounded font-bold uppercase border ${quote.marketType === 'domestic' ? 'border-blue-200 text-blue-600' : 'border-emerald-200 text-emerald-600'}`}>{quote.marketType === 'domestic' ? 'DOM' : 'EXP'} ({quote.currency})</span>
                       {/* M 견적서 (2026-11-16) — PDF·Excel도 M로 나감 */}
                       {isMeterQuote(quote) && <MeterUnitBadge />}
-                      {/* 소량 견적 방식 · 도매상 (2026-12-13) */}
-                      {isMoqQuote(quote) && <MoqQuoteBadge />}
+                      {/* 예전 6구간 견적 · 도매상 (2026-12-13 — 새 견적은 모두 소량 견적 방식이라 예전 6구간 견적에만 표시) */}
+                      {!isMoqQuote(quote) && <TiersQuoteBadge />}
                       {isWholesaleQuote(quote) && <WholesaleBadge />}
                     </div>
                     {quote.exchangeRate ? <div className="text-[9px] text-slate-400 font-mono mt-0.5">환율 ￦{num(quote.exchangeRate)}/$</div> : null}

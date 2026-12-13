@@ -67,13 +67,14 @@ export const MeterUnitBadge = ({ className = 'bg-teal-50 text-teal-700 border-te
   </span>
 );
 
-// 소량 견적 방식 견적 표시 (2026-12-13 — MOQ·MCQ 서차지) · 도매상 견적 표시 — 견적 목록
-export const MoqQuoteBadge = () => (
+// 예전 6구간 견적 표시 · 도매상 견적 표시 — 견적 목록
+//  (2026-12-13 2차: 새 견적은 모두 소량 견적 방식이라 'MOQ' 표시 대신 예전 6구간 견적에만 '6구간' — 견적 방식 고르는 칸을 없앰)
+export const TiersQuoteBadge = () => (
   <span
-    title="소량 견적 방식 — 단가는 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지, 시험성적서는 컬러당 따로"
-    className="inline-block align-middle whitespace-nowrap text-[9px] font-extrabold leading-none border rounded px-1 py-0.5 bg-teal-50 text-teal-700 border-teal-200"
+    title="예전 6구간 견적 — 300~5,000YD 6구간 단가 (보낸 그대로 보이고 고쳐져요). 소량 견적 방식으로 바꾸려면 [복제] 뒤 다시 계산"
+    className="inline-block align-middle whitespace-nowrap text-[9px] font-extrabold leading-none border rounded px-1 py-0.5 bg-slate-50 text-slate-500 border-slate-300"
   >
-    MOQ
+    6구간
   </span>
 );
 export const WholesaleBadge = () => (

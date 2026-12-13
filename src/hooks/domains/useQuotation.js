@@ -38,13 +38,18 @@ import { smallLotOf, smallLotExact, priceTierForQty } from '../../utils/surcharg
 //    (getQuoteTiers / getQuoteTierKeys)으로. [현재 원가로 다시 계산]·시장 구분 전환·복제(다시 계산) 때만
 //    upgradeQuoteTiers로 700YD로 바꾼 뒤 다시 계산 (800YD의 이익율·정액·견적서 표시는 700YD로 옮김)
 //  · [소량 견적 방식 — 2026-12-13, docs/costing-model.md §5-E] quote.priceModel 'moq': 기준 견적 단가 = 기본(1,000YD 원가)·2,000·
-//    3,000·5,000YD (시험성적서 뺌 — excludeOf), 품목에 원단 MOQ·MCQ와 서차지 원가(item.smallLot) 저장. 새 견적의 기본 —
-//    내수·수출 같은 방식 (대표님 "수출이랑 내수 동일한 시스템" 2026-12-13): 시장 구분을 바꿔도 방식은 그대로,
-//    [견적 방식]으로 구간 방식(예전 6구간)과 바꿀 수 있음 (withPriceModel)
+//    3,000·5,000YD, 품목에 원단 MOQ·MCQ와 서차지 원가(item.smallLot) 저장. 새 견적은 늘 이 방식 — 내수·수출 같은 방식
+//    (대표님 "수출이랑 내수 동일한 시스템" 2026-12-13): 시장 구분을 바꿔도 방식은 그대로.
+//    [견적 방식] 고르는 칸은 없앰 (대표님 "견적방식은 고르지 않고 '소량 견적'만 있으면 되" 2026-12-13 2차) —
+//    예전 구간 방식(6구간) 견적은 6구간 그대로 보고·고침 ([현재 원가로 다시 계산]·원단 추가·시장 구분 전환 모두 6구간),
+//    복제(다시 계산)할 때만 소량 견적 방식으로 바꿀지 물어봄 ([취소]면 원본 그대로)
+//  · [시험성적서 포함/제외 — 2026-12-13 2차] 소량 견적 방식도 예전처럼 [시험성적서 제외] 버튼 (기본 포함 — 대표님 결정).
+//    포함이면 단가 구간 컬러수(기본 단가 2 · 2,000·3,000YD 4 · 5,000YD 6컬러 — 원가 설정 이화학 컬러수)만큼 단가에,
+//    MOQ 서차지에도 시험성적서 차이를 넣음. 제외면 단가·서차지에서 빼고 견적서에 '컬러당 금액 별도' 한 줄
 //  · [소량 견적 — 2026-12-13] 별도 견적 줄의 한 종류 (row.smallOrder = { colorQtys 컬러별 수량 }) — 소량 견적 방식 견적에서만.
 //    컬러마다 단가 = 단가 구간 판가 + MOQ 서차지 + MCQ 서차지 (정확한 수량 — surchargeModel.smallLotExact). [소량 견적] 창에서 넣고 고침
-//    (previewSmallLotRow·handleSaveSmallLotRow·handleReleaseSmallLotRow). 구간 방식으로 바꾸면 수량·컬러수 그대로 일반 줄이 됨
-//    (handlePriceModelChange). [현재 원가로 다시 계산]은 방식 그대로, 복제(다시 계산)할 때 구간 방식 견적은 소량 견적 방식으로 (내수·수출)
+//    (previewSmallLotRow·handleSaveSmallLotRow·handleReleaseSmallLotRow). 시험성적서를 넣으면 실제 컬러수 × 1컬러 검사비 ÷ 총수량을
+//    기본 단가 원가에 (모든 컬러 같은 금액). [현재 원가로 다시 계산]은 방식 그대로
 //    · 거래 구분 quote.salesChannel 'brand'(기본)/'wholesale'(도매상 — YD당 정액 없음) · quote.showSurchargeTable (기본 끔)
 
 // 빈 견적서 초기 상태 (신규 작성 / "새 견적서" 초기화 공용 팩토리)
@@ -83,16 +88,8 @@ const tierUpgradeDone = (tierUpgrade) => (tierUpgrade ? ` 예전 구간을 바�
 // 원단이 삭제된 기준 견적 품목은 다시 계산할 수 없어 새 구간(700YD) 단가가 없음 → 그 칸 '—' (itemsMissing: 그런 기준 견적 품목 수)
 const tierUpgradeMissing = (tierUpgrade, itemsMissing) => (tierUpgrade && itemsMissing > 0 ? '기준 견적 품목은 새 구간 단가가 없어 \'—\'' : '');
 
-// [소량 견적 방식 — 2026-12-13] 견적 방식 이름 · 바꿀 때 안내 말 (내수·수출 같은 방식 — 시장을 바꿔도 방식은 그대로)
-const PRICE_MODEL_LABEL = { [PRICE_MODEL_MOQ]: '소량 견적 방식(MOQ·MCQ 서차지)', [PRICE_MODEL_TIERS]: '구간 방식(300~5,000YD 6구간)' };
-const priceModelAsk = (model) => (model === PRICE_MODEL_MOQ
-  ? '소량 견적 방식으로 바꿔요 — 단가는 기본(MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지, 시험성적서는 컬러당 따로'
-  : '구간 방식(300~5,000YD 6구간)으로 바꿔요');
-// 구간 방식으로 바꿀 때 — 소량 견적 줄은 일반 줄이 됨 (수량·컬러수 그대로). 확인 창 한 줄 (없으면 '')
-const smallRowsAsk = (rows, model) => {
-  const n = model === PRICE_MODEL_TIERS ? (rows || []).filter(r => normalizeSmallOrder(r?.smallOrder)).length : 0;
-  return n > 0 ? `· 소량 견적 ${n}줄은 일반 별도 견적 줄로 바뀌어요 (수량·컬러수 그대로, 컬러별로 고르게 나눈 기준)\n` : '';
-};
+// [소량 견적 방식 — 2026-12-13] 예전 구간 방식 견적을 복제(다시 계산)할 때 바꾸는 안내 말 (견적 방식 고르는 칸은 없앰 — 2026-12-13 2차)
+const TO_MOQ_ASK = '소량 견적 방식으로 바꿔요 — 단가는 기본(MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지';
 
 // [견적 환율 원칙 — 대표님 결정 2026-10-03]
 //  · 견적 품목의 기준원가는 넣을 때의 원가·견적 환율(exchangeRate)로 저장하고, 환율이 바뀌어도 자동으로 다시 계산하지 않음
@@ -368,47 +365,6 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const noNewTier = tierUpgradeMissing(tierUpgrade, rebuilt.missing);
     if (missing > 0) showToast(`${missingLabel([...(src.items || []), ...rows])}는 원가를 다시 계산하지 못해 환율로만 환산했어요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(tierUpgrade)}`, 'error');
     else if (tierUpgrade) showToast(`시장 구분을 바꿨어요.${tierUpgradeDone(tierUpgrade)}`, 'success');
-  };
-
-  // [견적 방식] (2026-12-13) — 내수·수출 모두: 소량 견적 방식(MOQ·MCQ 서차지) ↔ 구간 방식(6구간)
-  //  기준 견적 단가가 달라지므로(구간·시험성적서·원단 MOQ·MCQ) 기준·별도 견적을 지금 원가로 다시 계산 — 견적 환율은 그대로
-  //  이익율·정액은 그대로 두고 새 구간(2,000YD 등)만 기본값, 견적서 표시는 그 방식 기본
-  const handlePriceModelChange = (model) => {
-    const target = model === PRICE_MODEL_MOQ ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS;
-    if (quotePriceModel(quoteInput) === target) return;
-    const items = quoteInput.items || [];
-    const rows = quoteInput.customItems || [];
-    if (items.length > 0 && !isNewMarginModel(quoteInput)) {
-      showToast('아주 옛날 방식(추가 마크업) 견적이라 견적 방식을 바꿀 수 없어요. 새 견적으로 작성해 주세요.', 'error');
-      return;
-    }
-    const rate = quoteRateOf(quoteInput);
-    const hasRows = items.length + rows.length > 0;
-    const tierUpgrade = describeTierUpgrade(quoteInput);
-    if (hasRows && !window.confirm(
-      `견적 방식을 ${PRICE_MODEL_LABEL[target]}으로 바꿉니다.\n\n` +
-      `· 기준 견적 ${items.length}개 · 별도 견적 ${rows.length}줄 단가를 지금 원가(원가 설정·원사 단가)로 다시 계산해요 — 견적 환율 ₩${num(rate)} 그대로\n` +
-      `· 견적서 표시 구간은 그 방식 기본으로 바뀌어요 (이익율·정액은 그대로, 새 구간은 기본값)\n` +
-      smallRowsAsk(rows, target) +
-      (tierUpgrade ? `· ${tierUpgradeAsk(tierUpgrade)}\n` : '') +
-      `\n계속할까요?`
-    )) return;
-    const src = withPriceModel(upgradeQuoteTiers(quoteInput), target);
-    const rebuilt = rebuildItems(src.items, rate, src.marketType, null, excludeOf(src), rate, target);
-    const rebuiltRows = rebuildCustomItems(rows, rate, src.marketType, null, getCustomExclude(src), null, rate, target);
-    setQuoteInput(prev => ({
-      ...withPriceModel(upgradeQuoteTiers(prev), target),
-      ...(hasRows ? { exchangeRate: prev.exchangeRate || rate } : {}),
-      items: rebuilt.items,
-      customItems: rebuiltRows.rows,
-    }));
-    const missing = rebuilt.missing + rebuiltRows.missing;
-    showToast(
-      missing > 0
-        ? `견적 방식을 바꿨어요: ${PRICE_MODEL_LABEL[target]}. (${missingLabel([...(src.items || []), ...rows])}는 원가를 다시 계산하지 못해 그대로 — 빈 구간은 '—')`
-        : `견적 방식을 바꿨어요: ${PRICE_MODEL_LABEL[target]}${hasRows ? ' — 단가를 다시 계산했어요.' : ''}`,
-      missing > 0 ? 'error' : 'success'
-    );
   };
 
   // [현재 원가로 다시 계산] — 견적 단가는 저장 당시 값 그대로가 원칙이라, 누를 때만 지금 원가·지금 환율로 다시 계산.
@@ -890,7 +846,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // 창의 [별도 견적에 넣기]·[저장] — 그 원단의 별도 견적 줄을 소량 견적 줄로 넣거나 고침
   //  반환: 넣었으면 true (막히면 알림 후 false — 창은 그대로)
   const handleSaveSmallLotRow = (draft) => {
-    if (!isMoqQuote(quoteInput)) { showToast('소량 견적은 소량 견적 방식 견적에서만 넣을 수 있어요. (수출 · [견적 방식])', 'error'); return false; }
+    if (!isMoqQuote(quoteInput)) { showToast('예전 6구간 견적에는 소량 견적을 넣을 수 없어요. 견적을 복제하면서 소량 견적 방식으로 바꿔 주세요.', 'error'); return false; }
     const problem = validateSmallOrder(draft?.smallOrder);
     if (problem) { showToast(problem, 'error'); return false; }
     const fabric = findFabric(draft?.fabricId);
@@ -1009,23 +965,30 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     let recalculated = false;
     let missing = 0;
     let itemsMissing = 0;
-    const tierUpgrade = describeTierUpgrade(duplicatedQuote);
-    const rateChanges = describeCustomRateChanges(duplicatedQuote);   // 다시 계산하면 이익율이 달라지는 별도 견적 줄 (이익율 빈칸)
+    let tierUpgrade = '';
+    let movedToMoq = false;   // 다시 계산하면서 6구간 → 소량 견적 방식으로 바꿨는지
     const hasRows = (duplicatedQuote.items || []).length > 0 || (duplicatedQuote.customItems || []).length > 0;
     if (isNewMarginModel(duplicatedQuote) && hasRows) {
       const market = quoteMarket(duplicatedQuote);
       const rate = currentRateFor(market);
       const oldRate = Number(duplicatedQuote.exchangeRate) || null;
-      // [2026-12-13] 다시 계산하면 구간 방식 견적은 소량 견적 방식으로 (내수·수출 같음)
+      // [2026-12-13] 다시 계산하면 구간 방식(6구간) 견적은 소량 견적 방식으로 (내수·수출 같음 — 새 견적과 같게)
+      //  별도 견적 줄만 있는 견적도 바꿈 (예전엔 기준 견적 품목이 있을 때만 안내가 나와 조용히 바뀌었음 — 검토 2026-12-13)
       const model = PRICE_MODEL_MOQ;
-      const toMoq = model !== quotePriceModel(duplicatedQuote) && (duplicatedQuote.items || []).length > 0;
+      const toMoq = model !== quotePriceModel(duplicatedQuote);
+      // 예전 800YD 구간은 소량 견적 방식으로 바꾸면 없어지는 구간이라 따로 안내하지 않음
+      const upgradeAsk = toMoq ? '' : describeTierUpgrade(duplicatedQuote);
+      // 이익율을 비워 둔 별도 견적 줄 — 방식이 바뀌면 따르는 구간 이익율이 달라짐 (예: 500YD 25% → 기본 단가 20%)
+      const rateChanges = describeCustomRateChanges(duplicatedQuote, withPriceModel(upgradeQuoteTiers(duplicatedQuote), model));
       if (window.confirm(
         `복제한 견적의 단가를 지금 원가로 다시 계산할까요?\n\n` +
         `[확인] 지금 원가·지금 ${rateLabel(market)}(₩${num(rate)})로 다시 계산 (권장)` +
-        `${toMoq ? `\n   — 기준 견적을 ${priceModelAsk(model)}` : ''}` +
-        `${tierUpgrade ? `\n   — 예전 구간도 지금 구간으로: ${tierUpgrade}` : ''}${rateChanges ? `\n   — ${rateChanges}` : ''}\n` +
-        `[취소] 원본 견적 당시 단가 그대로${oldRate ? ` (원본 환율 ₩${num(oldRate)})` : ''}${tierUpgrade || toMoq ? ' — 구간도 그대로' : ''}`
+        `${toMoq ? `\n   — ${TO_MOQ_ASK}` : ''}` +
+        `${upgradeAsk ? `\n   — 예전 구간도 지금 구간으로: ${upgradeAsk}` : ''}${rateChanges ? `\n   — ${rateChanges}` : ''}\n` +
+        `[취소] 원본 견적 당시 단가 그대로${oldRate ? ` (원본 환율 ₩${num(oldRate)})` : ''}${upgradeAsk || toMoq ? ` — ${toMoq ? '6구간' : '구간'}도 그대로` : ''}`
       )) {
+        tierUpgrade = upgradeAsk;
+        movedToMoq = toMoq;
         const src = withPriceModel(upgradeQuoteTiers(duplicatedQuote), model);
         const rebuilt = rebuildItems(src.items, rate, src.marketType, null, excludeOf(src), rate, model);
         const rebuiltRows = rebuildCustomItems(src.customItems, rate, src.marketType, null, getCustomExclude(src), null, rate, model);
@@ -1038,14 +1001,16 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     setQuoteInput(duplicatedQuote);
     if(navigateCallback) navigateCallback();
     const upgraded = recalculated ? tierUpgrade : '';   // 다시 계산했을 때만 예전 구간을 바꿈
-    const noNewTier = tierUpgradeMissing(upgraded, itemsMissing);
-    if (missing > 0) showToast(`복제했어요. ${missingLabel([...(duplicatedQuote.items || []), ...(duplicatedQuote.customItems || [])])}는 원본 단가 그대로예요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(upgraded)}`, 'error');
-    else showToast(recalculated ? `견적서를 복제하고 단가를 지금 원가로 다시 계산했어요.${tierUpgradeDone(upgraded)}` : '견적서를 복제했어요. (단가는 원본 견적 그대로)', 'success');
+    // 원단이 삭제된 기준 견적 품목은 다시 계산할 수 없어 새 구간 단가가 없음 → '—' (소량 견적 방식은 2,000YD)
+    const noNewTier = movedToMoq && itemsMissing > 0 ? '기준 견적 품목은 2,000YD 단가가 없어 \'—\'' : tierUpgradeMissing(upgraded, itemsMissing);
+    const movedNote = movedToMoq ? ' 소량 견적 방식으로 바꿨어요.' : '';
+    if (missing > 0) showToast(`복제했어요. ${missingLabel([...(duplicatedQuote.items || []), ...(duplicatedQuote.customItems || [])])}는 원본 단가 그대로예요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(upgraded)}${movedNote}`, 'error');
+    else showToast(recalculated ? `견적서를 복제하고 단가를 지금 원가로 다시 계산했어요.${tierUpgradeDone(upgraded)}${movedNote}` : '견적서를 복제했어요. (단가는 원본 견적 그대로)', 'success');
   };
 
   return {
     quoteInput, setQuoteInput,
-    handleQuoteSettingChange, handleRecalcQuote, handlePriceModelChange, createQuoteItem,
+    handleQuoteSettingChange, handleRecalcQuote, createQuoteItem,
     handleQuoteMarginChange, handleBulkMarginRateChange, handleQuoteItemMarginChange,
     handleToggleShownTier, handleResetTierDefaults, handleQuoteExcludeChange,
     handleAddFabricToQuote, handleGridPaste,
