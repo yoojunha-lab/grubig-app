@@ -1,4 +1,4 @@
-# 생산 ▾ 시험성적서 — KOTITI 의뢰서 → 성적서 → FDS (2026-11-29 완료)
+# 생산 ▾ 시험성적서 — KOTITI 의뢰서 → 성적서 → FDS (2026-11-29 완료 · 설계서 '성적서 · FDS' 칸 2026-12-13 §9)
 
 > 대표님 요청 (2026-11-29): "품질 목표치는 KOTITI에 성적서 넣는 양식 저절로 프린트해 주고, 성적서를 여기다 저장하면 FDS까지 프린트해 주는 그런 시스템으로 만들어 줘" → 추천안 4개 "추천대로 시작"
 > 설계서 보강(A — `docs/dev-flow.md` '설계서 보강')의 **섬유 혼용률**(`utils/fiberContent`)이 의뢰서 '조성섬유' · FDS 'FIBER CONTENT'에 그대로 들어감.
@@ -48,7 +48,7 @@
 | 어디 | 모양 |
 |---|---|
 | Firestore `testReports` | `{ id, status: 'requested' \| 'received', articleNo, fabricId, orderId, orderNo, buyerName, samples: [{ key: 'A'~'E'(바이어 양식 'A'~'H'), colorId, colorName, reportColor, verdict, formRow?(바이어 양식 시료 줄 칸 — §8) }], request: { form('kotiti' \| 'kolonSport' \| 'other' — 없으면 KOTITI), buyerForm?, formName?, lab?, retestOf?, requestDate, sampleName, brandName, styleNo, composition, standards[], kolas, speed, originals[], copies{}, resultBy, returnSample, kcTarget, kcItems[], conformity, items: { [항목 key]: { on, count, method, option } }, extraItems[], fromLast } \| null, report: { institute, reportNo, receivedDate, issuedDate, overall, sampleName, buyer, styleNo, colorText, composition, summary: [{ name, verdict, remark }], sections: [{ name, unit, method, samples[], rows: [{ label, values: { A, B \| result }, standard }], notes[] }], fileName, readAt } \| null, memo, createdAt, createdBy, updatedAt, updatedBy }` |
-| Firestore `fabricDataSheets` | `{ id: 'fds_<ARTICLE>', articleNo, fabricId, general: { fiberContent, description, width, weight, certifications, origin, minQty }, generalRemarks, colorGroup, rows: [{ id, key, method('이름\n(방법)'), detail, result, remark }], care[], note, updatedAt, updatedBy }` |
+| Firestore `fabricDataSheets` | `{ id: 'fds_<ARTICLE>', articleNo, fabricId, general: { fiberContent, description, width, weight, certifications, origin, minQty }, generalRemarks, colorGroup, rows: [{ id, key, method('이름\n(방법)'), detail, result, remark }], care[], note, updatedAt, updatedBy }` — 2026-12-13 칸 추가는 §9 |
 | `settings/general.testRequestSettings` | `{ company: { name, ceo, manager, hp, tel, fax, email, address(바이어 양식 '주소' 칸 — 2026-11-30) }, invoice: { name, bizNo, manager, email, hp } }` — 기본값 ㈜그루빅통상 · 031-389-2312 · 031-389-2315 |
 | 생산 현황 오더 | 컬러 `testReport.needed` · `events` (발행중 · 재투입 · 합격 · 불합격 · 재합격) — 원래 있던 칸 그대로 |
 
@@ -169,3 +169,54 @@
 | 정리 | 헹거 스티커 엑셀 · 바이어 양식 엑셀이 XML · zip 경로 함수 10개를 따로 가짐 · 시료를 만드는 곳 5군데(두 곳은 시료 줄 칸을 빠뜨림) · [섬유 혼용률로 채우기] 버튼 두 벌 · 바이어 비교 함수 이름이 다른 뜻의 `squash` 와 같음 | `utils/xlsxXml.js` 한 곳 (스티커 엑셀 결과 **바이트까지 같음** 확인) · 칸 주소 모양 확인 · `makeSample` · `BlendFillButton` · `buyerKey` |
 
 **확인한 것**: 따로 맡긴 리뷰 11건(위 표) + 직접 찾은 7건 — node 20가지 상황 모두 통과(여러 성적서 재투입 · '전체' 칸 · 양식에 없는 항목만 · '(F)' 비고 · OTHER 이름 · 빈 시료 줄 · 시험기관 · 예전 기록 기본 양식 · 성적서 올릴 때 시료 줄 칸), 앞서 만든 node 시험도 그대로, 헹거 스티커 엑셀은 고치기 전과 바이트까지 같음. 미리보기: [지난 코오롱 의뢰 체크 불러오기] → 티셔츠류 다시 체크 · 적어 둔 참조 '홍길동' 그대로, 재투입 저장 → 그 성적서 줄 '재투입함', 코오롱 → KOTITI → 닫기 '저장할까요?' 안 뜸, 코오롱 의뢰 다시 열기 · 닫기. 콘솔 오류 없음 · eslint · `vite build` 통과. 리뷰가 엑셀 채우기도 따로 돌려 봄 — 체크박스 122개 번호 · 글자 · 칸 78곳 모두 맞음, XML 깨짐 없음.
+
+## 9. 설계서 '성적서 · FDS' 칸 · FDS 넓힘 (대표님 요청 2026-12-13)
+
+> 대표님: "설계서에 FDS를 첨부할거야(추후에 바이어한테 전달한 Fabric Detail Sheet). 샘플 할 때 아이템화시키면 성적서를 KOTITI 같은 곳에 넣어, 거기서 주는 성적서도 설계서에 파일로 저장할꺼고 그걸 토대로 FDS도 만들거야. FDS는 MOQ, MCQ, ARTICLE SPEC, 주의사항 같은것도 함께 (너 추천 가능)" → 브리핑 → **"추천대로 시작"**
+
+### 정한 것 (추천대로)
+
+| 질문 | 정한 것 |
+|---|---|
+| 어디에 | 아이템화된 설계서 위쪽(샘플 오더 칸 아래) **'성적서 · FDS' 칸** — 성적서 목록 · [성적서 PDF 올리기] · [직접 입력] · FDS 상태 · [FDS 만들기/열기] · [인쇄] · 바이어 전달 기록. 샘플 진행 중 설계서는 '아이템화하면 …' 한 줄 |
+| 원본 | 시험 기록(`testReports`) · FDS(`fabricDataSheets`)가 원본 — 설계서에 복사하지 않고 **Article 로 찾아서** 보여 줌 (설계서에서 올려도 생산 ▾ 시험성적서에 보이고, 거기서 올려도 설계서에 보임) |
+| 성적서 PDF 파일 | **Firebase Storage 로 저장 (추천)** — Storage 는 Blaze 요금제가 꼭 필요해서 대표님이 콘솔에서 바꾸신 뒤 붙임. 그 전에는 지금처럼 결과 · 번호 · 파일 이름만 (📄 파일 이름) |
+| FDS 칸 (추천) | 1. **GENERAL = ARTICLE SPEC** — FIBER CONTENT · DESCRIPTION · **CONSTRUCTION(조직)** · WIDTH · WEIGHT(**g/m² · g/yd · oz/yd²**) · **DENSITY(가공 후 밀도)** · **DYEING(선염/후염)** · MACHINE GAUGE(고를 때만) · CERTIFICATIONS · ORIGIN / 2. **ORDER INFORMATION** — **MOQ · MCQ**(원가 엔진 값 = 견적서 · 원단 관리와 같음) · SMALL LOT(서차지 한 줄) · **LEAD TIME** / 3. TECHNICAL DATA + **TESTED BY 줄**(시험소 · 성적서 번호 · 발행일) / 4. CARE / 5. **CAUTIONS(주의사항)** |
+| 따라오는 칸 | ARTICLE SPEC · MOQ · MCQ 는 설계서(없으면 원단) · 원가 엔진 값이 원본 — FDS 는 바이어용 글자라 고칠 수 있게 두고, 다르면 **'다름' + [맞추기] · [모두 맞추기]** (§8 기준 하나). 게이지는 저절로 안 넣고 [넣기] |
+| 주의사항 | [⚙ FDS 설정] 목록(회사 공통 — `settings/general.fdsSettings`)에서 체크. 항목마다 '언제 추천할지' — 늘 · 울 · 스판(PU) · 필링 3급 이하 · 마찰 견뢰 3급 이하 · 사행도/토킹 ±5% 이상 · 추천 안 함. 섬유는 FIBER CONTENT 로 보고, 비었으면 DESCRIPTION(원단명 'Wool Jersey')으로. 새 FDS 는 추천대로 체크, FDS 창 [추천대로 고르기] · 목록에 없는 줄은 직접 |
+| 재투입 | **재투입으로 다시 시험한 컬러의 예전 불합격 값은 FDS 결과에서 뺌** (불합격 항목 · 시료는 SUMMARY 비고 '(B)'로). 아이템별 결과 표는 예전처럼 다 보여 줌(불합격 빨강) |
+| 성적서 고르기 | FDS 창 '넣을 성적서' 체크로 성적서를 뺄 수 있음 (`fds.excludeRecordIds`). 새 성적서를 받거나 넣고 빼서 결과가 달라지면 '지금 고른 성적서 결과와 달라요 · [성적서 결과로 다시 채우기]' |
+| 바이어 전달 기록 | FDS 창 맨 아래(인쇄 안 됨) [보낸 기록] — 바이어 · 날짜 · 메모 + **그때 FDS 내용을 그대로 묶어 둠** → [그때 FDS] 다시 인쇄. 그 뒤 FDS 를 고치면 **'보낸 뒤 바뀜'** |
+| 바이어에게 안 가는 것 | 원가 · 판매가 · 편직처 · 염색소 이름은 FDS 에 칸이 없음. 시험 결과 Detail 에 한글 줄 이름('시험결과' 같은)은 안 씀 |
+| LEAD TIME | [⚙ FDS 설정] 기본 문구가 새 FDS 에 들어감 · 설정 전에 만든 FDS 는 빈 칸 옆 [넣기] |
+
+### 데이터 (추가 — `fabricDataSheets`)
+
+`{ …예전 칸, general: { fiberContent, description, construction, width, weight, density, dyeMethod, gauge, certifications, origin }, order: { moq, mcq, smallLot, leadTime, minQty(예전 '최소 수량'을 고친 값만) }, generalRemarks: { 칸 key: Remark }, testedBy, excludeRecordIds: [기록 id], cautions: [글자], sends: [{ id, buyer, date, memo, snapshot(그때 내용), at, by }] }`
+- 예전 FDS(ORDER 칸 없음)는 열 때 `normalizeFdsDoc` — '최소 수량' 기본 글자('1,000YD Total / 400 yd per colour')는 지우고 MOQ · MCQ 를 원본 값으로 (헛 '저장할까요?' 없음), 고친 글자면 MINIMUM QUANTITY 줄로 남김
+- `settings/general.fdsSettings`: `{ cautions: [{ id, text, rule }], leadTime }` — 없으면 기본 주의사항 7개 · LEAD TIME 빈칸
+
+### 파일
+
+- `utils/fdsModel.js` (새 — FDS 계산을 `testReportModel` 에서 옮김): 칸 목록 · 원본 값 `fdsSourceOf` · 설계서 찾기 `sheetOfArticle` · 재투입 빼기 `retestSkipsOf` · 결과 `fdsResultsOf` · TESTED BY · 주의사항 규칙 · 새 FDS · 예전 FDS 정리 · 다른 칸 `fdsDiffs` · [맞추기] · 결과 다름 `fdsStaleInfo` · 전달 기록 · 창 열기 `fdsEditorStateFor`
+- `testReportModel.worstResultsOf(records, { skip })` — 빼는 값 옵션
+- `components/testReport/useReportFdsActions.jsx` (새) — 성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄 · FDS 설정 창 (시험성적서 화면 · 설계서 칸 공용) · `hooks/useSheetPrint.js` (새 — A4 인쇄 공용)
+- `components/testReport/FdsEditorModal.jsx` · `FdsPrintSheet.jsx` (넓힘) · `FdsSettingsModal.jsx` (새) · `components/design-sheet/SheetTestFdsPanel.jsx` (새)
+- `pages/TestReportPage.jsx` (공용 훅으로 · [FDS 설정] 버튼) · `pages/DesignSheetPage.jsx` (칸 한 줄) · `apps/App.jsx` (`fdsSettings` · `saveFdsSettings` · `sheetTestBag`)
+
+### 통일 확인
+
+- 성적서 올리기 · FDS 창 · 인쇄는 시험성적서 화면과 **같은 훅** (예전 화면 안 코드를 옮김) · 생산 현황 합격/불합격 연결도 같은 `saveRecord`
+- MOQ · MCQ = `fabricRowModel.fabricLotQty`(원가 엔진) — 원단 관리 · 견적서 · 가견적서와 같은 값 · 서차지 줄은 견적서 약관과 같은 뜻
+- 설계서 칸 모양 = 샘플 오더 칸(`SheetSampleOrderPanel`)과 같은 띠 모양 · 글자 11px · 배지 10px · 번호 font-mono (terminology §5)
+- 주의사항 설정 = 헹거 스티커 [⚙ 설정] CARE 목록과 같은 '목록 + 체크' 방식 (FDS CARE 와 헹거 스티커 CARE 목록은 아직 따로 — 대표님 결정 대기)
+
+### 확인한 것 (2026-12-13)
+
+- node 시험 30개 — 설계서 값 먼저 · oz/yd² · MOQ/MCQ(원가 엔진) · 밀도 · 염색 · 게이지 · 원단으로 채우기 · 재투입(B 컬러 일광만 빼기 — 표 2급 · FDS 4급, 재투입 결과 대기면 안 뺌) · 성적서 빼기 · Article 대소문자/띄어쓰기 · TESTED BY · 주의사항 추천(울 · 스판 · 필링 3 · 마찰 습 3 · 사행도 ±5%) · '다름' · [맞추기] · 예전 FDS 정리 · 보낸 뒤 바뀜(빈 줄 · 저장 시각 무시) · 그때 내용 인쇄 · PU 알아보기(PURE 아님) · 한글 줄 이름 빼기 · 원단명으로 울 추천
+- DEV 미리보기(시험용 성적서 3장 — 불합격 → 재투입 합격 · 결과 대기 — 와 아이템화 설계서를 잠깐 넣고 확인 뒤 지움): 설계서 칸(성적서 2장 · 결과 대기 8일째 · '재투입 반영' · 📄 파일 이름) → [FDS 만들기](폭 56/58" · 260 g/m² (350 g/yd · 7.7 oz/yd²) · 밀도 · PIECE DYED · MOQ/MCQ · 일광 4급 · TESTED BY 두 성적서 · 추천 주의사항) → 보낸 기록 → 저장 → 설계서 GSM 270 → 칸에 '다름 WEIGHT' → [맞추기] 저장 → '보낸 뒤 바뀜' → [인쇄](270) · [그때 FDS](260) · [⚙ FDS 설정] 저장 · 시험성적서 화면 아이템별 결과(일광 2 빨강 그대로) · [FDS 만들기] — 콘솔 오류 없음
+
+### 남은 것
+
+- **성적서 PDF 파일 저장 (Firebase Storage)** — 대표님이 Firebase 콘솔에서 Blaze 요금제로 바꾸신 뒤: 올릴 때 파일도 저장 · [PDF 보기] · 예전 기록 줄 [PDF 붙이기] · 바이어 양식 FDS 파일 첨부 · Storage 규칙(로그인한 사람만)
+- 헹거 스티커 CARE 목록과 FDS CARE 를 합칠지

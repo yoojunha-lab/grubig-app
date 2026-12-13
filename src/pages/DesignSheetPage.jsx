@@ -15,6 +15,7 @@ import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
 import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrderPanel';
+import { SheetTestFdsPanel } from '../components/design-sheet/SheetTestFdsPanel';
 import { HistoryFieldLine, HistoryWho } from '../components/design-sheet/HistoryFieldLine';
 import { historyReasonLabel } from '../components/design-sheet/constants';
 import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor } from '../utils/devFlowModel';
@@ -154,7 +155,9 @@ export const DesignSheetPage = ({
   tagOptions = null,            // TAG 목록 설정 { categories, weightClasses, careItems, functions }
   onOpenTagSettings,            // [⚙ 목록 고치기]
   onDownloadSwatch,             // (아이템) => SWATCH TAG 엑셀 (지금 화면 값)
-  onDownloadHanger              // (아이템) => 헹거 스티커 엑셀 (지금 화면 값)
+  onDownloadHanger,             // (아이템) => 헹거 스티커 엑셀 (지금 화면 값)
+  // === 성적서 · FDS 칸 (아이템화된 설계서 — 2026-12-13, docs/test-report.md §9) ===
+  testBag = null                // { records, fdsDocs, orders, buyers, saveRecord, saveFds, showToast, fdsSettings, onSaveFdsSettings } (App)
 }) => {
   const isSelfDesignSheet = !sheetInput.devRequestId;
   const isDevOrderLocked = true; // 현재 시스템에서 자체설계서는 빈칸 유지(Lock), 의뢰 연결건은 자동 부여 후 Lock
@@ -639,6 +642,11 @@ export const DesignSheetPage = ({
         {!isTempMode && editingSheetId && (
           <SheetSampleOrderPanel sheet={sheetInput} order={sampleOrder} qcDetails={linkedMainDetails} onOpenProductionOrder={onOpenProductionOrder}
             labdipSummary={labdipSummary} />
+        )}
+
+        {/* 성적서 · FDS — 아이템화된 설계서 (KOTITI 성적서 · 바이어에게 주는 FDS · 전달 기록 — 2026-12-13) */}
+        {!isTempMode && editingSheetId && testBag && (
+          <SheetTestFdsPanel sheet={sheetInput} calc={costData} fabrics={savedFabrics} designSheets={designSheets} yarnLibrary={yarnLibrary} user={user} testBag={testBag} />
         )}
 
         {/* ------------------------------------------- */}

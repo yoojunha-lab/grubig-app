@@ -1,20 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FlaskConical, Upload, Plus, Settings2, Printer, FileText, Trash2, Search, Loader2, FilePen, FileCheck2, FileSpreadsheet, RotateCcw } from 'lucide-react';
 import { TestRequestModal } from '../components/testReport/TestRequestModal';
-import { ReportReviewModal } from '../components/testReport/ReportReviewModal';
-import { FdsEditorModal } from '../components/testReport/FdsEditorModal';
 import { TestSettingsModal } from '../components/testReport/TestSettingsModal';
 import { KotitiRequestPrint } from '../components/testReport/KotitiRequestPrint';
-import { FdsPrintSheet } from '../components/testReport/FdsPrintSheet';
-import { sampleVerdicts } from '../utils/kotitiReport';
+import { useReportFdsActions } from '../components/testReport/useReportFdsActions';
 import {
-  makeBlankTestRecord, recordForUploadedReport, makeBlankReport, makeFdsDoc, fdsIdOf, worstResultsOf,
+  makeBlankTestRecord, worstResultsOf,
   groupRecordsByArticle, resolveTestSettings, articleKey, fabricOfArticle, byRecentRecord,
-  requestLinkColors, resultLinkVerdicts, requestTestCount, makeRetestRecord, retestSourcesForColors, fabricOfRecord,
+  requestLinkColors, requestTestCount, makeRetestRecord, retestSourcesForColors, fabricOfRecord,
 } from '../utils/testReportModel';
+import { fdsIdOf } from '../utils/fdsModel';
+import { printSafeName } from '../hooks/useSheetPrint';
 import { FORM_KOTITI, buyerFormOf, formIdOf, formLabelOf, labOfRecord } from '../utils/buyerForms';
 import { downloadBuyerForm } from '../utils/buyerForms/download';
-import { todayLocalISO, compareArticle } from '../utils/helpers';
+import { compareArticle } from '../utils/helpers';
 import { getTrackStatus } from '../utils/orderModel';
 
 // ============================================================
@@ -24,6 +23,7 @@ import { getTrackStatus } from '../utils/orderModel';
 //  불합격 성적서 줄 [재투입] → 불합격 컬러 · 불합격 항목만으로 새 의뢰 (생산 현황 '재투입')
 //  탭: 결과 대기 · 성적서 받음 · 아이템별 결과(FDS) · 전체
 //  생산 현황 컬러 '시험성적서' 창 [시험 의뢰서 만들기] → 이 화면이 열리면서 그 오더 · 컬러로 의뢰서 창 (pendingRequest)
+//  성적서 올리기 · 성적서 보기 · FDS 창 · FDS 인쇄 · [⚙ FDS 설정]은 설계서 '성적서 · FDS' 칸과 같은 것 (useReportFdsActions — 2026-12-13)
 // ============================================================
 
 const TABS = [
@@ -54,8 +54,8 @@ const RESULT_COLS = [
 ];
 
 export const TestReportPage = ({
-  records = [], fdsDocs = [], orders = [], fabrics = [], yarnLibrary = [], user,
-  testSettings, onSaveTestSettings,
+  records = [], fdsDocs = [], orders = [], fabrics = [], designSheets = [], yarnLibrary = [], user,
+  testSettings, onSaveTestSettings, fdsSettings = null, onSaveFdsSettings = null, buyers = [], calculateCost = null,
   saveRecord, deleteRecord, saveFds, showToast,
   pendingRequest = null, onPendingHandled,
 }) => {
@@ -76,42 +76,22 @@ export const TestReportPage = ({
     if (sources.length) return { rec: makeRetestRecord({ sources, orders, fabrics, yarnLibrary, records, user, colorIds: ids }), isNew: true };
     return { rec: makeBlankTestRecord({ order, colors, fabric, yarnLibrary, records, user }), isNew: true };
   });
-  const [reviewModal, setReviewModal] = useState(null);   // { rec, isNew }
-  const [fdsModal, setFdsModal] = useState(null);         // { doc, isNew, fabric, records }
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [printJob, setPrintJob] = useState(null);         // { kind: 'request' | 'fds', data }
-  const [reading, setReading] = useState(false);
-  const fileRef = useRef(null);
-  const uploadTargetRef = useRef(null);
+  //  성적서 올리기 · 보기 · FDS 창 · 인쇄 — 설계서 '성적서 · FDS' 칸과 같은 훅 (MOQ · MCQ 는 원단 원가 엔진 값)
+  const fx = useReportFdsActions({
+    records, fdsDocs, orders, fabrics, designSheets, yarnLibrary, user, saveRecord, saveFds, showToast,
+    fdsSettings, onSaveFdsSettings, buyers, calcOf: calculateCost,
+  });
+  const { reading, pickPdf, openManualReport, openFds, startPrint, printJob } = fx;
 
   useEffect(() => {
     if (pendingRequest) onPendingHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── 인쇄 (설계서 인쇄와 같은 방식 — body.printing-sheet + afterprint 정리) ──
-  const startPrint = (kind, data) => {
-    setPrintJob({ kind, data });
-    const oldTitle = document.title;
-    let cleaned = false;
-    const cleanup = () => {
-      if (cleaned) return;
-      cleaned = true;
-      document.title = oldTitle;
-      document.body.classList.remove('printing-sheet');
-      window.removeEventListener('afterprint', cleanup);
-      setPrintJob(null);
-    };
-    document.body.classList.add('printing-sheet');
-    window.addEventListener('afterprint', cleanup);
-    setTimeout(() => {
-      const safe = (s) => str(s).replace(/[^a-zA-Z0-9가-힣\s-]/g, '').trim();
-      document.title = kind === 'fds'
-        ? `FDS_${safe(data.articleNo)}`
-        : ['KOTITI의뢰서', safe(data.articleNo), safe(data.orderNo), safe(data.request?.requestDate)].filter(Boolean).join('_');
-      try { window.print(); } finally { setTimeout(cleanup, 60000); }
-    }, 300);
-  };
+  //  KOTITI 의뢰서 인쇄 — 파일 이름 'KOTITI의뢰서_Article_오더_의뢰일'
+  const printRequest = (rec) => startPrint('request', rec,
+    ['KOTITI의뢰서', printSafeName(rec.articleNo), printSafeName(rec.orderNo), printSafeName(rec.request?.requestDate)].filter(Boolean).join('_'));
 
   // ── 목록 ──
   const q = search.trim().toUpperCase();
@@ -144,7 +124,7 @@ export const TestReportPage = ({
   // ── 열기 ──
   const openNewRequest = () => setRequestModal({ rec: makeBlankTestRecord({ yarnLibrary, records, user }), isNew: true });
   const openRecord = (r) => {
-    if (r.status === 'received') setReviewModal({ rec: r, isNew: false });
+    if (r.status === 'received') fx.openReport(r);
     else setRequestModal({ rec: r, isNew: false });
   };
   //  불합격 성적서 → 재투입 의뢰 (불합격 컬러 · 불합격 항목만, 양식은 그 의뢰 양식 그대로)
@@ -157,54 +137,7 @@ export const TestReportPage = ({
       showToast(`양식 엑셀을 만들지 못했어요: ${err?.message || err}`, 'error');
     }
   };
-  //  Article 은 띄어쓰기 · 대소문자 없이 비교 (아이템별 결과 표와 같은 키 — 예전엔 'PW1001A ' 기록이 표엔 보이고 FDS 엔 안 들어갔음)
-  const openFds = (articleNo) => {
-    const art = articleKey(articleNo);
-    const fabric = fabricOfArticle(fabrics, art);
-    const recs = records.filter(r => articleKey(r.articleNo) === art);
-    const saved = fdsDocs.find(d => d.id === fdsIdOf(art));
-    const lastCare = [...fdsDocs].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0]?.care || null;
-    setFdsModal({ doc: saved || makeFdsDoc({ articleNo: art, fabric, yarnLibrary, records: recs, lastCare }), isNew: !saved, fabric, records: recs });
-  };
-
-  // ── 성적서 PDF 올리기 ──
-  const pickPdf = (target = null) => {
-    uploadTargetRef.current = target;
-    if (fileRef.current) { fileRef.current.value = ''; fileRef.current.click(); }
-  };
-  const onPdf = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const target = uploadTargetRef.current;
-    setReading(true);
-    try {
-      const { readKotitiPdf } = await import('../utils/kotitiPdf');
-      const parsed = await readKotitiPdf(file);
-      if (!parsed.ok) {
-        showToast(parsed.scanned ? '글자가 없는 PDF(스캔본)라 자동으로 못 읽어요 — 직접 입력해 주세요.' : 'KOTITI 성적서로 보이지 않아요 — 직접 입력해 주세요.', 'error');
-        openManualReport(target, file.name);
-        return;
-      }
-      const { record, matchedRequest } = recordForUploadedReport({ parsed, fileName: file.name, records, orders, fabrics, user, target });
-      const v = sampleVerdicts(parsed);
-      record.samples = record.samples.map(s => ({ ...s, verdict: v[s.key] || '' }));
-      const secs = record.report.sections.length;
-      showToast(`${record.report.reportNo || '성적서'} 읽었어요 — 결과 ${secs}개${matchedRequest ? ` · ${record.articleNo} 결과 대기 의뢰에 붙였어요` : ''}. 확인하고 저장해 주세요.`, 'success');
-      setReviewModal({ rec: record, isNew: true });
-    } catch (err) {
-      showToast(`PDF를 읽지 못했어요: ${err?.message || err}`, 'error');
-    } finally {
-      setReading(false);
-    }
-  };
-  //  의뢰 없이 직접 넣는 성적서는 의뢰 칸 없음 (예전엔 빈 의뢰가 남아 목록에 오늘 의뢰일 · 빈 의뢰서 인쇄 버튼이 보였음)
-  const openManualReport = (target = null, fileName = '') => {
-    const base = target ? JSON.parse(JSON.stringify(target)) : { ...makeBlankTestRecord({ yarnLibrary, records, user }), request: null };
-    base.report = { ...makeBlankReport(), fileName };
-    base.status = 'received';
-    base.samples = (base.samples || []).map(s => ({ ...s, reportColor: s.colorName, verdict: '' }));
-    setReviewModal({ rec: base, isNew: true });
-  };
+  //  FDS 창 · 성적서 올리기는 useReportFdsActions (Article 은 띄어쓰기 · 대소문자 없이 — 아이템별 결과 표와 같은 키)
 
   // ── 저장 ──
   //  생산 현황에는 새 의뢰 · 새로 고른 컬러만 '발행중' / 새 성적서 · 판정이 바뀐 컬러만 합격 · 불합격 (testReportModel)
@@ -214,25 +147,11 @@ export const TestReportPage = ({
     const saved = await saveRecord(rec, { linkRequest: requestLinkColors(requestModal?.rec, rec, !!requestModal?.isNew) });
     if (saved) {
       setRequestModal(null);
-      if (print && formIdOf(saved) === FORM_KOTITI) startPrint('request', saved);
+      if (print && formIdOf(saved) === FORM_KOTITI) printRequest(saved);
       else if (print && buyerFormOf(formIdOf(saved))) await downloadForm(saved);
     }
     return saved;
   };
-  const onSaveReport = async (rec) => {
-    const saved = await saveRecord(rec, { linkResult: resultLinkVerdicts(reviewModal?.rec, rec, !!reviewModal?.isNew) });
-    if (saved) setReviewModal(null);
-    return saved;
-  };
-  const onSaveFds = async (doc, { print }) => {
-    const saved = await saveFds(doc);
-    if (saved) {
-      setFdsModal(null);
-      if (print) startPrint('fds', saved);
-    }
-    return saved;
-  };
-
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -244,12 +163,13 @@ export const TestReportPage = ({
           </div>
         </div>
         <button onClick={() => setSettingsOpen(true)} className="px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg flex items-center gap-1"><Settings2 className="w-3.5 h-3.5" /> 의뢰자 정보</button>
+        {onSaveFdsSettings && <button onClick={fx.openFdsSettings} title="FDS 주의사항 목록 · LEAD TIME 기본 문구" className="px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg flex items-center gap-1"><Settings2 className="w-3.5 h-3.5" /> FDS 설정</button>}
         <button onClick={() => openManualReport()} className="px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg flex items-center gap-1" title="스캔본 · 다른 시험소 성적서"><FilePen className="w-3.5 h-3.5" /> 성적서 직접 입력</button>
         <button onClick={() => pickPdf(null)} disabled={reading} className="px-3 py-2 text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg flex items-center gap-1 disabled:opacity-50">
           {reading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />} 성적서 PDF 올리기
         </button>
         <button onClick={openNewRequest} className="px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg flex items-center gap-1 shadow"><Plus className="w-3.5 h-3.5" /> 시험 의뢰서</button>
-        <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={onPdf} />
+        {fx.fileInput}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -356,10 +276,10 @@ export const TestReportPage = ({
                         {hasFail && (retestedIds.has(r.id)
                           ? <button onClick={() => { if (window.confirm('이 성적서로 만든 재투입 의뢰가 이미 있어요. 하나 더 만들까요?')) openRetest(r); }} title="재투입 의뢰를 이미 만들었어요" className="px-2 py-1 text-[11px] font-bold text-slate-500 bg-slate-50 border border-slate-200 rounded flex items-center gap-1 hover:bg-slate-100"><RotateCcw className="w-3 h-3" /> 재투입함</button>
                           : <button onClick={() => openRetest(r)} title="불합격 컬러 · 불합격 항목만으로 다시 의뢰" className="px-2 py-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded flex items-center gap-1 hover:bg-red-100"><RotateCcw className="w-3 h-3" /> 재투입</button>)}
-                        {fid === FORM_KOTITI && <button onClick={() => startPrint('request', r)} title="KOTITI 의뢰서 인쇄" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><Printer className="w-4 h-4" /></button>}
+                        {fid === FORM_KOTITI && <button onClick={() => printRequest(r)} title="KOTITI 의뢰서 인쇄" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><Printer className="w-4 h-4" /></button>}
                         {fid && buyerFormOf(fid) && <button onClick={() => downloadForm(r)} title={`${formLabelOf(r)} 양식 엑셀 받기`} className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded"><FileSpreadsheet className="w-4 h-4" /></button>}
                         {r.status !== 'received' && <button onClick={() => pickPdf(r)} disabled={reading} title="이 의뢰의 성적서 PDF 올리기" className="px-2 py-1 text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded flex items-center gap-1 disabled:opacity-50"><Upload className="w-3 h-3" /> 성적서</button>}
-                        {r.status === 'received' && <button onClick={() => setReviewModal({ rec: r, isNew: false })} title="성적서 보기" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><FileCheck2 className="w-4 h-4" /></button>}
+                        {r.status === 'received' && <button onClick={() => fx.openReport(r)} title="성적서 보기" className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded"><FileCheck2 className="w-4 h-4" /></button>}
                         {r.articleNo && <button onClick={() => openFds(r.articleNo)} title="이 아이템 FDS" className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded"><FileText className="w-4 h-4" /></button>}
                         <button onClick={() => deleteRecord(r)} title="삭제" className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>
                       </div>
@@ -376,19 +296,11 @@ export const TestReportPage = ({
         <TestRequestModal key={requestModal.rec.id} initial={requestModal.rec} isNew={requestModal.isNew} orders={orders} fabrics={fabrics} yarnLibrary={yarnLibrary} records={records} settings={settings}
           onSave={onSaveRequest} onClose={() => setRequestModal(null)} />
       )}
-      {reviewModal && (
-        <ReportReviewModal key={`${reviewModal.rec.id}_${reviewModal.rec.report?.readAt || ''}`} initial={reviewModal.rec} isNew={reviewModal.isNew} orders={orders}
-          onSave={onSaveReport} onClose={() => setReviewModal(null)} />
-      )}
-      {fdsModal && (
-        <FdsEditorModal key={fdsModal.doc.id} initial={fdsModal.doc} isNew={fdsModal.isNew} fabric={fdsModal.fabric} yarnLibrary={yarnLibrary} records={fdsModal.records}
-          onSave={onSaveFds} onClose={() => setFdsModal(null)} />
-      )}
+      {fx.modals}
       {settingsOpen && (
         <TestSettingsModal initial={settings} onSave={onSaveTestSettings} onClose={() => setSettingsOpen(false)} />
       )}
       {printJob?.kind === 'request' && <KotitiRequestPrint record={printJob.data} settings={settings} />}
-      {printJob?.kind === 'fds' && <FdsPrintSheet doc={{ ...printJob.data, updatedAt: printJob.data.updatedAt || todayLocalISO() }} />}
     </div>
   );
 };

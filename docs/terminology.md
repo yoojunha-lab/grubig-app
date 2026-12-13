@@ -457,11 +457,17 @@
 | **의뢰자 정보** | 의뢰서 신청자 · 세금계산서 칸 (회사 공통) | `settings/general.testRequestSettings` |
 | **시료 A~E** | 한 의뢰서에 넣는 컬러 (KOTITI 양식 '시료 부착' 5칸) | `samples[].key` |
 | **결과 대기 · 성적서 받음** | 의뢰만 한 기록 / 성적서를 올린 기록 | `status: 'requested' \| 'received'` |
-| **성적서 PDF 올리기** | KOTITI PDF 글자를 읽어 결과를 채움 — 확인 · 고치기 창에서 저장 (PDF 파일은 저장 안 함 — 구글 드라이브) | `utils/kotitiReport`, `ReportReviewModal` |
+| **성적서 PDF 올리기** | KOTITI PDF 글자를 읽어 결과를 채움 — 확인 · 고치기 창에서 저장 (PDF 파일은 아직 저장 안 함 — 구글 드라이브. Firebase Storage 켜면 저장 예정) | `utils/kotitiReport`, `ReportReviewModal` |
 | **성적서 직접 입력** | 스캔본 · 다른 시험소 성적서 | 같은 창, 빈 성적서 |
 | **아이템별 결과** | Article마다 항목별 가장 낮은 등급 (±%는 0에서 가장 먼 값) | `worstResultsOf` |
-| **FDS** | 그루빅 DATASHEET 'PRODUCT INFORMATION' (GENERAL · TECHNICAL DATA · CARE) — Article마다 하나 | Firestore `fabricDataSheets`, `FdsEditorModal` · `FdsPrintSheet` |
+| **FDS** | 그루빅 DATASHEET 'PRODUCT INFORMATION' (GENERAL · ORDER INFORMATION · TECHNICAL DATA · CARE · CAUTIONS) — Article마다 하나. 바이어에게 주는 종이라 원가 · 판매가 · 편직처 · 염색소는 칸이 없음 | Firestore `fabricDataSheets`, `utils/fdsModel` · `FdsEditorModal` · `FdsPrintSheet` |
 | **컬러 그룹** | FDS TECHNICAL DATA 머리의 MEDIUM COLORS · LIGHT · DARK … | `fds.colorGroup` |
+| **성적서 · FDS** (설계서 칸) | 아이템화된 설계서 위쪽 칸 — 이 Article 성적서 · FDS · 바이어 전달 기록 (2026-12-13). 시험성적서 화면과 같은 기록 | `design-sheet/SheetTestFdsPanel`, `useReportFdsActions` |
+| **ARTICLE SPEC** | FDS 1. GENERAL — 설계서 · 원단 값을 따라옴. 다르면 **'다름'** + **[맞추기]** (게이지는 [넣기]로만) | `fdsSourceOf` · `fdsDiffs` |
+| **ORDER INFORMATION** | FDS 2. — MOQ · MCQ(원가 엔진 값 = 견적서와 같음) · SMALL LOT(서차지 한 줄) · LEAD TIME | `fds.order` |
+| **주의사항 (CAUTIONS)** | FDS 5. — [⚙ FDS 설정] 목록에서 체크 · 섬유 · 시험 결과로 **'추천'** | `fds.cautions`, `settings/general.fdsSettings` |
+| **재투입 반영** | 재투입으로 다시 시험한 컬러의 예전 불합격 값을 FDS 결과에서 뺌 (아이템별 결과 표는 그대로) | `retestSkipsOf` |
+| **바이어 전달 기록 · 보낸 뒤 바뀜** | FDS를 바이어에게 보낸 날 · 바이어 · 메모 + 그때 내용(다시 인쇄 가능). 그 뒤 FDS를 고치면 '보낸 뒤 바뀜' | `fds.sends[].snapshot`, `fdsChangedSince` |
 | **투입 양식** | 의뢰서 창 맨 위 — KOTITI 기본 양식 · 등록된 바이어 양식(코오롱스포츠) · 기타 바이어 양식 (2026-11-30) | `request.form`, `utils/buyerForms` |
 | **바이어 양식** | 바이어가 준 시험 의뢰서 양식 — 등록된 것은 **양식 그대로 엑셀로 받기**, 안 된 것은 '기타 바이어 양식'(기록만). 새 양식은 Claude와 하나씩 넣음 | `request.buyerForm`, `BuyerFormSections` |
 | **모든 줄** | 바이어 양식 시료 줄에서 한 번 적으면 모든 시료에 들어가는 칸 (줄마다 다르면 그 줄에) | `buyerForm.common` · `samples[].formRow` |
@@ -655,4 +661,6 @@
 - **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).
   원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).
   값은 원가 엔진 `calc.tier1k`·`tier2k`·`tier3k`·`tier5k` (= 견적서 `calc.smallLot.tiers` 같은 값). 그보다 적은 수량은 서차지 (`surchargeModel`) — 2026-12-13 (`docs/costing-model.md` §5-E 6차)
+- **성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄는 `components/testReport/useReportFdsActions` 한 곳** — 생산 ▾ 시험성적서 화면 · 설계서 '성적서 · FDS' 칸이 같이 씀 (2026-12-13). A4 종이 인쇄(body.printing-sheet)는 `hooks/useSheetPrint`.
+  FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

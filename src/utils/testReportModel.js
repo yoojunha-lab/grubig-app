@@ -1,6 +1,6 @@
 import { addColorTrackEvent, applyColorTracks, getTrackStatus } from './orderModel';
 import { fabricFiberBlend } from './fiberContent';
-import { calculateGYd, todayLocalISO } from './helpers';
+import { todayLocalISO } from './helpers';
 import {
   FORM_KOTITI, FORM_OTHER, buyerFormOf, formIdOf, defaultFormOfBuyer, makeBuyerFormData, lastRequestOfForm, buyerFormTestCount,
 } from './buyerForms';
@@ -580,7 +580,7 @@ const signedNumber = (v) => {
 
 // 결과 줄 구분 → FDS 'Detail' 이름 (같은 종류끼리 묶어 가장 나쁜 값)
 //  웨일 · 코스(국문 스낵성 · 수축률)와 길이 · 폭(영문 Lengthwise · Widthwise)은 항목마다 맞춤 (TEST_CATALOG alias)
-//  세액판정(세탁견뢰도 세탁액 오염)은 FDS 에 안 넣음 (FDS_SKIP_DETAILS)
+//  세액판정(세탁견뢰도 세탁액 오염)은 FDS 에 안 넣음 (fdsModel FDS_SKIP_DETAILS)
 const DETAIL_KINDS = [
   ['shade', 'Shade change', /^(변퇴색|COLOU?RCHANGE|표준청색염포|BLUEWOOL)/],
   ['liquor', '세액판정', /^세액판정/],
@@ -595,7 +595,6 @@ const DETAIL_KINDS = [
   ['width', 'Width', /^WIDTH/],
 ];
 const KIND_LABEL = Object.fromEntries(DETAIL_KINDS.map(([k, l]) => [k, l]));
-const FDS_SKIP_DETAILS = new Set(['liquor']);
 const detailKindOf = (label, cat = null) => {
   const k = squash(label).toUpperCase().replace(/\)/g, '');
   const hit = DETAIL_KINDS.find(([, , re]) => re.test(k));
@@ -609,8 +608,10 @@ const detailKindOf = (label, cat = null) => {
  *  · 등급(4-5 · 3-4 …) = 가장 낮은 등급 · ±% (수축률 · 사행도) = 0에서 가장 먼 값 · 그 밖(검출안됨 · 443 …) = 가장 최근 성적서 값
  *  · 세탁견뢰도처럼 줄이 여러 개면 종류별(변퇴색 · 오염 · 건 · 습 · 웨일 · 코스)로 묶음 (오염은 섬유 종류와 상관없이 가장 낮은 값)
  *  반환 [{ key, ko, en, fds, method(가장 최근), unit, details: [{ key, label, value }], reports: 몇 장, verdict('fail' 이 한 번이라도 있으면 fail) }]
+ *  opts.skip: 빼는 값 — Map(기록 id → Map(항목 key → Set(시료 'A' …))) — FDS 가 '재투입으로 다시 합격한 컬러'의 예전 불합격 값을 뺄 때
+ *    (utils/fdsModel.retestSkipsOf — 2026-12-13). 시료 칸이 하나뿐인 결과('result')는 그 항목에 뺄 시료가 있으면 뺌
  */
-export const worstResultsOf = (records) => {
+export const worstResultsOf = (records, { skip = null } = {}) => {
   const recs = [...(records || [])].filter(r => r.status === 'received' && r.report)
     .sort((a, b) => str(b.report.issuedDate || b.updatedAt).localeCompare(str(a.report.issuedDate || a.updatedAt)));
   const byKey = new Map();
@@ -618,6 +619,8 @@ export const worstResultsOf = (records) => {
     (rec.report.sections || []).forEach(sc => {
       const cat = catalogOf(sc.name);
       const key = cat?.key || `x_${squash(sc.name)}`;
+      const skipSamples = skip?.get(rec.id)?.get(key) || null;
+      const keep = (sampleKey) => !skipSamples || !(skipSamples.has(sampleKey) || (sampleKey === 'result' && skipSamples.size > 0));
       if (!byKey.has(key)) {
         byKey.set(key, { key, ko: cat?.ko || prettyText(sc.name), en: cat?.en || prettyText(sc.name).toUpperCase(), fds: !!cat?.fds,
           method: prettyText(sc.method), unit: sc.unit, details: new Map(), reports: 0, verdict: '' });
@@ -625,11 +628,13 @@ export const worstResultsOf = (records) => {
       const ent = byKey.get(key);
       ent.reports += 1;
       const sum = (rec.report.summary || []).find(s => squash(s.name).replace(/\(.*?\)/g, '') === squash(sc.name).replace(/\(.*?\)/g, ''));
-      if (sum?.verdict === 'fail') ent.verdict = 'fail';
+      // 뺀 불합격 값의 판정은 안 셈 (재투입 성적서가 그 항목 판정을 새로 가짐)
+      if (sum?.verdict === 'fail' && !skipSamples) ent.verdict = 'fail';
       else if (sum?.verdict === 'pass' && !ent.verdict) ent.verdict = 'pass';
       (sc.rows || []).forEach(row => {
         const kind = detailKindOf(row.label, cat);
-        Object.values(row.values || {}).forEach(v => {
+        Object.entries(row.values || {}).forEach(([sampleKey, v]) => {
+          if (!keep(sampleKey)) return;
           const cur = ent.details.get(kind.key);
           //  단위가 % 면 늘 ±값 (사행도 '2.6' 도 +2.6), 아니면 등급 · 숫자
           const pctUnit = sc.unit === '%';
@@ -656,60 +661,7 @@ export const worstResultsOf = (records) => {
   }));
 };
 
-// ============================================================
-// FDS (그루빅 DATASHEET — 'PRODUCT INFORMATION')
-// ============================================================
-export const DEFAULT_FDS_CARE = ['MACHINE WASH COLD', 'DO NOT BLEACH', 'IRON ON LOW TEMPERATURE', 'DRY FLAT'];
-export const FDS_COLOR_GROUPS = ['MEDIUM COLORS', 'LIGHT COLORS', 'DARK COLORS', 'ALL COLORS'];
-
-/** FDS 문서 id — Article 마다 하나 */
-export const fdsIdOf = (articleNo) => `fds_${articleKey(articleNo).replace(/[^A-Z0-9-]/g, '') || 'NOART'}`;
-
-/** FDS 일반 스펙 기본값 — 원단(아이템) · 원사 라이브러리 */
-export const fdsGeneralOf = (fabric, yarnLibrary) => {
-  const cut = Number(fabric?.widthCut) || 0;
-  const full = Number(fabric?.widthFull) || 0;
-  const gsm = Number(fabric?.gsm) || 0;
-  const gyd = Number(fabric?.costGYd) || (gsm && full ? calculateGYd(gsm, full) : 0);
-  return {
-    fiberContent: compositionOf(fabric, yarnLibrary),
-    description: str(fabric?.itemName),
-    width: cut && full ? `${cut}/${full}"` : cut ? `Minimum Cuttable ${cut} inch` : '',
-    weight: gsm ? `${gsm} g/m²${gyd ? ` (${gyd} g/yd)` : ''}` : '',
-    certifications: '',
-    origin: 'KOREA',
-    minQty: '1,000YD Total / 400 yd per colour',
-  };
-};
-
-/** 성적서 결과 → FDS 'TECHNICAL DATA' 줄 (FDS 에 넣는 항목만, FDS 순서대로) */
-export const fdsRowsFromResults = (results) => {
-  const order = TEST_CATALOG.filter(t => t.fds).map(t => t.key);
-  return (results || [])
-    .filter(r => order.includes(r.key))
-    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
-    .map(r => ({
-      id: uid('fr'),
-      key: r.key,
-      method: `${r.en}${r.method ? `\n(${r.method})` : ''}`,
-      detail: r.details.filter(d => !FDS_SKIP_DETAILS.has(d.key)).map(d => d.label).filter(Boolean).join(' / ') || (r.unit === '%' ? '%' : ''),
-      result: r.details.filter(d => !FDS_SKIP_DETAILS.has(d.key)).map(d => d.value).filter(Boolean).join(' / '),
-      remark: '',
-    }));
-};
-
-/** 새 FDS (Article · 원단 · 성적서 결과 · 앞서 저장한 FDS 의 케어 문구) */
-export const makeFdsDoc = ({ articleNo, fabric = null, yarnLibrary = [], records = [], lastCare = null }) => ({
-  id: fdsIdOf(articleNo),
-  articleNo: articleKey(articleNo),
-  fabricId: fabric?.id || null,
-  general: fdsGeneralOf(fabric, yarnLibrary),
-  colorGroup: 'MEDIUM COLORS',
-  rows: fdsRowsFromResults(worstResultsOf(records)),
-  care: (lastCare && lastCare.length ? lastCare : DEFAULT_FDS_CARE).map(String),
-  note: 'The following data is for general reference only.\nExact specifications to be confirmed at time of order.',
-  updatedAt: '',
-});
+// FDS (그루빅 DATASHEET) 계산은 utils/fdsModel.js 로 옮김 (2026-12-13 — 설계서 '성적서 · FDS' 칸 · 주의사항 · MOQ/MCQ)
 
 /** 기록 목록 → Article 별로 묶음 [{ articleNo, records, latest }] (아이템별 결과 · FDS) */
 export const groupRecordsByArticle = (records) => {
