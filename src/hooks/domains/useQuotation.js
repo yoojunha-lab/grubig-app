@@ -38,17 +38,20 @@ import { smallLotOf, smallLotExact, priceTierForQty } from '../../utils/surcharg
 //    (getQuoteTiers / getQuoteTierKeys)으로. [현재 원가로 다시 계산]·시장 구분 전환·복제(다시 계산) 때만
 //    upgradeQuoteTiers로 700YD로 바꾼 뒤 다시 계산 (800YD의 이익율·정액·견적서 표시는 700YD로 옮김)
 //  · [소량 견적 방식 — 2026-12-13, docs/costing-model.md §5-E] quote.priceModel 'moq': 기준 견적 단가 = 기본(1,000YD 원가)·2,000·
-//    3,000·5,000YD (시험성적서 뺌 — excludeOf), 품목에 원단 MOQ·MCQ와 서차지 원가(item.smallLot) 저장. 새 수출 견적의 기본 —
-//    시장 구분을 수출로 바꾸면 소량 견적 방식, 내수로 바꾸면 구간 방식 (withPriceModel). 수출 견적은 [견적 방식]으로 바꿀 수 있음
+//    3,000·5,000YD (시험성적서 뺌 — excludeOf), 품목에 원단 MOQ·MCQ와 서차지 원가(item.smallLot) 저장. 새 견적의 기본 —
+//    내수·수출 같은 방식 (대표님 "수출이랑 내수 동일한 시스템" 2026-12-13): 시장 구분을 바꿔도 방식은 그대로,
+//    [견적 방식]으로 구간 방식(예전 6구간)과 바꿀 수 있음 (withPriceModel)
 //  · [소량 견적 — 2026-12-13] 별도 견적 줄의 한 종류 (row.smallOrder = { colorQtys 컬러별 수량 }) — 소량 견적 방식 견적에서만.
 //    컬러마다 단가 = 단가 구간 판가 + MOQ 서차지 + MCQ 서차지 (정확한 수량 — surchargeModel.smallLotExact). [소량 견적] 창에서 넣고 고침
 //    (previewSmallLotRow·handleSaveSmallLotRow·handleReleaseSmallLotRow). 구간 방식으로 바꾸면 수량·컬러수 그대로 일반 줄이 됨
-//    (handlePriceModelChange). [현재 원가로 다시 계산]은 방식 그대로, 복제(다시 계산)할 때 수출 구간 방식 견적은 소량 견적 방식으로
+//    (handlePriceModelChange). [현재 원가로 다시 계산]은 방식 그대로, 복제(다시 계산)할 때 구간 방식 견적은 소량 견적 방식으로 (내수·수출)
 //    · 거래 구분 quote.salesChannel 'brand'(기본)/'wholesale'(도매상 — YD당 정액 없음) · quote.showSurchargeTable (기본 끔)
 
 // 빈 견적서 초기 상태 (신규 작성 / "새 견적서" 초기화 공용 팩토리)
 // validityOption 기본값 '2weeks' = 작성일로부터 2주
-const makeBlankQuote = () => ({
+//  [2026-12-13] 새 견적은 내수·수출 모두 소량 견적 방식 — 구간 방식 빈 견적에 withPriceModel로 2,000YD 기본값·표시 구간을 채움
+const makeBlankQuote = () => withPriceModel(makeBlankTiersQuote(), PRICE_MODEL_MOQ);
+const makeBlankTiersQuote = () => ({
   buyerName: '', attention: '', marketType: 'domestic',
   currency: 'KRW', date: todayLocalISO(),
   // 구간별 매출이익율·YD당 정액 기본값 (대표님 지정 2026-10-05, 2026-10-21 800YD → 700YD 같은 값)
@@ -59,7 +62,7 @@ const makeBlankQuote = () => ({
   excludeVisual: false, excludeChem: false,   // 기준 견적 전체: 외관검사·시험성적서(이화학) 제외
   customExcludeVisual: false, customExcludeChem: false, // 별도 견적 전체: 외관검사·시험성적서(이화학) 제외
   priceUnit: 'YD',                            // 바이어 견적서 단위 'YD' / 'M' (2026-11-16 — M는 PDF·엑셀만 M로 환산, quoteModel 6절)
-  priceModel: PRICE_MODEL_TIERS,              // 견적 방식 (2026-12-13) — 내수 = 구간 방식, 수출로 바꾸면 소량 견적 방식 'moq'
+  priceModel: PRICE_MODEL_TIERS,              // 견적 방식 (2026-12-13) — makeBlankQuote가 소량 견적 방식 'moq'로 바꿈 (내수·수출 같음)
   salesChannel: SALES_CHANNEL_BRAND,          // 거래 구분 — 브랜드 직거래(YD당 정액 더함) / 도매상(정액 없음)
   showSurchargeTable: false,                  // 소량 견적 방식: 바이어 견적서에 MOQ·MCQ 서차지 표 넣기 (기본 끔 — 끄면 '요청 시' 한 줄)
   remarks: '', items: [], customItems: [], validityOption: '2weeks'
@@ -80,8 +83,7 @@ const tierUpgradeDone = (tierUpgrade) => (tierUpgrade ? ` 예전 구간을 바�
 // 원단이 삭제된 기준 견적 품목은 다시 계산할 수 없어 새 구간(700YD) 단가가 없음 → 그 칸 '—' (itemsMissing: 그런 기준 견적 품목 수)
 const tierUpgradeMissing = (tierUpgrade, itemsMissing) => (tierUpgrade && itemsMissing > 0 ? '기준 견적 품목은 새 구간 단가가 없어 \'—\'' : '');
 
-// [소량 견적 방식 — 2026-12-13] 시장마다 기본 견적 방식 (수출 = 소량 견적 방식, 내수 = 구간 방식) · 바꿀 때 안내 말
-const modelForMarket = (marketType) => (marketType === 'export' ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS);
+// [소량 견적 방식 — 2026-12-13] 견적 방식 이름 · 바꿀 때 안내 말 (내수·수출 같은 방식 — 시장을 바꿔도 방식은 그대로)
 const PRICE_MODEL_LABEL = { [PRICE_MODEL_MOQ]: '소량 견적 방식(MOQ·MCQ 서차지)', [PRICE_MODEL_TIERS]: '구간 방식(300~5,000YD 6구간)' };
 const priceModelAsk = (model) => (model === PRICE_MODEL_MOQ
   ? '소량 견적 방식으로 바꿔요 — 단가는 기본(MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지, 시험성적서는 컬러당 따로'
@@ -335,14 +337,11 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const convRate = toUsd ? rate : oldRate;
     const tierUpgrade = describeTierUpgrade(quoteInput);
     const rateChanges = describeCustomRateChanges(quoteInput);   // 구간이 바뀌어 이익율이 달라지는 별도 견적 줄 (이익율 빈칸)
-    // [2026-12-13] 수출 = 소량 견적 방식, 내수 = 구간 방식 (시장마다 기본 방식으로 바꿈)
-    const nextModel = modelForMarket(value);
-    const modelChange = quotePriceModel(quoteInput) !== nextModel;
+    // [2026-12-13] 내수·수출 같은 방식 — 시장을 바꿔도 견적 방식은 그대로 (소량 견적 줄도 바꾼 시장으로 다시 계산)
+    const nextModel = quotePriceModel(quoteInput);
     if ((hasItems || hasAdd) && !window.confirm(
       `시장 구분을 ${toUsd ? '수출($)' : '내수(₩)'}로 바꿉니다.\n\n` +
       (hasItems ? `· 기준 견적·별도 견적 단가를 현재 원가로 다시 계산해요\n   적용 환율: ₩${num(oldRate)} → ₩${num(rate)} (지금 ${rateLabel(value)})\n` : '') +
-      (modelChange && items.length > 0 ? `· 기준 견적을 ${priceModelAsk(nextModel)}\n` : '') +
-      (modelChange ? smallRowsAsk(rows, nextModel) : '') +
       (tierUpgrade ? `· ${tierUpgradeAsk(tierUpgrade)}\n` : '') +
       (rateChanges ? `· ${rateChanges}\n` : '') +
       (hasAdd ? `· 예전 수출 견적의 YD당 정액($)을 이 견적의 환율 ₩${num(convRate)}로 원화로 바꿔요\n` : '') +
@@ -368,19 +367,15 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const missing = rebuilt.missing + rebuiltRows.missing;
     const noNewTier = tierUpgradeMissing(tierUpgrade, rebuilt.missing);
     if (missing > 0) showToast(`${missingLabel([...(src.items || []), ...rows])}는 원가를 다시 계산하지 못해 환율로만 환산했어요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(tierUpgrade)}`, 'error');
-    else if (tierUpgrade || modelChange) showToast(`시장 구분을 바꿨어요.${modelChange ? ` 견적 방식: ${PRICE_MODEL_LABEL[nextModel]}` : ''}${tierUpgradeDone(tierUpgrade)}`, 'success');
+    else if (tierUpgrade) showToast(`시장 구분을 바꿨어요.${tierUpgradeDone(tierUpgrade)}`, 'success');
   };
 
-  // [견적 방식] (2026-12-13) — 수출 견적만: 소량 견적 방식(MOQ·MCQ 서차지) ↔ 구간 방식(6구간)
+  // [견적 방식] (2026-12-13) — 내수·수출 모두: 소량 견적 방식(MOQ·MCQ 서차지) ↔ 구간 방식(6구간)
   //  기준 견적 단가가 달라지므로(구간·시험성적서·원단 MOQ·MCQ) 기준·별도 견적을 지금 원가로 다시 계산 — 견적 환율은 그대로
   //  이익율·정액은 그대로 두고 새 구간(2,000YD 등)만 기본값, 견적서 표시는 그 방식 기본
   const handlePriceModelChange = (model) => {
     const target = model === PRICE_MODEL_MOQ ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS;
     if (quotePriceModel(quoteInput) === target) return;
-    if (target === PRICE_MODEL_MOQ && quoteMarket(quoteInput) !== 'export') {
-      showToast('소량 견적 방식은 지금 수출 견적만 써요. (내수는 구간 방식)', 'error');
-      return;
-    }
     const items = quoteInput.items || [];
     const rows = quoteInput.customItems || [];
     if (items.length > 0 && !isNewMarginModel(quoteInput)) {
@@ -1021,8 +1016,8 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       const market = quoteMarket(duplicatedQuote);
       const rate = currentRateFor(market);
       const oldRate = Number(duplicatedQuote.exchangeRate) || null;
-      // [2026-12-13] 다시 계산하면 수출 구간 방식 견적은 소량 견적 방식으로 (내수는 그 견적 방식 그대로)
-      const model = market === 'export' ? PRICE_MODEL_MOQ : quotePriceModel(duplicatedQuote);
+      // [2026-12-13] 다시 계산하면 구간 방식 견적은 소량 견적 방식으로 (내수·수출 같음)
+      const model = PRICE_MODEL_MOQ;
       const toMoq = model !== quotePriceModel(duplicatedQuote) && (duplicatedQuote.items || []).length > 0;
       if (window.confirm(
         `복제한 견적의 단가를 지금 원가로 다시 계산할까요?\n\n` +

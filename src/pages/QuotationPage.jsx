@@ -39,7 +39,7 @@ import {
 //    M면 판가 아래에 바이어 견적서에 나갈 M 단가('→ ₩14,500/M') (quoteModel 6절)
 //    별도 견적은 수량 칸을 M로 넣고 YD로 바꿔 계산 (2026-11-16 2차 — 1,000M → 1,094YD, 칸 아래 '= 1,094YD로 계산'),
 //    컬러당 수량·MCQ·총액도 M로. 러닝 생지 컬러별 수량도 창에서 M로 (RunningGreigeModal)
-//  · 소량 견적 방식 (2026-12-13 — docs/costing-model.md §5-E): 수출 견적 기본. 단가 = 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD,
+//  · 소량 견적 방식 (2026-12-13 — docs/costing-model.md §5-E): 새 견적 기본 (내수·수출 같음). 단가 = 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD,
 //    품목마다 원단 MOQ·MCQ 칸과 서차지 줄(내부 화면에는 늘), [서차지 표 넣기]를 켜면 바이어 견적서에도 서차지 표.
 //    시험성적서는 단가에서 빼고 컬러당 금액 한 줄. [거래 구분] 도매상은 YD당 정액 없음 (두 방식 모두)
 // ============================================================
@@ -55,7 +55,7 @@ export const QuotationPage = ({
   handleNewQuote,
   handleQuoteSettingChange,
   handleRecalcQuote,
-  handlePriceModelChange, // 견적 방식 — 소량 견적 방식 ↔ 구간 방식 (수출 견적만, useQuotation)
+  handlePriceModelChange, // 견적 방식 — 소량 견적 방식 ↔ 구간 방식 (내수·수출, useQuotation)
   handleQuoteMarginChange,
   handleBulkMarginRateChange,
   handleQuoteItemMarginChange,
@@ -248,8 +248,8 @@ export const QuotationPage = ({
               })}
             </div>
           </div>
-          {market === 'export' && handlePriceModelChange && (
-            <div className="sm:col-span-1 lg:col-span-3" title="소량 견적 방식: 단가는 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지 — 수출 견적 기본. 구간 방식: 300~5,000YD 6구간 단가 (예전 수출 견적)">
+          {handlePriceModelChange && (
+            <div className="sm:col-span-1 lg:col-span-3" title="소량 견적 방식: 단가는 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지 — 새 견적 기본 (내수·수출 같음). 구간 방식: 300~5,000YD 6구간 단가 (예전 견적)">
               <label className="block text-xs font-bold text-slate-500 mb-1">견적 방식</label>
               <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
                 {[{ key: PRICE_MODEL_MOQ, label: '소량 견적 (MOQ·MCQ 서차지)' }, { key: PRICE_MODEL_TIERS, label: '구간 (300~5,000YD 6구간)' }].map(m => {

@@ -13,9 +13,10 @@
 //   · 견적서에 나갈 구간 = '가견적서 표시' 체크 (quoteShownTiers, 기본 500·700·1,000·3,000YD) · 유효기간 (quoteValidityOption, 기본 2주)
 //   · 견적 이력에는 남기지 않음 (PDF·엑셀만) — 견적 모양은 내보낼 때마다 지금 원가로 새로 만듦
 // ■ 소량 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E, 견적서와 같은 구조):
-//   · 수출 가설계서 = 소량 견적 방식 — 단가 = 기본(1,000YD 원가 · MOQ~1,999YD)·2,000·3,000·5,000YD, 시험성적서는 단가에서 빼고 컬러당 따로,
-//     원단 MOQ·MCQ와 서차지(품목 smallLot) — 가견적서에 MOQ 칸 · [서차지 표 넣기](quoteShowSurcharge, 기본 끔)
-//     표시 구간은 따로 저장 (quoteShownTiersMoq — 기본 넷 다). 내수 가설계서는 지금처럼 6구간
+//   · 가설계서 = 소량 견적 방식 (내수·수출 같음 — 대표님 "수출이랑 내수 동일한 시스템" 2026-12-13) — 단가 = 기본(1,000YD 원가 ·
+//     MOQ~1,999YD)·2,000·3,000·5,000YD, 시험성적서는 단가에서 빼고 컬러당 따로, 원단 MOQ·MCQ와 서차지(품목 smallLot) —
+//     가견적서에 MOQ 칸 · [서차지 표 넣기](quoteShowSurcharge, 기본 끔). 표시 구간은 quoteShownTiersMoq (기본 넷 다)
+//     (처음엔 수출만 — 같은 날 내수도. 예전 6구간 표시 칸 quoteShownTiers는 문서에 남지만 안 씀)
 //   · 거래 구분 [브랜드 직거래 | 도매상] (quoteSalesChannel — 도매상은 YD당 정액 없음) — 두 방식 모두
 
 import { rateForMarket, todayLocalISO, safeFilePart } from './helpers';
@@ -41,8 +42,8 @@ export const tempMarket = (sheet) => (sheet?.marketType === 'export' ? 'export' 
 /** 가설계서 통화 — 수출 'USD' / 내수 'KRW' */
 export const tempCurrency = (sheet) => (tempMarket(sheet) === 'export' ? 'USD' : 'KRW');
 
-/** 가설계서 견적 방식 — 수출 = 소량 견적 방식 'moq' / 내수 = 구간 방식 'tiers' (견적서 새 견적 기본과 같음) */
-export const tempPriceModel = (sheet) => (tempMarket(sheet) === 'export' ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS);
+/** 가설계서 견적 방식 — 늘 소량 견적 방식 'moq' (내수·수출 같음 — 견적서 새 견적 기본과 같음). 부르는 쪽은 가설계서를 넘김 (나중에 방식을 고르게 할 때) */
+export const tempPriceModel = () => PRICE_MODEL_MOQ;
 
 /** 가설계서 판매가 표의 구간 — 소량 견적 방식이면 기본·2,000·3,000·5,000YD, 아니면 6구간 */
 export const tempTiers = (sheet) => (tempPriceModel(sheet) === PRICE_MODEL_MOQ ? MOQ_QUOTE_TIERS : QUOTE_TIERS);

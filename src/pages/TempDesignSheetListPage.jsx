@@ -3,7 +3,7 @@ import { Search, Plus, Edit2, Trash2, FlaskConical, User, FileText, X, ArrowRigh
 import { num } from '../utils/helpers';
 import { buildTempQuote, tempSellPrice, tempQuoteFileName, validateTempSheetForQuote, tempExclude, tempPriceModel, tempSalesChannel } from '../utils/tempQuoteModel';
 import { PRICE_MODEL_MOQ, SALES_CHANNEL_WHOLESALE } from '../constants/quote';
-import { MoqQuoteBadge, WholesaleBadge } from '../components/quote/QuoteParts';
+import { WholesaleBadge } from '../components/quote/QuoteParts';
 import { toEditableTempInput } from '../hooks/domains/useTempDesignSheet';
 import { DESIGN_STAGES, STAGE_COLORS } from '../constants/common';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
@@ -15,14 +15,13 @@ import { promotedSheetsOfTemp, sheetShortLabel } from '../utils/devFlowModel';
 const STAGE_LABEL = Object.fromEntries(DESIGN_STAGES.map(s => [s.key, s.label]));
 
 // 시장 · 외관검사/시험성적서 제외 표시 (2026-11-24 — 가설계서마다 저장)
-//  [2026-12-13] 수출 가설계서 = 소량 견적 방식 'MOQ' 표시 (시험성적서는 늘 단가에서 빼서 '성적서 제외'는 안 붙임) · 도매상 '도매'
+//  [2026-12-13] 가설계서는 모두 소량 견적 방식 (내수·수출 같음 — 'MOQ' 표시는 안 붙임 · 시험성적서는 늘 단가에서 빼서 '성적서 제외'도 안 붙임) · 도매상 '도매'
 const QuoteCondChips = ({ sheet, market }) => {
   const { excludeVisual, excludeChem } = tempExclude(sheet);
   const moq = tempPriceModel(sheet) === PRICE_MODEL_MOQ;
   return (
     <>
       {market === 'export' && <span className="ml-1.5 text-[9px] font-bold text-white bg-emerald-600 rounded px-1 whitespace-nowrap" title="수출 가설계서 — 관세 제외 · 수출 환율로 $">수출 $</span>}
-      {moq && <span className="ml-1"><MoqQuoteBadge /></span>}
       {tempSalesChannel(sheet) === SALES_CHANNEL_WHOLESALE && <span className="ml-1"><WholesaleBadge /></span>}
       {excludeVisual && <span className="ml-1 text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1 whitespace-nowrap" title="외관검사 비용을 뺀 판매가">외관검사 제외</span>}
       {excludeChem && !moq && <span className="ml-1 text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded px-1 whitespace-nowrap" title="시험성적서(이화학) 비용을 뺀 판매가">성적서 제외</span>}
