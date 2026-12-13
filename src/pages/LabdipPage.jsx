@@ -60,7 +60,7 @@ const ColorChips = ({ ld, tab, max = 99 }) => {
 const TimingCell = ({ it, tab, today }) => {
   const t = it.timing;
   if (tab === 'active') {
-    if (!t.factoryDue && !t.buyerDue) return <span className="text-slate-300">—</span>;
+    if (!t.factoryDue && !t.buyerDue) return <span className="text-slate-400">—</span>;
     return (
       <div className="space-y-0.5">
         <DueLine label="공장" date={t.factoryDue} badge={dueBadge(t.factoryDue, today)} />
@@ -69,7 +69,7 @@ const TimingCell = ({ it, tab, today }) => {
     );
   }
   if (tab === 'waiting') {
-    if (!t.waitingSince) return <span className="text-slate-300">—</span>;
+    if (!t.waitingSince) return <span className="text-slate-400">—</span>;
     const late = (t.waitingDays ?? 0) >= WAITING_WARN_DAYS;
     return (
       <div className="text-[11px] whitespace-nowrap">
@@ -80,12 +80,12 @@ const TimingCell = ({ it, tab, today }) => {
   }
   if (it.ld.legacyDone) return <span className="text-[11px] text-slate-400 font-bold">예전 기록</span>;
   if (isAllDropped(it.ld)) return <span className="text-[11px] text-slate-400 font-bold">Drop {formatMonthDay(t.doneDate)}</span>;
-  return t.doneDate ? <span className="text-[11px] text-slate-500 font-bold">완료 {formatMonthDay(t.doneDate)}</span> : <span className="text-slate-300">—</span>;
+  return t.doneDate ? <span className="text-[11px] text-slate-500 font-bold">완료 {formatMonthDay(t.doneDate)}</span> : <span className="text-slate-400">—</span>;
 };
 
 const NoCell = ({ ld }) => (
   <div>
-    <div className={`font-mono font-extrabold ${ld.ldNo ? 'text-slate-800' : 'text-slate-300 text-xs'}`}>{ld.ldNo || '번호 없음'}</div>
+    <div className={`font-mono font-extrabold ${ld.ldNo ? 'text-slate-800' : 'text-slate-400 text-xs'}`}>{ld.ldNo || '번호 없음'}</div>
     <div className="flex flex-wrap gap-1 mt-0.5">
       {ld.mode === 'direct' && !ld.legacy && <span className="text-[10px] font-extrabold px-1 py-px rounded border text-indigo-700 bg-indigo-50 border-indigo-200">EZ-TEX{ld.eztexNo ? ` ${ld.eztexNo}` : ''}</span>}
       {ld.legacy && <span className="text-[10px] font-extrabold px-1 py-px rounded border text-slate-500 bg-slate-50 border-slate-200">예전 기록</span>}
@@ -269,13 +269,13 @@ export const LabdipPage = ({
               {tabItems.map(it => (
                 <tr key={it.id} onClick={() => openEdit(it.id)} className="hover:bg-teal-50/40 cursor-pointer align-top">
                   <td className="py-2.5 px-3 whitespace-nowrap"><NoCell ld={it.ld} /></td>
-                  <td className="py-2.5 px-3 font-bold text-slate-800 uppercase">{it.ld.buyerName || <span className="text-slate-300">—</span>}</td>
+                  <td className="py-2.5 px-3 font-bold text-slate-800 uppercase">{it.ld.buyerName || <span className="text-slate-400">—</span>}</td>
                   <td className="py-2.5 px-3 max-w-[240px]">
                     <div className="font-bold text-slate-700 uppercase">{it.ld.article || '-'}</div>
                     {it.ld.itemName && <div className="text-[11px] text-slate-400 truncate" title={it.ld.itemName}>{it.ld.itemName}</div>}
                     {it.devLink && <div className="mt-0.5"><LabdipDevChip link={it.devLink} /></div>}
                   </td>
-                  <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{it.ld.factory || <span className="text-slate-300">—</span>}</td>
+                  <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">{it.ld.factory || <span className="text-slate-400">—</span>}</td>
                   <td className="py-2.5 px-3 max-w-[320px]"><ColorChips ld={it.ld} tab={tab} /></td>
                   <td className="py-2.5 px-3"><TimingCell it={it} tab={tab} today={today} /></td>
                   <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{formatMonthDay(it.ld.requestDate) || '-'}</td>
@@ -312,7 +312,7 @@ export const LabdipPage = ({
             <button key={it.id} type="button" onClick={() => openEdit(it.id)}
               className={`w-full text-left px-3 py-2.5 border-b border-slate-100 transition-colors ${active ? 'bg-teal-50 border-l-[3px] border-l-teal-500' : 'border-l-[3px] border-l-transparent hover:bg-teal-50/50'}`}>
               <div className="flex items-center justify-between gap-2 mb-0.5">
-                <span className={`text-[12px] font-mono font-extrabold ${it.ld.ldNo ? 'text-slate-800' : 'text-slate-300'}`}>{it.ld.ldNo || '번호 없음'}</span>
+                <span className={`text-[12px] font-mono font-extrabold ${it.ld.ldNo ? 'text-slate-800' : 'text-slate-400'}`}>{it.ld.ldNo || '번호 없음'}</span>
                 <span className="text-[10px] text-slate-400 truncate">{it.ld.factory || ''}</span>
               </div>
               <div className="text-[12px] font-bold text-slate-700 truncate uppercase">{it.ld.buyerName || '(바이어 미입력)'} · {it.ld.article || '-'}</div>

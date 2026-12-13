@@ -68,7 +68,7 @@ export const LabdipPrintSheet = ({ sheet }) => {
 
           {/* ── 컬러별 스와치 그룹 ── */}
           {rows.length === 0 ? (
-            <div className="py-16 text-center text-slate-300 text-sm border border-dashed border-slate-200 rounded-lg">
+            <div className="py-16 text-center text-slate-400 text-sm border border-dashed border-slate-200 rounded-lg">
               컬러가 없습니다.
             </div>
           ) : (

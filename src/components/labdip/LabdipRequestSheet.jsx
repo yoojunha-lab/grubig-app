@@ -77,7 +77,7 @@ export const LabdipRequestSheet = ({ sheet }) => {
           {/* ── 컬러 ── */}
           <div className="text-[11px] font-extrabold text-slate-800 mb-2">컬러 ({rows.length})</div>
           {rows.length === 0 ? (
-            <div className="py-16 text-center text-slate-300 text-sm border border-dashed border-slate-200 rounded-lg">
+            <div className="py-16 text-center text-slate-400 text-sm border border-dashed border-slate-200 rounded-lg">
               컬러가 없습니다.
             </div>
           ) : (
@@ -109,7 +109,7 @@ export const LabdipRequestSheet = ({ sheet }) => {
                   </div>
                   {r.swatch && (
                     <div className="w-[170px] shrink-0 border-l border-dashed border-slate-400 flex items-center justify-center" style={{ minHeight: '120px' }}>
-                      <span className="text-[10px] font-bold text-slate-300">스와치 붙이는 곳</span>
+                      <span className="text-[10px] font-bold text-slate-400">스와치 붙이는 곳</span>
                     </div>
                   )}
                 </div>
