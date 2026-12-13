@@ -38,7 +38,9 @@ const LINK_FILTERS = [
 ];
 
 const ALL = 'All';
-const uniq = (xs) => [...new Set(xs.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'ko'));
+// 거르기 칸 목록 — 글자로 모아 중복 없이 (게이지 28 · '28' 이 둘로 안 나오게), 숫자는 숫자 순 (24 → 28 → 32)
+const uniq = (xs) => [...new Set(xs.filter(v => v != null && String(v).trim() !== '').map(v => String(v).trim()))]
+  .sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
 
 export const FabricListPage = ({
   fabrics = [],
@@ -93,7 +95,8 @@ export const FabricListPage = ({
     () => buildFabricRows(fabrics, designSheets, (s) => devBuyerMap.get(s.devRequestId) || ''),
     [fabrics, designSheets, devBuyerMap],
   );
-  const config = knitConfig || resolveKnitConfig(null);
+  // knitConfig 가 아직 없을 때 기본값을 한 번만 (매번 새로 만들면 아래 알람 표를 그릴 때마다 다시 계산 — 리팩토링 2026-12-13)
+  const config = useMemo(() => knitConfig || resolveKnitConfig(null), [knitConfig]);
   const knitAlarmMap = useMemo(() => new Map(rows.filter(r => r.sheet).map(r => [r.f.id, sheetKnitAlarm(r.sheet.knitting, knitFactories, config)])), [rows, knitFactories, config]);
 
   // 거르기 칸 목록 — 설계서가 있는 원단의 편직처 · 기종 · 게이지
@@ -112,10 +115,11 @@ export const FabricListPage = ({
     const list = rows.filter(r => {
       if (linkFilter === 'sheet' && !r.sheet) return false;
       if (linkFilter === 'nosheet' && r.sheet) return false;
+      //  글자로 비교 — 예전 설계서는 게이지가 숫자(28)로 저장된 것도 있어서 고르는 칸 값('28')과 안 맞았음 (디버깅 2026-12-13)
       const k = r.sheet?.knitting || {};
-      if (knitFactoryFilter !== ALL && k.factory !== knitFactoryFilter) return false;
-      if (machineTypeFilter !== ALL && k.machineType !== machineTypeFilter) return false;
-      if (gaugeFilter !== ALL && k.gauge !== gaugeFilter) return false;
+      if (knitFactoryFilter !== ALL && String(k.factory ?? '') !== knitFactoryFilter) return false;
+      if (machineTypeFilter !== ALL && String(k.machineType ?? '') !== machineTypeFilter) return false;
+      if (gaugeFilter !== ALL && String(k.gauge ?? '') !== gaugeFilter) return false;
       return fabricRowMatches(r, fabricSearchTerm, yarnNameOf);
     });
     if (sortKey === 'updated') return list.sort((a, b) => b.touchedAt.localeCompare(a.touchedAt));
@@ -148,8 +152,12 @@ export const FabricListPage = ({
     .map(y => `${yarnNameMap.get(String(y.yarnId).split('::')[0]) || ''} ${y.ratio}%`).join(' / ') || '-';
 
   // 창 열기 — 설계서 있으면 설계서 창, 없으면 원가 계산기
-  const openSheet = (sheet) => { handleEditSheet(sheet); setIsDesignSheetModalOpen(true); };
-  const editRow = (row) => (row.sheet ? openSheet(row.sheet) : handleEditFabric(row.f, setActiveTab));
+  //  f: 그 줄의 원단 — 원단 쪽만 이어진 예전 설계서면 설계서 창에서 원단을 이어 줌 (useDesignSheet.handleEditSheet — 디버깅 2026-12-13)
+  const openSheet = (sheet, f = null) => {
+    handleEditSheet(sheet, f ? { fabric: f } : undefined);
+    setIsDesignSheetModalOpen(true);
+  };
+  const editRow = (row) => (row.sheet ? openSheet(row.sheet, row.f) : handleEditFabric(row.f, setActiveTab));
   const makeSheet = (f) => { if (startSheetFromFabric?.(f)) setIsDesignSheetModalOpen(true); };
   const startNewSheet = () => { resetSheetForm?.(); setIsDesignSheetModalOpen(true); };
 
@@ -194,7 +202,7 @@ export const FabricListPage = ({
     isExpanded: expandedFabricId === row.f.id,
     onToggleExpand: () => setExpandedFabricId(expandedFabricId === row.f.id ? null : row.f.id),
     onEdit: editRow,
-    onOpenSheet: openSheet,
+    onOpenSheet: (sheet) => openSheet(sheet, row.f),
     onMakeSheet: makeSheet,
     handleDeleteFabric,
     calculateCost,

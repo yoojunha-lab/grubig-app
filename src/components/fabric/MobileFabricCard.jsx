@@ -3,7 +3,7 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp, DollarSign,
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText, sameFabricRowProps } from './fabricRowModel';
 import { FabricLotQtyLine } from './FabricLotQty';
 import { FabricSheetCell, FabricSheetStrip } from './FabricSheetParts';
 
@@ -68,7 +68,7 @@ export const MobileFabricCard = React.memo(({
 
       <div className="p-3 bg-white border-b border-slate-50 cursor-pointer" onClick={onToggleExpand}>
         <div className="flex flex-col gap-1.5 mb-3">
-          <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-bold self-start mb-0.5">사용 원사 (Yarn Mix)</span>
+          <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-bold self-start mb-0.5">사용 원사</span>
           {fabricYarnMix(f, yarnLibrary).map((y, idx) => (
             <div key={idx} className="flex justify-between items-center bg-blue-50/50 text-blue-900 text-[11px] px-2 py-1 rounded border border-blue-100/50">
               <span className="truncate pr-2 font-medium tracking-tight h-full">{y.name}</span>
@@ -150,7 +150,7 @@ export const MobileFabricCard = React.memo(({
           </div>
           {f.remarks && (
             <div className="text-xs text-yellow-800 bg-yellow-50 border border-yellow-200 p-2.5 rounded-lg leading-relaxed shadow-sm">
-              <span className="font-bold flex items-center gap-1 mb-1 text-[10px] text-yellow-600 uppercase tracking-wider"><Info className="w-3 h-3" /> Note</span>
+              <span className="font-bold flex items-center gap-1 mb-1 text-[10px] text-yellow-700"><Info className="w-3 h-3" /> 원단 비고</span>
               {f.remarks}
             </div>
           )}
@@ -158,14 +158,4 @@ export const MobileFabricCard = React.memo(({
       )}
     </div>
   );
-}, (prevProps, nextProps) => {
-  return prevProps.row === nextProps.row &&
-         prevProps.knitAlarm === nextProps.knitAlarm &&
-         prevProps.viewMode === nextProps.viewMode &&
-         prevProps.isExpanded === nextProps.isExpanded &&
-         prevProps.yarnLibrary === nextProps.yarnLibrary &&
-         // 공통 환율(내수·수출)이 바뀌면 원가가 달라지므로 반드시 재렌더 (calculateCost가 환율을 내포)
-         prevProps.exchangeRates === nextProps.exchangeRates &&
-         // 원가 설정(편직 정액·LOSS 구간·가공 유형 등)이 바뀌면 모든 품목 원가가 달라지므로 재렌더
-         prevProps.costSettings === nextProps.costSettings;
-});
+}, sameFabricRowProps);   // 다시 그릴지 — PC 한 줄과 같은 규칙 (fabricRowModel)

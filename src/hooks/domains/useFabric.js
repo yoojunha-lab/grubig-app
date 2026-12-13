@@ -156,6 +156,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     if (linkedSheet) {
           const syncedSheet = {
              ...linkedSheet,
+             // 원단 쪽만 이어진 예전 자료면 설계서에도 이어 줌 (디버깅 2026-12-13 — 그래야 설계서를 고칠 때 이 원단으로 넘어감)
+             linkedFabricId: String(itemToSave.id),
              // [기획오류 #7 수정] 원단→설계서 역방향 article/fabricName 동기화
              articleNo: itemToSave.article ?? linkedSheet.articleNo,
              fabricName: itemToSave.itemName ?? linkedSheet.fabricName,

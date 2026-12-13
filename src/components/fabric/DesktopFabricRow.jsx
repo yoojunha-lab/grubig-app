@@ -3,7 +3,7 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp } from 'luci
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText, sameFabricRowProps } from './fabricRowModel';
 import { FabricLotQtyCell } from './FabricLotQty';
 import { FabricSheetCell, FabricSheetStrip } from './FabricSheetParts';
 
@@ -233,7 +233,7 @@ export const DesktopFabricRow = React.memo(({
                 {f.remarks && (
                   <div className="mt-3 pt-3 border-t border-slate-100">
                     <div className="text-xs text-slate-700 bg-yellow-50 border border-yellow-200 p-2.5 rounded-lg leading-relaxed shadow-sm">
-                      <span className="font-bold flex items-center gap-1 mb-1 text-[10px] text-yellow-700"><span className="w-1.5 h-1.5 rounded-full bg-yellow-500"></span>특이사항 (Remarks)</span>
+                      <span className="font-bold flex items-center gap-1 mb-1 text-[10px] text-yellow-700"><span className="w-1.5 h-1.5 rounded-full bg-yellow-500"></span>원단 비고</span>
                       {f.remarks}
                     </div>
                   </div>
@@ -246,15 +246,4 @@ export const DesktopFabricRow = React.memo(({
       )}
     </React.Fragment>
   );
-}, (prevProps, nextProps) => {
-  //  row 는 원단 · 설계서 · 의뢰가 바뀔 때만 새로 만들어짐 (FabricListPage useMemo) — 고치기 버튼도 그때 최신 함수로
-  return prevProps.row === nextProps.row &&
-         prevProps.knitAlarm === nextProps.knitAlarm &&
-         prevProps.viewMode === nextProps.viewMode &&
-         prevProps.isExpanded === nextProps.isExpanded &&
-         prevProps.yarnLibrary === nextProps.yarnLibrary &&
-         // 공통 환율(내수·수출)이 바뀌면 원가가 달라지므로 반드시 재렌더 (calculateCost가 환율을 내포)
-         prevProps.exchangeRates === nextProps.exchangeRates &&
-         // 원가 설정(편직 정액·LOSS 구간·가공 유형 등)이 바뀌면 모든 품목 원가가 달라지므로 재렌더
-         prevProps.costSettings === nextProps.costSettings;
-});
+}, sameFabricRowProps);   // 다시 그릴지 — 모바일 카드와 같은 규칙 (fabricRowModel)

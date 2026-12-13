@@ -89,7 +89,7 @@ export const CalculatorPage = ({
             <div><label className="block text-xs font-bold text-slate-500 mb-1">Item Name</label><input type="text" name="itemName" value={fabricInput.itemName} onChange={handleFabricChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2" placeholder="Item Name" /></div>
           </div>
           <div className="grid grid-cols-1 mb-4">
-            <label className="block text-xs font-bold text-slate-500 mb-1">특이사항 (비고)</label>
+            <label className="block text-xs font-bold text-slate-500 mb-1" title="원단 관리 목록 · 설계서 '원단 비고' 칸과 같은 값">원단 비고</label>
             <input type="text" name="remarks" value={fabricInput.remarks} onChange={handleFabricChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2" placeholder="원단 특이사항 메모 (예: 효성 크레오라 사용 요청)" />
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">

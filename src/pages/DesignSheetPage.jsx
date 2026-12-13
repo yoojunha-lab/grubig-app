@@ -10,6 +10,7 @@ import { tempMarket } from '../utils/tempQuoteModel';
 import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
 import { sheetPatchFromFabric } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
+import { linkedSheetLookup } from '../components/fabric/fabricRowModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
@@ -233,6 +234,15 @@ export const DesignSheetPage = ({
   const [knitPickerOpen, setKnitPickerOpen] = React.useState(false);
   // 편직 사양 = 기계 현황에서만 (대표님 2026-11-24) — 칸을 누르면 고르기 창. 기계 현황에 없는 기계면 알람
   const knitCfg = knitConfig || resolveKnitConfig(null);
+  // '기존 원단에서 연결' 목록 — 아직 설계서가 없는 원단만 (원단 관리 목록 칩과 같은 규칙 — fabricRowModel.linkedSheetLookup)
+  //  디버깅 2026-12-13: 예전엔 원단 쪽 linkedSheetId 만 봐서, 설계서 쪽만 이어진 원단도 목록에 나와 한 원단에 설계서 둘이 붙을 수 있었음
+  const linkableFabrics = React.useMemo(() => {
+    const sheetOf = linkedSheetLookup(designSheets);
+    return (savedFabrics || []).filter(f => {
+      const s = sheetOf(f);
+      return !s || (editingSheetId && String(s.id) === String(editingSheetId));
+    });
+  }, [savedFabrics, designSheets, editingSheetId]);
   const knitMatch = matchSheetKnitting(sheetInput.knitting, knitFactories, knitCfg);
   const knitAlarmText = sheetKnitAlarm(sheetInput.knitting, knitFactories, knitCfg);
   const knitNotice = knitAlarmText
@@ -1017,7 +1027,7 @@ export const DesignSheetPage = ({
           />
           {!isTempMode && (
             <label className="flex items-center gap-1.5 text-[11px]">
-              <span className="font-extrabold text-slate-600 shrink-0" title="원단 관리 목록에 보이는 원단 비고 — 원가 계산기 '특이사항'과 같은 값">원단 비고</span>
+              <span className="font-extrabold text-slate-600 shrink-0" title="원단 관리 목록에 보이는 원단 비고 — 원가 계산기 '원단 비고'와 같은 값">원단 비고</span>
               <input type="text" value={sheetInput.fabricRemarks || ''}
                 onChange={e => { const v = e.target.value; setSheetInput?.(prev => ({ ...prev, fabricRemarks: v })); }}
                 placeholder="원단 특이사항 메모 (예: 효성 크레오라 사용 요청) — 원단 관리 목록에 보여요"
@@ -1134,7 +1144,7 @@ export const DesignSheetPage = ({
                 }
               }} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white focus:ring-2 ring-blue-200 outline-none" defaultValue="">
                 <option value="">기존 원단에서 연결...</option>
-                {(savedFabrics || []).filter(f => !f.linkedSheetId).map(f => (
+                {linkableFabrics.map(f => (
                   <option key={f.id} value={f.id}>{f.article || '미등록'} - {f.itemName || '이름없음'}</option>
                 ))}
               </select>

@@ -109,7 +109,7 @@ export const DevDropModal = ({ devReq, sheet = null, orderNo = '', selfSheet = n
             </div>
             <p className="text-[10px] text-slate-400 leading-relaxed">
               {selfSheet
-                ? 'Drop한 설계서는 [설계서 보관함 → DROP 보관함]에서 사유와 같이 볼 수 있어요. [복원]하면 사유는 지워져요.'
+                ? 'Drop한 설계서는 [개발 ▾ 원단 관리 → DROP 보관함]에서 사유와 같이 볼 수 있어요. [복원]하면 사유는 지워져요.'
                 : <>Drop한 의뢰는 목록에서 빠지고 [보관함 → Drop된 의뢰]에서 사유별로 볼 수 있어요.
                   {sheet ? ' [복원]하면 설계서와 같이 \'개발 확정\'으로 돌아가고 사유는 지워져요.' : ' [복원]하면 다시 \'의뢰 접수\'로 돌아가고 사유는 지워져요.'}</>}
             </p>

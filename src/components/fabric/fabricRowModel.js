@@ -11,17 +11,34 @@ export const fabricYarnMix = (f, yarnLibrary) => fabricYarnEntries(f, yarnLibrar
 /** 원단 섬유 혼용률 글자 — '59%Merino Wool 37%Nylon 4%PU' (원사 섬유 조성을 다 알 때만, 아니면 '' — 2026-11-29) */
 export const fabricFiberLabel = (f, yarnLibrary) => fabricFiberBlend(f?.yarns, yarnLibrary).label;
 
+const hasId = (v) => v != null && String(v) !== '';
+
 /**
- * 연결된 설계서 — 원단의 linkedSheetId 우선, 없거나 못 찾으면 그 원단을 가리키는 설계서 (한쪽만 이어진 예전 자료도)
- *  원단 관리 목록 · 원단 저장(설계서로 넘기기) · 원단 삭제 확인이 같은 규칙 (2026-12-13 — 예전엔 저장 · 삭제가 linkedSheetId 만 봤음)
+ * 원단 → 연결된 설계서 찾기 (설계서가 많아도 빠르게 — id · 원단 id 이름표를 한 번 만들어 둠)
+ *  · 원단의 linkedSheetId 우선 — 단, 그 설계서가 '다른 원단'을 가리키면 예전에 남은 연결이라 안 씀
+ *    (디버깅 2026-12-13 — 예전엔 두 원단에 같은 설계서 칩이 보이고, 고치면 다른 원단으로 넘어갔음)
+ *  · 없으면 이 원단을 가리키는 설계서 (설계서 쪽만 이어진 예전 자료도)
+ *  원단 관리 목록 · 원단 없는 아이템화 설계서 알림 · 원단 저장 · 삭제 · [설계서 만들기] · 설계서 '기존 원단에서 연결'이 같은 규칙
  */
-export const findLinkedSheet = (f, designSheets) => {
-  if (!f) return null;
-  const list = designSheets || [];
-  return (f.linkedSheetId && list.find(s => String(s.id) === String(f.linkedSheetId)))
-    || list.find(s => s.linkedFabricId != null && String(s.linkedFabricId) === String(f.id))
-    || null;
+export const linkedSheetLookup = (designSheets) => {
+  const byId = new Map();
+  const byFabric = new Map();
+  (designSheets || []).forEach(s => {
+    if (!s) return;
+    byId.set(String(s.id), s);
+    if (hasId(s.linkedFabricId) && !byFabric.has(String(s.linkedFabricId))) byFabric.set(String(s.linkedFabricId), s);
+  });
+  return (f) => {
+    if (!f) return null;
+    const fid = String(f.id);
+    const own = hasId(f.linkedSheetId) ? byId.get(String(f.linkedSheetId)) : null;
+    if (own && (!hasId(own.linkedFabricId) || String(own.linkedFabricId) === fid)) return own;
+    return byFabric.get(fid) || null;
+  };
 };
+
+/** 원단 하나의 연결된 설계서 (규칙은 위 linkedSheetLookup) — 한 번만 찾을 때 */
+export const findLinkedSheet = (f, designSheets) => linkedSheetLookup(designSheets)(f);
 
 // ============================================================
 // 원단 관리 목록 = 원단 + 설계서 (2026-12-13 원단 관리 · 설계서 보관함 합침 — 원단 하나에 한 줄)
@@ -39,19 +56,22 @@ const latest = (...xs) => xs.map(x => String(x || '')).sort().pop() || '';
 /**
  * 목록 한 줄 — { f, sheet, devNo, buyer, touchedAt, articledAt }
  *  devBuyerOf(sheet): 설계서의 개발 의뢰 바이어 (없으면 '')
- *  devNo · buyer: 원단 devSource(아이템화 때 남김) → 설계서 → 의뢰 순
+ *  devNo: 설계서 개발번호 → 원단 devSource(아이템화 때 남김) · buyer: 원단 devSource → 설계서의 의뢰 → 가설계서 바이어
  */
-export const buildFabricRows = (fabrics, designSheets, devBuyerOf = () => '') => (fabrics || []).map(f => {
-  const sheet = findLinkedSheet(f, designSheets);
-  return {
-    f,
-    sheet,
-    devNo: sheet?.devOrderNo || f.devSource?.devOrderNo || '',
-    buyer: f.devSource?.buyerName || (sheet ? devBuyerOf(sheet) || sheet.fromTemp?.buyerName || '' : ''),
-    touchedAt: latest(f.updatedAt, sheet?.updatedAt, fabricCreatedAt(f)),
-    articledAt: sheet?.stageEnteredAt?.articled || fabricCreatedAt(f),
-  };
-});
+export const buildFabricRows = (fabrics, designSheets, devBuyerOf = () => '') => {
+  const sheetOf = linkedSheetLookup(designSheets);
+  return (fabrics || []).map(f => {
+    const sheet = sheetOf(f);
+    return {
+      f,
+      sheet,
+      devNo: sheet?.devOrderNo || f.devSource?.devOrderNo || '',
+      buyer: f.devSource?.buyerName || (sheet ? devBuyerOf(sheet) || sheet.fromTemp?.buyerName || '' : ''),
+      touchedAt: latest(f.updatedAt, sheet?.updatedAt, fabricCreatedAt(f)),
+      articledAt: sheet?.stageEnteredAt?.articled || fabricCreatedAt(f),
+    };
+  });
+};
 
 /** 검색 — Article · 원단명 · 개발번호 · EZ-TEX · 바이어 · 원사 · GSM(300g) · 편직처 · 염색처 · 비고 (예전 설계서 보관함 검색 + 원단 관리 검색) */
 export const fabricRowMatches = (row, term, yarnNameOf = () => '') => {
@@ -66,19 +86,35 @@ export const fabricRowMatches = (row, term, yarnNameOf = () => '') => {
   ].some(v => String(v || '').toLowerCase().includes(q));
 };
 
+/**
+ * 원단 관리 PC 한 줄 · 모바일 카드 다시 그릴지 (React.memo 비교 — 두 곳 같은 규칙, 리팩토링 2026-12-13)
+ *  row 는 원단 · 설계서 · 의뢰가 바뀔 때만 새로 만들어짐 (FabricListPage useMemo) — 고치기 · 설계서 버튼도 그때 최신 함수로
+ *  환율 · 원가 설정이 바뀌면 원가가 달라지므로 다시 그림 (calculateCost 가 둘을 안에 품음)
+ */
+export const sameFabricRowProps = (prev, next) =>
+  prev.row === next.row
+  && prev.knitAlarm === next.knitAlarm
+  && prev.viewMode === next.viewMode
+  && prev.isExpanded === next.isExpanded
+  && prev.yarnLibrary === next.yarnLibrary
+  && prev.exchangeRates === next.exchangeRates
+  && prev.costSettings === next.costSettings;
+
 /** 설계서 편직 기종 · 게이지 · 인치 한 줄 — 'SJ · 28G · 30″' (PC 편직 칸 · 펼친 줄 설계서 띠) */
 export const sheetKnitText = (sheet) => {
   const k = sheet?.knitting || {};
   return [k.machineType, k.gauge && `${k.gauge}G`, k.machineInch && `${k.machineInch}″`].filter(Boolean).join(' · ');
 };
 
-/** 아이템화됐는데 원단이 없는 설계서 (예전 자료 — 원단을 지웠거나 등록이 안 된 것). 목록에서 사라지지 않게 따로 알림 */
+/**
+ * 아이템화됐는데 원단 줄에 안 붙은 설계서 (예전 자료 — 원단을 지웠거나 등록이 안 된 것). 목록에서 사라지지 않게 따로 알림
+ *  원단 줄과 같은 찾기 규칙(linkedSheetLookup)으로 — 어느 원단 줄에도 안 보이는 설계서만 (리팩토링 2026-12-13)
+ */
 export const articledSheetsWithoutFabric = (designSheets, fabrics) => {
-  const fabIds = new Set((fabrics || []).map(f => String(f.id)));
-  const sheetIdsFromFabric = new Set((fabrics || []).map(f => String(f.linkedSheetId || '')).filter(Boolean));
-  return (designSheets || []).filter(s => s.stage === 'articled' && s.status !== 'dropped' && !s.isArchived
-    && !(s.linkedFabricId != null && fabIds.has(String(s.linkedFabricId)))
-    && !sheetIdsFromFabric.has(String(s.id)));
+  const sheetOf = linkedSheetLookup(designSheets);
+  const shown = new Set((fabrics || []).map(f => sheetOf(f)).filter(Boolean).map(s => String(s.id)));
+  return (designSheets || []).filter(s => s && s.stage === 'articled' && s.status !== 'dropped' && !s.isArchived
+    && !shown.has(String(s.id)));
 };
 
 /**

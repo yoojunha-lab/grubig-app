@@ -247,7 +247,7 @@ GRUBIG-APP/
      견적서 ↔ 가견적서 서차지 줄 `QuoteParts.SurchargeLine` · [서차지 표 넣기] `QuoteParts.SurchargeTableToggle` · 서차지 계산 `utils/surchargeModel.js`(`smallLotBrackets` — 위험마진·시험성적서 포함까지) · 서차지 표 넣을지 `quoteModel.hasSurchargeTable` · PDF 구간 머리 줄 나누기 `quoteModel.tierHeaderLines` ·
      빈 2,000YD = 3,000YD 값(견적서 · 가설계서) `quoteModel.twoKFollowsThreeK` · 소량 견적 줄 단가 구간(YD/M) `quoteModel.smallOrderTierKey` ·
      원단 MOQ·MCQ 값(견적서·가견적서·원가 표·원단 목록 같은 값) 원가 엔진 `calc.smallLot`·`calc.mcq` (`surchargeModel.fabricMcqInfo`) · 원단 목록 표시 `fabric/FabricLotQty` · 직접 넣는 칸(원가 계산기·설계서·가설계서) `fabric/FabricLotQtyInputs` ·
-     원단 ↔ 설계서 찾기 `fabricRowModel.findLinkedSheet` (양쪽 연결 다 봄) · 원단 값 → 설계서 칸 `costFields.sheetPatchFromFabric` · 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침) ·
+     원단 ↔ 설계서 찾기 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` (양쪽 연결 다 봄 — 설계서가 다른 원단을 가리키면 원단 쪽 예전 연결은 안 씀) · 원단 값 → 설계서 칸 `costFields.sheetPatchFromFabric` · 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침) ·
      원단 여러 개 고르기 창 `collection/AddArticleModal` (`title` · `hint` — 컬렉션 · 고객 상담) · 원단 폭 · 중량 글자 `hangerSticker.stickerFieldsFromFabric` (헹거 스티커 · 고객 상담 원단 표) · 내수/수출 `marketType` 'domestic' · 'export' ·
      원가 구간 칸(원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기 = 견적서 단가 구간 기본·2K·3K·5K) `constants/costing.COST_TABLE_TIERS` · 값 `calc.tier1k·tier2k·tier3k·tier5k`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).

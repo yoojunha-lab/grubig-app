@@ -6,7 +6,7 @@ import { historyValueText } from '../../utils/sheetHistory';
 // 설계서 변경 이력 한 줄 — '칸 이름: 옛 값 → 새 값' (개발 고도화 3단계 2026-11-24)
 //  · 칸 이름은 한국어 (constants.fieldLabel — 예전 설계서 창은 'costInput.gsm' 같은 영어 키가 보였음)
 //  · 새 값은 2026-11-24부터 저장된 이력에만 (entry.to). 그 전 이력은 '바뀜'
-//  설계서 창 · 설계서 보관함 표 · 모바일 카드가 같이 씀
+//  설계서 창 · 원단 관리 펼친 줄 설계서 띠(fabric/FabricSheetParts)가 같이 씀
 // ============================================================
 
 export const HistoryFieldLine = ({ fieldKey, oldValue, entry, size = 'sm' }) => {

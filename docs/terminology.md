@@ -480,7 +480,7 @@
 | **설계서 없음** | 설계 없이 원가만 등록한 원단 (회색) — 원가 계산기에서 고침 | |
 | **설계서로 시작 · 설계 없이 등록** | [+ 새 원단 ▾] 두 가지 — 개발 흐름(설계서 → 샘플 → 아이템화하면 목록에) / 원가만(원가 계산기, 목록에 바로) | `FabricSheetParts.NewFabricMenu` |
 | **설계서 만들기** | 설계서 없는 원단에 설계서를 붙임 — 원단 값으로 채운 새 설계서(단계 '아이템화'), 저장하면 연결 | `useDesignSheet.startSheetFromFabric` · `costFields.sheetPatchFromFabric` |
-| **원단 비고** | 원단 관리 목록 비고 — 원가 계산기 '특이사항(비고)' · 설계서 '원단 비고' 칸이 같은 값 | 원단 `remarks` = 설계서 `fabricRemarks` |
+| **원단 비고** | 원단 관리 목록 비고 — 원가 계산기 · 설계서 '원단 비고' 칸이 같은 값 (예전 원가 계산기 '특이사항(비고)' · 목록 '특이사항 (Remarks)' · 모바일 'Note' → 2026-12-13 '원단 비고'로 통일) | 원단 `remarks` = 설계서 `fabricRemarks` |
 
 > ⚠️ 메뉴 이름은 **'원단 관리'** 그대로 ('원단 · 설계서'·'아이템 목록'으로 바꿔 쓰지 말 것). 설계서 있는 원단은 **설계서 창 하나**로 고침 — 원가 계산기로 열지 않음.
 
@@ -628,7 +628,7 @@
 - 견적서 · 가설계서 가견적서는 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기 · 가설계서 판매가 칸 같이), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 가견적서 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
   직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 원가 계산기(두 칸 + 설명) · 설계서 · 가설계서(`compact` 한 줄)가 같이 씀.
-- 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` 한 곳 (원단 관리 목록 · 원단 저장 · 원단 삭제 확인 — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 봄).
+- 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` 한 곳 (원단 관리 목록 · 원단 없음 알림 · 원단 저장 · 삭제 · [설계서 만들기] · 설계서 '기존 원단에서 연결' — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 보되, 설계서가 다른 원단을 가리키면 원단 쪽 연결은 예전 것이라 안 씀 — 2026-12-13).
   원단 값 → 설계서 칸은 `costFields.sheetPatchFromFabric` 한 곳 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기]). 저장 때 같이 넘어가는 원가 칸은 `costFields.ITEM_COST_SYNC_KEYS` (MOQ · MCQ 포함) + 원단 비고(`remarks` ↔ `fabricRemarks`) — 2026-12-13
 - 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 미포함'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
 - **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).

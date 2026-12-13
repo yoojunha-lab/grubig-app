@@ -7,6 +7,7 @@ import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARI
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 import { specFieldChanges, isReasonField } from '../../utils/sheetFieldLog';
 import { fieldLabel } from '../../components/design-sheet/constants';
+import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
 import { devArticledPatch, devReopenDoc } from '../../utils/devFlowModel';
 
 // GRUBIG ERP - 원단 설계서 도메인 로직 훅
@@ -968,7 +969,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형·외관검사 검사소·후가공·추가비용·위험마진 (원단은 맨 위 칸에 보관)
           //  (원단 → 설계서 동기화와 같은 칸 목록 — utils/costFields.ITEM_COST_SYNC_KEYS)
           ...syncItemCostFields(ci, linkedFabric),
-          // 원단 비고 — 설계서 '원단 비고' 칸 (원단 관리 목록 · 원가 계산기 '특이사항'과 같은 값 — 2026-12-13)
+          // 원단 비고 — 설계서 '원단 비고' 칸 (원단 관리 목록 · 원가 계산기 '원단 비고'와 같은 값 — 2026-12-13)
           remarks: itemToSave.fabricRemarks ?? linkedFabric.remarks ?? '',
           yarns: itemToSave.yarns || linkedFabric.yarns || []
         };
@@ -1003,12 +1004,19 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   };
 
   // 수정 모드 진입
-  const handleEditSheet = (sheet) => {
+  //  opts.fabric: 원단 관리 목록에서 열 때 그 줄의 원단 — 원단 쪽만 이어진 예전 설계서(linkedFabricId 없음)면 이 창에서 원단을 이어 줌
+  //   (디버깅 2026-12-13 — 예전엔 목록엔 설계서 칩이 보이는데, 설계서를 고쳐 저장해도 원단으로 안 넘어갔음.
+  //    연결 칸은 '저장할까요?' 비교에서 빠지는 칸이라 열자마자 묻지 않음. 아래 loadedLinksRef 는 저장된 그대로 → 저장하면 이 연결이 남음)
+  const handleEditSheet = (sheet, opts) => {
+    const fabric = opts?.fabric || null;   // (다른 곳은 설계서만 넘김 — onClick 으로 바로 넘겨도 괜찮게)
     const initial = getInitialSheetInput();
     const spec = normalizeSheetSpec(sheet, initial);
+    const noFabricLink = sheet.linkedFabricId == null || String(sheet.linkedFabricId) === '';
+    const linkFix = fabric && noFabricLink ? { linkedFabricId: String(fabric.id) } : {};
+    const linkedFabricId = linkFix.linkedFabricId ?? sheet.linkedFabricId;
     // 원단이 연결된 설계서 — '원단 비고' · 원단 MOQ · MCQ 칸이 아직 없으면(예전 설계서) 원단 값으로 채움 (2026-12-13)
     //  설계서 창 하나로 고치게 되면서 생긴 칸 — 열자마자 '저장할까요?'가 뜨지 않게 처음 값으로 (저장하면 그대로 원단에)
-    const fab = sheet.linkedFabricId ? (savedFabrics || []).find(f => String(f.id) === String(sheet.linkedFabricId)) : null;
+    const fab = linkedFabricId ? (savedFabrics || []).find(f => String(f.id) === String(linkedFabricId)) : null;
     const fromFab = fab ? {
       ...(sheet.fabricRemarks == null ? { fabricRemarks: String(fab.remarks || '') } : {}),
       costInput: { ...spec.costInput, ...Object.fromEntries(ITEM_LOT_KEYS.filter(k => sheet.costInput?.[k] == null).map(k => [k, fab[k] ?? ''])) },
@@ -1016,6 +1024,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     setSheetInput({
       ...initial,
       ...sheet,
+      ...linkFix,
       ...spec,
       ...fromFab,
       orderNumbers: sheet.orderNumbers || []
@@ -1030,7 +1039,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   //  반환: 폼을 채웠으면 true (이미 설계서가 있는 원단이면 false)
   const startSheetFromFabric = (fab) => {
     if (!fab) return false;
-    const taken = (designSheets || []).find(s => String(s.linkedFabricId) === String(fab.id) || (fab.linkedSheetId && String(s.id) === String(fab.linkedSheetId)));
+    //  이미 설계서가 있는지 — 원단 관리 목록 칩과 같은 규칙 (fabricRowModel.findLinkedSheet — 다른 원단으로 옮겨 간 예전 연결은 없는 것으로)
+    const taken = findLinkedSheet(fab, designSheets);
     if (taken) {
       showToast(`이 원단에는 이미 설계서가 있어요 (${sheetSourceLabel(taken)}).`, 'error');
       return false;
