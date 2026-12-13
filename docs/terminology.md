@@ -593,4 +593,7 @@
 - 견적서 · 가설계서 가견적서는 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기 · 가설계서 판매가 칸 같이), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 가견적서 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
 - 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 미포함'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
+- **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).
+  원가 표 ③·④ · 원단 관리 · 설계서 보관함 · 가설계서 목록 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).
+  값은 원가 엔진 `calc.tier1k`·`tier2k`·`tier3k`·`tier5k` (= 견적서 `calc.smallLot.tiers` 같은 값). 그보다 적은 수량은 서차지 (`surchargeModel`) — 2026-12-13 (`docs/costing-model.md` §5-E 6차)
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

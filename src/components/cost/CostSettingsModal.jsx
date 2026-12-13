@@ -4,13 +4,11 @@ import { X, Save, Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { num } from '../../utils/helpers';
 import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier, findKnitGrade, findProcessType, findVisualInspector } from '../../utils/costModel';
-import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_IMPORT_COUNTRY_ID, SMALL_LOT_BASE_QTY } from '../../constants/costing';
+import { COST_TABLE_TIERS, DEFAULT_IMPORT_COUNTRY_ID, SMALL_LOT_BASE_QTY } from '../../constants/costing';
 import { buildNext, isBlank, checkBrackets, checkBreaks, checkNames, nextGradeName } from './costSettingsForm';
 import { inCls, txtCls, Section, BracketEditor, BreakListEditor, DefaultBadge } from './CostSettingsParts';
 
 // ④ 염색 최소 청구 안내에 넣는 원가 표 구간 — 구간에서 바로 만듦 (구간이 바뀌어도 글자가 어긋나지 않게 — 2026-10-21 800 → 700YD)
-const SMALL_TIER_QTYS = COST_DISPLAY_TIERS.filter(t => t.group === 'small').map(t => num(t.qty)).join('·');
-const MCQ_FROM_QTY = num(Math.min(...COST_DISPLAY_TIERS.filter(t => t.group === 'mcq').map(t => t.qty)));
 
 // ============================================================
 // 원가 설정 모달 — 전 품목 공통 원가 기준값 편집
@@ -91,15 +89,14 @@ export const CostSettingsModal = ({
   };
 
   // 미리보기 — 저장 전 값으로 원가 표 구간마다 이화학·운임·외관검사 YD당 금액
-  //  (컬러수는 원가 표와 같은 가정: 2컬러 기준 구간은 2컬러, MCQ 충족 구간은 이화학 수량 구간)
+  //  (원가 표와 같은 4구간 — 기본 단가(1,000YD) · 2,000 · 3,000 · 5,000YD, 컬러수는 이화학 수량 구간)
   const preview = useMemo(() => {
     const s = resolveCostSettings(buildNext(local));
-    return COST_DISPLAY_TIERS.map(t => {
+    return COST_TABLE_TIERS.map(t => {
       const colors = resolveOrderColors(s, t.qty, t.colors);
       const chem = colors * s.chemTest.feePerColor;
       const freight = getFreightAmount(s, t.qty);
-      const groupLabel = COST_TIER_GROUPS.find(g => g.key === t.group)?.label || '';
-      return { ...t, groupLabel, colors, chem, freight, perYd: (chem + freight) / t.qty + findVisualInspector(s).perYd };
+      return { ...t, colors, chem, freight, perYd: (chem + freight) / t.qty + findVisualInspector(s).perYd };
     });
   }, [local]);
   // '기본' 줄 — 값을 안 고른 원단이 쓰는 등급 · 유형 · 검사소 (① · ③ · ⑦ '기본' 표시, ⑦은 미리보기에도)
@@ -282,7 +279,7 @@ export const CostSettingsModal = ({
           </Section>
 
           {/* 4. 염색 최소 청구 (컬러당) */}
-          <Section no={4} title="염색 최소 청구 (컬러당)" hint={`염색은 컬러마다 따로 하므로, 한 컬러의 완성(가공지) kg가 이 kg보다 적으면 모자란 kg만큼 더 청구돼요 (염가공비 자체는 생지 kg 그대로). 원가 표의 2컬러 기준 구간(${SMALL_TIER_QTYS}YD)·별도 견적·소량 견적의 MCQ 서차지에 쓰이고, MCQ 충족 기준 구간(${MCQ_FROM_QTY}YD 이상)은 적용하지 않아요.`}>
+          <Section no={4} title="염색 최소 청구 (컬러당)" hint={`염색은 컬러마다 따로 하므로, 한 컬러의 완성(가공지) kg가 이 kg보다 적으면 모자란 kg만큼 더 청구돼요 (염가공비 자체는 생지 kg 그대로). 별도 견적·소량 견적의 MCQ 서차지(그리고 예전 6구간 견적의 300·500·700YD)에 쓰이고, 원가 표 단가 구간(기본 단가 ${num(SMALL_LOT_BASE_QTY)}YD ~ 5,000YD — 컬러마다 MCQ 이상)은 적용하지 않아요.`}>
             <div className="flex items-center gap-2 flex-wrap">
               <input type="number" min="0" value={local.dyeMinKgPerColor} onChange={e => set('dyeMinKgPerColor', e.target.value)} className={`${inCls} w-36`} />
               <span className="text-xs text-slate-500">kg / 컬러 (0이면 최소 청구 없음)</span>
@@ -399,7 +396,7 @@ export const CostSettingsModal = ({
                 <React.Fragment key={p.key}>
                   <div className="bg-white px-2 py-1.5 font-bold text-slate-700">
                     {p.label}
-                    {p.groupLabel && <span className={`ml-1 text-[10px] font-semibold ${p.group === 'mcq' ? 'text-blue-500' : 'text-amber-600'}`}>{p.groupLabel}</span>}
+                    {p.sub && <span className="ml-1 text-[10px] font-semibold text-slate-500">{p.sub}</span>}
                   </div>
                   <div className="bg-white px-2 py-1.5 text-right font-mono text-slate-600">{p.colors}컬러 · {num(p.chem)}원</div>
                   <div className="bg-white px-2 py-1.5 text-right font-mono text-slate-600">{num(p.freight)}원</div>

@@ -3,17 +3,17 @@ import { Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../../utils/helpers';
 import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry, finishingUnitOf } from '../../utils/costModel';
-import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
+import { COST_TABLE_TIERS, COST_TABLE_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
 import { smallLotOf, smallLotBrackets, formatSurcharge, SMALL_LOT_DECISION_RATE } from '../../utils/surchargeModel';
-import { MOQ_QUOTE_TIERS } from '../../constants/quote';
 
 /**
- * 원가 분해 표 — 300·500·700YD(2컬러 기준) + 1,000·3,000·5,000YD(MCQ 충족 기준) 6구간 동시 표시.
+ * 원가 분해 표 — 견적서 단가 구간과 같은 4구간: 기본 단가(1,000YD 원가) · 2,000 · 3,000 · 5,000YD (MCQ 충족 기준 — 2026-12-13).
+ *  그보다 적은 수량은 '소량 견적' 칸 (원단 MOQ·MCQ 서차지). 예전 300·500·700YD는 원가 엔진만 계산 (예전 6구간 견적 다시 계산용)
  * 원단 계산기 / 설계서 / 가설계서 공유. 계산식은 utils/costModel.js (docs/costing-model.md):
  * · 생지 kg = 가공지 kg × (1 + 가공 LOSS%) → 편직 LOSS% = 생지 kg 구간 → 원사 kg = 생지 kg × (1 + 편직 LOSS%)
  * · 재료비 = 원사 kg × 원사 단가,  편직비 = max(난이도 정액, 생지 kg × kg단가)
- * · 염가공 = 생지 청구 kg × 원/kg (2컬러 기준 구간은 컬러당 완성 kg가 최소 청구 kg보다 적으면 모자란 kg 더 청구),
+ * · 염가공 = 생지 청구 kg × 원/kg (MCQ 충족 기준이라 최소 청구 없음 — 적은 수량의 최소 청구는 MCQ 서차지),
  *   후가공 = 줄마다 단위를 고름 — 원/kg: 가공지 kg × 단가 / 원/yd: 수량 × 단가 (단위 없는 예전 줄은 kg)
  * · 이화학·운임 = 오더 총액 ÷ 수량,  외관검사 = 고른 검사소의 YD당 단가 (검사소 목록은 원가 설정)
  * · 수입 원사 운반비 = 그 원사 kg × 수입 국가 kg 구간 단가 → 재료비에 포함 (③ 표에 적용 구간 표시)
@@ -23,7 +23,12 @@ import { MOQ_QUOTE_TIERS } from '../../constants/quote';
  * props: cost, yarns, calc, viewMode, yarnSelectOptions, yarnLibrary, exchangeRates({ domestic, export }), setCost(fn), setYarns(fn),
  *        costSettings(원가 설정), onOpenCostSettings(⚙ 원가 설정 열기)
  */
-const TIERS = COST_DISPLAY_TIERS;
+const TIERS = COST_TABLE_TIERS;
+
+// 구간 이름 — 기본 단가는 아래에 '1,000YD 원가'를 작게 (견적서 '기본 단가 (MOQ~1,999YD)'와 같은 구간)
+const TierName = ({ t }) => (
+  <div className="leading-tight">{t.label}{t.sub && <span className="block text-[10px] font-semibold text-slate-500">{t.sub}</span>}</div>
+);
 
 // 드롭다운에서 고른 값이 원가 설정 목록에 없을 때 맨 위에 보일 글자 — 편직 난이도 · 가공 유형 · 외관검사 검사소 같은 규칙 (2026-12-09)
 //  · 비었거나 기본 id(A · 일반 · vi_default — 새 원단이 처음 갖는 값) → '기본 → ○○' (그 줄을 지웠으면 첫 줄로 계산 — 경고 아님)
@@ -173,14 +178,12 @@ export const CostBreakdownTable = ({
 
   // 구간 칸 수에 맞춘 열 너비 (항목 칸 + 구간 칸 N개). 표 최소 너비 — 폰에서는 옆으로 밀어 보기
   const colStyle = (labelFr) => ({ gridTemplateColumns: `${labelFr} repeat(${TIERS.length}, minmax(0, 1fr))` });
-  const minTableW = 'min-w-[680px]';
-  // 묶음(2컬러 기준 / MCQ 충족 기준) — 같은 묶음 구간끼리 붙어 있음. 묶음이 바뀌는 첫 칸에 굵은 왼쪽 선
-  const groups = COST_TIER_GROUPS
+  const minTableW = 'min-w-[560px]';
+  // 묶음 머리 — 지금은 '단가 구간' 한 묶음 (묶음이 바뀌는 첫 칸에 굵은 왼쪽 선 — 묶음이 늘면 그대로 동작)
+  const groups = COST_TABLE_GROUPS
     .map(g => ({ ...g, count: TIERS.filter(t => t.group === g.key).length }))
     .filter(g => g.count > 0);
   const groupEdge = (i) => (i > 0 && TIERS[i - 1].group !== TIERS[i].group ? 'border-l-2 border-slate-300' : '');
-  const smallQtys = TIERS.filter(t => t.group === 'small').map(t => num(t.qty));
-  const mcqFromQty = Math.min(...TIERS.filter(t => t.group === 'mcq').map(t => t.qty));
   const dyeMinKg = costSettings?.dyeMinKgPerColor ?? 100;
 
   const Head = () => (
@@ -197,7 +200,7 @@ export const CostBreakdownTable = ({
         <div className={`${compact ? 'p-1.5' : 'p-2.5'} text-left`}>항목 / 구간</div>
         {TIERS.map((t, i) => (
           <div key={t.key} className={`${compact ? 'p-1' : 'p-2'} text-center ${groupEdge(i)} ${t.main ? 'text-blue-700 bg-blue-100/70' : ''}`}>
-            <div>{t.label}</div>
+            <TierName t={t} />
             <div className="text-[10px] font-normal text-slate-400">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
           </div>
         ))}
@@ -211,7 +214,7 @@ export const CostBreakdownTable = ({
       {TIERS.map((t, i) => (
         <div key={t.key} title={title ? title(t.key, t) : undefined} className={`${cellP} text-center ${valF} font-mono ${groupEdge(i)} ${t.main ? (strong ? 'bg-blue-100/70 font-extrabold text-blue-800' : 'bg-blue-50/40 font-bold text-slate-700') : (info ? 'text-slate-500' : 'text-slate-700')}`}>
           {render ? render(t.key, t) : <>{sym}{fmt(get(t.key))}</>}
-          {sub && !compact && <div className="text-[9px] font-sans font-semibold text-slate-400 leading-tight">{sub(t.key, t)}</div>}
+          {sub && !compact && <div className="text-[10px] font-sans font-semibold text-slate-400 leading-tight">{sub(t.key, t)}</div>}
         </div>
       ))}
     </div>
@@ -418,7 +421,7 @@ export const CostBreakdownTable = ({
           })}
           {ValueRow({
             label: '염가공비 / yd', get: (tk) => lineSum(tk, 'proc', 'dye'), accent: true,
-            // 2컬러 기준 구간에서 컬러당 완성 kg가 최소 청구 kg보다 적으면 '컬러당 +57kg 청구' (모자란 kg — 2026-12-13)
+            // 컬러당 완성 kg가 최소 청구 kg보다 적으면 '컬러당 +57kg 청구' (모자란 kg — MCQ 충족 기준 구간은 해당 없음)
             sub: (tk) => {
               const d = tier(tk).dye || {};
               return d.minApplied ? `컬러당 +${num((d.shortKg || 0) / (d.colors || 1))}kg 청구` : '';
@@ -472,8 +475,8 @@ export const CostBreakdownTable = ({
         {!compact && (
           <div className="text-[10px] text-slate-400 mt-1 space-y-0.5">
             <div>
-              <b className="text-amber-700">2컬러 기준</b> ({smallQtys.join('·')}YD): 2컬러로 나눠 염색한다고 보고, {Number(dyeMinKg) > 0 ? `컬러당 완성 kg가 ${num(dyeMinKg)}kg보다 적으면 모자란 kg만큼 더 청구해요` : '염색 최소 청구는 없어요 (원가 설정 0kg)'}. 이화학도 2컬러.
-              {' '}<b className="text-blue-700">MCQ 충족 기준</b> ({num(mcqFromQty)}YD 이상): 컬러마다 MCQ를 맞췄다고 보고 염색 최소 청구가 없어요.
+              <b className="text-blue-700">단가 구간</b> (견적서와 같음 — 기본 단가 = 1,000YD 원가로 원단 MOQ ~ 1,999YD): 컬러마다 MCQ를 맞췄다고 보고 염색 최소 청구가 없어요.
+              {' '}그보다 적은 수량은 아래 <b className="text-teal-700">소량 견적</b> 칸의 MOQ·MCQ 서차지{Number(dyeMinKg) > 0 ? ` (MCQ = 한 컬러 완성 ${num(dyeMinKg)}kg)` : ''}.
             </div>
             <div>편직비·이화학·운임은 오더 총액을 수량으로 나눈 값이에요. 칸에 마우스를 올리면 계산 과정이 보여요.</div>
           </div>
@@ -498,7 +501,7 @@ export const CostBreakdownTable = ({
               <div className={compact ? 'p-1' : 'p-2'}>단위</div>
               {TIERS.map((t, i) => (
                 <div key={t.key} className={`${compact ? 'p-1' : 'p-2'} text-center ${groupEdge(i)} ${t.main ? 'text-blue-700' : ''}`}>
-                  <div>{t.label}</div>
+                  <TierName t={t} />
                   <div className="text-[10px] font-normal text-slate-400">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
                 </div>
               ))}
@@ -523,9 +526,10 @@ export const CostBreakdownTable = ({
 };
 
 /**
- * 소량 견적 칸 — 지금 보기(내수/수출)의 원단 MOQ · MCQ, 견적서 서차지 표, 단가 구간 원가, 경고
+ * 소량 견적 칸 — 지금 보기(내수/수출)의 원단 MOQ · MCQ, 견적서 서차지 표, 경고 (단가 구간 원가는 ③ 표 — 2026-12-13)
+ *  인쇄할 때는 칸 대신 한 줄 (원단 MOQ · MCQ · 서차지)
  *  서차지는 이익율 20%(기본 단가 기본 이익율) 기준 — 견적서에서는 그 견적의 이익율로 다시 계산돼요
- *  시험성적서는 새 견적 기본(단가 포함 — 2026-12-13 2차)으로: MOQ 서차지에 이화학 차이 포함 · 단가 구간 원가도 이화학 포함
+ *  시험성적서는 새 견적 기본(단가 포함 — 2026-12-13 2차)으로: MOQ 서차지에 이화학 차이 포함
  *  ([시험성적서 제외] 견적은 MOQ 서차지가 그 차이만큼 작아요)
  */
 // 원단 MOQ·MCQ 값 옆 표시 — 직접 넣은 값이면 '직접 (자동 N)', 아니면 '자동' (원가 계산기 MOQ·MCQ 칸 — 2026-12-13)
@@ -543,7 +547,15 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
   const unitTxt = cur === 'USD' ? `$${snap.unit}` : `₩${num(snap.unit)}`;
   const range = (b, unit = 'YD') => `${num(b.from)}–${num(b.to)} ${unit}`;
   const cell = compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs';
+  const sumLine = (list, unit) => list.filter(b => b.price > 0).map(b => `${num(b.from)}–${num(b.to)}${unit} +${formatSurcharge(b.price, cur)}`).join(' · ');
   return (
+    <>
+    {/* 인쇄용 한 줄 — 화면 칸은 인쇄 안 함 (설계서 인쇄본에도 소량 정보가 남게 — 2026-12-13) */}
+    <div className={`hidden print:block ${secP} border-t border-slate-200 text-[11px] text-slate-700`}>
+      <b>소량 견적</b> — 원단 MOQ {num(snap.moqYd)} YD · MCQ {num(snap.mcqYd)} YD/컬러 — 그보다 적으면 서차지 (이익율 {SMALL_LOT_DECISION_RATE}% 기준)
+      {sumLine(br.moq, '') && <> · MOQ {sumLine(br.moq, '')}</>}
+      {sumLine(br.mcq, '/컬러') && <> · MCQ {sumLine(br.mcq, '/컬러')}</>}
+    </div>
     <div className={`${secP} border-t border-slate-200 bg-teal-50/40 print:hidden`}>
       <div className="flex items-baseline justify-between gap-2 flex-wrap">
         <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-teal-800`}>소량 견적 — 원단 MOQ · MCQ와 서차지</div>
@@ -579,14 +591,6 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
           <div className={`text-[10px] text-slate-400 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>컬러당 {num(snap.mcqYd)} YD부터 서차지 없음 · {num(snap.minColorYd)} YD 미만은 소량 견적으로</div>
         </div>
       </div>
-      {!compact && (
-        <div className="text-[11px] text-slate-500 mt-1.5">
-          단가 구간 원가 (시험성적서 포함 · 위험마진 전, YD당):{' '}
-          {MOQ_QUOTE_TIERS.map((t, i) => (
-            <span key={t.key} className="font-mono">{i > 0 ? ' · ' : ''}{t.key === '1k' ? '기본 (1,000YD)' : t.label.replace(' YD', 'YD')} {money(Number(calc.smallLot.tiers?.[t.key]?.[viewMode]?.rawCostYd) || 0)}</span>
-          ))}
-        </div>
-      )}
       {snap.warnings.length > 0 && (
         <div className="mt-1.5 space-y-0.5">
           {snap.warnings.map(w => (
@@ -595,5 +599,6 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
         </div>
       )}
     </div>
+    </>
   );
 };

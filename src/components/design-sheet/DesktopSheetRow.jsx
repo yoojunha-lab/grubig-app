@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Edit2, Trash2, History } from 'lucide-react';
 import { num, roundUsd } from '../../utils/helpers';
 import { HistoryFieldLine, HistoryWho } from './HistoryFieldLine';
 import { historyReasonLabel } from './constants';
+import { COST_TABLE_TIERS } from '../../constants/costing';
 
 export const DesktopSheetRow = ({
   sheet, 
@@ -59,7 +60,7 @@ export const DesktopSheetRow = ({
           <p className="text-xs font-bold text-indigo-800">{sheet.knitting?.factory || '-'}</p>
           <p className="text-[10px] text-slate-600 mt-0.5">{sheet.knitting?.structure || '-'}</p>
           <p className="text-[10px] font-mono text-slate-400">{sheet.knitting?.gauge || '-'}G / {sheet.knitting?.machineInch || '-'}″</p>
-          {knitAlarm && <p title={knitAlarm} className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</p>}
+          {knitAlarm && <p title={knitAlarm} className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</p>}
         </td>
 
         {/* 5. Dyeing (염가공처, 후가공) */}
@@ -70,7 +71,7 @@ export const DesktopSheetRow = ({
 
         {/* 6. 단가 요약 (3K 영업 기준원가 — 엔진의 priceBrand/priceConverter는 finalCostYd 별칭, 판매가 아님) */}
         <td className="p-3 align-middle border-r border-slate-100 text-right bg-slate-50/50">
-          <span className="text-[9px] font-bold text-slate-400 block mb-0.5">3K 영업 기준원가</span>
+          <span className="text-[10px] font-bold text-slate-400 block mb-0.5">3K 영업 기준원가</span>
           <span className="text-sm font-black text-blue-600">
              {costData ? `${prefix}${priceFn(viewMode === 'export' ? costData.tier3k?.export?.priceBrand : costData.tier3k?.domestic?.priceBrand)}` : '-'}
           </span>
@@ -105,20 +106,20 @@ export const DesktopSheetRow = ({
             
             <div className="flex items-center justify-between mb-4">
               <h4 className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                 상세 원가 명세 (1K / 3K / 5K)
+                 상세 원가 명세 (기본 단가 · 2,000 · 3,000 · 5,000YD — 견적서 단가 구간)
                  {buyer && <span className="text-[10px] bg-white border border-slate-200 px-1.5 py-0.5 rounded text-slate-600 font-normal">바이어: {buyer}</span>}
               </h4>
             </div>
             
             {/* 단가 테이블 */}
             {costData ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                {[{ label: '1K', tier: 'tier1k' }, { label: '3K', tier: 'tier3k' }, { label: '5K', tier: 'tier5k' }].map(({ label, tier }) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-4">
+                {COST_TABLE_TIERS.map(({ key: tier, label, sub, main }) => {
                    const data = viewMode === 'export' ? costData[tier]?.export : costData[tier]?.domestic;
                    return (
-                     <div key={tier} className="bg-white border border-slate-200 shadow-sm rounded-lg p-3">
+                     <div key={tier} className={`bg-white border shadow-sm rounded-lg p-3 ${main ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200'}`}>
                        <p className="text-[11px] font-black text-blue-700 mb-2 pb-1 border-b border-slate-100 flex justify-between items-center">
-                         {label} 기준
+                         <span>{label}{sub && <span className="ml-1 text-[10px] font-semibold text-slate-500">{sub}</span>}</span>
                          <span className="text-[10px] font-normal text-slate-400">YDS</span>
                        </p>
                        <div className="space-y-1.5 mt-2">

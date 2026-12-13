@@ -4,6 +4,7 @@ import { num, roundUsd } from '../../utils/helpers';
 import { HistoryFieldLine, HistoryWho } from './HistoryFieldLine';
 import { historyReasonLabel } from './constants';
 import { STAGE_COLORS } from '../../constants/common';
+import { COST_TABLE_TIERS } from '../../constants/costing';
 
 export const MobileSheetCard = ({
   sheet, 
@@ -43,8 +44,8 @@ export const MobileSheetCard = ({
         <div className="flex justify-between items-start mb-2">
           <div className="flex flex-col gap-1 items-start">
             <div className="flex items-center gap-1.5">
-              {!isDropped && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${stageInfo.bg} ${stageInfo.text} ${stageInfo.border}`}>{stageInfo.label}</span>}
-              {isDropped && <span className="text-[9px] font-bold text-red-500 bg-red-50 border border-red-200 px-1 py-0.5 rounded">DROP</span>}
+              {!isDropped && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${stageInfo.bg} ${stageInfo.text} ${stageInfo.border}`}>{stageInfo.label}</span>}
+              {isDropped && <span className="text-[10px] font-bold text-red-500 bg-red-50 border border-red-200 px-1 py-0.5 rounded">DROP</span>}
               
               {(sheet.articleNo || sheet.eztexOrderNo) && (
                 <span className={`text-[10px] font-mono font-black border px-1.5 py-0.5 rounded ${isDropped ? 'text-violet-700 bg-violet-50 border-violet-100' : 'text-emerald-700 bg-emerald-50 border-emerald-100'}`}>
@@ -98,7 +99,7 @@ export const MobileSheetCard = ({
             </div>
             {!isDropped && (
                <div className="text-right shrink-0">
-                 <span className="text-[9px] font-bold text-slate-400 block">3K 영업 기준원가</span>
+                 <span className="text-[10px] font-bold text-slate-400 block">3K 영업 기준원가</span>
                  <span className="font-mono font-black text-blue-600 text-[13px]">
                    {costData ? `${prefix}${priceFn(viewMode === 'export' ? costData.tier3k?.export?.priceBrand : costData.tier3k?.domestic?.priceBrand)}` : '-'}
                  </span>
@@ -112,25 +113,25 @@ export const MobileSheetCard = ({
       {isExpanded && (
         <div className="border-t border-slate-100 bg-slate-50/50 p-3 text-[11px] space-y-3">
            <div className="grid grid-cols-2 gap-y-2 gap-x-3 text-slate-700 bg-white p-2.5 rounded border border-slate-100">
-             <div><span className="text-[9px] text-slate-400 block mb-0.5">편직처 / 기종</span> <span className="font-bold">{sheet.knitting?.factory || '-'}</span> <span className="text-slate-500">({sheet.knitting?.machineType || '-'})</span>
-               {knitAlarm && <p title={knitAlarm} className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</p>}</div>
-             <div><span className="text-[9px] text-slate-400 block mb-0.5">염가공 / 후가공</span> <span className="font-bold">{sheet.dyeing?.factory || '-'}</span> <span className="text-slate-500">({sheet.finishing?.type || '-'})</span></div>
-             <div><span className="text-[9px] text-slate-400 block mb-0.5">내폭 / 외폭</span> <span className="font-mono font-medium">"{sheet.costInput?.widthCut||'-'}" / "{sheet.costInput?.widthFull||'-'}"</span></div>
-             <div><span className="text-[9px] text-slate-400 block mb-0.5">중량(GSM)</span> <span className="font-mono font-medium">{sheet.costInput?.gsm||'-'}g ({sheet.costInput?.costGYd||'-'}g/y)</span></div>
+             <div><span className="text-[10px] text-slate-400 block mb-0.5">편직처 / 기종</span> <span className="font-bold">{sheet.knitting?.factory || '-'}</span> <span className="text-slate-500">({sheet.knitting?.machineType || '-'})</span>
+               {knitAlarm && <p title={knitAlarm} className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</p>}</div>
+             <div><span className="text-[10px] text-slate-400 block mb-0.5">염가공 / 후가공</span> <span className="font-bold">{sheet.dyeing?.factory || '-'}</span> <span className="text-slate-500">({sheet.finishing?.type || '-'})</span></div>
+             <div><span className="text-[10px] text-slate-400 block mb-0.5">내폭 / 외폭</span> <span className="font-mono font-medium">"{sheet.costInput?.widthCut||'-'}" / "{sheet.costInput?.widthFull||'-'}"</span></div>
+             <div><span className="text-[10px] text-slate-400 block mb-0.5">중량(GSM)</span> <span className="font-mono font-medium">{sheet.costInput?.gsm||'-'}g ({sheet.costInput?.costGYd||'-'}g/y)</span></div>
            </div>
 
            {/* 모바일용 단가 카드 */}
            {costData && !isDropped && (
              <div className="space-y-2">
                <h5 className="text-[10px] font-bold text-slate-500 pl-1">구간별 영업 기준원가 / 순원가</h5>
-               <div className="grid grid-cols-3 gap-2">
-                 {[{ label: '1K', tier: 'tier1k' }, { label: '3K', tier: 'tier3k' }, { label: '5K', tier: 'tier5k' }].map(({ label, tier }) => {
+               <div className="grid grid-cols-4 gap-1.5">
+                 {COST_TABLE_TIERS.map(({ key: tier, short: label }) => {
                     const data = viewMode === 'export' ? costData[tier]?.export : costData[tier]?.domestic;
                     return (
                       <div key={tier} className="bg-white border border-slate-200 rounded p-2 text-center shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
                         <p className="text-[10px] font-black text-blue-700 mb-1">{label}</p>
                         <p className="text-[11px] font-mono font-bold text-slate-800">{prefix}{priceFn(data?.priceBrand)}</p>
-                        <p className="text-[9px] font-mono text-slate-500 pt-0.5 border-t border-slate-100 mt-0.5">{prefix}{priceFn(data?.totalCostYd)}</p>
+                        <p className="text-[10px] font-mono text-slate-500 pt-0.5 border-t border-slate-100 mt-0.5">{prefix}{priceFn(data?.totalCostYd)}</p>
                       </div>
                     );
                  })}
@@ -144,7 +145,7 @@ export const MobileSheetCard = ({
                 <button
                   onClick={(e) => { e.stopPropagation(); setShowHistory(!showHistory); }}
                   className="w-full flex items-center justify-between px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 transition-colors">
-                  <span className="text-[9px] font-extrabold text-amber-700 flex items-center gap-1">
+                  <span className="text-[10px] font-extrabold text-amber-700 flex items-center gap-1">
                     <History className="w-2.5 h-2.5" /> 이력 ({history.length})
                   </span>
                   {showHistory ? <ChevronUp className="w-3 h-3 text-amber-600" /> : <ChevronDown className="w-3 h-3 text-amber-600" />}
@@ -154,11 +155,11 @@ export const MobileSheetCard = ({
                     {history.map((entry, idx) => (
                       <div key={idx} className="relative pl-3 border-l-2 border-amber-300 mb-2 last:mb-0">
                         <div className="absolute -left-[5px] top-1 w-2 h-2 rounded-full bg-amber-400" />
-                        <p className="text-[9px] font-bold text-amber-600 mb-0.5">
+                        <p className="text-[10px] font-bold text-amber-600 mb-0.5">
                           {new Date(entry.date).toLocaleString('ko-KR', { month: 'short', day: 'numeric' })}
                           <HistoryWho entry={entry} />
                         </p>
-                        {entry.reason && <p className="text-[9px] text-slate-600 bg-amber-50/50 px-1 py-0.5 rounded inline-block mb-1 italic">{historyReasonLabel(entry)}: {entry.reason}</p>}
+                        {entry.reason && <p className="text-[10px] text-slate-600 bg-amber-50/50 px-1 py-0.5 rounded inline-block mb-1 italic">{historyReasonLabel(entry)}: {entry.reason}</p>}
                         <div className="space-y-0.5">
                            {Object.entries(entry.fields || {}).map(([fieldKey, oldValue]) => (
                              <HistoryFieldLine key={fieldKey} fieldKey={fieldKey} oldValue={oldValue} entry={entry} size="xs" />

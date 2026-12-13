@@ -97,8 +97,9 @@ export const DEFAULT_COST_SETTINGS = {
   ],
 };
 
-// 원가 표에 보여주는 기준 수량 6구간 (대표님 지정, 2026-10-02). 계산 자체는 임의 수량 함수
-// (computeCostAtQty)라 수량·컬러 가정만 바꾸면 됨.
+// 예전 6구간 (대표님 지정, 2026-10-02) — 2026-12-13부터 화면에는 안 보임(화면은 아래 COST_TABLE_TIERS 4구간).
+// 원가 엔진은 계속 계산함: 예전 6구간 견적(300·500·700YD 칸)을 [현재 원가로 다시 계산]할 때 calc.tier300… 을 읽음.
+// 계산 자체는 임의 수량 함수(computeCostAtQty)라 수량·컬러 가정만 바꾸면 됨.
 //  · group 'small' (300·500·700YD): 2컬러로 나눠 염색한다고 봄 → 컬러당 염색 최소 청구 적용, 이화학도 2컬러
 //    (2026-10-21 대표님 지정: 800YD → 700YD. 견적 구간도 같이 — constants/quote.js)
 //  · group 'mcq'  (1,000·3,000·5,000YD): 컬러마다 MCQ를 맞췄다고 봄(assumeMcq) → 염색 최소 청구 없음,
@@ -113,10 +114,20 @@ export const COST_DISPLAY_TIERS = [
   { key: 'tier5k', label: '5,000 YD', qty: 5000, group: 'mcq', assumeMcq: true },
 ];
 
-// 원가 표 구간 묶음 머리 (COST_DISPLAY_TIERS의 group 순서대로, 같은 묶음끼리 붙어 있어야 함)
-export const COST_TIER_GROUPS = [
-  { key: 'small', label: '2컬러 기준', hint: '2컬러로 나눠 염색 · 컬러당 최소 청구 적용' },
-  { key: 'mcq', label: 'MCQ 충족 기준', hint: '컬러마다 MCQ 이상 · 염색 최소 청구 없음' },
+// 원가 표 ③·④ · 원단 관리 · 설계서 보관함 · 원가 설정 미리보기에 보여 주는 구간 — 견적서 단가 구간과 같음 (대표님 2026-12-13
+//  "원단관리랑 설계서 구간별 산출도 지금 바꾼 거랑 맞춰"): 기본 단가(1,000YD 원가 — 견적서 MOQ~1,999YD) · 2,000 · 3,000 · 5,000YD.
+//  모두 'MCQ 충족 기준' (컬러마다 MCQ 이상 — 염색 최소 청구 없음). 그보다 적은 수량은 원가 표 '소량 견적' 칸의 MOQ·MCQ 서차지.
+//  key = 원가 엔진 결과 칸 (calc.tier1k …), quoteKey = 견적서 구간 키. 위 COST_DISPLAY_TIERS(300·500·700YD 포함)는
+//  원가 엔진이 계속 계산함 — 예전 6구간 견적을 [현재 원가로 다시 계산]할 때 씀 (화면에는 안 보임)
+export const COST_TABLE_TIERS = [
+  { key: 'tier1k', quoteKey: '1k', label: '기본 단가', short: '기본', sub: '1,000YD 원가', qty: 1000, group: 'mcq', assumeMcq: true },
+  { key: 'tier2k', quoteKey: '2k', label: '2,000 YD', short: '2K', qty: 2000, group: 'mcq', assumeMcq: true },
+  { key: 'tier3k', quoteKey: '3k', label: '3,000 YD', short: '3K', qty: 3000, group: 'mcq', assumeMcq: true, main: true },
+  { key: 'tier5k', quoteKey: '5k', label: '5,000 YD', short: '5K', qty: 5000, group: 'mcq', assumeMcq: true },
+];
+// 원가 표 구간 묶음 머리 — 한 묶음 (견적서 구간 설정 '단가 구간'과 같은 말)
+export const COST_TABLE_GROUPS = [
+  { key: 'mcq', label: '단가 구간 (견적서와 같음)', hint: '원단 MOQ 이상 · 컬러마다 MCQ 이상 — 염색 최소 청구 없음. 그보다 적으면 아래 소량 견적 칸의 서차지' },
 ];
 
 // 소량 견적(MOQ·MCQ) 기본 단가 수량 — 기본 단가 = 이 수량 원가, MOQ 서차지 = 작은 수량 원가 − 이 수량 원가 (고정 — 2026-12-13)

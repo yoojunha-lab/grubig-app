@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp, DollarSign, Info } from 'lucide-react';
 import { num, fmtMan } from '../../utils/helpers';
-import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
+import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
 import { fabricFiberLabel, fabricYarnMix, findLinkedSheet, fabricLotQty } from './fabricRowModel';
 import { FabricLotQtyLine } from './FabricLotQty';
@@ -85,13 +85,13 @@ export const MobileFabricCard = React.memo(({
 
         <div className="grid grid-cols-2 gap-2 mb-3">
           <div className="bg-slate-50/50 rounded border border-slate-100 p-2">
-            <div className="text-[9px] text-slate-400 text-center border-b border-slate-100 pb-0.5 mb-1 font-bold">편직 (난이도 · kg단가)</div>
+            <div className="text-[10px] text-slate-400 text-center border-b border-slate-100 pb-0.5 mb-1 font-bold">편직 (난이도 · kg단가)</div>
             <div className="text-center font-mono text-[11px] font-bold text-indigo-700">{c.knitGrade?.name} <span className="font-normal text-indigo-400">정액 {fmtMan(c.knitGrade?.fixedFee)}</span></div>
             <div className="text-center font-mono text-[11px] font-bold text-slate-800 border-t border-slate-100 pt-1 mt-1">￦{num(c.knitKgRate)}/kg</div>
           </div>
 
           <div className="bg-slate-50/50 rounded border border-slate-100 p-2">
-            <div className="text-[9px] text-slate-400 text-center border-b border-slate-100 pb-0.5 mb-1 font-bold">가공 (유형 · 염가공료 · 외관검사)</div>
+            <div className="text-[10px] text-slate-400 text-center border-b border-slate-100 pb-0.5 mb-1 font-bold">가공 (유형 · 염가공료 · 외관검사)</div>
             <div className="text-center text-[11px] font-bold text-orange-600">{c.processType?.name} <span className="font-normal">LOSS {c.processLossPct}%</span></div>
             <div className="text-center font-mono text-[11px] font-bold text-slate-800 border-t border-slate-100 pt-1 mt-1">￦{num(f.dyeingFee)}/kg</div>
             {/* 외관검사 검사소 (원가 설정의 검사소별 YD당 단가 — 2026-12-09) */}
@@ -101,7 +101,7 @@ export const MobileFabricCard = React.memo(({
 
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="bg-emerald-50/30 p-2.5 rounded-lg border border-emerald-100/50 flex flex-col justify-center items-center">
-            <div className="text-[10px] text-emerald-600/70 font-bold mb-0.5 uppercase tracking-wide">영업 기준원가 (3k)</div>
+            <div className="text-[10px] text-emerald-600/70 font-bold mb-0.5 uppercase tracking-wide">영업 기준원가 (3K)</div>
             <div className="font-mono font-extrabold text-emerald-700 text-sm">{sym}{num(c.tier3k[viewMode]?.finalCostYd, viewMode)}</div>
           </div>
           <div className="bg-rose-100 rounded-lg border border-rose-200 shadow-sm flex flex-col justify-center items-center p-2.5">
@@ -136,20 +136,21 @@ export const MobileFabricCard = React.memo(({
           <div className="bg-slate-800 rounded-lg border border-slate-700 p-3 shadow-lg">
             <h4 className="text-[11px] font-bold text-slate-200 mb-2 flex justify-between items-center border-b border-slate-700/50 pb-2">
               <span className="flex items-center gap-1.5"><DollarSign className="w-3.5 h-3.5 text-blue-400" /> 구간별 단가표</span>
-              <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold ${viewMode === 'domestic' ? 'bg-blue-500/20 text-blue-300' : 'bg-emerald-500/20 text-emerald-300'}`}>{viewMode === 'domestic' ? '내수' : '수출'}</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold ${viewMode === 'domestic' ? 'bg-blue-500/20 text-blue-300' : 'bg-emerald-500/20 text-emerald-300'}`}>{viewMode === 'domestic' ? '내수' : '수출'}</span>
             </h4>
             <div className="grid grid-cols-4 text-center font-bold text-[10px] text-slate-400 pb-1.5 pt-1"><div>구간</div><div>순원가</div><div className="text-rose-400">위험마진</div><div className="text-emerald-400">영업원가</div></div>
-            {['tier1k', 'tier3k', 'tier5k'].map((tier, i) => {
-              const d = c[tier][viewMode];
-              const is3k = tier === 'tier3k';
+            {/* 견적서 단가 구간과 같은 4줄 (기본 단가 = 1,000YD 원가 · 2,000 · 3,000 · 5,000YD — 2026-12-13) */}
+            {COST_TABLE_TIERS.map(t => {
+              const d = c[t.key]?.[viewMode] || {};
+              const main = t.main;
               return (
-                <div key={tier} className={`grid grid-cols-4 text-center font-mono py-1.5 items-center text-[10px] rounded ${is3k ? 'bg-slate-700 font-bold text-white shadow-inner' : 'text-slate-300'}`}>
-                  <div className={is3k ? 'text-blue-300' : 'text-slate-400'}>{['1k', '3k', '5k'][i]}</div>
+                <div key={t.key} title={t.sub} className={`grid grid-cols-4 text-center font-mono py-1.5 items-center text-[10px] rounded ${main ? 'bg-slate-700 font-bold text-white shadow-inner' : 'text-slate-300'}`}>
+                  <div className={`font-sans ${main ? 'text-blue-300' : 'text-slate-400'}`}>{t.short}</div>
                   <div>{sym}{num(d.totalCostYd, viewMode)}</div>
-                  <div className={is3k ? 'text-rose-300' : 'text-rose-400'}>{sym}{num(d.riskAmtYd, viewMode)}</div>
-                  <div className={is3k ? 'text-emerald-300' : 'text-emerald-400'}>{sym}{num(d.finalCostYd, viewMode)}</div>
+                  <div className={main ? 'text-rose-300' : 'text-rose-400'}>{sym}{num(d.riskAmtYd, viewMode)}</div>
+                  <div className={main ? 'text-emerald-300' : 'text-emerald-400'}>{sym}{num(d.finalCostYd, viewMode)}</div>
                 </div>
-              )
+              );
             })}
           </div>
           {f.remarks && (

@@ -40,7 +40,7 @@
 import { calculateGYd, smartRound, num, DEFAULT_EXCHANGE_RATE, rateForMarket } from './helpers';
 import {
   DEFAULT_COST_SETTINGS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_KNIT_KG_RATE,
-  DEFAULT_IMPORT_COUNTRY_ID, DEFAULT_VISUAL_INSPECTOR_ID, COST_DISPLAY_TIERS, LEGACY_ETC_IDS, LEGACY_ETC_NAMES,
+  DEFAULT_IMPORT_COUNTRY_ID, DEFAULT_VISUAL_INSPECTOR_ID, COST_DISPLAY_TIERS, COST_TABLE_TIERS, LEGACY_ETC_IDS, LEGACY_ETC_NAMES,
   FINISHING_UNITS, DEFAULT_FINISHING_UNIT, SMALL_LOT_BASE_QTY,
 } from '../constants/costing';
 import { buildSmallLotCosts, fabricMcqInfo } from './surchargeModel';
@@ -728,12 +728,16 @@ export const computeCostAtQty = (fabric, qty, ctx = {}, opts = {}) => {
 };
 
 /**
- * 원가 표용 구간(COST_DISPLAY_TIERS — 300·500·700·1,000·3,000·5,000YD) 계산.
- * 반환 모양은 기존 calculateCost와 같음 (tier1k/tier3k/tier5k 의 domestic/export — 견적·원단 목록이 읽음)
- * + 소량 구간 tier300/tier500/tier700 + 새 정보(kg 흐름·편직비 방식·이화학 컬러수·염색 청구 등)
+ * 구간 원가 계산 — 화면 4구간(COST_TABLE_TIERS — 기본 단가 1,000 · 2,000 · 3,000 · 5,000YD)
+ *  + 예전 6구간에만 있는 300·500·700YD(COST_DISPLAY_TIERS — 예전 견적 다시 계산용, 화면에는 안 보임).
+ * 반환 모양은 기존 calculateCost와 같음 (tier1k/tier2k/tier3k/tier5k 의 domestic/export — 견적·원단 목록·원가 표가 읽음)
+ * + 예전 소량 구간 tier300/tier500/tier700 + 새 정보(kg 흐름·편직비 방식·이화학 컬러수·염색 청구 등)
  * + smallLot: 소량 견적(MOQ·MCQ 서차지) 원가 — utils/surchargeModel.js buildSmallLotCosts (원사 정보가 없으면 null).
  * + mcq: 원단 MCQ { autoYd(100kg 기준), manualYd(원단에 직접 넣은 값), yd(쓰는 값) } — 견적 방식·내수/수출 상관없이 한 값 (2026-12-13)
  */
+// 원가 엔진이 계산하는 구간 — 예전 6구간(COST_DISPLAY_TIERS — 예전 견적 다시 계산) + 화면 구간(COST_TABLE_TIERS)에만 있는 2,000YD
+const ENGINE_TIERS = [...COST_DISPLAY_TIERS, ...COST_TABLE_TIERS.filter(t => !COST_DISPLAY_TIERS.some(d => d.key === t.key))];
+
 export const calculateCostTiers = (fabric, ctx = {}) => {
   if (!fabric || !fabric.yarns) {
     // 원사 정보가 아예 없는 원단(옛·깨진 데이터)도 원가 0원으로 조용히 넘어가지 않게 '원가 확인 필요'로 표시
@@ -745,7 +749,7 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
       processType: findProcessType(s, fabric?.processType),
       visualInspector: findVisualInspector(s, fabric?.visualInspector),
     });
-    COST_DISPLAY_TIERS.forEach(t => { empty[t.key] = emptyTier(t.qty); });
+    ENGINE_TIERS.forEach(t => { empty[t.key] = emptyTier(t.qty); });
     empty.smallLot = null;
     empty.mcq = fabricMcqInfo(fabric, 0, s.dyeMinKgPerColor);
     return empty;
@@ -763,10 +767,11 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
     hasImportFreight: p.lines.some(m => m.isImport),
     costWarnings: buildCostWarnings(fabric, p), // '원가 확인 필요' 문구 (없으면 [])
   };
-  COST_DISPLAY_TIERS.forEach(t => { out[t.key] = costAtQty(p, t.qty, { colors: t.colors, assumeMcq: t.assumeMcq }); });
+  ENGINE_TIERS.forEach(t => { out[t.key] = costAtQty(p, t.qty, { colors: t.colors, assumeMcq: t.assumeMcq }); });
   // 소량 견적 (MOQ·MCQ 서차지) 원가 — 원가 표 '소량 견적' 칸 · 견적서 (utils/surchargeModel.js, 2026-12-13)
-  //  같은 준비값(p)으로 계산하고, 원가 표의 'MCQ 충족' 구간(1,000·3,000·5,000YD)은 다시 안 돌림
-  const known = Object.fromEntries(COST_DISPLAY_TIERS.filter(t => t.assumeMcq).map(t => [t.qty, out[t.key]]));
+  //  같은 준비값(p)으로 계산하고, 'MCQ 충족' 구간(1,000·2,000·3,000·5,000YD)은 다시 안 돌림
+  //  → 견적서 단가 구간 원가(smallLot.tiers)와 원가 표·원단 목록 칸(tier1k·tier2k·tier3k·tier5k)이 같은 값
+  const known = Object.fromEntries(ENGINE_TIERS.filter(t => t.assumeMcq).map(t => [t.qty, out[t.key]]));
   //  원단 MOQ·MCQ — 원단에 직접 넣은 값(moqYd · mcqYd)이 있으면 그 값, MCQ 자동은 100kg 기준 (완성 G/YD)
   out.mcq = fabricMcqInfo(fabric, p.effectiveGYd, p.settings.dyeMinKgPerColor);
   out.smallLot = buildSmallLotCosts((q, o) => costAtQty(p, q, o), p.settings, known, { mcq: out.mcq, moqManualYd: fabric.moqYd });

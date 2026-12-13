@@ -3,6 +3,7 @@ import { Search, Plus, Edit2, Trash2, FlaskConical, User, FileText, X, ArrowRigh
 import { num } from '../utils/helpers';
 import { buildTempQuote, tempSellPrice, tempQuoteFileName, validateTempSheetForQuote, tempExclude, tempSalesChannel } from '../utils/tempQuoteModel';
 import { SALES_CHANNEL_WHOLESALE } from '../constants/quote';
+import { COST_TABLE_TIERS } from '../constants/costing';
 import { WholesaleBadge } from '../components/quote/QuoteParts';
 import { toEditableTempInput } from '../hooks/domains/useTempDesignSheet';
 import { DESIGN_STAGES, STAGE_COLORS } from '../constants/common';
@@ -29,10 +30,11 @@ const QuoteCondChips = ({ sheet, market }) => {
   );
 };
 
-// 목록에 판매가를 보여 주는 구간 (전체 6구간은 편집 창)
-const LIST_TIERS = ['1k', '3k', '5k'];
+// 목록에 판매가를 보여 주는 구간 — 견적서 단가 구간 4칸 (기본 단가 · 2,000 · 3,000 · 5,000YD — 편집 창 판매가 칸과 같음, 2026-12-13)
+const LIST_TIER_COLS = COST_TABLE_TIERS.map(t => ({ key: t.quoteKey, short: t.short, main: !!t.main }));
+const LIST_TIERS = LIST_TIER_COLS.map(t => t.key);
 
-// 이익율 범위 글자 — 목록 판매가 구간(1K·3K·5K) 중 가장 낮은~높은 값 (같으면 하나)
+// 이익율 범위 글자 — 목록 판매가 구간(기본·2K·3K·5K) 중 가장 낮은~높은 값 (같으면 하나)
 //  (6구간으로 잡으면 예전 가설계서가 '0~25%'처럼 보였음 — 목록 1K/3K/5K 판매가는 0%인데 새로 채운 300·500YD 기본값까지 섞여서)
 const marginRangeLabel = (rates) => {
   const vals = LIST_TIERS.map(k => Number(rates?.[k])).filter(Number.isFinite);
@@ -52,7 +54,7 @@ const PromotedChip = ({ tempId, designSheets }) => {
   const list = promotedSheetsOfTemp(tempId, designSheets);
   if (!list.length) return null;
   return (
-    <span className="ml-1.5 inline-flex items-center text-[9px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1 whitespace-nowrap"
+    <span className="ml-1.5 inline-flex items-center text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1 whitespace-nowrap"
       title={`이 가설계서로 만든 정식 설계서: ${list.map(sheetShortLabel).join(', ')}`}>
       정식 전환됨{list.length > 1 ? ` ${list.length}` : ''} · {sheetShortLabel(list[0])}
     </span>
@@ -160,7 +162,7 @@ export const TempDesignSheetListPage = ({
   };
 
   // 검색 → 판매가 계산(시트당 1회 — 견적서와 같은 계산, 가설계서마다 자기 시장·제외 조건) → 정렬
-  //  목록 칸은 1,000 · 3,000 · 5,000YD 판매가 (전체 6구간은 편집 창)
+  //  목록 칸은 기본 단가 · 2,000 · 3,000 · 5,000YD 판매가 (편집 창 판매가 칸과 같은 4구간)
   //  prepared = 편집 창에 열었을 때와 같은 값 (빈 칸 기본값 — 목록 판매가·[PDF]·[엑셀]이 편집 창과 같은 값으로)
   const rows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -176,7 +178,7 @@ export const TempDesignSheetListPage = ({
           market: built.market,                                 // num() 표시 통화도 이 값
           sym: built.market === 'export' ? '$' : '₩',
           margin: marginRangeLabel(built.quote.bulkMarginRate),
-          p1: tempSellPrice(built, '1k'), p3, p5: tempSellPrice(built, '5k'),
+          prices: Object.fromEntries(LIST_TIERS.map(k => [k, k === '3k' ? p3 : tempSellPrice(built, k)])),
           p3Krw: (Number(p3) || 0) * (built.market === 'export' ? built.rate : 1), // 판매가 정렬 — 수출($)은 원화로 바꿔 비교
         };
       });
@@ -286,34 +288,34 @@ export const TempDesignSheetListPage = ({
                     <th className="py-2 px-3">원단명</th>
                     <th className="py-2 px-3 w-[120px]">바이어명</th>
                     <th className="py-2 px-3 w-[110px] text-center">GSM / 폭</th>
-                    <th className="py-2 px-3 w-[90px] text-right">1K 판매가</th>
-                    <th className="py-2 px-3 w-[95px] text-right text-emerald-600">3K 판매가</th>
-                    <th className="py-2 px-3 w-[90px] text-right">5K 판매가</th>
+                    {LIST_TIER_COLS.map(t => (
+                      <th key={t.key} className={`py-2 px-3 text-right ${t.main ? 'w-[95px] text-emerald-600' : 'w-[88px]'}`}>{t.short} 판매가</th>
+                    ))}
                     <th className="py-2 px-3 w-[190px] text-center">관리</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {rows.map(({ sheet, prepared, market, sym, margin, p1, p3, p5 }) => {
+                  {rows.map(({ sheet, prepared, market, sym, margin, prices }) => {
                     return (
                       <tr key={sheet.id} className="divide-x divide-slate-100 bg-white hover:bg-amber-50/30 transition-colors group">
                         <td className="py-1.5 px-3 whitespace-nowrap">
                           <span className="text-xs font-mono text-slate-600">{formatDate(sheet.createdAt)}</span>
-                          <div className="text-[9px] text-slate-400">{formatDate(sheet.updatedAt)} 수정</div>
+                          <div className="text-[10px] text-slate-400">{formatDate(sheet.updatedAt)} 수정</div>
                         </td>
                         <td className="py-1.5 px-3">
                           <span className="text-[13px] font-extrabold text-slate-800">{sheet.fabricName || '(이름없음)'}</span>
-                          {margin.hi > 0 && <span className="ml-1.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 whitespace-nowrap">마진 {margin.label}</span>}
+                          {margin.hi > 0 && <span className="ml-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1 whitespace-nowrap">마진 {margin.label}</span>}
                           <QuoteCondChips sheet={sheet} market={market} />
                           <PromotedChip tempId={sheet.id} designSheets={designSheets} />
                         </td>
                         <td className="py-1.5 px-3 text-xs text-slate-600 uppercase">{sheet.buyerName || <span className="text-slate-300">-</span>}</td>
                         <td className="py-1.5 px-3 text-center whitespace-nowrap">
                           <span className="text-xs font-mono font-bold text-indigo-700">{sheet.costInput?.gsm || '-'}g</span>
-                          <div className="text-[9px] text-slate-400">{sheet.costInput?.widthCut || '-'}/{sheet.costInput?.widthFull || '-'}"</div>
+                          <div className="text-[10px] text-slate-400">{sheet.costInput?.widthCut || '-'}/{sheet.costInput?.widthFull || '-'}"</div>
                         </td>
-                        <td className="py-1.5 px-3 text-right font-mono text-slate-500 whitespace-nowrap">{sym}{num(p1, market)}</td>
-                        <td className="py-1.5 px-3 text-right font-mono font-black text-emerald-800 bg-emerald-50/40 whitespace-nowrap">{sym}{num(p3, market)}</td>
-                        <td className="py-1.5 px-3 text-right font-mono text-slate-500 whitespace-nowrap">{sym}{num(p5, market)}</td>
+                        {LIST_TIER_COLS.map(t => (
+                          <td key={t.key} className={`py-1.5 px-3 text-right font-mono whitespace-nowrap ${t.main ? 'font-black text-emerald-800 bg-emerald-50/40' : 'text-slate-500'}`}>{sym}{num(prices[t.key], market)}</td>
+                        ))}
                         <td className="py-1.5 px-3">
                           <div className="flex justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                             {canExport && (
@@ -355,12 +357,12 @@ export const TempDesignSheetListPage = ({
 
           {/* 모바일 카드 */}
           <div className="block md:hidden space-y-3">
-            {rows.map(({ sheet, prepared, market, sym, margin, p1, p3, p5 }) => {
+            {rows.map(({ sheet, prepared, market, sym, margin, prices }) => {
               return (
                 <div key={sheet.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-amber-300 transition-colors">
                   <div className="flex justify-between items-start mb-2">
                     <div>
-                      <h4 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5 flex-wrap">{sheet.fabricName || '(이름없음)'}{margin.hi > 0 && <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1">마진 {margin.label}</span>}<QuoteCondChips sheet={sheet} market={market} /><PromotedChip tempId={sheet.id} designSheets={designSheets} /></h4>
+                      <h4 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5 flex-wrap">{sheet.fabricName || '(이름없음)'}{margin.hi > 0 && <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1">마진 {margin.label}</span>}<QuoteCondChips sheet={sheet} market={market} /><PromotedChip tempId={sheet.id} designSheets={designSheets} /></h4>
                       <div className="flex items-center gap-2 mt-1">
                         <span className="text-[10px] text-slate-500 flex items-center gap-1">
                           <User className="w-3 h-3" /> {sheet.buyerName || '-'}
@@ -388,11 +390,11 @@ export const TempDesignSheetListPage = ({
                     </div>
                   </div>
                   <div className="text-[11px] text-slate-500 mb-2">{sheet.costInput?.gsm || '-'}g / {sheet.costInput?.widthCut || '-'}" / {sheet.costInput?.widthFull || '-'}"</div>
-                  <div className="grid grid-cols-3 gap-px bg-slate-200 border border-slate-200 rounded-lg overflow-hidden text-center">
-                    {[['1K', p1], ['3K', p3], ['5K', p5]].map(([lbl, p], i) => (
-                      <div key={lbl} className={`py-1 ${i === 1 ? 'bg-emerald-50' : 'bg-white'}`}>
-                        <div className="text-[9px] font-bold text-slate-400">{lbl} 판매가</div>
-                        <div className={`text-xs font-mono font-black ${i === 1 ? 'text-emerald-800' : 'text-slate-600'}`}>{sym}{num(p, market)}</div>
+                  <div className="grid grid-cols-4 gap-px bg-slate-200 border border-slate-200 rounded-lg overflow-hidden text-center">
+                    {LIST_TIER_COLS.map(({ key, short: lbl, main }) => [lbl, prices[key], main]).map(([lbl, p, main]) => (
+                      <div key={lbl} className={`py-1 ${main ? 'bg-emerald-50' : 'bg-white'}`}>
+                        <div className="text-[10px] font-bold text-slate-400">{lbl} 판매가</div>
+                        <div className={`text-xs font-mono font-black ${main ? 'text-emerald-800' : 'text-slate-600'}`}>{sym}{num(p, market)}</div>
                       </div>
                     ))}
                   </div>
@@ -442,14 +444,14 @@ export const TempDesignSheetListPage = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-[13px] font-extrabold text-slate-800 truncate">{sheet.fabricName || '(이름없음)'}</span>
-                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${sc.bg} ${sc.text} ${sc.border} whitespace-nowrap`}>{STAGE_LABEL[sheet.stage] || sheet.stage || '-'}</span>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${sc.bg} ${sc.text} ${sc.border} whitespace-nowrap`}>{STAGE_LABEL[sheet.stage] || sheet.stage || '-'}</span>
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5 font-mono truncate">{no}</div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-right">
                         <div className="text-[11px] font-mono font-bold text-indigo-700">{sheet.costInput?.gsm || '-'}g</div>
-                        <div className="text-[9px] text-slate-400">{sheet.costInput?.widthCut || '-'}/{sheet.costInput?.widthFull || '-'}"</div>
+                        <div className="text-[10px] text-slate-400">{sheet.costInput?.widthCut || '-'}/{sheet.costInput?.widthFull || '-'}"</div>
                       </div>
                       <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-600 transition-colors" />
                     </div>

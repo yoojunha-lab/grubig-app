@@ -1,10 +1,19 @@
 import React, { useMemo } from 'react';
 import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp } from 'lucide-react';
 import { num, fmtMan } from '../../utils/helpers';
-import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
+import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
 import { fabricFiberLabel, fabricYarnMix, findLinkedSheet, fabricLotQty } from './fabricRowModel';
 import { FabricLotQtyCell } from './FabricLotQty';
+
+// 펼친 칸 구간 표 — 항목 칸 + 4구간 (견적서 단가 구간 · COST_TABLE_TIERS)
+const TIER_GRID = { gridTemplateColumns: `1.25fr repeat(${COST_TABLE_TIERS.length}, minmax(0, 1fr))` };
+const COST_PART_ROWS = [
+  { l: '재료비', k: 'yarnCostYd' },
+  { l: '편직비', k: 'knitCostYd' },
+  { l: '가공비', k: 'dyeCostYd' },
+  { l: '검사·운임 등', k: 'extraFeeYd' },
+];
 
 export const DesktopFabricRow = React.memo(({
   f,
@@ -24,9 +33,6 @@ export const DesktopFabricRow = React.memo(({
   //  (원가 설정·환율이 바뀌면 calculateCost가 새로 만들어져 다시 계산됨 — 아래 memo 비교에도 포함)
   const c = useMemo(() => calculateCost(f), [f, calculateCost]);
   const fiberLabel = useMemo(() => fabricFiberLabel(f, yarnLibrary), [f, yarnLibrary]);
-  const d1k = c.tier1k[viewMode];
-  const d3k = c.tier3k[viewMode];
-  const d5k = c.tier5k[viewMode];
   const sym = viewMode === 'domestic' ? '￦' : '$';
   const tierCount = (Array.isArray(f.knitKgRateTiers) ? f.knitKgRateTiers : []).filter(t => Number(t?.fromKg) > 0).length;
 
@@ -141,9 +147,15 @@ export const DesktopFabricRow = React.memo(({
           <FabricLotQtyCell q={fabricLotQty(c)} />
         </td>
 
-        <td className="p-3 text-right font-mono text-emerald-600 text-[11px] border-r border-emerald-50 bg-emerald-50/10">{sym}{num(d1k?.priceConverter, viewMode)}</td>
-        <td className="p-4 text-right font-mono text-emerald-700 font-extrabold text-[14px] border-r border-emerald-100 bg-emerald-50/50 shadow-inner">{sym}{num(d3k?.priceConverter, viewMode)}</td>
-        <td className="p-3 text-right font-mono text-emerald-600 text-[11px] border-r border-slate-100 bg-emerald-50/10">{sym}{num(d5k?.priceConverter, viewMode)}</td>
+        {/* 영업 기준원가 — 견적서 단가 구간과 같은 4칸 (기본 단가 = 1,000YD 원가 · 2,000 · 3,000 · 5,000YD — 2026-12-13) */}
+        {COST_TABLE_TIERS.map(t => (
+          <td key={t.key} title={t.sub ? `${t.label} — ${t.sub} (견적서 MOQ~1,999YD)` : undefined}
+            className={t.main
+              ? 'p-4 text-right font-mono text-emerald-700 font-extrabold text-[14px] border-r border-emerald-100 bg-emerald-50/50 shadow-inner'
+              : 'p-3 text-right font-mono text-emerald-600 text-[11px] border-r border-emerald-50 bg-emerald-50/10'}>
+            {sym}{num(c[t.key]?.[viewMode]?.priceConverter, viewMode)}
+          </td>
+        ))}
 
         <td className="p-3 text-center border-l border-slate-50 relative">
           <div className="flex justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
@@ -155,48 +167,36 @@ export const DesktopFabricRow = React.memo(({
 
       {isExpanded && (
         <tr className="bg-slate-50/80 border-b-2 border-blue-200 shadow-inner">
-          <td colSpan="13" className="p-3 sm:p-4 cursor-default relative overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <td colSpan="14" className="p-3 sm:p-4 cursor-default relative overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <CostWarningBox warnings={c.costWarnings} className="max-w-[900px] mb-3 relative z-10" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:gap-4 max-w-[900px] w-full relative z-10">
 
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col">
                 <h4 className="text-xs font-bold text-slate-800 mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
                   <span className="flex items-center gap-1"><Factory className="w-4 h-4 text-slate-400" /> 세부 원가 분석 (1YD 기준)</span>
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${viewMode === 'domestic' ? 'bg-slate-100 text-slate-500' : 'bg-green-100 text-green-600'}`}>{viewMode === 'domestic' ? '내수(￦)' : '수출($)'}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${viewMode === 'domestic' ? 'bg-slate-100 text-slate-500' : 'bg-green-100 text-green-600'}`}>{viewMode === 'domestic' ? '내수(￦)' : '수출($)'}</span>
                 </h4>
-                <div className="space-y-2 text-xs text-slate-600 flex-1">
-                  <div className="grid grid-cols-4 text-center font-bold text-[10px] text-slate-400 border-b pb-1">
-                    <div className="text-left pl-1">항목</div><div>1k</div><div className="text-blue-500 bg-blue-50/50 rounded">3k (기준)</div><div>5k</div>
+                {/* 견적서 단가 구간과 같은 4칸 — 3,000YD 강조 (2026-12-13) */}
+                <div className="space-y-1 text-xs text-slate-600 flex-1">
+                  <div className="grid text-center font-bold text-[10px] text-slate-400 border-b pb-1" style={TIER_GRID}>
+                    <div className="text-left pl-1">항목</div>
+                    {COST_TABLE_TIERS.map(t => (
+                      <div key={t.key} title={t.sub} className={t.main ? 'text-blue-600 bg-blue-50/50 rounded' : ''}>{t.short}{t.main ? ' (기준)' : ''}</div>
+                    ))}
                   </div>
-                  <div className="grid grid-cols-4 text-center font-mono py-1.5 items-center border-b border-slate-50 hover:bg-slate-50 transition-colors">
-                    <div className="text-left text-slate-500 text-[10px] font-bold">재료비</div>
-                    <div>{num(c.tier1k[viewMode]?.yarnCostYd, viewMode)}</div>
-                    <div className="text-blue-600 font-bold bg-blue-50/30 rounded">{num(c.tier3k[viewMode]?.yarnCostYd, viewMode)}</div>
-                    <div>{num(c.tier5k[viewMode]?.yarnCostYd, viewMode)}</div>
-                  </div>
-                  <div className="grid grid-cols-4 text-center font-mono py-1.5 items-center border-b border-slate-50 hover:bg-slate-50 transition-colors">
-                    <div className="text-left text-slate-500 text-[10px] font-bold">편직비</div>
-                    <div>{num(c.tier1k[viewMode]?.knitCostYd, viewMode)}</div>
-                    <div className="text-blue-600 font-bold bg-blue-50/30 rounded">{num(c.tier3k[viewMode]?.knitCostYd, viewMode)}</div>
-                    <div>{num(c.tier5k[viewMode]?.knitCostYd, viewMode)}</div>
-                  </div>
-                  <div className="grid grid-cols-4 text-center font-mono py-1.5 items-center border-b border-slate-50 hover:bg-slate-50 transition-colors">
-                    <div className="text-left text-slate-500 text-[10px] font-bold">가공비</div>
-                    <div>{num(c.tier1k[viewMode]?.dyeCostYd, viewMode)}</div>
-                    <div className="text-blue-600 font-bold bg-blue-50/30 rounded">{num(c.tier3k[viewMode]?.dyeCostYd, viewMode)}</div>
-                    <div>{num(c.tier5k[viewMode]?.dyeCostYd, viewMode)}</div>
-                  </div>
-                  <div className="grid grid-cols-4 text-center font-mono py-1.5 items-center border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                    <div className="text-left text-slate-500 text-[10px] font-bold">검사·운임 등</div>
-                    <div>{num(c.tier1k[viewMode]?.extraFeeYd, viewMode)}</div>
-                    <div className="text-blue-600 font-bold bg-blue-50/30 rounded">{num(c.tier3k[viewMode]?.extraFeeYd, viewMode)}</div>
-                    <div>{num(c.tier5k[viewMode]?.extraFeeYd, viewMode)}</div>
-                  </div>
-                  <div className="grid grid-cols-4 text-center font-mono py-2 items-center bg-slate-50 rounded mt-1">
-                    <div className="text-left text-slate-700 text-[11px] font-bold pl-1">순원가/YD</div>
-                    <div className="text-slate-600 font-bold">{num(c.tier1k[viewMode]?.totalCostYd, viewMode)}</div>
-                    <div className="text-blue-700 font-extrabold text-[13px]">{num(c.tier3k[viewMode]?.totalCostYd, viewMode)}</div>
-                    <div className="text-slate-600 font-bold">{num(c.tier5k[viewMode]?.totalCostYd, viewMode)}</div>
+                  {COST_PART_ROWS.map(row => (
+                    <div key={row.k} className="grid text-center font-mono py-1.5 items-center border-b border-slate-50 hover:bg-slate-50 transition-colors" style={TIER_GRID}>
+                      <div className="text-left text-slate-500 text-[10px] font-bold font-sans">{row.l}</div>
+                      {COST_TABLE_TIERS.map(t => (
+                        <div key={t.key} className={t.main ? 'text-blue-600 font-bold bg-blue-50/30 rounded' : ''}>{num(c[t.key]?.[viewMode]?.[row.k], viewMode)}</div>
+                      ))}
+                    </div>
+                  ))}
+                  <div className="grid text-center font-mono py-2 items-center bg-slate-50 rounded mt-1" style={TIER_GRID}>
+                    <div className="text-left text-slate-700 text-[11px] font-bold font-sans pl-1">순원가/YD</div>
+                    {COST_TABLE_TIERS.map(t => (
+                      <div key={t.key} className={t.main ? 'text-blue-700 font-extrabold text-[13px]' : 'text-slate-600 font-bold'}>{num(c[t.key]?.[viewMode]?.totalCostYd, viewMode)}</div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -206,25 +206,26 @@ export const DesktopFabricRow = React.memo(({
                 <div className="space-y-3 text-xs text-slate-600 flex-1">
 
                   <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
-                    <div className="text-[10px] font-bold text-slate-500 mb-1.5 border-b border-slate-200 pb-1">구간별 생지 kg · LOSS · 편직비 기준 (자동 계산)</div>
+                    <div className="text-[10px] font-bold text-slate-500 mb-1.5 border-b border-slate-200 pb-1">구간별 생지 kg · LOSS · 편직비 (기본 · 2K · 3K · 5K — 자동 계산)</div>
                     {[
                       { l: '생지 kg', v: (t) => num(t.kg?.greige) },
                       { l: '편직 LOSS', v: (t) => `${t.kg?.knitLossPct ?? 0}%` },
-                      { l: '편직비', v: (t) => `${KNIT_FEE_MODE_LABEL[t.knit?.mode] || ''} ${fmtMan(t.knit?.total)}` },
+                      // 편직비 — 금액 아래 작게 방식(kg계산·정액) — 4칸이라 한 줄이면 넘침 (2026-12-13)
+                      { l: '편직비', v: (t) => <>{fmtMan(t.knit?.total)}<span className="block text-[10px] font-normal font-sans text-slate-400">{KNIT_FEE_MODE_LABEL[t.knit?.mode] || ''}</span></> },
                     ].map(row => (
-                      <div key={row.l} className="grid grid-cols-4 text-center font-mono py-0.5">
+                      <div key={row.l} className="grid text-center font-mono py-0.5" style={TIER_GRID}>
                         <div className="text-left text-[10px] text-slate-400 font-medium font-sans">{row.l}</div>
-                        <div className="text-[10px]">{row.v(c.tier1k)}</div>
-                        <div className="text-[11px] text-blue-600 font-bold bg-blue-50/50 rounded">{row.v(c.tier3k)}</div>
-                        <div className="text-[10px]">{row.v(c.tier5k)}</div>
+                        {COST_TABLE_TIERS.map(t => (
+                          <div key={t.key} className={t.main ? 'text-[11px] text-blue-600 font-bold bg-blue-50/50 rounded' : 'text-[10px]'}>{row.v(c[t.key] || {})}</div>
+                        ))}
                       </div>
                     ))}
-                    <div className="text-[9px] text-slate-400 mt-1">가공 LOSS {c.processLossPct}% ({c.processType?.name}){c.finishingLossPct > 0 ? ` + 후가공 LOSS ${c.finishingLossPct}%` : ''} 포함 · 기준값은 ⚙ 원가 설정</div>
+                    <div className="text-[10px] text-slate-400 mt-1">가공 LOSS {c.processLossPct}% ({c.processType?.name}){c.finishingLossPct > 0 ? ` + 후가공 LOSS ${c.finishingLossPct}%` : ''} 포함 · 기준값은 ⚙ 원가 설정</div>
                   </div>
 
                   <div className="bg-rose-50/30 rounded-lg p-2.5 border border-rose-100/50">
                     <div className="flex justify-between items-center mb-1"><span className="text-[10px] font-bold text-slate-500">위험 마진</span><span className="font-bold text-rose-600">{Number(f.riskMarginPct || 0)}%</span></div>
-                    <div className="text-[9px] text-slate-400 leading-tight">메인 전·위험 원단 추가 마진. 순원가에 가산되어 '영업 기준원가'가 됩니다. (판매마진은 견적에서)</div>
+                    <div className="text-[10px] text-slate-400 leading-tight">메인 전·위험 원단 추가 마진. 순원가에 가산되어 '영업 기준원가'가 됩니다. (판매마진은 견적에서)</div>
                   </div>
 
                 </div>

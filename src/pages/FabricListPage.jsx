@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, X, Database, Upload, DollarSign, Filter, Plus, ChevronLeft, ChevronRight, Settings } from 'lucide-react';
 import { DesktopFabricRow } from '../components/fabric/DesktopFabricRow';
 import { MobileFabricCard } from '../components/fabric/MobileFabricCard';
+import { COST_TABLE_TIERS } from '../constants/costing';
 
 const PAGE_SIZE = 20; // 1페이지당 원단 수 (로드 성능)
 
@@ -119,14 +120,14 @@ export const FabricListPage = ({
               <th className="font-bold p-2 text-center border-r border-slate-200">가공 (유형·염가공료·외관검사)</th>
               <th className="font-bold p-2 text-center border-r border-slate-200">위험마진(%)</th>
               <th className="font-bold p-2 text-center border-r border-slate-200 whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 원가 계산기에서 고침 (비우면 자동)">MOQ · MCQ (YD)</th>
-              <th colSpan="3" className="font-bold p-2 text-center border-r border-slate-200 text-emerald-700 bg-emerald-50/50">영업 기준원가</th>
+              <th colSpan={COST_TABLE_TIERS.length} className="font-bold p-2 text-center border-r border-slate-200 text-emerald-700 bg-emerald-50/50" title="견적서 단가 구간과 같음 — 기본 단가 = 1,000YD 원가 (견적서 MOQ~1,999YD). 그보다 적은 수량은 MOQ·MCQ 서차지">영업 기준원가</th>
               <th className="font-bold p-2 text-center w-12"></th>
             </tr>
             <tr className="text-[10px] text-center bg-slate-50/50">
               <th className="p-1 border-b border-r border-slate-200" colSpan="9"></th>
-              <th className="p-1 border-b border-r border-slate-200 text-slate-500">1k</th>
-              <th className="p-1 border-b border-r border-slate-200 font-bold text-slate-600 bg-slate-100/50">3k</th>
-              <th className="p-1 border-b border-r border-slate-200 text-slate-500">5k</th>
+              {COST_TABLE_TIERS.map(t => (
+                <th key={t.key} title={t.sub} className={`p-1 border-b border-r border-slate-200 ${t.main ? 'font-bold text-slate-600 bg-slate-100/50' : 'text-slate-500'}`}>{t.short}</th>
+              ))}
               <th className="p-1 border-b"></th>
             </tr>
           </thead>
