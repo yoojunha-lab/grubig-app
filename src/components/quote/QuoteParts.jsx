@@ -229,7 +229,7 @@ export const SurchargeLine = ({ sur, currency, unit, warnings = [], emptyText = 
  * [서차지 표 넣기] 띠 + 시험성적서 안내 (소량 견적 방식 — 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
  *  checked: 바이어 견적서(가견적서)에 서차지 표를 넣을지 · testFee: quoteModel.quoteTestFeePerColor 결과 (없으면 안내)
  *  chemIncluded: 시험성적서를 단가에 넣는 견적 (기본 — [시험성적서 제외]를 안 누름) · chemParts: quoteModel.chemIncludedParts 글자
- *   ('기본 단가 2컬러까지, 2,000 / 3,000YD 4컬러까지 …') — 직원용 안내. 바이어 견적서에는 포함이면 아무 말 없음, 제외면 '시험성적서 비용 제외' 한 줄만 (2026-12-13)
+ *   ('기본 단가 2컬러까지, 2,000 / 3,000YD 4컬러까지 …') — 직원용 안내. 바이어 견적서에는 포함이면 아무 말 없음, 제외면 '시험성적서 비용 미포함' 한 줄만 (2026-12-13)
  */
 const feeText = (fee) => (fee.currency === 'USD' ? `$${num(fee.amount)}` : `₩${num(fee.amount)}`);
 export const SurchargeTableToggle = ({ checked, onChange, testFee, chemIncluded = true, chemParts = '', docLabel = '바이어 견적서' }) => (
@@ -254,7 +254,7 @@ export const SurchargeTableToggle = ({ checked, onChange, testFee, chemIncluded 
       )}
       {testFee && !chemIncluded && (
         <>
-          <b className="text-teal-800">단가에서 뺌</b> (컬러당 <span className="font-mono">{feeText(testFee)}</span>) — {docLabel}에는 '시험성적서 비용 제외' 한 줄만
+          <b className="text-teal-800">단가에서 뺌</b> (컬러당 <span className="font-mono">{feeText(testFee)}</span>) — {docLabel}에는 '시험성적서 비용 미포함' 한 줄만
         </>
       )}
       {testFee && testFee.currency === 'USD' && <span className="text-slate-400"> (₩{num(testFee.krw)} ÷ 견적 환율, $1 올림)</span>}

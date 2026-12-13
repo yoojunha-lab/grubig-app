@@ -27,7 +27,7 @@ import { formatSurcharge } from '../../utils/surchargeModel';
 //  · [2026-12-13] 소량 견적 방식 (quote.priceModel 'moq'): MOQ 칸 · 'BASE (MOQ–1,999 YD)' 단가 칸.
 //    [서차지 표 넣기]를 켰을 때만 표 아래에 품목별 MOQ·MCQ 서차지 표와 예시 줄 (끄면 약관에 '요청 시' 한 줄 — quoteModel 7절)
 //  · [2026-12-13] 별도 견적서의 소량 견적 줄: 원단 줄 아래에 컬러별 작은 표 (COLOR · Q'TY · BASE · MOQ · MCQ · UNIT PRICE · AMOUNT)
-//    + 합계 — 단가 칸은 'BY COLOR' (quoteModel 7-A절 smallLotRowPricing). 시험성적서 줄은 없음 (약관 '시험성적서 비용 제외' 한 줄만 — 2026-12-13)
+//    + 합계 — 단가 칸은 'BY COLOR' (quoteModel 7-A절 smallLotRowPricing). 시험성적서 줄은 없음 (약관 '시험성적서 비용 미포함' 한 줄만 — 2026-12-13)
 
 // 기준 견적서 열 너비(%) — 구간 수에 따라 스펙 칸과 가격 칸을 나눔 (소량 견적 방식은 MOQ 칸이 하나 더)
 const standardColumns = (n, withMoq = false) => {
@@ -321,7 +321,7 @@ const SurchargeTable = ({ quote, unit }) => {
 /**
  * 별도 견적서 — 소량 견적 줄의 컬러별 표 (대표님 결정 2026-12-13 · 예시 견적서 모양 그대로)
  *  COLOR · Q'TY · BASE · MOQ SUR. · MCQ SUR. · UNIT PRICE · AMOUNT + 합계
- *  시험성적서 줄은 없음 — 제외면 약관에 '시험성적서 비용 제외' 한 줄만 (대표님 2026-12-13 — 바이어한테 컬러당 금액은 안 적음)
+ *  시험성적서 줄은 없음 — 제외면 약관에 '시험성적서 비용 미포함' 한 줄만 (대표님 2026-12-13 — 바이어한테 컬러당 금액은 안 적음)
  *  단가·서차지는 견적서 단위 (M 견적서는 M당) — quoteModel.smallLotRowPricing
  */
 const SmallLotLines = ({ row, pricing, currency, unit }) => {

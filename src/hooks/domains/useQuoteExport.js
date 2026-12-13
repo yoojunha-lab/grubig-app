@@ -183,7 +183,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
           base: small.base, moqSur: small.moqSur || '–', mcqSur: l.mcqSur || '–', price: l.price, amount: l.amount,
         }));
         const totalLine = line({ spec: '  TOTAL', qty: small.totalQty, amount: small.total });
-        // 시험성적서 줄은 없음 — 제외면 약관 '시험성적서 비용 제외' 한 줄만 (PDF와 같음 — 2026-12-13)
+        // 시험성적서 줄은 없음 — 제외면 약관 '시험성적서 비용 미포함' 한 줄만 (PDF와 같음 — 2026-12-13)
         return [head, ...colorLines, totalLine];
       });
       cols = [

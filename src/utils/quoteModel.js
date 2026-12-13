@@ -626,7 +626,7 @@ const TERMS_TEXT = {
     small: (labels) => `${labels}: UP TO 2 COLORS (SMALL-LOT DYEING CHARGE INCLUDED)`,
     mcq: (labels) => `${labels}: MCQ PER COLOR REQUIRED`,
     visual: 'VISUAL INSPECTION NOT INCLUDED',
-    chem: 'TEST REPORT COST EXCLUDED',   // 시험성적서 제외일 때 한 줄만 (대표님 2026-12-13 — '시험성적서 비용 제외'라고만)
+    chem: 'TEST REPORT NOT INCLUDED',   // 시험성적서 제외일 때 한 줄만 (대표님 2026-12-13 — '시험성적서 비용 미포함' · 외관검사 '미포함'과 같은 말)
     vat: 'VAT EXCLUDED',
     bulk: 'BULK PRICING NEGOTIABLE',
     upcharge: 'UPCHARGE APPLIES FOR ORDERS BELOW MCQ/MOQ',
@@ -651,7 +651,7 @@ const TERMS_TEXT = {
     small: (labels) => `${labels}: 2컬러까지 (소량 염색 추가 비용 포함)`,
     mcq: (labels) => `${labels}: 컬러별 MCQ 이상 오더 기준`,
     visual: '외관검사 비용 미포함',
-    chem: '시험성적서 비용 제외',
+    chem: '시험성적서 비용 미포함',
     vat: '부가세 별도',
     bulk: '대량 오더 단가는 협의 가능',
     upcharge: 'MCQ·MOQ 미만 오더는 추가 비용 발생',
@@ -707,7 +707,7 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     //  [러닝 생지 견적 2026-10-07] 컬러별 수량이 적힌 줄은 그 수량 기준 단가 — 견적서에 나가는 줄이 모두 그렇다면
     //  '고르게 나눈 기준' 두 줄은 빼고, 하나라도 있으면 '컬러별 수량이 적힌 줄' 한 줄을 더함 (대표님 OK)
     //  [소량 견적 2026-12-13] 소량 견적 줄도 컬러별 수량이 적힌 줄 — 'VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY' 한 줄
-    //   시험성적서: 제외면 '시험성적서 비용 제외' 한 줄만, 포함이면 줄 없음 (대표님 2026-12-13 — 바이어한테 컬러당 금액·컬러수는 안 적음)
+    //   시험성적서: 제외면 '시험성적서 비용 미포함' 한 줄만, 포함이면 줄 없음 (대표님 2026-12-13 — 바이어한테 컬러당 금액·컬러수는 안 적음)
     const shown = getShownCustomItems(quote);
     const running = shown.filter(isRunningRow).length;
     const small = shown.filter(isSmallLotRow).length;
@@ -726,7 +726,7 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
   if (isMoqQuote(quote)) {
     // 소량 견적 방식 (2026-12-13): 서차지(표를 넣을 때만 표 · 아니면 '요청 시') · 시험성적서
     //  기본 단가 범위 줄은 뺌 — 표 머리 'BASE (MOQ– 1,999 YD)'로 충분 (대표님 2026-12-13)
-    //  시험성적서: 포함이면 줄 없음, 제외면 '시험성적서 비용 제외' 한 줄만 (대표님 2026-12-13 — '바이어한테 너무 복잡해')
+    //  시험성적서: 포함이면 줄 없음, 제외면 '시험성적서 비용 미포함' 한 줄만 (대표님 2026-12-13 — '바이어한테 너무 복잡해')
     const min = quoteSmallLotMin(quote);
     lines.push(T.moqPerUnit(unit));
     if (hasSurchargeTable(quote)) {

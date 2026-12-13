@@ -163,7 +163,7 @@
 | **서차지 표 넣기** | 기준 견적서·가견적서에 품목별 서차지 표를 넣을지 (기본 끔 — 끄면 '요청 시' 한 줄) | 견적 `showSurchargeTable`, 가설계서 `quoteShowSurcharge` |
 | **소량 견적** | 별도 견적의 한 종류 — 원단 하나 + 컬러별 수량 → 컬러마다 기본 단가 + MOQ·MCQ 서차지 (정확한 수량). 적힌 수량·컬러 구성에만 유효. 표에 '소량' 배지 | 별도 견적 줄 `smallOrder`, 창 `SmallLotModal` |
 | **거래 구분 — 브랜드 직거래 · 도매상** | 견적마다. 도매상은 YD당 정액 없이 이익율만 (견적 목록 '도매') — 정액 칸은 잠기고 '도매상 — 안 더함' (기준 견적·별도 견적 줄·러닝 생지 창·소량 견적 창 같은 모양) | 견적 `salesChannel`, 가설계서 `quoteSalesChannel` |
-| **시험성적서 포함 · 제외** | [시험성적서 제외] 버튼 (기본 **포함**). 포함 = 단가 구간 컬러수(기본 단가 2 · 2,000/3,000YD 4 · 5,000YD 6컬러)만큼 단가에 넣음 — **바이어 견적서에는 아무 말 없음**. 제외 = 단가에서 빼고 바이어 견적서에 **'시험성적서 비용 제외'** / 'TEST REPORT COST EXCLUDED' 한 줄만 (대표님 2026-12-13 — '바이어한테 너무 복잡해'). 컬러수·컬러당 금액(₩200,000 ÷ 견적 환율 → $1 올림)은 견적서 화면 안내에만 | 견적 `excludeChem`·`customExcludeChem`, 가설계서 `excludeChem`, 약관 `TERMS_TEXT.chem`, 화면 안내 `quoteModel.quoteTestFeePerColor`·`chemIncludedParts` |
+| **시험성적서 포함 · 제외** | [시험성적서 제외] 버튼 (기본 **포함**). 포함 = 단가 구간 컬러수(기본 단가 2 · 2,000/3,000YD 4 · 5,000YD 6컬러)만큼 단가에 넣음 — **바이어 견적서에는 아무 말 없음**. 제외 = 단가에서 빼고 바이어 견적서에 **'시험성적서 비용 미포함'** / 'TEST REPORT NOT INCLUDED' 한 줄만 (대표님 2026-12-13 — '바이어한테 너무 복잡해'). 컬러수·컬러당 금액(₩200,000 ÷ 견적 환율 → $1 올림)은 견적서 화면 안내에만 | 견적 `excludeChem`·`customExcludeChem`, 가설계서 `excludeChem`, 약관 `TERMS_TEXT.chem`, 화면 안내 `quoteModel.quoteTestFeePerColor`·`chemIncludedParts` |
 
 > ⚠️ `공식 견적`이라고 쓰지 말 것 → **기준 견적** (대표님 표현, 2026-10-05). `특별 견적`·`추가 견적` → **별도 견적**.
 > ⚠️ `재고 생지 견적`·`비축 생지`·`스톡 견적`이라고 쓰지 말 것 → **러닝 생지 견적** (대표님 표현, 2026-10-07). 러닝 생지 창의 더 드는 실비는 화면에서 **소량 추가분**.
@@ -592,5 +592,5 @@
   예: 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (`docs/production-schedule-plan.md` '설계서 → 샘플 오더' 절).
 - 견적서 · 가설계서 가견적서는 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `MoqQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 가견적서 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
-- 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 제외'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
+- 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 미포함'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.
