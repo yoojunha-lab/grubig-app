@@ -42,13 +42,15 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 
 - 대표님 원문: "염색비는 100kg 이하 염색시 100kg로 청구". 염색은 컬러마다 따로 하므로 **컬러당** 적용.
 - 100kg를 재는 기준은 **생지 kg** — 염가공료(§2)·MCQ(100kg ÷ (G/YD × (1 + 가공 LOSS%)))와 같은 기준 (§1-C 4번, 2026-10-03).
-  처음(2026-10-02)에는 가공지 기준이었다가 바꿈.
+  처음(2026-10-02)에는 가공지 기준이었다가 바꿈. → **2026-12-13**: 모자란지는 다시 완성(가공지) kg로 판단, 모자란 kg만큼만 더 청구 (아래 · §5-E).
 - 100kg는 원가 설정 **④ 염색 최소 청구 (컬러당)** 에서 수정 (0이면 최소 청구 없음).
 - 예) 면스판 립 300YD: 컬러당 150YD = 생지 55kg → 100kg로 청구 × 2컬러 = 200kg → 염가공비 YD당 3,252원 → 5,867원.
 - **원단 목록은 1K/3K/5K 그대로** (MCQ 충족 기준이라 최소 청구 없음 — 6구간 추가로 바뀐 값 없음).
   가설계서 판매가 시뮬레이션은 2026-11-24부터 견적서와 같은 6구간 (§5-D).
   견적서는 2026-10-05부터 6구간 모두 (§5-B).
 - 처음(2026-10-02)에는 셋째 구간이 800YD였고, 2026-10-21에 **700YD**로 바꿈 (§1-D).
+- **2026-12-13**: 최소 청구가 모자란지는 **완성(가공지) kg**로 판단 — 청구 kg = 생지 kg + max(0, 최소 kg − 완성 kg) (§5-E, `costModel.dyeBillOf`).
+  새 수출 견적은 300·500·700YD 칸 대신 **소량 견적 방식**(MOQ·MCQ 서차지 — §5-E). 원가 표 6구간은 그대로 + '소량 견적' 칸.
 
 ### 1-D. 소량 구간 800YD → 700YD (대표님 결정, 2026-10-21)
 
@@ -114,10 +116,10 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 재료비 | 원사 kg × 원사 단가(혼용 가중) + 수입 원사 운반비 | 내수=관세포함, 수출=관세제외 (운반비는 둘 다 포함). 달러 원사는 내수 = **내수 환율**, 수출 = **수출 환율**로 원화 (§5-A) |
 | 수입 원사 운반비 | 원사마다: 그 원사 kg(원사 kg × 혼용률) × 수입 국가 kg 구간 원/kg | 수입사 원사만. 국내 업체는 고정 원/kg가 원사 단가에 포함 (§1-A) |
 | 편직비 | max(난이도 정액, 생지 kg × kg단가) | 정액 ÷ kg단가 지점부터 kg 계산 |
-| 염가공비 | 청구 kg × 염가공료 | **생지 기준** (대표님 결정 2026-10-03 — 염색소는 생지를 받아 염색, 더 나올 수 있어 보수적으로). 컬러마다 따로 염색 → 컬러당 생지 kg가 최소 청구 kg 미만이면 최소 kg로 청구. 'MCQ 충족' 가정이면 최소 청구 없음 (§1-B) |
+| 염가공비 | 청구 kg × 염가공료 | **생지 기준** (대표님 결정 2026-10-03 — 염색소는 생지를 받아 염색, 더 나올 수 있어 보수적으로). 컬러마다 따로 염색 → 컬러 **완성 kg**가 최소 청구 kg 미만이면 모자란 kg만큼 더 청구 (청구 kg = 생지 kg + max(0, 최소 − 완성 kg) — 2026-12-13, 예전엔 생지 kg로 판단해 최소 kg로 청구). 'MCQ 충족' 가정이면 최소 청구 없음 (§1-B) |
 | 후가공비 | 줄마다 단위를 고름 — **원/kg**: 가공지 kg × 단가 / **원/yd**: Q × 단가 | 단위 없는 예전 줄은 원/kg (§4-B). 후가공 LOSS는 단위와 상관없이 생지 kg에 반영 |
 | 이화학검사 | 컬러수 × 1컬러당 검사비 | 오더 총액. 컬러수 = 구간 가정(2컬러 기준 → 2), 없으면 Q 구간 |
-| 운임 | Q 구간의 금액 | 오더 총액 |
+| 운임 | Q 구간의 금액 — 구간 경계 사이는 직선으로 이어 붙임 (2026-12-13, `getFreightAmount`) | 오더 총액. 예) 500YD 30만 · 1,000YD 50만 → 700YD 38만 |
 | 외관검사 | 고른 검사소의 YD당 단가 × Q | 품목의 `visualInspector` (없거나 지운 검사소면 기본 검사소 — §3-A) |
 | 품목별 추가비용 | YD당 금액 × Q | 품목마다 선택 입력 |
 | **순원가/YD** | 위 합계 ÷ Q | 100원(내수)/센트(수출) 반올림 |
@@ -166,15 +168,16 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 편직 LOSS | 100kg 이하 10% / 300kg 이하 8% / 1,000kg 이하 5% / 1,000kg 초과 3% | `knitLossBrackets[{max,pct}]` |
 | 가공 LOSS | 일반 10% / 스판물 13% / 기모물 12% + 유형 추가 | `processTypes[{id,name,lossPct}]` |
 | 이화학 | 1컬러당 200,000원 · 1,000YD 이하 2컬러 / 3,000YD 이하 4 / 5,000YD 이하 6 / 초과 6 | `chemTest{feePerColor,colorBrackets[{max,colors}]}` |
-| 운임 | 500YD 이하 30만 / 1,000YD 이하 50만 / 3,000YD 이하 90만 / 5,000YD 이하 100만 / 초과 100만 | `freightBrackets[{max,amount}]` |
+| 운임 | 500YD 이하 30만 / 1,000YD 이하 50만 / 3,000YD 이하 90만 / 5,000YD 이하 100만 / 초과 100만 — 경계 사이는 직선으로 이어 붙임 (2026-12-13) | `freightBrackets[{max,amount}]` |
 | 외관검사 | 검사소별 YD당 단가 — 처음엔 '검사소 1 · 190원' 한 줄 (§3-A) | `visualInspectors[{id,name,perYd}]` (+ 예전 칸 `visualInspectionPerYd` = 기본 검사소 금액, 같이 저장) |
-| 염색 최소 청구 (컬러당) | 100kg (생지 기준, 0이면 없음) — 2컬러 기준 구간에만 적용 | `dyeMinKgPerColor` |
+| 염색 최소 청구 (컬러당) | 100kg (모자란지는 완성 kg로 판단 — 2026-12-13, 0이면 없음) — 2컬러 기준 구간·별도 견적·MCQ 서차지에 적용 | `dyeMinKgPerColor` |
+| 소량 견적 (⑨) | MOQ 경계 300·500·700 · MCQ 경계 150·250·400 · 소량 최소 300 / 150YD · 서차지 올림 ₩50 / $0.05 (§5-E) | `smallLot{moqBreaks,mcqBreaks,minTotalYd,minColorYd,roundKrw,roundUsd}` |
 | 수입 원사 운반비 | 중국: 300kg 미만 2,500 / 1,000kg 미만 2,000 / 2,000kg 미만 1,500 / 이상 1,500 (원/kg) + 국가 추가 | `importCountries[{id,name,brackets[{max,perKg}]}]` ('미만' 규칙) |
 
 - 수입 국가는 원사에서 쓰는 중이면 삭제 불가 (원사 라이브러리의 수입 공급처 줄을 셈. 국가가 빈 줄은 중국으로 셈).
 - 새 국가는 첫 번째 국가 구간을 복사해서 시작. 국가 구간이 비어 있으면 기본(중국) 구간으로 계산.
 - 원사 라이브러리 상단 **[⚙ 수입 운반비]**(PC), 원사 수정 창의 **[구간 금액 수정]**으로 열면 ⑧ 수입 원사 운반비로 바로 스크롤.
-- 원가 설정 화면 순서: ① 편직 정액 ② 편직 LOSS ③ 가공 LOSS ④ 염색 최소 청구 ⑤ 이화학 ⑥ 운임 ⑦ 외관검사 ⑧ 수입 원사 운반비 + 미리보기(원가 표 6구간).
+- 원가 설정 화면 순서: ① 편직 정액 ② 편직 LOSS ③ 가공 LOSS ④ 염색 최소 청구 ⑤ 이화학 ⑥ 운임 ⑦ 외관검사 ⑧ 수입 원사 운반비 ⑨ 소량 견적 (§5-E) + 미리보기(원가 표 6구간).
 
 기본값 출처: 대표님 지정(정액·가공 LOSS·편직 LOSS·이화학 컬러수) + 예전 원가에 맞춘 시작값(이화학 1컬러당·운임·외관검사).
 설정에서 언제든 수정.
@@ -390,6 +393,8 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 
 ### 5-B. 견적서 — 기준 견적 / 별도 견적 (대표님 요청, 2026-10-05)
 
+> **2026-12-13부터 새 수출 견적은 소량 견적 방식** (기본·2,000·3,000·5,000YD + MOQ·MCQ 서차지 — §5-E). 아래 6구간 설명은 **구간 방식**(내수 · 예전 견적) 그대로.
+
 | 칸 | 무엇 | 바이어 견적서 |
 |---|---|---|
 | **기준 견적** (`quote.items`) | 원가 표와 같은 6구간(300·500·700YD 2컬러 기준 / 1,000·3,000·5,000YD MCQ 충족 기준) 단가 | **기준 견적서** PDF·엑셀 — '견적서 표시' 체크한 구간만 (`quote.shownTiers`) |
@@ -599,6 +604,8 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 
 ### 5-D. 가설계서 판매가 · 가견적서 (대표님 요청 2026-11-24 — "가설계서 costing을 견적서처럼")
 
+> **2026-12-13**: 수출 가설계서는 견적서와 같은 **소량 견적 방식** (기본·2,000·3,000·5,000YD · 원단 MOQ·MCQ · 서차지 · 시험성적서 컬러당), 내수는 아래 6구간 그대로. 거래 구분도 같이 (§5-E '가설계서 가견적서').
+
 가설계서 편집 창의 '영업 견적 시뮬레이션'을 **견적서와 같은 계산**으로 바꾸고, 가설계서 값으로 바이어에게 보낼 **가견적서** PDF·엑셀을 만듦.
 
 | 무엇 | 정한 것 |
@@ -619,6 +626,77 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 - 막음: 바이어명·원단명 없음, 원사 혼용률 ≠ 100%. 물어봄: '원가 확인 필요'(원사 미선택 칸·단가 0원 등).
 - 파일 이름: `Quotation_바이어_원단명_날짜` (PDF·엑셀 같음). **견적 이력에는 남기지 않음** (대표님 결정 — 내보낼 때마다 지금 원가로 만듦).
 - 정식 설계서로 보낼 때(`loadTempToSheet`) 판매가 칸(시장·제외·이익율·정액·가견적서 칸)은 넘어가지 않음 (설계서에는 판매가가 없음).
+
+---
+
+### 5-E. 소량 견적 방식 — MOQ·MCQ 서차지 (대표님 결정 2026-12-13 — "견적서 개편 — 소량 구간 → MOQ·MCQ 서차지 방식")
+
+**왜**: 총수량 구간(300·500·700YD '2컬러 기준')만으로는 **컬러당 수량**(염색 최소 청구 100kg)을 못 봐서, 소량 다컬러 오더는 손해를 보거나
+단가가 너무 높게 나갔음. 대표님: "두꺼운 건 MOQ가 크지 않다", "MOQ ~ 3,000YD 구간이 너무 비싸지면 안 된다".
+→ 단가는 **큰 수량 몇 칸만** 두고, 적은 수량은 **원단 MOQ(총수량) · MCQ(컬러당)** 아래일 때만 **서차지**를 더함.
+
+| 무엇 | 정한 것 |
+|---|---|
+| **견적 방식** `quote.priceModel` | `'moq'` 소량 견적 방식 = **새 수출 견적 기본** / `'tiers'` 구간 방식 = 내수 · 값이 없는 예전 견적. 수출 견적은 Buyer Information의 [견적 방식]으로 바꿈 (확인 창 — 표시 구간·이익율이 그 방식 기본으로) |
+| **단가 칸** (소량 견적 방식) | **기본 단가** (원단 MOQ ~ 1,999YD = 1,000YD 원가) · **2,000YD** (새로) · 3,000YD · 5,000YD — 모두 '컬러마다 MCQ 충족' 원가. 300·500·700 칸 없음. 견적서 표시 기본 = 넷 다. 견적서 머리 'BASE (MOQ–1,999 YD)' |
+| **판가** | (원가 + MOQ 서차지 + MCQ 서차지) ÷ (1 − 매출이익율) + YD당 정액(브랜드 직거래만). 단가 칸은 서차지 0 |
+| **기본 마진** (`constants/quote.js` `MOQ_QUOTE_TIERS`) | 이익율 20% (넷 다) · YD당 정액 1,000 / **900** (2,000YD 새로) / 800 / 500원 |
+| **거래 구분** `quote.salesChannel` | 견적마다 [브랜드 직거래 \| 도매상] (기본 브랜드). **도매상 = YD당 정액 없음** (이익율만). 두 방식(구간·소량) 모두 적용. 견적 목록 '도매' 표시 |
+| **시험성적서** | 소량 견적 방식은 **단가에서 빼고 '컬러당 금액' 한 줄**: 원가 설정 ⑤ 1컬러당 검사비(₩200,000) ÷ 견적 환율 → **$1 올림** (내수 = 원화 그대로). 약관 'TEST REPORT (IF REQUIRED): USD 138 PER COLOR, CHARGED SEPARATELY' / '시험성적서(필요 시): 컬러당 ₩200,000 별도'. 기준·별도 견적의 [시험성적서 제외] 버튼은 잠금 ('시험성적서는 단가에서 빼고 컬러당 따로') |
+| **원단 MOQ** (총수량) | **생지 로트 기준** — 편직 쪽(재료비·편직비: 편직 정액·편직 LOSS·수입 원사 운반비)만의 서차지가 (이익율 20% 적용 후) 올림 단위보다 작아지는 첫 경계 (⑨ 300·500·700 중, 없으면 1,000YD). 두꺼울수록 작아지고, 난이도 B는 대개 1,000YD. **MOQ ~ 999YD 사이의 운임 차이는 그루빅이 안고 감** (MOQ 이상은 서차지 0) |
+| **원단 MCQ** (컬러당) | MCQ 서차지(이익율 20%)가 올림 단위보다 작아지는 첫 경계 (⑨ 150·250·400 중, 없으면 마지막 경계 + 경고). 소량 견적 방식 견적은 이 MCQ를 씀 (구간 방식은 예전 100kg 자동 MCQ) |
+| **MOQ 서차지 원가** (YD당) | 총수량 q 원가 − 1,000YD 원가 (둘 다 MCQ 충족 · 이화학 뺌) — 적은 수량에서 YD당 더 드는 편직 정액·편직 LOSS·수입 운반비·운임 |
+| **MCQ 서차지 원가** (YD당) | 컬러 수량 c: max(0, 최소 kg − 그 컬러 완성 kg) × 염가공료 ÷ c (염색 최소 청구로 더 내는 염가공비 — `costModel.dyeBillOf`) |
+| **견적서 서차지** | 구간 **맨 아래 수량**의 서차지 원가 ÷ (1 − 기본 단가 이익율) → **올림** ($0.05 / ₩50 — ⑨), 단위보다 작으면 0 '–'. YD당 정액은 안 붙음. 원가는 수량이 늘면 줄기만 해서(운임도 이어 붙임) 맨 아래 수량이 그 구간에서 가장 비쌈. 구간: MOQ **300–499 · 500–699 · 700–999** / MCQ **150–249 · 250–399** (원단 MOQ·MCQ 아래 구간만) |
+| **서차지 표** `quote.showSurchargeTable` | **기본 끔** (대표님 "기본은 끔"). [서차지 표 넣기]를 켜면 PDF·엑셀에 품목별 MOQ·MCQ 서차지 표 + 예시 줄('E.G. 300 YD × 1 COLOR = BASE + MOQ (300–499) + MCQ (250–399)') + 'SURCHARGES ARE CUMULATIVE' 약관. 끄면 'SMALL LOT SURCHARGES AVAILABLE UPON REQUEST (FROM 300 YD PER ARTICLE / 150 YD PER COLOR)' 한 줄 — 바이어가 물어보면 켜고 다시 뽑음. **견적서 화면에는 품목마다 늘 서차지 줄** |
+| **소량 최소** | 원단당 300YD · 컬러당 150YD (⑨). 그 아래는 기준 견적서에 서차지 없음(요청 시 견적), 소량 견적은 막지 않고 경고 |
+| **운임** | 원가 설정 ⑥ 구간 **사이를 직선으로 이어 붙임** (`costModel.getFreightAmount` — 예전 1,001YD가 되면 90만으로 뛰던 계단 없앰. 예 500YD 30만 · 1,000YD 50만 → 700YD 38만). 원가 표 6구간 중에는 700YD만 바뀜 |
+| **염색 최소 청구** | 모자란지는 **완성(가공지) kg**로 판단 — 청구 kg = 생지 kg + max(0, 최소 kg − 완성 kg) (`costModel.dyeBillOf` — 원가 엔진·별도 견적·러닝 생지·MCQ 서차지 같이). 예전엔 생지 kg가 모자라면 최소 kg로 청구. 염가공비 자체는 생지 kg 그대로 (2026-10-03 결정 유지) |
+| **이번에 안 한 것** | 후가공 최소 청구 (대표님 결정 — 다음에) |
+
+**원가 표 '소량 견적' 칸** (`CostBreakdownTable` `SmallLotBox` — 원단·설계서·가설계서 원가 표 공용): 원단 MOQ·MCQ, 견적서 서차지(이익율 20% 기준 — MOQ 300–499·500–699·700–999 / MCQ 150–249·250–399),
+단가 구간 원가(기본·2,000·3,000·5,000YD — 이화학 뺌), 경고(최대 MCQ 경계(400YD/컬러)에서도 염색 최소 미달 손실 · 적은 수량 구간이 더 쌈). 원가 엔진 `calculateCostTiers`가 6구간과 같이 `calc.smallLot`(구간 원가·서차지 원가·시험성적서 컬러당 원화)으로 냄.
+
+**원가 설정 ⑨ 소량 견적** (`settings/general.costSettings.smallLot`): MOQ 경계 300·500·700 (1,000 미만, 오른쪽으로 커지게) · MCQ 경계 150·250·400 · 소량 최소 300 / 150YD · 서차지 올림 단위 ₩50 / $0.05.
+
+**품목에 저장** (기준 견적 `quote.items[]` — 소량 견적 방식): `moqYd`(원단 MOQ) · `mcqYd`(원단 MCQ) · `smallLot`(그 시장 스냅샷 — MOQ·MCQ·경계 서차지 원가·소량 최소·올림 단위·통화·시험성적서 컬러당 원화·경고) + 2,000YD 구간 원가 조각.
+[현재 원가로 다시 계산]·시장 전환·복제 때 같이 다시 계산. 원단이 삭제된 품목은 안 채워짐 → 화면 '원단 MOQ·MCQ가 없어요' 안내 · 서차지 표를 켜면 출력 전 확인에서 막음.
+
+**예전 견적 보존**: `priceModel`이 없는 견적 = 구간 방식 그대로 (6구간·예전 800YD 규칙 그대로 보고·출력). [현재 원가로 다시 계산]해도 방식은 그대로.
+**복제(다시 계산)** 때 수출 구간 방식 견적은 확인 창 '기준 견적을 소량 견적 방식으로…' → 소량 견적 방식으로 다시 계산. 내수는 구간 방식 유지.
+
+**M 견적서** (§5-B): 단가·서차지는 M당 (YD 값 × 1.0936 뒤 올림), 구간 경계·원단 MOQ·MCQ는 **1M 단위 올림** (300YD → 275M — `toUnitBreak`). 서차지 표 머리 '(M)'.
+
+#### 소량 견적 — 별도 견적의 한 종류 (`row.smallOrder`)
+
+소량 견적 방식 견적에서만 별도 견적 도구줄 **[소량 견적]** → 창(`SmallLotModal` — 러닝 생지 창과 같은 모양):
+① 원단 (원단 MOQ·MCQ) ② 컬러별 수량 (컬러 이름은 선택 — 40자, 비우면 'COLOR 1') ③ 컬러별 단가 표 (컬러 · 수량 · 기본 단가 · MOQ · MCQ · 단가 · 금액, 합계, 원가 메모) ④ 이익율·정액 → [별도 견적에 넣기].
+
+- **단가 (컬러마다)** = 기본 단가 + MOQ 서차지(**총수량** — 정확한 수량) + MCQ 서차지(**그 컬러 수량** — 정확한 수량). 기준 견적서 서차지와 달리 구간 맨 아래가 아니라 그 수량 그대로 (`surchargeModel.smallLotExact`) → ÷ (1 − 이익율) → 올림.
+  기본 단가는 총수량이 속한 단가 구간 (2,000YD 미만 = 기본 단가, 그 위는 2,000·3,000·5,000YD — `priceTierForQty`).
+- **이익율·정액**: 비워 두면 그 단가 구간 값 (기준 견적의 그 구간과 같은 값이 되게 — 일반 별도 견적 줄은 정액 기본 0인 것과 다름). 도매상이면 정액 칸 잠금.
+- 예) GB-2401 600YD (300/150/150) · 견적 환율 ₩1,450: BASE $13.04, MOQ +$0.65, MCQ – / +$2.10 / +$2.10 → $13.69 / $15.79 / $15.79, 합계 $8,844.00.
+- **최소 미달** (원단 300YD · 컬러 150YD 미만): 막지 않고 창·표·저장 알림·출력 전 확인에 경고 (M 견적서는 M 숫자로).
+- **저장**: `row.smallOrder = { colorQtys, colorNames?, colorQtysM? }` (줄 수량 = 합계, 컬러 = 칸 수), `row.smallCalc = { tierKey, moqCost, colors: [{ qty, mcqCost }] }`, `row.smallLot`(스냅샷). 다시 계산·시장 전환·복제 때 같은 조건으로.
+- **같은 원단은 한 줄만** (러닝 생지와 같은 규칙): 일반 줄로 있는 원단을 고르면 알리고 그 줄 수량을 고르게 나눠 시작. [소량 견적 해제] = 일반 별도 견적 줄로.
+  구간 방식·내수로 바꾸면 확인 창 '소량 견적 N줄은 일반 별도 견적 줄로 바뀌어요'.
+- **별도 견적서**: PDF 원단 줄 가격 칸 'BY COLOR ↓' + 컬러별 표 (COLOR · Q'TY · BASE · MOQ SUR. · MCQ SUR. · UNIT PRICE · AMOUNT) + TOTAL + 'TEST REPORT (IF REQUIRED) · 3 COLORS × USD 138'. 엑셀도 같은 줄('BY COLOR' · 컬러 줄 · TOTAL · TEST REPORT).
+  약관 'SMALL LOT PRICES (PER COLOR, INCL. SURCHARGES) ARE VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY. IF QUANTITY PER COLOR CHANGES, THE PRICE WILL BE RE-QUOTED' / '소량 오더 단가(컬러별 · 서차지 포함)는 적힌 수량·컬러 구성에만 적용되며, 컬러별 수량이 바뀌면 다시 견적합니다'.
+- 견적 목록: '소량' 배지 · 컬러별 수량 · 컬러별 단가.
+
+#### 가설계서 가견적서 (§5-D)
+
+- **수출 가설계서 = 소량 견적 방식** (견적서와 같은 구조 — `tempQuoteModel.tempPriceModel`): 기본·2,000·3,000·5,000YD · 원단 MOQ·MCQ · 서차지 줄 · [서차지 표 넣기](`quoteShowSurcharge`, 기본 끔) · 시험성적서 컬러당(제외 버튼 잠금).
+  **내수 가설계서 = 6구간 그대로**.
+- 거래 구분 [브랜드 직거래 \| 도매상] (`quoteSalesChannel`) — 두 시장 모두.
+- 가견적서 표시 구간은 방식마다 따로 저장 (수출 `quoteShownTiersMoq` 기본 넷 다 / 내수 `quoteShownTiers`) — 시장을 바꿔도 다른 쪽 체크가 안 지워짐. [기본값으로] = 그 방식 기본 마진.
+- 가설계서 목록: 'MOQ' · '도매' 표시, 판매가 칸은 1K/3K/5K 그대로 (두 방식 다 있는 구간).
+
+**공용 부품** (견적서 · 가설계서 · 견적 목록 같이 — `components/quote/QuoteParts.jsx`): `SurchargeLine`(품목 아래 서차지 줄) · `SurchargeTableToggle`([서차지 표 넣기] 띠 + 시험성적서 컬러당) · `MoqQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`.
+
+**확인한 것 (2026-12-13 미리보기 — DEV)**: 원가 표 소량 견적 칸 · 원가 설정 ⑨ / 새 수출 견적 = 소량 견적 방식, 기준 견적서 PDF·엑셀 (MOQ·MCQ 칸 · BASE · 2,000YD · 서차지 표 켬/끔 · 시험성적서 줄 · 약관) /
+구간 방식으로 저장 → 복제 확인 창 → 소량 견적 방식 / 소량 견적 600YD 3컬러·350YD 3컬러 PDF·엑셀 · M 견적서(320M) · 내수 전환 → 일반 줄 · 같은 원단 일반 줄 → 소량 견적 · 견적 목록 '소량' /
+가설계서 내수 6구간 그대로 · 수출 4구간·서차지 줄·가견적서 PDF(서차지 표 켬/끔)·엑셀 / 러닝 생지 견적 그대로. eslint · 빌드 통과.
 
 ---
 
@@ -653,6 +731,9 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 공통 환율(내수·수출) 저장·입력 | `src/apps/App.jsx` — `exchangeRates`·`exchangeRatesMeta`, `saveExchangeRate(market, value)` / `src/components/layout/Sidebar.jsx` (두 칸 입력·확인 창) / `helpers.js` — `rateForMarket`·`rateLabel`·`DEFAULT_EXCHANGE_RATE` / `costModel.js` — `resolveRates` |
 | 실시간 환율 (참고용) | `src/hooks/useMarketRate.js` (서비스·주기·네이버 바로가기) → `Sidebar.jsx` 환율 칸 옆 |
 | 가설계서 판매가 · 가견적서 (§5-D) | `src/utils/tempQuoteModel.js` — 시장 `tempMarket`, 6구간 이익율·정액 `toTempTierRate`·`toTempTierAdd`(예전 1k/3k/5k 빈칸 0 · 새 구간 견적서 기본값), 새 양식 `makeTempQuoteDefaults`·판매가 칸 맞춤 `normalizeTempQuoteFields`(`buildTempQuote`도 이걸로), 제외 `tempExclude`·뺀 항목 이름 `tempExcludeLabel`, 유효기간 기본 `TEMP_DEFAULT_VALIDITY`, 견적서 모양 `buildTempQuoteItem`·`buildTempQuote`(→ `calcQuotePrice`·PDF·엑셀 그대로), 판매가 `tempSellPrice`, 막는 사유 `validateTempSheetForQuote`, 파일 이름 `tempQuoteFileName` / `src/components/design-sheet/TempQuotePanel.jsx`(판매가 표·제외 버튼·가견적서 표시·Spec·유효기간 + `TempMarketToggle` 원가 표 머리줄) / `DesignSheetPage.jsx` 가설계서면 원가 표 `sheetViewMode` = 그 시장 / `TempDesignSheetListPage.jsx` 목록 시장·제외 표시·[PDF]·[엑셀] `exportTempQuote` / `useQuoteExport.js` `opts`(`docLabel`·`extraErrors`·`fileName`) · 파일 이름 글자 `helpers.safeFilePart`(견적서·가견적서 같이) / `useTempDesignSheet.js` 새 칸 · 빈 양식 `makeBlankTempInput` · 저장된 가설계서 → 편집 창 값 `toEditableTempInput`(목록 판매가·[PDF]·[엑셀]도 이 값 — 편집 창과 같은 값) |
+| 소량 견적 방식 — 서차지 계산 (§5-E) | `src/utils/surchargeModel.js` — 원단 MOQ·MCQ·서차지 원가 `buildSmallLotCosts`(원가 엔진 `calculateCostTiers`가 부름 → `calc.smallLot`), 시장 스냅샷 `smallLotOf`, 견적서 서차지 `surchargePrice`·구간별 `smallLotBrackets`, 정확한 수량 `smallLotExact`, 단가 구간 `priceTierForQty`, 글자 `formatSurcharge` / `costModel.js` — 염색 청구 kg `dyeBillOf`, 운임 이어 붙임 `getFreightAmount` / `constants/costing.js` `smallLot`·`SMALL_LOT_BASE_QTY` / 원가 설정 ⑨ `CostSettingsModal`·`costSettingsForm.checkBreaks` / 원가 표 `CostBreakdownTable.SmallLotBox` |
+| 소량 견적 방식 — 견적서 (§5-E) | `constants/quote.js` — `PRICE_MODEL_MOQ`·`PRICE_MODEL_TIERS`, `MOQ_QUOTE_TIERS`(1k·2k·3k·5k)·`MOQ_EXTRA_TIERS`(2k)·`MOQ_BASE_TIER_KEY`·`DEFAULT_MOQ_SHOWN_TIERS`·`MOQ_TIER_GROUPS`, `SALES_CHANNELS` / `quoteModel.js` — `quotePriceModel`·`isMoqQuote`·`isWholesaleQuote`·`withPriceModel`(방식 바꾸기), 7절 서차지 `itemSurcharges`·`surchargeRangeLabel`·`quoteSurchargeColumns`·`quoteSmallLotMin`·`quoteTestFeePerColor`·`surchargeExampleLine`, 7-A절 소량 견적 `normalizeSmallOrder`·`isSmallLotRow`·`validateSmallOrder`·`smallLotMinWarning`·`smallLotRowPricing`·`smallColorLabel`, 약관 `TERMS_TEXT`(testFee·smallValid·서차지 줄) / `useQuotation.js` — `handlePriceModelChange`·`smallRowsAsk`·`createCustomItem`(소량 줄)·`previewSmallLotRow`·`handleSaveSmallLotRow`·`handleReleaseSmallLotRow` / `QuotationPage.jsx` [견적 방식]·[거래 구분]·서차지 줄·[소량 견적] / `components/quote/SmallLotModal.jsx` / `QuoteParts` `SurchargeLine`·`SurchargeTableToggle`·`MoqQuoteBadge`·`WholesaleBadge`·`SmallLotBadge` / `PDFRenderer.jsx`(MOQ 칸·서차지 표·`SmallLotLines`) / `useQuoteExport.js`(엑셀 같은 줄) / `QuoteHistoryPage.jsx` |
+| 소량 견적 방식 — 가설계서 (§5-E) | `tempQuoteModel.js` — `tempPriceModel`·`tempTiers`·`tempSalesChannel`·`tempShownTiersField`·`tempDefaultMargins` / `TempQuotePanel.jsx` / `TempDesignSheetListPage.jsx` 'MOQ'·'도매' |
 | 원가 칸 초기값 (원단·설계서·가설계서 새 양식) | `src/utils/costFields.js` — `makeInitialCostFields()` |
 | ~~개발 의뢰 원가 견적 (순수 함수)~~ 없앰 2026-11-29 | (지움) `src/utils/devQuoteModel.js` — 양식(`makeBlankDevCostQuote`·`toDevCostQuoteForm`·`normalizeDevQuoteForm`), 원단 모양 변환(`devQuoteToFabric`·`toEngineYarns`·`cleanDevQuoteYarns`), 저장 전 확인(`validateDevCostQuote`), 미리보기·저장값(`makeDevPreviewQuote`·`buildDevQuoteSnapshot`), 견적서 연결·배지(`indexDevQuotes`·`findDevQuotes`·`getDevQuoteBadge`), 설계서 이어받기(`devQuoteToSheetFields`) |
 | Drop 사유 창 (원가 견적 창 · 배지는 2026-11-29 없앰) | `DevDropModal.jsx`(타겟 단가) / 보관함 사유별 보기 `DevArchiveModal.jsx` / 사유 목록 `constants/common.js` `DEV_DROP_REASONS` / 짧은 날짜 `helpers.formatMonthDay` |
@@ -683,3 +764,5 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 - **러닝 생지 견적 확장 여지** (§5-B): 생지 짠 수량을 kg로도 넣기(편직처 기록이 kg일 때), 생지 재고(남은 양) 관리와 연결,
   같은 원단 일반 줄·러닝 생지 줄을 나란히 두고 비교하기 — 지금은 창 안의 '기준원가 비교'로 봄 (같은 원단은 한 줄만 규칙).
 - (예전 '원가 견적 창 개선 여지'는 원가 견적을 없애면서 지움 — 2026-11-29)
+- **소량 견적 방식 다음 후보** (§5-E, 2026-12-13): 후가공 최소 청구(대표님 — 이번엔 안 함), 원단 목록에 MOQ·MCQ 칸, 원단 화면에서 MCQ 직접 입력(지금은 늘 자동),
+  내수 견적에도 소량 견적 방식 고르기(지금은 수출만).
