@@ -3,7 +3,8 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp } from 'luci
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricFiberLabel, fabricYarnMix, findLinkedSheet } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, findLinkedSheet, fabricLotQty } from './fabricRowModel';
+import { FabricLotQtyCell } from './FabricLotQty';
 
 export const DesktopFabricRow = React.memo(({
   f,
@@ -135,6 +136,11 @@ export const DesktopFabricRow = React.memo(({
           </span>
         </td>
 
+        {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준, 원가 엔진 값) */}
+        <td className="p-2 border-r border-slate-50 text-right align-middle">
+          <FabricLotQtyCell q={fabricLotQty(c)} />
+        </td>
+
         <td className="p-3 text-right font-mono text-emerald-600 text-[11px] border-r border-emerald-50 bg-emerald-50/10">{sym}{num(d1k?.priceConverter, viewMode)}</td>
         <td className="p-4 text-right font-mono text-emerald-700 font-extrabold text-[14px] border-r border-emerald-100 bg-emerald-50/50 shadow-inner">{sym}{num(d3k?.priceConverter, viewMode)}</td>
         <td className="p-3 text-right font-mono text-emerald-600 text-[11px] border-r border-slate-100 bg-emerald-50/10">{sym}{num(d5k?.priceConverter, viewMode)}</td>
@@ -149,7 +155,7 @@ export const DesktopFabricRow = React.memo(({
 
       {isExpanded && (
         <tr className="bg-slate-50/80 border-b-2 border-blue-200 shadow-inner">
-          <td colSpan="12" className="p-3 sm:p-4 cursor-default relative overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <td colSpan="13" className="p-3 sm:p-4 cursor-default relative overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <CostWarningBox warnings={c.costWarnings} className="max-w-[900px] mb-3 relative z-10" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:gap-4 max-w-[900px] w-full relative z-10">
 

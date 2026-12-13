@@ -18,7 +18,8 @@
 //     표시 구간은 따로 저장 (quoteShownTiersMoq — 기본 넷 다). 내수 가설계서는 지금처럼 6구간
 //   · 거래 구분 [브랜드 직거래 | 도매상] (quoteSalesChannel — 도매상은 YD당 정액 없음) — 두 방식 모두
 
-import { calculateMcqYd, rateForMarket, todayLocalISO, safeFilePart } from './helpers';
+import { rateForMarket, todayLocalISO, safeFilePart } from './helpers';
+import { MCQ_MIN_YD } from '../constants/costing';
 import { isYarnRatioComplete, sumYarnRatio } from './costModel';
 import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, DEFAULT_SHOWN_TIERS,
@@ -153,9 +154,8 @@ export const buildTempQuoteItem = (sheet, calc) => {
     itemName: String(sheet?.quoteSpec || '').trim(),   // Spec 칸 (선택)
     widthCut: ci.widthCut ?? '', widthFull: ci.widthFull ?? '', gsm: ci.gsm ?? '',
     gYd: Number(calc?.theoreticalGYd) || 0,             // 견적서와 같은 이론 G/YD
-    // MCQ = 100kg ÷ (G/YD × (1 + 가공 LOSS%)), 100YD 단위 올림, 최소 300YD (견적서 자동값과 같음)
-    //  소량 견적 방식은 원단 MCQ (서차지 기준과 같은 값) + 원단 MOQ
-    mcqYd: lot ? lot.mcqYd : Math.max(300, calculateMcqYd(Number(calc?.effectiveGYd) || 0, Number(calc?.processLossPct) || 0)),
+    // MCQ = 원단 MCQ (100kg 기준 — 원가 엔진 calc.mcq, 견적서와 같은 값). 소량 견적 방식은 원단 MOQ도 같이
+    mcqYd: lot ? lot.mcqYd : (Number(calc?.mcq?.yd) || MCQ_MIN_YD),
     ...(lot ? { moqYd: lot.moqYd, smallLot: lot } : {}),
     costParts: {},
     riskPct: 0,

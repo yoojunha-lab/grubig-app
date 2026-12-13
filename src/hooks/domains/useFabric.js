@@ -54,7 +54,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
   useEffect(() => { latestRef.current = { savedFabrics, designSheets, savedQuotes }; });
 
   const getInitialFabricInput = () => ({
-    article: '', itemName: '', widthFull: 58, widthCut: 56, gsm: 300, costGYd: '', mcqYd: '', remarks: '',
+    // moqYd · mcqYd: 원단 MOQ(총수량) · MCQ(컬러당) 직접 입력 — 비우면 자동 (원가 엔진 — 견적서·가견적서·원단 목록 같은 값, 2026-12-13)
+    article: '', itemName: '', widthFull: 58, widthCut: 56, gsm: 300, costGYd: '', moqYd: '', mcqYd: '', remarks: '',
     ...makeInitialCostFields(), // 원가 칸 초기값 (utils/costFields — 설계서·가설계서와 같음)
     yarns: [{ yarnId: '', ratio: 100 }, { yarnId: '', ratio: 0 }, { yarnId: '', ratio: 0 }, { yarnId: '', ratio: 0 }]
   });
@@ -66,8 +67,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     if (name === 'article') value = String(value || '').toUpperCase();
 
     // 비숫자 필드는 그대로, 숫자 필드는 [min,max] 범위로 clamp
-    // mcqYd / costGYd 는 빈 문자열 허용(비어있으면 자동 계산값 사용) → text로 취급
-    const isText = name === 'article' || name === 'itemName' || name === 'costGYd' || name === 'mcqYd' || name === 'remarks';
+    // moqYd / mcqYd / costGYd 는 빈 문자열 허용(비어있으면 자동 계산값 사용) → text로 취급
+    const isText = name === 'article' || name === 'itemName' || name === 'costGYd' || name === 'moqYd' || name === 'mcqYd' || name === 'remarks';
     const finalValue = isText ? value : clampField(name, value);
 
     setFabricInput(prev => ({ ...prev, [name]: finalValue }));
@@ -93,6 +94,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     setFabricInput({
       ...fabric,
       remarks: String(fabric.remarks || ''),
+      // 원단 MOQ · MCQ 칸 — 없는 예전 원단도 빈칸('' = 자동)으로 (넣었다 지우면 '저장할까요?'가 뜨던 것 막기 — 2026-12-13)
+      moqYd: fabric.moqYd ?? '', mcqYd: fabric.mcqYd ?? '',
       losses: fabric.losses || init.losses,
       // [방어] yarns 없는(레거시/손상) 원단도 안전하게 수정 — 기본 4슬롯 시드 (없으면 CalculatorPage에서 크래시)
       yarns: (Array.isArray(fabric.yarns) && fabric.yarns.length) ? fabric.yarns : init.yarns,

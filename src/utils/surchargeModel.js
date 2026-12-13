@@ -9,17 +9,20 @@
 //       → 작은 수량에서 YD당 더 드는 편직 정액 · 편직 LOSS · 수입 원사 운반비 · 운임
 //   · MCQ 서차지 원가 (컬러 수량 c, YD당) = 염색 최소 청구로 더 내는 염가공비 ÷ c
 //       = max(0, 최소 kg − 컬러 완성 kg) × 염가공료 ÷ c (엔진의 dyeBillOf — c YD 한 컬러 염가공비 − MCQ 충족 염가공비)
-// ■ 원단 MOQ = 생지 로트가 차는 첫 경계: 편직 쪽(재료비 · 편직비 — 편직 정액 · 편직 LOSS · 수입 운반비)만의 서차지가
-//   (이익율 20% 적용 후) 올림 단위보다 작아지는 첫 경계 (300·500·700 중, 없으면 1,000YD). 두꺼울수록 작아짐
-//   → MOQ ~ 999YD 오더의 운임 차이는 그루빅이 안고 감 (MOQ 이상 수량은 서차지 0)
-//   원단 MCQ = MCQ 서차지(이익율 20% 적용 후)가 올림 단위보다 작아지는 첫 경계 (150·250·400 중, 없으면 맨 끝 + 경고)
+// ■ 원단 MOQ · MCQ는 원단마다 한 값 — 내수·수출 · 견적 방식 상관없이 같은 숫자 (대표님 "수출이랑 내수 동일한 시스템", 2026-12-13)
+//   원단 원가 계산기에 직접 넣은 값(fabric.moqYd · fabric.mcqYd)이 있으면 그 값, 없으면 자동:
+//   · MOQ = 생지 로트가 차는 첫 경계: 편직 쪽(재료비 · 편직비 — 편직 정액 · 편직 LOSS · 수입 운반비)만의 서차지가
+//     (이익율 20% 적용 후) ₩50보다 작아지는 첫 경계 (300·500·700 중, 없으면 1,000YD — 내수 원가 기준으로 한 번만). 두꺼울수록 작아짐
+//     → MOQ ~ 999YD 오더의 운임 차이는 그루빅이 안고 감 (MOQ 이상 수량은 서차지 0)
+//   · MCQ = 100kg 기준 — 한 컬러 완성 kg가 염색 최소 청구 kg가 되는 YD, 100YD 단위 올림 · 최소 300YD (autoMcqYd)
+//     원가 설정 ⑨ MCQ 경계(150·250·400)는 MCQ 서차지 구간을 나누는 곳 (구간은 원단 MCQ에서 끝남 — 150–249 · 250–299)
 // ■ 견적서 서차지 = 구간 맨 아래 수량의 서차지 원가 ÷ (1 − 견적 이익율) → 올림 (수출 $0.05 · 내수 ₩50, 그보다 작으면 0 '–')
 //   원가는 수량이 늘면 줄기만 해서(운임도 구간을 이어 붙임) 구간 맨 아래 수량이 그 구간에서 가장 비쌈
 // ■ 이 파일은 costModel을 부르지 않음 (costModel.calculateCostTiers가 이 파일을 부름 — 서로 부르지 않게).
 //   엔진은 at(수량, 옵션) 함수로 받음
 
-import { applyGrossMargin, num, fmtMan, usd } from './helpers';
-import { SMALL_LOT_BASE_QTY } from '../constants/costing';
+import { applyGrossMargin, num, usd } from './helpers';
+import { SMALL_LOT_BASE_QTY, MCQ_ROUND_YD, MCQ_MIN_YD } from '../constants/costing';
 import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY } from '../constants/quote';
 
 const MARKETS = ['domestic', 'export'];
@@ -32,6 +35,33 @@ export const SMALL_LOT_DECISION_RATE = MOQ_QUOTE_TIERS.find(t => t.key === MOQ_B
 
 /** 시장 → 통화 */
 export const currencyOfMarket = (market) => (market === 'export' ? 'USD' : 'KRW');
+
+/** 직접 넣은 MOQ·MCQ (원단 원가 계산기 칸) — 0보다 큰 정수 YD, 비었거나 0이면 0 (= 자동) */
+export const manualQtyOf = (v) => {
+  const n = Math.round(toNum(v));
+  return n > 0 ? n : 0;
+};
+
+/**
+ * 원단 MCQ 자동값 (YD) — 100kg 기준: 한 컬러 완성 kg가 염색 최소 청구 kg가 되는 수량을 100YD 단위로 올림, 최소 300YD
+ *  (최소 청구가 모자란지는 완성 kg로 판단 — costModel.dyeBillOf와 같은 기준 → 이 수량 이상이면 MCQ 서차지 0)
+ *  예) 350 g/YD · 100kg → 285.7 → 300YD / 190 g/YD → 526 → 600YD. 중량을 모르면 300YD
+ * @param {number} gYd 완성 G/YD (원가 엔진 effectiveGYd — 생산 G/YD, 없으면 이론값)
+ * @param {number} minKg 염색 최소 청구 kg (원가 설정 ④)
+ */
+export const autoMcqYd = (gYd, minKg) => {
+  const g = toNum(gYd);
+  const kg = toNum(minKg);
+  if (!(g > 0) || !(kg > 0)) return MCQ_MIN_YD;
+  return Math.max(MCQ_MIN_YD, Math.ceil(cleanFloat((kg * 1000) / g / MCQ_ROUND_YD)) * MCQ_ROUND_YD);
+};
+
+/** 원단 MCQ — { autoYd(100kg 기준), manualYd(직접 넣은 값, 없으면 0), yd(쓰는 값) } (내수·수출·견적 방식 상관없이 한 값) */
+export const fabricMcqInfo = (fabric, gYd, minKg) => {
+  const autoYd = autoMcqYd(gYd, minKg);
+  const manualYd = manualQtyOf(fabric?.mcqYd);
+  return { autoYd, manualYd, yd: manualYd || autoYd };
+};
 
 /** 서차지 금액 글자 — '$1.85' · '₩2,300' (0은 '–') */
 export const formatSurcharge = (v, currency) => {
@@ -79,15 +109,17 @@ export const priceTierForQty = (qty) => {
  * @param {(qty: number, opts: Object) => Object} at 수량 → 원가 엔진 결과 (같은 원단 준비값으로)
  * @param {Object} settings resolveCostSettings 결과 (smallLot · 염색 최소 청구)
  * @param {Object} known 이미 계산한 'MCQ 충족' 수량 원가 { [qty]: 결과 } (원가 표 1,000·3,000·5,000YD — 다시 안 돌리게)
+ * @param {{ mcq?: Object, moqManualYd?: number }} fixed mcq: fabricMcqInfo 결과 (원단 MCQ) · moqManualYd: 직접 넣은 MOQ
  * @returns {{
  *   smallLot,                                    // 쓴 설정 (경계 · 소량 최소 · 올림 단위)
  *   tiers: { '1k', '2k', '3k', '5k' },          // 단가 구간 원가 (엔진 결과 — MCQ 충족 가정)
  *   moq: [{ qty, cost: {domestic, export}, lot: {domestic, export} }],  // 경계 수량의 MOQ 서차지 원가 (YD당) — lot = 편직 쪽만 (MOQ 판단)
  *   mcq: [{ qty, cost: {domestic, export}, shortKg }],                  // 경계 수량(컬러당)의 MCQ 서차지 원가 (YD당) — shortKg = 최소 청구로 더 내는 kg
- *   dye: { fee, minKg }, chemFeePerColorKrw
+ *   dye: { fee, minKg }, chemFeePerColorKrw,
+ *   moqYd, moqAutoYd, moqManualYd, mcqYd, mcqAutoYd, mcqManualYd   // 원단 MOQ·MCQ (내수·수출 같은 값)
  * }}
  */
-export const buildSmallLotCosts = (at, settings, known = {}) => {
+export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
   const sl = settings?.smallLot;
   if (!sl) return null;
   const mcqAt = (q) => known[q] || at(q, { assumeMcq: true });
@@ -109,6 +141,12 @@ export const buildSmallLotCosts = (at, settings, known = {}) => {
       shortKg: toNum(tc?.dye?.perColor?.[0]?.shortKg),
     };
   });
+  // 원단 MOQ — 자동은 내수 원가(원)로 한 번만 정함 (₩50 올림 단위 — 내수·수출 같은 값, 관세 포함이라 조금 보수적)
+  const moqHit = moq.find(b => surchargePrice(b.lot.domestic, SMALL_LOT_DECISION_RATE, 'KRW', sl.roundKrw) === 0);
+  const moqAutoYd = moqHit ? moqHit.qty : SMALL_LOT_BASE_QTY;
+  const moqManualYd = manualQtyOf(fixed.moqManualYd);
+  // 원단 MCQ — 100kg 기준 (fixed.mcq 없으면 중량 모름 → 최소값)
+  const mcqInfo = fixed.mcq || { autoYd: autoMcqYd(0, 0), manualYd: 0, yd: autoMcqYd(0, 0) };
   return {
     smallLot: sl,
     tiers,
@@ -116,6 +154,8 @@ export const buildSmallLotCosts = (at, settings, known = {}) => {
     mcq,
     dye: { fee: toNum(base?.dye?.fee), minKg: toNum(base?.dye?.minKg) },
     chemFeePerColorKrw: toNum(base?.chem?.feePerColor),
+    moqYd: moqManualYd || moqAutoYd, moqAutoYd, moqManualYd,
+    mcqYd: mcqInfo.yd, mcqAutoYd: mcqInfo.autoYd, mcqManualYd: mcqInfo.manualYd,
   };
 };
 
@@ -124,72 +164,65 @@ export const buildSmallLotCosts = (at, settings, known = {}) => {
  * @param {Object} costs buildSmallLotCosts 결과 (calc.smallLot)
  * @param {'domestic'|'export'} market
  * @returns {null|{
- *   market, currency, unit, baseQty, moqYd, mcqYd, mcqCapped(가장 큰 MCQ에서도 서차지가 남음), minTotalYd, minColorYd,
- *   moq: [{ qty, cost }], mcq: [{ qty, cost }], mcqLossKrw(가장 큰 MCQ에서 컬러당 최소 청구로 더 내는 원),
- *   chemFeePerColorKrw(시험성적서 컬러당 원), warnings: string[]
+ *   market, currency, unit, baseQty, moqYd, moqAutoYd, moqManual, mcqYd, mcqAutoYd, mcqManual, minTotalYd, minColorYd,
+ *   moq: [{ qty, cost }], mcq: [{ qty, cost }], chemFeePerColorKrw(시험성적서 컬러당 원), warnings: string[]
  * }}
+ *  원단 MOQ·MCQ는 시장과 상관없이 같은 값 (buildSmallLotCosts에서 정함) — 서차지 원가·통화·올림 단위만 시장마다
  */
 export const smallLotOf = (costs, market) => {
   if (!costs) return null;
   const currency = currencyOfMarket(market);
   const sl = costs.smallLot;
   const unit = currency === 'USD' ? sl.roundUsd : sl.roundKrw;
-  const isZero = (cost) => surchargePrice(cost, SMALL_LOT_DECISION_RATE, currency, unit) === 0;
-  const moqHit = costs.moq.find(b => isZero(b.lot[market]));
-  const mcqHit = costs.mcq.find(b => isZero(b.cost[market]));
-  const lastMcq = costs.mcq[costs.mcq.length - 1] || null;
   const snap = {
     market, currency, unit,
     baseQty: SMALL_LOT_BASE_QTY,
-    moqYd: moqHit ? moqHit.qty : SMALL_LOT_BASE_QTY,
-    mcqYd: mcqHit ? mcqHit.qty : (lastMcq?.qty || 0),
-    mcqCapped: !mcqHit && !!lastMcq,
+    moqYd: toNum(costs.moqYd) || SMALL_LOT_BASE_QTY,
+    moqAutoYd: toNum(costs.moqAutoYd) || SMALL_LOT_BASE_QTY,
+    moqManual: toNum(costs.moqManualYd) > 0,
+    mcqYd: toNum(costs.mcqYd) || MCQ_MIN_YD,
+    mcqAutoYd: toNum(costs.mcqAutoYd) || MCQ_MIN_YD,
+    mcqManual: toNum(costs.mcqManualYd) > 0,
     minTotalYd: sl.minTotalYd,
     minColorYd: sl.minColorYd,
     moq: costs.moq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
     mcq: costs.mcq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
-    mcqLossKrw: lastMcq ? lastMcq.shortKg * costs.dye.fee : 0,
     chemFeePerColorKrw: costs.chemFeePerColorKrw,   // 시험성적서(이화학) 컬러당 원 — 견적서에 '컬러당 금액' 한 줄 (단가에서 뺌)
   };
   return { ...snap, warnings: smallLotWarnings(snap, costs) };
 };
 
 /**
- * 견적서 서차지 표 — 구간(from ~ to YD)마다 서차지 (견적 통화)
- *  · MOQ: 경계 ~ 다음 경계 − 1 (마지막은 999YD). 원단 MOQ 이상 구간은 0
- *  · MCQ: 경계 ~ 다음 경계 − 1 (마지막 경계 = 가장 큰 MCQ라 그 위 구간은 없음). 원단 MCQ 이상 구간은 0
- * @param {Object} snap smallLotOf 결과 (견적 품목에 저장된 값)
+ * 견적서 서차지 표 — 원단 MOQ·MCQ보다 적은 구간(from ~ to YD)마다 서차지 (견적 통화)
+ *  · 구간 = 경계 ~ 다음 경계 − 1, 단 원단 MOQ·MCQ에서 끝남 (MCQ 300 → 150–249 · 250–299 / MCQ 600 → … · 400–599)
+ *    MOQ 구간은 1,000YD(기본 단가 수량)를 넘지 않음. 원단 MOQ·MCQ 이상 수량은 서차지 없음 (구간 없음)
+ *  · 서차지 = 구간 맨 아래 수량의 서차지 원가로 (그 구간에서 가장 비쌈)
+ * @param {Object} snap smallLotOf 결과 (견적 품목에 저장된 값 — 예전 품목도 같은 규칙)
  * @param {{ rate?: number, factor?: number }} opts rate: 이익율(%) — 견적의 기본 단가 이익율, factor: M 견적서면 1.0936
  * @returns {{ moq: [{ from, to, cost, price }], mcq: [{ from, to, cost, price }] }}
  */
 export const smallLotBrackets = (snap, { rate = SMALL_LOT_DECISION_RATE, factor = 1 } = {}) => {
   if (!snap) return { moq: [], mcq: [] };
   const price = (cost) => surchargePrice(cost, rate, snap.currency, snap.unit, factor);
-  const moqList = snap.moq || [];
-  const mcqList = snap.mcq || [];
+  const below = (list, limit, lastEnd) => list
+    .map((b, i) => ({ b, next: list[i + 1]?.qty ?? lastEnd }))
+    .filter(({ b }) => b.qty < limit)
+    .map(({ b, next }) => ({ from: b.qty, to: Math.min(next, limit) - 1, cost: b.cost, price: price(b.cost) }));
   return {
-    moq: moqList.map((b, i) => ({
-      from: b.qty,
-      to: (moqList[i + 1]?.qty ?? snap.baseQty) - 1,
-      cost: b.cost,
-      price: b.qty >= snap.moqYd ? 0 : price(b.cost),
-    })),
-    mcq: mcqList.slice(0, -1).map((b, i) => ({
-      from: b.qty,
-      to: mcqList[i + 1].qty - 1,
-      cost: b.cost,
-      price: b.qty >= snap.mcqYd ? 0 : price(b.cost),
-    })),
+    moq: below(snap.moq || [], Math.min(toNum(snap.moqYd), snap.baseQty), snap.baseQty),
+    mcq: below(snap.mcq || [], toNum(snap.mcqYd), Infinity),
   };
 };
 
-// 경고 — ① 가장 큰 MCQ(400y/컬러)에서도 염색 최소 미달 ② 적은 수량 구간이 더 쌈 (서차지 · 단가 구간)
+// 경고 — ① 직접 넣은 MOQ·MCQ가 자동보다 작음(그 사이는 그루빅 부담) ② 적은 수량 구간이 더 쌈 (서차지 · 단가 구간)
 const smallLotWarnings = (snap, costs) => {
   const out = [];
   const money = (v) => (snap.currency === 'USD' ? `$${usd(v)}` : `₩${num(v)}`);
-  const lastMcq = snap.mcq[snap.mcq.length - 1];
-  if (lastMcq && snap.mcqLossKrw > 0) {
-    out.push(`${num(lastMcq.qty)}y/컬러에서도 염색 최소 미달 — 컬러당 약 ${fmtMan(Math.round(snap.mcqLossKrw / 1000) * 1000)}원 손실`);
+  if (snap.mcqManual && snap.mcqYd < snap.mcqAutoYd) {
+    out.push(`직접 넣은 MCQ ${num(snap.mcqYd)}YD가 ${num(costs?.dye?.minKg || 100)}kg 기준 ${num(snap.mcqAutoYd)}YD보다 작아요 — 그 사이 컬러는 염색 최소 청구분을 그루빅이 부담`);
+  }
+  if (snap.moqManual && snap.moqYd < snap.moqAutoYd) {
+    out.push(`직접 넣은 MOQ ${num(snap.moqYd)}YD가 자동 ${num(snap.moqAutoYd)}YD보다 작아요 — 그 사이 수량의 편직 정액·LOSS·운임 차이를 그루빅이 부담`);
   }
   const br = smallLotBrackets(snap);
   const checkDown = (list, label) => {

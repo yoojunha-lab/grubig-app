@@ -1,7 +1,7 @@
 import React from 'react';
 import { X, RotateCcw, Info, Plus, Save } from 'lucide-react';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
-import { num, calculateMcqYd, rateForMarket, rateLabel } from '../utils/helpers';
+import { num, rateForMarket, rateLabel } from '../utils/helpers';
 import { sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
 
 export const CalculatorPage = ({
@@ -25,14 +25,15 @@ export const CalculatorPage = ({
   const totalRatio = sumYarnRatio(fabricInput.yarns);
   const isRatioValid = isYarnRatioComplete(fabricInput.yarns);
 
-  // MCQ 자동 계산 (가공 유형의 가공 LOSS 기준): 사용자 직접 입력값이 없을 때 표시될 값
-  const mcqGYdSource = Number(fabricInput.costGYd) > 0
-    ? Number(fabricInput.costGYd)
-    : Number(currentCalcFull?.theoreticalGYd) || 0;
-  const mcqProcessLoss = Number(currentCalcFull?.processLossPct) || 0;
-  const mcq100kgYd = calculateMcqYd(mcqGYdSource, mcqProcessLoss);
-  // 견적서에 들어가는 자동 MCQ와 같은 값 — 최소 300YD (useQuotation.resolveMcqYd). 예전엔 화면만 300 미만으로 보였음
-  const autoMcqYd = mcq100kgYd > 0 ? Math.max(300, mcq100kgYd) : 0;
+  // 원단 MOQ · MCQ 자동값 (원가 엔진 — 견적서·가견적서·원단 목록과 같은 값, 내수·수출 같음 — 2026-12-13)
+  //  MCQ = 100kg 기준 (한 컬러 완성 kg가 염색 최소 청구 kg가 되는 YD → 100YD 올림 · 최소 300), MOQ = 생지 로트 기준
+  const mcqInfo = currentCalcFull?.mcq || null;
+  const mcqGYd = Number(currentCalcFull?.effectiveGYd) || 0;
+  const dyeMinKg = Number(currentCalcFull?.smallLot?.dye?.minKg) || 0;
+  const mcqRawYd = mcqGYd > 0 && dyeMinKg > 0 ? (dyeMinKg * 1000) / mcqGYd : 0;   // 100kg가 되는 정확한 YD (올림 전)
+  const moqAutoYd = Number(currentCalcFull?.smallLot?.moqAutoYd) || 0;
+  const moqManual = Math.round(Number(fabricInput.moqYd)) || 0;
+  const mcqManual = Math.round(Number(fabricInput.mcqYd)) || 0;
 
   const handleSaveSafe = () => {
     if (!isRatioValid) {
@@ -107,31 +108,48 @@ export const CalculatorPage = ({
             <div className="col-span-1"><label className="block text-xs font-bold text-blue-600 mb-1">생산 G/YD <span className="text-[10px] text-blue-400 font-normal">(g/yd)</span></label><input type="number" name="costGYd" value={fabricInput.costGYd} onChange={handleFabricChange} className="w-full bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 text-right font-bold text-blue-700 focus:ring-2 focus:ring-blue-500 outline-none transition-shadow" placeholder={num(currentCalcFull.theoreticalGYd)} /></div>
           </div>
 
-          {/* [MCQ] 최소 주문량 — 견적 시 100kg 기준 야드 환산 (담당자 직접 설정 가능) */}
+          {/* [MOQ · MCQ] 원단 MOQ(총수량) · MCQ(컬러당) — 비우면 자동, 직접 넣으면 그 값 (2026-12-13)
+              견적서(내수·수출 · 두 방식) · 가견적서 · 원단 목록이 같은 값 — 원가 엔진 calc.mcq · calc.smallLot */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="col-span-1">
+              <label className="block text-xs font-bold text-teal-700 mb-1">
+                MOQ <span className="text-[10px] text-teal-500 font-normal">(원단 총수량 · YD)</span>
+              </label>
+              <input
+                type="number"
+                name="moqYd"
+                value={fabricInput.moqYd || ''}
+                onChange={handleFabricChange}
+                placeholder={moqAutoYd > 0 ? `자동: ${num(moqAutoYd)} YD` : '비워두면 자동'}
+                className="w-full bg-teal-50 border border-teal-100 rounded-lg px-3 py-2 text-right font-bold text-teal-700 focus:ring-2 focus:ring-teal-500 outline-none transition-shadow"
+              />
+              <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                비우면 자동 <b className="font-mono text-slate-700">{moqAutoYd > 0 ? `${num(moqAutoYd)} YD` : '—'}</b> — 생지 로트 기준 (편직 정액·편직 LOSS가 차는 수량, 300·500·700·1,000YD 중). 이보다 적으면 MOQ 서차지
+              </p>
+              {moqManual > 0 && moqAutoYd > 0 && moqManual < moqAutoYd && (
+                <p className="text-[11px] font-bold text-amber-700 mt-0.5">자동 {num(moqAutoYd)}YD보다 작아요 — 그 사이 수량의 편직·운임 차이는 그루빅 부담</p>
+              )}
+            </div>
+            <div className="col-span-1">
               <label className="block text-xs font-bold text-orange-600 mb-1">
-                MCQ <span className="text-[10px] text-orange-400 font-normal">(YD / 최소 주문량)</span>
+                MCQ <span className="text-[10px] text-orange-400 font-normal">(컬러당 · YD)</span>
               </label>
               <input
                 type="number"
                 name="mcqYd"
                 value={fabricInput.mcqYd || ''}
                 onChange={handleFabricChange}
-                placeholder={autoMcqYd > 0 ? `자동: ${num(autoMcqYd)} YD` : '비워두면 자동 계산'}
+                placeholder={mcqInfo ? `자동: ${num(mcqInfo.autoYd)} YD` : '비워두면 자동'}
                 className="w-full bg-orange-50 border border-orange-100 rounded-lg px-3 py-2 text-right font-bold text-orange-700 focus:ring-2 focus:ring-orange-500 outline-none transition-shadow"
               />
-            </div>
-            <div className="col-span-1 flex items-end">
-              <div className="w-full bg-amber-50/60 border border-amber-200 rounded-lg px-3 py-2 text-[11px] text-amber-800 leading-snug">
-                💡 <strong>100kg 기준 ≈ {num(mcq100kgYd)} YD</strong>
-                <span className="text-amber-600 font-normal ml-1">
-                  (G/YD {num(mcqGYdSource)} × 가공 LOSS {mcqProcessLoss}% / 100단위 올림)
-                </span>
-                {mcq100kgYd > 0 && mcq100kgYd < 300 && (
-                  <span className="block text-amber-700 font-bold mt-0.5">→ 견적 MCQ는 최소 300 YD</span>
-                )}
-              </div>
+              <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                비우면 자동 <b className="font-mono text-slate-700">{mcqInfo ? `${num(mcqInfo.autoYd)} YD` : '—'}</b> — {num(dyeMinKg || 100)}kg 기준
+                {mcqRawYd > 0 && <> (한 컬러 완성 {num(dyeMinKg)}kg ≈ <span className="font-mono">{num(Math.round(mcqRawYd))}</span> YD · G/YD {num(mcqGYd)})</>}
+                , 100YD 단위 올림 · 최소 300YD. 이보다 적으면 MCQ 서차지
+              </p>
+              {mcqManual > 0 && mcqInfo && mcqManual < mcqInfo.autoYd && (
+                <p className="text-[11px] font-bold text-amber-700 mt-0.5">자동 {num(mcqInfo.autoYd)}YD보다 작아요 — 그 사이 컬러는 염색 최소 청구분을 그루빅 부담</p>
+              )}
             </div>
           </div>
         </div>

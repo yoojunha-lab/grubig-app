@@ -3,7 +3,8 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp, DollarSign,
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricFiberLabel, fabricYarnMix, findLinkedSheet } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, findLinkedSheet, fabricLotQty } from './fabricRowModel';
+import { FabricLotQtyLine } from './FabricLotQty';
 
 export const MobileFabricCard = React.memo(({
   f,
@@ -108,6 +109,8 @@ export const MobileFabricCard = React.memo(({
             <div className="text-[10px] text-rose-700/80 font-bold uppercase tracking-wide">위험마진</div>
           </div>
         </div>
+        {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준) */}
+        <div className="mt-2"><FabricLotQtyLine q={fabricLotQty(c)} /></div>
       </div>
 
       {isExpanded && (

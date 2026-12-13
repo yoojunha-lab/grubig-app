@@ -118,11 +118,12 @@ export const FabricListPage = ({
               <th className="font-bold p-2 text-center border-r border-slate-200">편직 (난이도·kg단가)</th>
               <th className="font-bold p-2 text-center border-r border-slate-200">가공 (유형·염가공료·외관검사)</th>
               <th className="font-bold p-2 text-center border-r border-slate-200">위험마진(%)</th>
+              <th className="font-bold p-2 text-center border-r border-slate-200 whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 원가 계산기에서 고침 (비우면 자동)">MOQ · MCQ (YD)</th>
               <th colSpan="3" className="font-bold p-2 text-center border-r border-slate-200 text-emerald-700 bg-emerald-50/50">영업 기준원가</th>
               <th className="font-bold p-2 text-center w-12"></th>
             </tr>
             <tr className="text-[10px] text-center bg-slate-50/50">
-              <th className="p-1 border-b border-r border-slate-200" colSpan="8"></th>
+              <th className="p-1 border-b border-r border-slate-200" colSpan="9"></th>
               <th className="p-1 border-b border-r border-slate-200 text-slate-500">1k</th>
               <th className="p-1 border-b border-r border-slate-200 font-bold text-slate-600 bg-slate-100/50">3k</th>
               <th className="p-1 border-b border-r border-slate-200 text-slate-500">5k</th>
@@ -151,7 +152,7 @@ export const FabricListPage = ({
             ))}
             {total === 0 && (
               <tr>
-                <td colSpan="12" className="p-14 text-center bg-slate-50/50">
+                <td colSpan="13" className="p-14 text-center bg-slate-50/50">
                   <div className="flex flex-col items-center justify-center text-slate-400">
                     <Search className="w-10 h-10 mb-3 text-slate-300" />
                     <p className="text-base font-bold text-slate-600 mb-1">검색 결과가 없거나 등록된 원단이 없습니다.</p>

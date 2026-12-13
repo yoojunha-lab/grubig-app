@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
-import { calculateMcqYd, num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '../../utils/helpers';
+import { num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '../../utils/helpers';
+import { MCQ_MIN_YD } from '../../constants/costing';
 import {
   QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE,
   PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND,
@@ -123,24 +124,15 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // 별도 견적 줄 계산 옵션 (견적 환율·시장·별도 견적 제외·견적 방식) — 줄 넣기·고치기·러닝 생지 창 공용
   const customOptsOf = (q) => ({ rate: quoteRateOf(q), marketType: q.marketType, exclude: getCustomExclude(q), priceModel: quotePriceModel(q) });
 
-  // MCQ 결정: 원단에 직접 입력값(fabric.mcqYd)이 있으면 우선, 없으면 자동 계산
-  // 자동 계산 식: 100,000g ÷ (G/YD × (1 + 가공 LOSS%)), 100단위 올림 — 가공 LOSS는 품목 가공 유형별(원가 설정)
-  // 자동값에는 최소 300 YD 안전망 유지(직접 입력값에는 안전망 미적용 — 담당자 의도 존중)
-  const resolveMcqYd = (fabric, calc) => {
-    const userMcqYd = Number(fabric.mcqYd) || 0;
-    if (userMcqYd > 0) return userMcqYd;
-    return Math.max(300, calculateMcqYd(Number(calc?.effectiveGYd) || 0, Number(calc?.processLossPct) || 0));
-  };
-
-  //  [소량 견적 방식 — 2026-12-13] MCQ는 원가에서 정한 원단 MCQ(염색 최소 청구 기준), 원단 MOQ도 같이 — 원단에 직접 넣은 MCQ는 안 씀
-  //   (기준 견적·별도 견적 같은 값 — 한 견적 안에서 같은 원단 MCQ가 다르지 않게)
+  // MCQ = 원단 MCQ 한 값 (원가 엔진 calc.mcq — 원단에 직접 넣은 값, 없으면 100kg 기준 자동. 2026-12-13 대표님 "MCQ는 100kg 기준" ·
+  //  "수출이랑 내수 동일") → 구간 방식·소량 견적 방식, 내수·수출 같은 값. 원단 MOQ는 소량 견적 방식 품목에만 같이
   const fabricSpec = (fabric, calc, { marketType = 'domestic', priceModel = PRICE_MODEL_TIERS } = {}) => {
     const lot = priceModel === PRICE_MODEL_MOQ ? smallLotOf(calc?.smallLot, marketType) : null;
     return {
       fabricId: fabric.id, article: fabric.article, itemName: fabric.itemName,
       widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm,
       gYd: calc?.theoreticalGYd ?? 0,
-      mcqYd: lot ? lot.mcqYd : resolveMcqYd(fabric, calc),
+      mcqYd: lot ? lot.mcqYd : (Number(calc?.mcq?.yd) || MCQ_MIN_YD),
       ...(lot ? { moqYd: lot.moqYd } : {}),
       // 표시용 출처 (예전 개발 의뢰 원가 견적 품목 'devRequest' — 견적서 화면의 '개발' 배지. 지금 원단에는 없음)
       ...(fabric.sourceType ? { sourceType: fabric.sourceType } : {}),

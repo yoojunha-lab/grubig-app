@@ -43,7 +43,7 @@ import {
   DEFAULT_IMPORT_COUNTRY_ID, DEFAULT_VISUAL_INSPECTOR_ID, COST_DISPLAY_TIERS, LEGACY_ETC_IDS, LEGACY_ETC_NAMES,
   FINISHING_UNITS, DEFAULT_FINISHING_UNIT, SMALL_LOT_BASE_QTY,
 } from '../constants/costing';
-import { buildSmallLotCosts } from './surchargeModel';
+import { buildSmallLotCosts, fabricMcqInfo } from './surchargeModel';
 
 const toNum = (v, fallback = 0) => {
   const n = Number(v);
@@ -732,6 +732,7 @@ export const computeCostAtQty = (fabric, qty, ctx = {}, opts = {}) => {
  * 반환 모양은 기존 calculateCost와 같음 (tier1k/tier3k/tier5k 의 domestic/export — 견적·원단 목록이 읽음)
  * + 소량 구간 tier300/tier500/tier700 + 새 정보(kg 흐름·편직비 방식·이화학 컬러수·염색 청구 등)
  * + smallLot: 소량 견적(MOQ·MCQ 서차지) 원가 — utils/surchargeModel.js buildSmallLotCosts (원사 정보가 없으면 null).
+ * + mcq: 원단 MCQ { autoYd(100kg 기준), manualYd(원단에 직접 넣은 값), yd(쓰는 값) } — 견적 방식·내수/수출 상관없이 한 값 (2026-12-13)
  */
 export const calculateCostTiers = (fabric, ctx = {}) => {
   if (!fabric || !fabric.yarns) {
@@ -746,6 +747,7 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
     });
     COST_DISPLAY_TIERS.forEach(t => { empty[t.key] = emptyTier(t.qty); });
     empty.smallLot = null;
+    empty.mcq = fabricMcqInfo(fabric, 0, s.dyeMinKgPerColor);
     return empty;
   }
   const p = prepareCost(fabric, ctx);
@@ -765,6 +767,8 @@ export const calculateCostTiers = (fabric, ctx = {}) => {
   // 소량 견적 (MOQ·MCQ 서차지) 원가 — 원가 표 '소량 견적' 칸 · 견적서 (utils/surchargeModel.js, 2026-12-13)
   //  같은 준비값(p)으로 계산하고, 원가 표의 'MCQ 충족' 구간(1,000·3,000·5,000YD)은 다시 안 돌림
   const known = Object.fromEntries(COST_DISPLAY_TIERS.filter(t => t.assumeMcq).map(t => [t.qty, out[t.key]]));
-  out.smallLot = buildSmallLotCosts((q, o) => costAtQty(p, q, o), p.settings, known);
+  //  원단 MOQ·MCQ — 원단에 직접 넣은 값(moqYd · mcqYd)이 있으면 그 값, MCQ 자동은 100kg 기준 (완성 G/YD)
+  out.mcq = fabricMcqInfo(fabric, p.effectiveGYd, p.settings.dyeMinKgPerColor);
+  out.smallLot = buildSmallLotCosts((q, o) => costAtQty(p, q, o), p.settings, known, { mcq: out.mcq, moqManualYd: fabric.moqYd });
   return out;
 };

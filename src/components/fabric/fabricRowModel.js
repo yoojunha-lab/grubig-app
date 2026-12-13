@@ -15,3 +15,16 @@ export const fabricFiberLabel = (f, yarnLibrary) => fabricFiberBlend(f?.yarns, y
 export const findLinkedSheet = (f, designSheets) => (f?.linkedSheetId
   ? (designSheets || []).find(s => String(s.id) === String(f.linkedSheetId))
   : (designSheets || []).find(s => String(s.linkedFabricId) === String(f?.id)));
+
+/**
+ * 원단 MOQ(총수량) · MCQ(컬러당) — 원가 엔진 값 그대로 (견적서·가견적서·원가 표와 같은 값, 내수·수출 같음 — 2026-12-13)
+ *  c: calculateCost(원단) 결과. 원가 계산기 MOQ·MCQ 칸에 직접 넣은 값이면 manual (자동값은 autoYd)
+ */
+export const fabricLotQty = (c) => ({
+  moqYd: Number(c?.smallLot?.moqYd) || 0,
+  moqAutoYd: Number(c?.smallLot?.moqAutoYd) || 0,
+  moqManual: Number(c?.smallLot?.moqManualYd) > 0,
+  mcqYd: Number(c?.mcq?.yd) || 0,
+  mcqAutoYd: Number(c?.mcq?.autoYd) || 0,
+  mcqManual: Number(c?.mcq?.manualYd) > 0,
+});

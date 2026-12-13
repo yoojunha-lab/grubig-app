@@ -122,6 +122,12 @@ export const COST_TIER_GROUPS = [
 // 소량 견적(MOQ·MCQ) 기본 단가 수량 — 기본 단가 = 이 수량 원가, MOQ 서차지 = 작은 수량 원가 − 이 수량 원가 (고정 — 2026-12-13)
 export const SMALL_LOT_BASE_QTY = 1000;
 
+// 원단 MCQ 자동값 (대표님 2026-12-13 "MCQ는 100kg 기준") — 한 컬러 완성 kg가 염색 최소 청구 kg(④ 100kg)가 되는 YD를
+//  이 단위로 올리고 이 값보다 작게는 안 둠 (예전 원가 계산기·견적서 MCQ와 같은 올림·최소 — 기준만 완성 kg). 내수·수출 같은 값
+//  (utils/surchargeModel.js autoMcqYd — 원단에 직접 넣은 MCQ가 있으면 그 값)
+export const MCQ_ROUND_YD = 100;
+export const MCQ_MIN_YD = 300;
+
 // 편직비가 어떤 기준으로 정해졌는지 (computeCostAtQty 결과 knit.mode) — 화면 표시용
 export const KNIT_FEE_MODE_LABEL = { fixed: '정액', kg: 'kg계산', floor: '구간하한' };
 
