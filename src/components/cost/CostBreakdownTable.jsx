@@ -5,6 +5,8 @@ import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../..
 import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry, finishingUnitOf } from '../../utils/costModel';
 import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
+import { smallLotOf, smallLotBrackets, formatSurcharge, noChemCostYd, SMALL_LOT_DECISION_RATE } from '../../utils/surchargeModel';
+import { MOQ_QUOTE_TIERS } from '../../constants/quote';
 
 /**
  * 원가 분해 표 — 300·500·700YD(2컬러 기준) + 1,000·3,000·5,000YD(MCQ 충족 기준) 6구간 동시 표시.
@@ -16,6 +18,7 @@ import { COST_WARNING_TITLE } from './CostWarnings';
  * · 이화학·운임 = 오더 총액 ÷ 수량,  외관검사 = 고른 검사소의 YD당 단가 (검사소 목록은 원가 설정)
  * · 수입 원사 운반비 = 그 원사 kg × 수입 국가 kg 구간 단가 → 재료비에 포함 (③ 표에 적용 구간 표시)
  * · 판매마진/Brand 없음(영업/견적에서 결정). '위험 마진(%)'만 가산 → 영업 기준원가. 반올림은 최종에서만.
+ * · 소량 견적 칸 (2026-12-13): 원단 MOQ · MCQ와 견적서 서차지 (이익율 20% 기준 — calc.smallLot, utils/surchargeModel.js)
  *
  * props: cost, yarns, calc, viewMode, yarnSelectOptions, yarnLibrary, exchangeRates({ domestic, export }), setCost(fn), setYarns(fn),
  *        costSettings(원가 설정), onOpenCostSettings(⚙ 원가 설정 열기)
@@ -477,6 +480,9 @@ export const CostBreakdownTable = ({
         )}
       </div>
 
+      {/* 소량 견적 — 원단 MOQ · MCQ와 견적서 서차지 (대표님 결정 2026-12-13, utils/surchargeModel.js) — 화면에만 */}
+      <SmallLotBox calc={calc} viewMode={viewMode} compact={compact} secP={secP} />
+
       {/* ④ 위험마진 + 납품단위 */}
       <div className={`${secP} bg-slate-50 border-t border-slate-200 ${compact ? 'space-y-1.5' : 'space-y-3'}`}>
         <div className={`flex items-center gap-3 bg-rose-50 border border-rose-200 rounded-lg px-3 ${compact ? 'py-1' : 'py-2.5'} flex-wrap`}>
@@ -512,6 +518,72 @@ export const CostBreakdownTable = ({
           </div>
         </div>
       </div>
+    </div>
+  );
+};
+
+/**
+ * 소량 견적 칸 — 지금 보기(내수/수출)의 원단 MOQ · MCQ, 견적서 서차지 표, 단가 구간 원가, 경고
+ *  서차지는 이익율 20%(기본 단가 기본 이익율) 기준 — 견적서에서는 그 견적의 이익율로 다시 계산돼요
+ */
+const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
+  const snap = smallLotOf(calc?.smallLot, viewMode);
+  if (!snap) return null;
+  const br = smallLotBrackets(snap);
+  const cur = snap.currency;
+  const money = (v) => (cur === 'USD' ? `$${num(v, 'export')}` : `₩${num(v)}`);
+  const unitTxt = cur === 'USD' ? `$${snap.unit}` : `₩${num(snap.unit)}`;
+  const range = (b, unit = 'YD') => `${num(b.from)}–${num(b.to)} ${unit}`;
+  const cell = compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs';
+  return (
+    <div className={`${secP} border-t border-slate-200 bg-teal-50/40 print:hidden`}>
+      <div className="flex items-baseline justify-between gap-2 flex-wrap">
+        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-teal-800`}>소량 견적 — 원단 MOQ · MCQ와 서차지</div>
+        <div className="text-[10px] text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</div>
+      </div>
+      <div className={`grid sm:grid-cols-2 gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
+            <span className="text-[11px] font-bold text-slate-500" title="편직 쪽(원사·편직 정액·편직 LOSS·수입 운반비) 서차지가 올림 단위보다 작아지는 첫 경계 — 생지 로트가 차는 수량">원단 MOQ (총수량)</span>
+            <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.moqYd)} YD</span>
+          </div>
+          {br.moq.map(b => (
+            <div key={b.from} className={`flex justify-between border-t border-slate-100 first:border-t-0 ${cell}`} title={`서차지 원가 ${money(b.cost)}/yd (${num(b.from)}YD − 1,000YD 원가, 이화학 뺌)`}>
+              <span className="text-slate-500">{range(b)}</span>
+              <span className={`font-mono font-bold ${b.price > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{b.price > 0 ? `+${formatSurcharge(b.price, cur)}` : '–'}</span>
+            </div>
+          ))}
+          <div className={`text-[10px] text-slate-400 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>{num(snap.moqYd)} ~ 1,999 YD는 기본 단가 · {num(snap.minTotalYd)} YD 미만은 소량 견적으로</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
+            <span className="text-[11px] font-bold text-slate-500" title="염색 최소 청구(원가 설정 ④)로 더 내는 염가공비 서차지가 올림 단위보다 작아지는 첫 경계 — 컬러 완성 kg 기준">원단 MCQ (컬러당)</span>
+            <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.mcqYd)} YD{snap.mcqCapped && <span className="text-[10px] font-bold text-amber-600 ml-1">(가장 큰 경계)</span>}</span>
+          </div>
+          {br.mcq.map(b => (
+            <div key={b.from} className={`flex justify-between border-t border-slate-100 first:border-t-0 ${cell}`} title={`서차지 원가 ${money(b.cost)}/yd (${num(b.from)}YD 한 컬러 염색 최소 청구분)`}>
+              <span className="text-slate-500">{range(b)} / 컬러</span>
+              <span className={`font-mono font-bold ${b.price > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{b.price > 0 ? `+${formatSurcharge(b.price, cur)}` : '–'}</span>
+            </div>
+          ))}
+          <div className={`text-[10px] text-slate-400 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>컬러당 {num(snap.minColorYd)} YD 미만은 소량 견적으로</div>
+        </div>
+      </div>
+      {!compact && (
+        <div className="text-[11px] text-slate-500 mt-1.5">
+          단가 구간 원가 (이화학 뺌 · 위험마진 전, YD당):{' '}
+          {MOQ_QUOTE_TIERS.map((t, i) => (
+            <span key={t.key} className="font-mono">{i > 0 ? ' · ' : ''}{t.key === '1k' ? '기본 (1,000YD)' : t.label.replace(' YD', 'YD')} {money(noChemCostYd(calc.smallLot.tiers?.[t.key], viewMode))}</span>
+          ))}
+        </div>
+      )}
+      {snap.warnings.length > 0 && (
+        <div className="mt-1.5 space-y-0.5">
+          {snap.warnings.map(w => (
+            <div key={w} className="flex items-start gap-1 text-[11px] font-bold text-amber-700"><AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" /> {w}</div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
