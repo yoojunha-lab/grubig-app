@@ -58,11 +58,14 @@
 - **WEIGHT** = `gsm g/㎡ g/yd g/yd` — g/yd = **원단 관리 '실제 G/YD'** (`calculateGYd` = gsm × 외폭, 정수) **그대로** (2차: 5 단위 내림 없앰 → 238이면 238). 외폭이 없으면 g/㎡만. **고칠 수 없음**.
 - **WIDTH·WEIGHT는 늘 지금 아이템 값** (`stickerSpecOf`) — 목록·미리보기·엑셀 모두. 원단 관리에서 폭·gsm을 고치면 스티커도 따라 바뀜 (그래서 1차의 '아이템과 다름' 표시는 없앰).
   저장할 때 그때 값도 같이 저장 → 아이템이 나중에 지워지면 그 마지막 값을 씀 (목록 '아이템 없음').
-- **CATEGORY** (데이터 칸 이름은 `title` 그대로) — 설정 목록에서 고르기. 새 스티커는 목록 첫 번째. 설정에서 지운 값을 쓰던 스티커는 '(설정에 없음)'으로 그대로 보임.
-- **CARE** — 설정 목록에서 체크(여러 개). 새 스티커는 **MACHINE WASHABLE** 체크. 저장할 때 **설정 목록 순서로** 정리.
-  엑셀 CARE 칸에 **한 줄에 하나씩** — 칸이 2줄이라 **3개 이상이면 잘림** (입력 창·미리보기·다운로드 때 알려 줌, 엑셀 PDF로 확인).
+- **CATEGORY · CONTENT · TYPE · CARE · QR = 아이템 'TAG · 부가 정보'** (2026-12-13 — `docs/swatch-tag.md`). 스티커 창에서는 **잠금** —
+  설계서 · 원가 계산기 'TAG · 부가 정보' 칸에서 고치면 스티커도 따라 바뀜 (`stickerTagOf`: CATEGORY = `category`, TYPE = `fabrication`, CARE = `care`).
+  아이템 칸이 비어 있으면 스티커에 저장돼 있던 예전 값 (노란 칸 '스티커 예전 값') — [EZ-TEX TAG 가져오기] 때 아이템으로 옮겨짐.
+  새 스티커는 기본값 없음 (예전 'CATEGORY 첫 번째 · MACHINE WASHABLE' 기본값은 없앰 — TAG 정보 빈 아이템에 몰래 들어가서). 아이템을 바꾸면 앞 아이템의 예전 값은 비움.
+  _(1~2차: CATEGORY 고르기 · CARE 체크 · CONTENT · TYPE · QR을 스티커마다 직접 넣었음)_
+- **CARE** — 엑셀 CARE 칸에 **한 줄에 하나씩** — 칸이 2줄이라 **3개 이상이면 잘림** (입력 창·미리보기·다운로드 때 알려 줌, 엑셀 PDF로 확인).
   예전 글자 `WASHING MACHINE`(1차 기본값)은 MACHINE WASHABLE로 읽음.
-- CONTENT 칸 아래에 아이템 원사 혼용률을 참고로 보여 줌 (자동으로 넣지는 않음).
+- 스티커마다 따로인 칸은 **ART · 아래 설명**만.
 
 ## 4. 저장
 
@@ -83,14 +86,19 @@
 ### 설정 — `settings/general.hangerStickerOptions` (`App.saveHangerStickerOptions`)
 
 ```
-{ categories: ['PERFORMANCE WOOL', 'WOOL CASUAL', …], careItems: ['MACHINE WASHABLE', 'DRY CLEAN', 'HAND WASH', 'TUMBLE DRY', …] }
+{ categories: ['PERFORMANCE WOOL', 'WOOL CASUAL', …], careItems: ['MACHINE WASHABLE', 'DRY CLEAN', 'HAND WASH', 'TUMBLE DRY', …],
+  weightClasses: ['LIGHT-WEIGHT(250gsm↓)', …], functions: ['DURABLE', 'QUICK-DRY', …] }   // 2026-12-13 더함 — TAG 목록
 ```
 
-- 아직 저장 전이면 기본 목록 (`resolveStickerOptions`). [⚙ 설정] 창에서 [추가]·🗑 를 누르면 바로 저장 (대문자).
+- **'TAG 목록 설정'** (2026-12-13 이름 바꿈 — 헹거 스티커 · 설계서/원가 계산기 'TAG · 부가 정보' · SWATCH TAG가 같이 씀). CATEGORY · WEIGHT 구분 · CARE · FUNCTION 4개 목록.
+- 아직 저장 전이면 기본 목록 (`resolveStickerOptions`). [⚙ 설정] 창에서 [추가]·🗑 를 누르면 바로 저장 (대문자 — WEIGHT 구분만 글자 그대로).
 - 한 목록만 바꿔 저장해도 최신 설정에 얹음 (두 목록을 이어서 추가해도 앞의 것이 안 덮임). 실패하면 화면도 되돌림.
-- 마지막 하나는 못 지움. 쓰고 있는 항목을 지울 때 '이미 만든 스티커 n장의 값은 그대로' 안내.
+- 마지막 하나는 못 지움. 쓰는 수 '원단 n · 스티커 m' — 쓰고 있는 항목을 지울 때 '이미 넣은 값은 그대로' 안내.
 
 ## 5. 엑셀 만들기 — `utils/hangerStickerExcel.js` (+ QR: `utils/hangerStickerQr.js`)
+
+> 2026-12-13: 엑셀 만드는 엔진은 SWATCH TAG와 같이 쓰려고 `utils/xlsxTemplateBook.js`로 옮김 — `hangerStickerExcel.js`는 칸 위치(`STICKER_CELLS`)와 양식 설정만. 결과는 같음 (QR 그림 파일 이름만 `qr1.png`).
+> 설계서 · 원가 계산기에서도 받음 ('TAG · 부가 정보' 칸 [헹거 스티커 엑셀] — 그 아이템의 마지막 저장 스티커, 없으면 아이템 값만).
 
 - SheetJS 무료판은 글꼴·칸 크기·그림을 못 살려서, **엑셀 파일(zip) 안의 XML을 직접 고침** (fflate).
 - 양식 파일 `src/assets/hanger-sticker-template.xlsx` = 대표님 TAG.xlsx 첫 시트만 남긴 것 (예시 값 PW1042).
@@ -106,10 +114,11 @@
 ## 6. 화면 — `pages/HangerStickerPage.jsx`, `components/sticker/`
 
 - 목록: 체크박스 · ART(+ '아이템 없음') · CATEGORY · CONTENT · TYPE · WIDTH · WEIGHT(지금 아이템 값) · CARE(· 로 이음) · QR(번호/QR 없음) · 아래 설명 · 수정. 검색(ART·CATEGORY·CONTENT·TYPE·CARE·QR 번호…). 휴대폰은 카드.
-- 머리줄 버튼: **[⚙ 설정]**(CATEGORY · CARE 목록 — `StickerSettingsModal`) · [+ 스티커 만들기] · [엑셀 다운로드 (n장)].
+- 머리줄 버튼: **[⚙ 설정]**(TAG 목록 — `StickerSettingsModal`) · [+ 스티커 만들기] · [엑셀 다운로드 (n장)].
+- 목록 · 찾기의 CATEGORY · CONTENT · TYPE · CARE · QR도 아이템 TAG 정보 값 (엑셀과 같은 값).
 - 입력 창 (`StickerEditModal`): 왼쪽 입력 · 오른쪽 **미리보기** (`StickerPreview`).
-  - 아이템(필수) → ART(고칠 수 있음) / CATEGORY(고르기 · [목록 고치기]) / CONTENT / TYPE / WIDTH·WEIGHT(🔒 잠긴 칸 + 안내) / CARE(체크 칩 · [목록 고치기]) / QR / 아래 설명
-  - [목록 고치기]는 설정 창을 입력 창 위에 띄움 (입력하던 내용은 그대로, 닫으면 새 항목이 바로 보임)
+  - 아이템(필수) → ART(고칠 수 있음) / CATEGORY · CONTENT · TYPE · WIDTH · WEIGHT · CARE · QR(🔒 아이템 값 + 안내) / 아래 설명
+  - _(2026-12-13 전: CATEGORY · CARE 고르기 [목록 고치기] · QR 그림 올리기가 여기 있었음 → 지금은 설계서 · 원가 계산기 'TAG · 부가 정보' 칸)_
   - 버튼: [삭제] · [닫기] · [저장하고 엑셀 받기](고친 게 없으면 [엑셀 받기]) · [저장]
   - 저장 안 한 변경이 있으면 닫기 전에 '저장할까요?' (팝업 규약, 새 스티커는 빈 양식 기준)
 - 미리보기: 엑셀 칸 크기·글자 크기를 그대로 줄여 그림. 엑셀은 브라우저보다 글자를 조금 넓게 그려서(10pt에서 글자당 약 0.27pt) 값 칸에 글자 간격을 조금 줌.
@@ -129,6 +138,6 @@
 
 ## 8. 남은 생각 (대표님이 원하시면)
 
-- 설정 목록 순서 바꾸기 (지금은 추가한 순서 — CATEGORY 첫 번째가 기본값, CARE는 이 순서로 찍힘).
+- 설정 목록 순서 바꾸기 (지금은 추가한 순서 — CARE · FUNCTION은 이 순서로 찍힘).
 - 같은 아이템의 스티커를 여러 장(바이어별 등) 쓰는 경우가 많아지면 목록에 묶어 보기.
-- 아이템 등록·수정 화면에서 바로 스티커 만들기 버튼.
+- ~~아이템 등록·수정 화면에서 바로 스티커 만들기 버튼~~ → 2026-12-13 설계서 · 원가 계산기 [헹거 스티커 엑셀]로 됨.

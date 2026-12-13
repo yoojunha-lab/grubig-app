@@ -4,6 +4,8 @@ import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
 import { num, rateForMarket, rateLabel } from '../utils/helpers';
 import { sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
+import { TagInfoFields } from '../components/tag/TagInfoFields';
+import { fabricFiberBlend } from '../utils/fiberContent';
 
 export const CalculatorPage = ({
   editingFabricId,
@@ -19,7 +21,12 @@ export const CalculatorPage = ({
   exchangeRates,
   yarnLibrary,
   costSettings,
-  onOpenCostSettings
+  onOpenCostSettings,
+  // TAG · 부가 정보 (SWATCH TAG · 헹거 스티커 — 설계서 칸과 같은 값, 2026-12-13)
+  tagOptions = null,
+  onOpenTagSettings,
+  onDownloadSwatch,
+  onDownloadHanger
 }) => {
   // 지금 보기(내수/수출)에 적용 중인 공통 환율 — 화면 위 내수 환율·수출 환율 칸 값
   const viewRate = rateForMarket(exchangeRates, viewMode);
@@ -108,6 +115,23 @@ export const CalculatorPage = ({
             onChange={(name, value) => handleFabricChange({ target: { name, value } })}
           />
         </div>
+
+        {/* TAG · 부가 정보 — 설계서 'TAG · 부가 정보' 칸과 같은 값 (저장하면 연결된 설계서에도 — 2026-12-13)
+            EZ-TEX TAG 정보 · 부가 정보 + QR → SWATCH TAG · 헹거 스티커 · 고객 상담 [TAG 뽑기] */}
+        {tagOptions && (
+          <div className="bg-white p-4 rounded-2xl shadow-sm border border-teal-200">
+            <TagInfoFields
+              value={fabricInput.tagInfo}
+              onChange={(next) => setFabricInput(prev => ({ ...prev, tagInfo: next }))}
+              options={tagOptions}
+              onOpenSettings={onOpenTagSettings}
+              fiberBlend={fabricFiberBlend(fabricInput.yarns, yarnLibrary)}
+              onDownloadSwatch={onDownloadSwatch ? () => onDownloadSwatch({ ...fabricInput, id: editingFabricId || '' }) : undefined}
+              onDownloadHanger={onDownloadHanger ? () => onDownloadHanger({ ...fabricInput, id: editingFabricId || '' }) : undefined}
+              footnote="설계서가 있는 원단이면 저장할 때 설계서에도 같이 들어가요. 엑셀은 지금 화면 값으로 받아요."
+            />
+          </div>
+        )}
 
         {/* 2. 원가 분해 표 (편직 난이도·kg단가·가공 유형 + 구간별 kg 흐름/원가 + 위험마진 → 영업 기준원가) */}
         <CostBreakdownTable

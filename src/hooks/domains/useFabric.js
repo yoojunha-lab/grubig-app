@@ -4,6 +4,7 @@ import { calculateCostTiers, computeCostAtQty } from '../../utils/costModel';
 import { makeInitialCostFields, pickItemCostFields, syncItemCostFields } from '../../utils/costFields';
 import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
 import { fabricSyncHistoryEntry } from '../../utils/sheetHistory';
+import { cleanTagInfo } from '../../utils/tagInfo';
 
 // GRUBIG ERP - 원단(Fabric) 도메인 로직 및 비용 계산 훅
 
@@ -140,6 +141,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     // [기획오류 #6 수정] ID를 문자열(fab_)로 통일 — useDesignSheet의 registerFabricFromSheet와 동일한 포맷
     // updatedAt: 원단 관리 목록 '최근 수정 순' (2026-12-13 — 예전 원단엔 없어서 id 의 만든 때로 봄)
     const itemToSave = { id: editingFabricId || `fab_${Date.now()}`, date: new Date().toLocaleDateString(), ...fabricInput, updatedAt: new Date().toISOString() };
+    // TAG · 부가 정보 — 칸마다 띄어쓰기 정리 (원가 계산기 'TAG · 부가 정보' 칸 — 2026-12-13)
+    if (itemToSave.tagInfo) itemToSave.tagInfo = cleanTagInfo(itemToSave.tagInfo);
     // 연결된 설계서 — 원단 쪽 linkedSheetId 가 없어도 설계서 쪽 linkedFabricId 로 찾음 (원단 관리 목록 칩과 같은 규칙 — fabricRowModel.findLinkedSheet)
     //  한쪽만 이어진 예전 자료면 원단에도 이어 줌 (2026-12-13 — 예전엔 칩은 보이는데 저장은 설계서로 안 넘어갔음)
     const linkedSheet = editingFabricId ? findLinkedSheet(itemToSave, designSheets) : null;
@@ -183,6 +186,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
              },
              // 원단 비고 → 설계서 '원단 비고' 칸 (2026-12-13)
              fabricRemarks: itemToSave.remarks ?? linkedSheet.fabricRemarks ?? '',
+             // TAG · 부가 정보 → 설계서 'TAG · 부가 정보' 칸 (같은 값 — 2026-12-13)
+             tagInfo: itemToSave.tagInfo ?? linkedSheet.tagInfo,
              yarns: itemToSave.yarns || linkedSheet.yarns || [],
              updatedAt: new Date().toISOString()
           };

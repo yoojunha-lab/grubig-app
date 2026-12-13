@@ -18,7 +18,8 @@
 | 생산 스케줄 (오더/공정/차수/알람/간트·가납기·날짜 메모) + 생산 현황 v9 (예상 시작/종료일·최초 예상 기록·상태 드롭다운·편직 기계별 생산량·공정 추가·가납기 일수·생지 전체/부분 출고·LOT·시험성적서·브랜드 컨펌·간트 [+]) + 생산 현황 v10 (LOT 배색량·예상 YD·프리세팅 → LOT 창·외관검사 LOT별 1차·2차(투입 전·재가공)·오더 마무리(원사재고정리·EZTEX 재고정리·EZTEX 종결)·선염/후염(후염 = 생지 출고 오더에 한 번)·생지 출고 kg·간트 날짜 → 그 날에 넣기) + 설계서 샘플 오더 (메인/샘플, EZ-TEX 등록 → 샘플 오더, 아이템화·Drop·샘플 끝내기·아이템화 대기) + 구분 잠금·샘플 종류 (메인/신제품/재샘플 — 만들 때 정하고 잠김·[구분 바꾸기] 사유·생산 현황에서 신제품 설계서 작성/연결·재샘플 아이템 필수·종류 미정) + 진행 안 함·마무리 안 됨 (편직 재고 사용(생지 재고)·컨펌·성적서/외관검사 '안 함'·[마무리 안 됨] 모아 보기·메모 칸 오더kg 앞) + 생산 ▾ 계산기 (선염 — 스트라이프 원사 배분·멜란지 수량 비율) | `docs/production-schedule-spec.md` (기획서 원본), `docs/production-schedule-plan.md` (구현 플랜 & 진행상황, 구분 잠금은 '구분 잠금 · 샘플 종류' 절, 진행 안 함·마무리 안 됨은 '진행 안 함 · 마무리 안 됨 모아 보기 · 메모 칸' 절, v10은 '생산 현황 v10' 절, v9 개편은 '생산 현황 개편 v9' 절, 가납기는 '가납기 · 간트 메모' 절, 샘플 오더는 '설계서 ↔ 샘플 오더' 절 + '샘플 흐름 점검·디버깅' 절, 계산기는 '생산 ▾ 계산기' 절, 가로 스크롤바 고정·order# 정렬은 '가로 스크롤바 고정 · order# 정렬' 절, 출고 끝 = 완료(마무리는 [마무리 안 됨]에서)·[완료로 넘기기]는 '출고 끝 = 완료' 절, 샘플 오더 article#·detail(원단명)·폭·GSM이 설계서를 따라옴(잠금·detail 둘째 줄 폭·GSM·'설계서와 다름' [설계서대로 맞추기])은 '설계서 → 샘플 오더 article# · detail · 폭 · GSM' 절, 생산 현황 [글자 크기](보통·크게·아주 크게)는 '[글자 크기]' 절) |
 | UI 용어 통일 (마진 단계 등) + 가설계서/저장·삭제·날짜 규약 + 목록 정렬(Article 순서 §3-A) + 팝업 창 규약(ModalBackdrop) + **화면 모양·가독성 규약 §5 (글자 크기 단계·회색·표 모양·[글자 크기] — ERP 전체 통일, 아래 §8)** | `docs/terminology.md` (용어 사전) |
 | 원단 원가 계산 + **견적서 소량 견적 방식 (MOQ·MCQ 서차지 — 새 견적은 늘 이것(견적 방식 고르는 칸 없음 — 예전 6구간 견적은 그대로 고치고 복제 때만 바꿈), 내수·수출 같은 시스템: 기본 단가(MOQ~1,999YD)·2,000·3,000·5,000YD · 원단 MOQ(생지 로트)·MCQ(100kg 기준 — 100YD 올림·최소 300) 원단마다 한 값·비우면 자동·원가 계산기에서 직접 · 원단 목록·원단 엑셀 MOQ·MCQ · 서차지 줄·[서차지 표 넣기] 기본 끔(칸은 구간 시작으로 묶음·'원단별 MOQ·MCQ보다 적을 때만'·칸 없으면 '요청 시' 줄) · 서차지에도 원단 위험마진 · 시험성적서 포함/제외([시험성적서 제외] 버튼 — 기본 포함, 포함이면 MOQ 서차지에도 이화학 차이 · 바이어 견적서는 포함이면 아무 말 없음·제외면 '시험성적서 비용 미포함' 한 줄만) · PDF 머리 'BASE (MOQ–' / '1,999 YD)' 두 줄 · 2,000YD 빈칸은 3,000YD 값·판가 뒤집힘 경고 · 거래 구분 브랜드 직거래/도매상(정액 칸 잠금) · 소량 견적(별도 견적 — 컬러별 수량·컬러마다 단가) · 원가 설정 ⑨ · 운임 이어 붙임 · 염색 최소 청구 완성 kg 판단 · 가설계서 가견적서도 같은 구조)** + (편직 정액·LOSS 구간·가공 유형·이화학/운임·외관검사 검사소(원가 설정 ⑦ 검사소별 YD당 — 원단마다 고름, §3-A)·후가공 단가 단위(줄마다 원/kg · 원/yd, §4-B)·수입 원사 운반비·원가 설정·공통 환율(내수·수출)/견적 환율·실시간 환율·원가 확인 필요·원가 표 6구간(300·500·700YD + 1,000·3,000·5,000YD)) + 견적서 (기준 견적·별도 견적·러닝 생지 견적·견적서 약관 문구(내수는 한글)·예전 800YD 견적 보존·M 견적서(견적서 단위 YD/M — PDF·엑셀만 M 환산)) + 개발 의뢰 Drop 사유(개발 의뢰 원가 견적은 2026-11-29 없앰) + 가설계서 판매가·가견적서 (시장 구분 내수/수출·외관검사/시험성적서 제외·6구간·견적서 기본 마진·가견적서 PDF/엑셀 — Article = 원단명) | `docs/costing-model.md` (원가 모델 & 설정, 구간 800 → 700YD는 §1-D, 환율은 §5-A, 견적서는 §5-B(M 견적서도 §5-B), 개발 의뢰 원가 견적(없앰)·Drop 사유는 §5-C, 가설계서 판매가·가견적서는 §5-D, **소량 견적 방식(MOQ·MCQ 서차지)·소량 견적·거래 구분은 §5-E**) |
-| 기타 ▾ 헹거 스티커 (TAG 엑셀 양식 그대로 뽑기 — 아이템 필수·WIDTH·WEIGHT는 아이템 값 잠금(실제 G/YD), CATEGORY 고르기·CARE 체크([⚙ 설정] 목록), QR 그림 올리기(EZ-TEX 주소 읽기), 체크해서 여러 장 엑셀 다운로드) | `docs/hanger-sticker.md` (양식 칸 위치·QR 규칙·칸 규칙·설정·엑셀 만드는 법·확인한 것) |
+| 기타 ▾ 헹거 스티커 (TAG 엑셀 양식 그대로 뽑기 — 아이템 필수·WIDTH·WEIGHT는 아이템 값 잠금(실제 G/YD), CATEGORY·CONTENT·TYPE·CARE·QR도 아이템 'TAG · 부가 정보' 잠금(2026-12-13 — 스티커마다 따로는 ART·아래 설명만), [⚙ 설정] = TAG 목록 설정, 체크해서 여러 장 엑셀 다운로드) | `docs/hanger-sticker.md` (양식 칸 위치·QR 규칙·칸 규칙·설정·엑셀 만드는 법·확인한 것) |
+| TAG · 부가 정보 · SWATCH TAG (EZ-TEX '원단 정보 관리' TAG 정보(CONTENT·FABRICATION·REMARK) + 부가 정보(CATEGORY·WEIGHT 구분(사람이 고름)·CARE·FUNCTION) + EZ-TEX QR → 원단 `tagInfo` = 설계서 `tagInfo` · 설계서/원가 계산기 'TAG · 부가 정보' 칸 · 설계서 [TAG ▾] SWATCH TAG/헹거 스티커 엑셀 · 고객 상담 [TAG 뽑기] 한 번에 · 원단 관리 [EZ-TEX TAG 가져오기](정리본 .json + EZ-TEX TAG 엑셀 QR — GRP 원단만, 빈 칸만 채움·다른 칸은 골라서) · TAG 목록 설정 · SWATCH 양식 = AT2001_TAG.xlsx(RWS·WOOLMARK 로고 일괄)) | `docs/swatch-tag.md` (요청·정한 것·칸·화면·엑셀 만드는 법·EZ-TEX 정리본·파일·확인한 것) |
 | 개발 ▾ 편직처 기계 현황 (예전 편직처 엑셀 — 목록(요약 막대·계열 거르기·정렬, 줄마다 편직처·기계 종류별(게이지·인치 줄 맞춤)·우리 작업/메모 — 연락처는 상세에만) → 상세 [← 목록으로], 기계 줄(종류는 [⚙ 기계 종류] 설정 — 계열도 직접·지금 꼽힌 가마·스판장치) + 보유 가마(같은 종류·인치끼리 돌려 씀), [기계로 찾기] 지금 꼽힘/가마 교체/근접, 카카오 [지도] 방문 순서·길찾기·[주소로 다시 찾기](직접 찍은 위치 → 적힌 주소), 엑셀은 Claude가 판단한 정리본(.json) 가져오기, 설계서 [기계 현황에서 고르기], 메모·확인일·우리 작업 이력 · [기계로 찾기] 피더 칸(96F · 근접 ±10% · 피더 모르는 기계도 보기) · [엑셀로 내보내기](편직처·기계·보유 가마·메모 시트) · 메모 종류 메모/방문/통화(방문·통화 → 확인일)) | `docs/knit-factory.md` (정한 것·화면·데이터·정리본 판단·확인한 것) |
 | 개발 ▾ 고도화 — 의뢰 → 설계서 → 샘플 → 아이템화 (메인/QC 저장 결과·비고·중복 확인, 설계서 칸 사유·칸 이력(확인칸 없앰 — 적혀 있던 스펙 칸을 바꾸면 저장할 때 칸마다 사유·빈 칸은 '처음 씀'·칸 오른쪽 위 🕘 누가·언제·사유·원가 칸은 빼고 아래 사유 한 줄)·새 설계서 폭/GSM 빈칸·내폭≤외폭·가설계서 불러오기는 새 설계서만·아이템화 설계서 🗑 없음, 의뢰서 폭/중량·바이어 특이사항 칸, 원사 삭제 전 가설계서 확인, 개발/설계 현황 '샘플 진행 (생산 현황)' 표·지연/임박 합산, 의뢰 '아이템화 완료' 자동·원단 devSource, 개발 통계(의뢰→아이템화 %·일수·Drop 사유·바이어별), 의뢰 고치면 설계서·샘플 오더 납기/바이어 묻기, 회신 대기 N일·담당자 거르기 · 개발/설계 현황 단계별 칸(한 페이지 — 의뢰 접수·분석 중·대기 중·개발 확정·설계서 작성·샘플 진행, 바로 가기 줄·칸 접기·'← ○○에서'·샘플 진행 표 처음엔 접힘)·EZ-TEX 단계는 설계서 작성에 합침·납기 연장(지연·임박 [연장] — 새 납기·사유·같이 미뤄요·연장 N회) / 3단계: 설계서 인쇄(편직처용·염색소용, 원가 없이, 제 N판)·설계서 안 샘플 오더 칸(실측 vs 설계 ±5%)·메인/QC 생산 현황에서 고르기(오더·컬러·LOT)·상세창 메인/QC 결과·변경 이력 옛 값→새 값·원사 교체·피더·원단 관리 수정·가설계서 정식 전환됨·보관함 원사/바이어/GSM 찾기·정렬·Drop 사유·자체개발 Drop 사유) + 설계서 보강 (생지 목표(통/개폭·g/yd·롤)·스판(원사·투입 베어/커버링·드래프트 — 베어 스판만 스판장치 알람)·침 배열·리피트·염색 방식·프리세팅(→ 샘플 오더)·가공 후 밀도·인쇄 스와치 칸·원사 섬유 조성 → 섬유 혼용률 자동) | `docs/dev-flow.md` (정한 것·1단계 빈틈 표·2단계 ①~⑤·3단계 ①~⑩·단계별 칸·EZ-TEX 단계 합치기·설계서 보강·4단계 후보·파일·확인한 것) |
 | 생산 ▾ 시험성적서 (KOTITI 기본 시험 의뢰서 A4 인쇄 — 같은 바이어 지난 의뢰 항목 미리 체크·의뢰자 정보 · 성적서 PDF 자동 읽기(국문·영문 — pdfjs, PDF는 구글 드라이브) → 생산 현황 컬러 발행중·합격·불합격·재합격 · 아이템별 결과(가장 낮은 등급) · 그루빅 FDS(DATASHEET) 만들기·인쇄 · 생산 현황 컬러 창 [시험 의뢰서 만들기] · 투입 양식(KOTITI 기본 · 등록된 바이어 양식 — 코오롱스포츠 시험분석신청서 엑셀 그대로 채우기 · 기타 바이어 양식은 기록만 · 새 양식은 받을 때마다 Claude와 하나씩) · 재투입(불합격 컬러·항목만 — 코오롱은 '재검사')) | `docs/test-report.md` (대표님 양식 위치·모양·정한 것·흐름·데이터·PDF 읽기 규칙·확인한 것·다음 후보, 바이어 양식·재투입·새 양식 넣는 법은 §8) |
@@ -30,6 +31,7 @@
 - "원가 계산 바꾸자" / "편직비·LOSS·운임 수정" / "외관검사 검사소·외관검사 옵션·검사소별 단가" / "후가공 단가 kg/YD·후가공 단위" / "원가 설정에 항목 추가" / "수량 직접 입력 칸 만들자" / "원사 운반비·수입사·수입 국가" / "환율·내수/수출 환율·실시간 환율·견적 다시 계산" / "원가 확인 경고·혼용률" / "견적서 구간·기준 견적·별도 견적" / "러닝 생지 견적·생지 짠 수량·컬러별 수량·소량 추가분(서차지)" / "개발 의뢰 Drop 사유·원가 견적 없앤 것" / "원가 표·견적 구간 바꾸기(800 → 700YD)·예전 구간 견적" / "M 견적서·미터 단가·견적서 단위 YD/M" / "가설계서 costing·가설계서 판매가·가견적서·가설계서 시장 구분·가설계서 외관검사/시험성적서 제외" → `docs/costing-model.md` 먼저 읽고 작업 시작 (가설계서는 §5-D)
 - "MOQ·MCQ·서차지·소량 견적 방식·견적 방식·예전 6구간 견적" / "서차지 표 넣기·시험성적서 컬러당·시험성적서 포함/제외·단가 포함 약관" / "서차지 위험마진·판가 뒤집힘·2,000YD 빈칸" / "소량 견적·컬러별 단가" / "브랜드 직거래·도매상·거래 구분" / "원가 설정 ⑨·운임 이어 붙임·염색 최소 청구 완성 kg" / "기본 단가·2,000YD 구간" / "MCQ 100kg·MOQ·MCQ 직접 넣기·원단 목록 MOQ 칸·원단 엑셀 MoqYd" / "내수 견적 소량 견적 방식" → `docs/costing-model.md` §5-E 먼저 (용어 `docs/terminology.md` §2-C)
 - "헹거 스티커 칸 추가·양식 바꾸기" / "TAG 엑셀·스티커 QR" / "스티커 여러 장 뽑기" / "CATEGORY·CARE 목록·스티커 설정" / "스티커 WIDTH·WEIGHT·G/YD" → `docs/hanger-sticker.md` 먼저 읽고 작업 시작
+- "SWATCH·스와치 TAG·TAG 뽑기" / "TAG 정보·부가 정보·WEIGHT 구분·FUNCTION·REMARK" / "EZ-TEX TAG 가져오기·TAG 정리본·EZ-TEX QR" / "설계서 TAG·TAG 목록 설정" / "양식 엑셀 엔진(xlsxTemplateBook)" → `docs/swatch-tag.md` 먼저 (헹거 스티커는 `docs/hanger-sticker.md`, 용어 `docs/terminology.md` §2-R)
 - "L/D를 개발 의뢰·설계서에 연결" / "개발 건 칩·L/D 요약 배지" → `docs/labdip.md` §13 먼저
 - "L/D·랩딥·LAB-DIP" / "L/D 의뢰서·공장 의뢰" / "바이어 시트·L/D 발송" / "L/D 번호·GB 번호" / "2차 의뢰 번호·B/T 번호 -2 -3(차수 번호)" / "슈퍼워시·울 종류" / "컨펌대기·리젝·2차 의뢰" / "EZ-TEX L/D" / "L/D를 생산 현황에 연결" → `docs/labdip.md` 먼저 읽고 작업 시작
 - "고객 상담·상담 번호·상담 원단" / "스와치 발송·스와치 TAG·TAG 뽑기·미발송" / "상담에 견적서 연결·견적 미완료" / "컬렉션에서 담기·상담 복제·내 상담·즐겨찾기" / "EZ-TEX 상담 옮기기" → `docs/counsel.md` 먼저 읽고 작업 시작 (용어 `docs/terminology.md` §2-Q)
@@ -116,7 +118,8 @@ GRUBIG-APP/
 │   │       ├── useTestReport.js        # 생산 ▾ 시험성적서 — 의뢰·성적서 저장(testReports) + 생산 현황 컬러 발행중·합격·불합격 · FDS 저장(fabricDataSheets)
 │   │       ├── useCounsel.js           # 영업 ▾ 고객 상담 관리 — 저장(상담 번호 붙이기)·삭제·즐겨찾기(사람마다)·복제·저장 안 한 변경 (Firestore counsels)
 │   │       ├── useLabdip.js            # 생산 ▾ LAB-DIP — 저장(L/D NO. 붙이기)·진행 버튼(도착·발송·결과·2차 의뢰·Drop·되돌리기)·복제·삭제 (Firestore labdips)
-│   │       ├── useHangerSticker.js     # 헹거 스티커 저장·삭제 (Firestore hangerStickers) + 엑셀 다운로드 (양식 그대로)
+│   │       ├── useHangerSticker.js     # 헹거 스티커 저장·삭제 (Firestore hangerStickers) + 엑셀 다운로드 (양식 그대로 — itemOf로 설계서 화면 값도)
+│   │       ├── useTagInfo.js           # TAG · 부가 정보 — SWATCH TAG 엑셀(아이템 하나·고객 상담 한 번에) · 설계서 헹거 스티커 엑셀 · EZ-TEX TAG 가져오기 저장(원단 + 연결된 설계서)
 │   │       └── useQuotation.js         # 견적
 │   │
 │   ├── components/
@@ -131,7 +134,8 @@ GRUBIG-APP/
 │   │   ├── yarn/                # 원사 행/카드 (+ yarnRowModel: 행·카드 공통 계산·섬유 조성 한 줄 YarnFiberLine) · YarnFiberEditor(원사 창 '섬유 조성' 칸 · [이름에서 채우기])
 │   │   ├── quote/               # PDFRenderer (견적서 PDF — 소량 견적 방식 MOQ 칸·서차지 표·소량 견적 컬러별 표), QuoteParts (견적서 화면 공용 부품 — 서차지 줄 SurchargeLine·[서차지 표 넣기] SurchargeTableToggle·MOQ/도매/소량 배지, 가설계서 판매가 표도 같이), FabricPickerModal, RunningGreigeModal (러닝 생지 견적 창), SmallLotModal (소량 견적 창 — 컬러별 수량 → 컬러마다 기본 단가 + MOQ·MCQ 서차지)
 │   │   ├── cost/                # 원가 표·원가 설정·'원가 확인 필요' 경고 (CostBreakdownTable, CostSettingsModal + costSettingsForm·CostSettingsParts, CostWarnings)
-│   │   ├── sticker/             # 헹거 스티커 — StickerEditModal(입력 창: 아이템·CATEGORY·CARE 체크·잠긴 WIDTH/WEIGHT·QR 그림 올리기), StickerPreview(엑셀 칸 크기 그대로 미리보기), StickerSettingsModal(CATEGORY·CARE 목록)
+│   │   ├── sticker/             # 헹거 스티커 — StickerEditModal(입력 창: 아이템·ART·아래 설명 — CATEGORY·CONTENT·TYPE·WIDTH/WEIGHT·CARE·QR은 아이템 값 잠금), StickerPreview(엑셀 칸 크기 그대로 미리보기), StickerSettingsModal(TAG 목록 설정 — CATEGORY·WEIGHT 구분·CARE·FUNCTION)
+│   │   ├── tag/                 # TAG · 부가 정보 — TagInfoFields('TAG · 부가 정보' 칸 — 설계서·원가 계산기 공용, QR 그림 올리기), TagImportModal(원단 관리 [EZ-TEX TAG 가져오기] — 정리본 .json + EZ-TEX TAG 엑셀 QR · 채움/다름 미리보기)
 │   │   ├── knitFactory/         # 편직처 기계 현황 — KnitFactoryList(전체 목록 — 편직처·기계 종류별·우리 작업/메모 줄), KnitFactoryDetail(상세·메모·작업 이력), KnitMachineSearch(기계로 찾기 — 보기·고르기 공용), KnitMapView(카카오 지도·방문 순서·키 안내), KnitFactoryEditModal(입력 창 — 기계·보유 가마), KnitTypeSettingsModal(기계 종류·계열), KnitImportModal(정리본 가져오기), KnitMachinePickerModal(설계서 [기계 현황에서 고르기] — body 포털), KnitParts(종류 칩·게이지 칩·침수·확인일·목록 요약·KnitBlocks 기계 현황·지금 가마 바꾸기)
 │   │   ├── testReport/          # 시험성적서 — TestRequestModal(의뢰서 작성 창 — 맨 위 투입 양식 고르기), BuyerFormSections(등록된 바이어 양식 칸 — 칸 지도대로), RequestParts(의뢰서 창 공용 부품), KotitiRequestPrint(KOTITI 양식 A4 인쇄), ReportReviewModal(성적서 확인·고치기·직접 입력), FdsEditorModal(FDS 만들기·고치기), FdsPrintSheet(DATASHEET 인쇄), TestSettingsModal(의뢰자 정보)
 │   │   ├── counsel/             # 고객 상담 관리 — CounselForm(작성 화면 — 기본 정보·상담 원단·스와치 발송·견적), CounselParts(내수/수출 배지·★·스와치 칸·견적 칸·원단 요약·원단 표), CounselPickers([컬렉션에서 담기] 창·[견적서 연결] 창)
@@ -163,8 +167,13 @@ GRUBIG-APP/
 │   │   ├── kakaoMap.js          # 카카오맵 SDK 불러오기 · 편직처 주소 → 좌표 (브라우저 전용)
 │   │   ├── counselModel.js      # 고객 상담 계산 (빈 상담·저장 모양·비교 모양·상담 번호·원단 줄 담기/빼기/지금 값·스와치 보낸 날 → 완료·상태·찾기·거르기·정렬·복제)
 │   │   ├── labdipModel.js       # LAB-DIP 계산 (L/D NO.·컬러 단계·탭·납기·울 종류(SW)·차수·예전 기록 읽기·공장 의뢰서/바이어 시트 인쇄 모양·개발 건 연결(labdipDevOptions·fieldsFromDev·labdipDevLink·labdipsOfDev·labdipDevSummary))
-│   │   ├── hangerSticker.js     # 헹거 스티커 칸 계산 (WIDTH 내폭/외폭 · WEIGHT 실제 G/YD — 늘 아이템 값 · CATEGORY·CARE 설정 목록 · QR 번호 → EZ-TEX 주소 · 저장 모양)
-│   │   ├── hangerStickerExcel.js # 헹거 스티커 엑셀 만들기 (양식 첫 시트를 스티커마다 복사해 값만 바꿈 — fflate, Node에서도 돌아감)
+│   │   ├── hangerSticker.js     # 헹거 스티커 칸 계산 (WIDTH 내폭/외폭 · WEIGHT 실제 G/YD — 늘 아이템 값 · CATEGORY·CONTENT·TYPE·CARE·QR = 아이템 TAG 정보 stickerTagOf · TAG 목록 설정(CATEGORY·WEIGHT 구분·CARE·FUNCTION) · QR 번호 → EZ-TEX 주소 · 저장 모양)
+│   │   ├── hangerStickerExcel.js # 헹거 스티커 엑셀 — 칸 위치 STICKER_CELLS·양식 설정만 (엔진은 xlsxTemplateBook)
+│   │   ├── xlsxTemplateBook.js  # 양식 엑셀 장마다 복사 엔진 (첫 시트 복사·값 칸만 바꿈·QR 자리 그림 이름으로·로고 한 벌 — fflate, Node에서도) — 헹거 스티커·SWATCH TAG 공용
+│   │   ├── swatchTagExcel.js    # SWATCH TAG 엑셀 — 칸 위치 SWATCH_CELLS·양식 설정 (양식 assets/swatch-tag-template.xlsx = AT2001_TAG.xlsx)
+│   │   ├── tagInfo.js           # TAG · 부가 정보 (칸 목록·정리 cleanTagInfo·비교·설계서 → 아이템 tagItemFromSheet·SWATCH 칸 글자 swatchCellValues·EZ-TEX 정리본 읽기·가져오기 planTagImport/applyTagImport)
+│   │   ├── eztexTagXlsx.js      # EZ-TEX TAG 엑셀 → ART + QR 그림 (QR 읽기는 hangerStickerQr)
+│   │   ├── templateFile.js      # 양식 파일 불러오기·파일 이름 tagFileName·엑셀 저장 (헹거 스티커·SWATCH 공용)
 │   │   ├── hangerStickerQr.js   # 헹거 스티커 QR (만들기: 미리보기 SVG·엑셀 PNG / 읽기: 올린 QR 그림 → 주소)
 │   │   ├── xlsxXml.js           # 엑셀 파일 안 XML 공통 (글자 이스케이프 · 칸 글자 · zip 경로 · _rels) — 헹거 스티커 엑셀 · 바이어 양식 엑셀이 같이 씀
 │   │   └── costModel.js         # 원단 원가 엔진 (수량 함수 computeCostAtQty / 원가 표 6구간 calculateCostTiers + 소량 견적 calc.smallLot / 염색 청구 kg dyeBillOf / 운임 이어 붙임 getFreightAmount)
@@ -174,7 +183,7 @@ GRUBIG-APP/
 │   │   ├── costing.js           # 원가 설정 기본값 (편직 정액·LOSS 구간·가공 유형·이화학·운임)
 │   │   └── quote.js             # 견적 구간(300~5,000YD)·기본 이익율/정액·기본 표시 구간 · 소량 견적 방식 구간(1k·2k·3k·5k)·견적 방식·거래 구분
 │   │
-│   ├── assets/                  # 정적 자산 (hanger-sticker-template.xlsx = 헹거 스티커 양식 — 대표님 TAG.xlsx 첫 시트 · buyer-forms/ = 바이어 시험 의뢰서 양식 원본(kolon-sport-test-request.xlsx))
+│   ├── assets/                  # 정적 자산 (hanger-sticker-template.xlsx = 헹거 스티커 양식 — 대표님 TAG.xlsx 첫 시트 · swatch-tag-template.xlsx = SWATCH TAG 양식 — EZ-TEX AT2001_TAG.xlsx · buyer-forms/ = 바이어 시험 의뢰서 양식 원본(kolon-sport-test-request.xlsx))
 │   ├── App.css
 │   └── index.css
 │
@@ -188,7 +197,8 @@ GRUBIG-APP/
 - `devRequests` (개발의뢰) ↔ `designSheets` (설계서) ↔ `fabrics` (원단)
 - 양방향 참조: `devReq.linkedDesignSheetId` ↔ `sheet.devRequestId`, `sheet.linkedFabricId` ↔ `fabric.linkedSheetId`
 - 설계서 단계: `draft → sampling → articled` (예전 `eztex`는 설계서 작성에 합침 — 2026-11-28, 목록 받을 때 `normalizeSheetStage`로 draft) (→ 원단 자동 등록 + 의뢰 `status: 'articled'` '아이템화 완료', 원단 `devSource`)
-- `hangerStickers` (헹거 스티커) → `fabrics` (원단): `sticker.fabricId` 한쪽만 (원단을 지워도 스티커 값은 남음 — 목록에 '아이템 없음')
+- `hangerStickers` (헹거 스티커) → `fabrics` (원단): `sticker.fabricId` 한쪽만 (원단을 지워도 스티커 값은 남음 — 목록에 '아이템 없음'). CATEGORY·CONTENT·TYPE·CARE·QR은 원단 `tagInfo` 값 (비었으면 스티커 예전 값)
+- TAG · 부가 정보: 원단 `fabric.tagInfo` = 연결된 설계서 `sheet.tagInfo` (같은 값 — 원단 비고처럼 저장할 때 서로 옮김). 목록 = `settings/general.hangerStickerOptions` (categories·weightClasses·careItems·functions)
 - `knitFactories` (편직처 기계 현황) ↔ 설계서 `knitting.factory` · 오더 `steps.knitting.vendor`: **이름으로만** 이어짐 (띄어쓰기·대소문자 무시). 저장하면 이름이 `settings/general.knittingFactories`에도 들어감
 - `labdips` (LAB-DIP) → `devRequests`·`designSheets`: `labdip.devRequestId`·`designSheetId` 한쪽만 (원단 연결 `fabricId`와 둘 중 하나 — 2026-11-24)
 - `testReports` (시험성적서) → `orders` · `fabrics`: `orderId` · `samples[].colorId` · `fabricId` 한쪽만 (Article 글자로도 묶음). 저장하면 그 오더 컬러 `testReport` 기록에 발행중 · 합격 · 불합격. `fabricDataSheets` (FDS) id = `fds_<ARTICLE>`
@@ -248,7 +258,8 @@ GRUBIG-APP/
      빈 2,000YD = 3,000YD 값(견적서 · 가설계서) `quoteModel.twoKFollowsThreeK` · 소량 견적 줄 단가 구간(YD/M) `quoteModel.smallOrderTierKey` ·
      원단 MOQ·MCQ 값(견적서·가견적서·원가 표·원단 목록 같은 값) 원가 엔진 `calc.smallLot`·`calc.mcq` (`surchargeModel.fabricMcqInfo`) · 원단 목록 표시 `fabric/FabricLotQty` · 직접 넣는 칸(원가 계산기·설계서·가설계서) `fabric/FabricLotQtyInputs` ·
      원단 ↔ 설계서 찾기 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` (양쪽 연결 다 봄 — 설계서가 다른 원단을 가리키면 원단 쪽 예전 연결은 안 씀) · 원단 값 → 설계서 칸 `costFields.sheetPatchFromFabric` · 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침) ·
-     원단 여러 개 고르기 창 `collection/AddArticleModal` (`title` · `hint` — 컬렉션 · 고객 상담) · 원단 폭 · 중량 글자 `hangerSticker.stickerFieldsFromFabric` (헹거 스티커 · 고객 상담 원단 표) · 내수/수출 `marketType` 'domestic' · 'export' ·
+     원단 여러 개 고르기 창 `collection/AddArticleModal` (`title` · `hint` — 컬렉션 · 고객 상담) · 원단 폭 · 중량 글자 `hangerSticker.stickerFieldsFromFabric` (헹거 스티커 · 고객 상담 원단 표 · SWATCH TAG) · 내수/수출 `marketType` 'domestic' · 'export' ·
+     TAG · 부가 정보 칸 `tag/TagInfoFields` (설계서 · 원가 계산기) · 정리 · 비교 `utils/tagInfo` · 헹거 스티커 TAG 값 `hangerSticker.stickerTagOf` · 양식 엑셀 장마다 복사 `xlsxTemplateBook.buildTemplateWorkbook` (헹거 스티커 · SWATCH TAG) · 엑셀 파일 이름 `templateFile.tagFileName` ·
      원가 구간 칸(원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기 = 견적서 단가 구간 기본·2K·3K·5K) `constants/costing.COST_TABLE_TIERS` · 값 `calc.tier1k·tier2k·tier3k·tier5k`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).
    양쪽에서 따로 고치게 만들지 마. 같은 목록은 같은 정렬 · 검색 · 거르기 규칙.

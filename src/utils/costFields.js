@@ -66,6 +66,7 @@ export const syncItemCostFields = (from, fallback) =>
  * 원단 → 설계서 칸 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기] 같이 — 2026-12-13 한 곳으로)
  *  prev: 지금 설계서 폼 · fab: 원단. 원단 값이 없는 칸은 설계서 값 그대로
  *  fabricRemarks = 원단 비고 (원단 관리 목록 · 원가 계산기 '원단 비고'와 같은 값 — 설계서 저장 때 원단으로)
+ *  tagInfo = TAG · 부가 정보 (SWATCH TAG · 헹거 스티커 — 원단 비고와 같은 방식, utils/tagInfo.js)
  */
 export const sheetPatchFromFabric = (prev, fab) => {
   const pc = prev?.costInput || {};
@@ -74,6 +75,8 @@ export const sheetPatchFromFabric = (prev, fab) => {
     articleNo: fab.article || '',
     fabricName: fab.itemName || '',
     fabricRemarks: String(fab.remarks || ''),
+    // TAG · 부가 정보 — 원단에 있으면 원단 값 (없으면 설계서 칸 그대로 — 2026-12-13)
+    ...(fab.tagInfo ? { tagInfo: fab.tagInfo } : {}),
     yarns: Array.from({ length: 4 }, (_, i) => fab.yarns?.[i] || { yarnId: '', ratio: 0 }),
     costInput: {
       ...pc,

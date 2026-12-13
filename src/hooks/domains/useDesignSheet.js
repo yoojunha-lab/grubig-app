@@ -9,6 +9,7 @@ import { specFieldChanges, isReasonField } from '../../utils/sheetFieldLog';
 import { fieldLabel } from '../../components/design-sheet/constants';
 import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
 import { devArticledPatch, devReopenDoc } from '../../utils/devFlowModel';
+import { cleanTagInfo, isTagInfoEmpty } from '../../utils/tagInfo';
 
 // GRUBIG ERP - 원단 설계서 도메인 로직 훅
 //
@@ -798,6 +799,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         dropReason: existing.dropReason ?? null,
         dropMemo: existing.dropMemo ?? null,
       } : {}),
+      // TAG · 부가 정보 — 칸마다 띄어쓰기 정리해서 (SWATCH TAG · 헹거 스티커가 쓰는 값 — 2026-12-13). 칸을 안 건드린 설계서는 그대로 없음
+      ...(finalInput.tagInfo ? { tagInfo: cleanTagInfo(finalInput.tagInfo) } : {}),
       // 납기 연장 기록도 저장소 값 (2026-11-28 — 창을 열어 둔 사이 개발/설계 현황에서 연장해도 창 저장이 기록을 지우지 않게)
       ...(existing?.deadlineExtensions ? { deadlineExtensions: existing.deadlineExtensions } : {}),
       // 새 설계서 — 처음 저장할 때 쓴 스펙 칸은 칸 이력 '처음 씀' (누가 · 언제 · 값). 고칠 때는 저장소 값 그대로
@@ -971,6 +974,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           ...syncItemCostFields(ci, linkedFabric),
           // 원단 비고 — 설계서 '원단 비고' 칸 (원단 관리 목록 · 원가 계산기 '원단 비고'와 같은 값 — 2026-12-13)
           remarks: itemToSave.fabricRemarks ?? linkedFabric.remarks ?? '',
+          // TAG · 부가 정보 — 설계서 칸 값 그대로 원단에 (원단 비고와 같은 방식 — 2026-12-13)
+          tagInfo: itemToSave.tagInfo ?? linkedFabric.tagInfo,
           yarns: itemToSave.yarns || linkedFabric.yarns || []
         };
         await saveDocToCloud('fabrics', fabricToSync);
@@ -1019,6 +1024,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const fab = linkedFabricId ? (savedFabrics || []).find(f => String(f.id) === String(linkedFabricId)) : null;
     const fromFab = fab ? {
       ...(sheet.fabricRemarks == null ? { fabricRemarks: String(fab.remarks || '') } : {}),
+      // TAG · 부가 정보도 — 설계서에 아직 없으면 원단 값 (EZ-TEX TAG 가져오기 · 원가 계산기에서 넣은 값 — 2026-12-13)
+      ...(sheet.tagInfo == null && fab.tagInfo ? { tagInfo: fab.tagInfo } : {}),
       costInput: { ...spec.costInput, ...Object.fromEntries(ITEM_LOT_KEYS.filter(k => sheet.costInput?.[k] == null).map(k => [k, fab[k] ?? ''])) },
     } : {};
     setSheetInput({
@@ -1266,6 +1273,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       date: new Date().toLocaleDateString(),
       article: sheet.articleNo || '',
       itemName: sheet.fabricName || '',
+      // TAG · 부가 정보 (설계서 칸 — 2026-12-13)
+      ...(sheet.tagInfo && !isTagInfoEmpty(sheet.tagInfo) ? { tagInfo: cleanTagInfo(sheet.tagInfo) } : {}),
       // 최종 스펙은 위에서 확인했으므로 그대로 숫자로 (예전 58/56/300 대체값은 없앰 — 2026-11-24)
       widthFull: Number(ci.widthFull),
       widthCut: Number(ci.widthCut),

@@ -73,6 +73,9 @@ import { PISettingsModal } from '../components/pi/PISettingsModal';
 import { CostSettingsModal } from '../components/cost/CostSettingsModal';
 import { LabdipPage } from '../pages/LabdipPage';
 import { CounselPage } from '../pages/CounselPage';
+import { useTagInfo } from '../hooks/domains/useTagInfo';
+import { StickerSettingsModal } from '../components/sticker/StickerSettingsModal';
+import { TagImportModal } from '../components/tag/TagImportModal';
 import { TestReportPage } from '../pages/TestReportPage';
 import { useTestReport } from '../hooks/domains/useTestReport';
 import { LabdipPrintSheet } from '../components/labdip/LabdipPrintSheet';
@@ -862,6 +865,15 @@ const App = () => {
   const { saveSticker, deleteSticker, downloadStickers } =
     useHangerSticker(hangerStickers, savedFabrics, hangerStickerOptions, saveDocToCloud, deleteDocFromCloud, showToast, user);
 
+  // ⚓️ TAG · 부가 정보 — SWATCH TAG · 헹거 스티커 엑셀(아이템 하나 · 고객 상담 한 번에) · EZ-TEX TAG 가져오기 (2026-12-13)
+  //  TAG 목록 설정 창(CATEGORY · WEIGHT 구분 · CARE · FUNCTION)은 설계서 · 원가 계산기에서도 열림 (헹거 스티커 설정과 같은 창)
+  const tagHook = useTagInfo({
+    savedFabrics, designSheets, hangerStickers, tagOptions: hangerStickerOptions, saveDocToCloud, showToast, user, downloadStickers,
+  });
+  const [tagSettingsOpen, setTagSettingsOpen] = useState(false);
+  const [tagImportOpen, setTagImportOpen] = useState(false);
+  const downloadSwatchOne = (item) => tagHook.downloadSwatches([item]);
+
   // ⚓️ 개발 ▾ 편직처 기계 현황 — 저장·메모·확인일·지금 가마·지도 위치·정리본 가져오기 (2026-11-23, 2차)
   //  편직처를 저장하면 이름을 설계서 편직처 목록(settings/general.knittingFactories)에도 넣음 (대표님 결정 — 없는 이름만)
   const addKnittingFactoryNames = async (names) => {
@@ -1457,6 +1469,12 @@ const App = () => {
             // ── 원가 설정 (편직 정액·LOSS·가공 유형 등) ──
             costSettings={costSettings}
             onOpenCostSettings={openCostSettings}
+            // ── TAG · 부가 정보 (원가 계산기 칸 · [EZ-TEX TAG 가져오기] — 2026-12-13) ──
+            tagOptions={hangerStickerOptions}
+            onOpenTagSettings={() => setTagSettingsOpen(true)}
+            onDownloadSwatch={downloadSwatchOne}
+            onDownloadHanger={tagHook.downloadHangerForItem}
+            onOpenTagImport={() => setTagImportOpen(true)}
           />
         )}
 
@@ -1596,6 +1614,7 @@ const App = () => {
             collections={collections}
             quotes={savedQuotes}
             onPrintQuote={(q) => handleDownloadPDF(q, 'standard')}
+            onDownloadSwatchTags={tagHook.downloadSwatches}
             navGuardRef={navGuardRef}
             user={user}
             showToast={showToast}
@@ -1775,6 +1794,11 @@ const App = () => {
                 getBlankDetailInput={getBlankDetailInput}
                 costSettings={costSettings}
                 onOpenCostSettings={openCostSettings}
+                // TAG · 부가 정보 — SWATCH TAG · 헹거 스티커 (2026-12-13)
+                tagOptions={hangerStickerOptions}
+                onOpenTagSettings={() => setTagSettingsOpen(true)}
+                onDownloadSwatch={downloadSwatchOne}
+                onDownloadHanger={tagHook.downloadHangerForItem}
               />
             </div>
           </div>
@@ -1788,6 +1812,28 @@ const App = () => {
         />
         {/* 설계서 저장할 때 '바꾼 칸 사유' 창 — 저장 버튼 · 단계 이동 · 인쇄 · 원단 등록 · 닫을 때 저장 모두 (2026-11-30) */}
         <SpecReasonDialog ask={specReasonAsk} onAnswer={answerSpecReasons} />
+        {/* TAG 목록 설정 (CATEGORY · WEIGHT 구분 · CARE · FUNCTION) — 설계서 · 원가 계산기 'TAG · 부가 정보' 칸 [목록 고치기] (2026-12-13) */}
+        {tagSettingsOpen && (
+          <StickerSettingsModal
+            options={hangerStickerOptions}
+            stickers={hangerStickers}
+            fabrics={savedFabrics}
+            onSave={saveHangerStickerOptions}
+            onClose={() => setTagSettingsOpen(false)}
+          />
+        )}
+        {/* EZ-TEX TAG 가져오기 — 원단 관리 머리줄 (2026-12-13) */}
+        {tagImportOpen && (
+          <TagImportModal
+            fabrics={savedFabrics}
+            stickers={hangerStickers}
+            options={hangerStickerOptions}
+            onSaveOptions={saveHangerStickerOptions}
+            onSave={tagHook.saveFabricTagInfos}
+            onClose={() => setTagImportOpen(false)}
+            showToast={showToast}
+          />
+        )}
 
         {/* TAB: 가설계서(레시피) 관리 */}
         {activeTab === 'tempDesign' && (

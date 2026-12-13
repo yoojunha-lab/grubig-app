@@ -66,6 +66,21 @@ export const makeQrPng = async (text, { cell = 8, margin = 2 } = {}) => {
 };
 
 /**
+ * 장마다 QR 그림(PNG) 만들기 — 헹거 스티커 · SWATCH TAG 엑셀 공용 (2026-12-13)
+ *  [{ values: { art, qr, … } }] → [{ values, qrPng }] (QR 글자가 없으면 qrPng = null → 엑셀에서 QR 자리를 비움)
+ */
+export const withQrPngs = async (list = []) => {
+  const pages = [];
+  for (const { values } of list) {
+    const qr = String(values?.qr || '').trim();
+    const qrPng = qr ? await makeQrPng(qr) : null;
+    if (qr && !qrPng) throw new Error(`${values?.art || '이름 없음'}의 QR 글자가 너무 길어서 QR을 만들 수 없어요.`);
+    pages.push({ values, qrPng });
+  }
+  return pages;
+};
+
+/**
  * QR 그림 파일(올린 파일 · 붙여 넣은 그림)에서 글자(주소) 읽기
  *  - EZ-TEX QR 그림은 104px로 작아서 키워서 읽고, 큰 화면 캡처는 줄여서 한 번 + 원래 크기로 한 번 더
  *  - 둘레에 흰 여백을 붙임 (여백이 없는 그림도 읽히게)

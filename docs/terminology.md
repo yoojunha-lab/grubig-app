@@ -337,13 +337,13 @@
 | **헹거 스티커** | TAG 엑셀 양식(대표님 TAG.xlsx 첫 시트) 그대로 뽑는 스티커 — 1장 = 시트 1장 | 탭 `hangerSticker`, Firestore `hangerStickers` |
 | **아이템** (헹거 스티커) | 원단 관리의 원단 — **꼭 골라야 저장됨**. 고르면 ART(고칠 수 있음) · WIDTH · WEIGHT(고칠 수 없음) | 스티커 `fabricId` |
 | **WIDTH · WEIGHT** (헹거 스티커) | 늘 **지금 아이템 값** (🔒 잠긴 칸 — 원단 관리에서 고치면 따라감). WEIGHT g/yd = 원단 관리 **'실제 G/YD'** 그대로. 아이템이 지워지면 마지막 저장 값 | `stickerSpecOf` |
-| **CATEGORY** | 가운데 큰 글자 (예전 '제목' · 양식의 PERFORMANCE WOOL 자리) — 설정 목록에서 고르기 (PERFORMANCE WOOL · WOOL CASUAL …) | `title` |
-| **CARE** (헹거 스티커) | 설정 목록에서 체크 (MACHINE WASHABLE · DRY CLEAN · HAND WASH · TUMBLE DRY …) — 엑셀 칸에 한 줄에 하나씩, 2개까지 들어감 | `care` (배열) |
-| **설정** (헹거 스티커) | 헹거 스티커 화면 [⚙ 설정] / 입력 창 [목록 고치기] — CATEGORY · CARE 목록 추가·삭제 (회사 공통, 누르면 바로 저장) | `settings/general.hangerStickerOptions` |
+| **CATEGORY** | 가운데 큰 글자 (예전 '제목' · 양식의 PERFORMANCE WOOL 자리) — 2026-12-13부터 **아이템 TAG 정보 CATEGORY** (🔒 — 아래 2-R) | `title` ← `tagInfo.category` (`stickerTagOf`) |
+| **CARE** (헹거 스티커) | 아이템 TAG 정보 CARE (🔒 — 2026-12-13) — 엑셀 칸에 한 줄에 하나씩, 2개까지 들어감 | `care` (배열) ← `tagInfo.care` |
+| **설정** (헹거 스티커) = **TAG 목록 설정** | 헹거 스티커 화면 [⚙ 설정] / 설계서 · 원가 계산기 'TAG · 부가 정보' [목록 고치기] — CATEGORY · WEIGHT 구분 · CARE · FUNCTION 목록 추가·삭제 (회사 공통, 누르면 바로 저장) | `settings/general.hangerStickerOptions` |
 | **설정에 없음** | 설정에서 지운 CATEGORY·CARE를 쓰던 스티커 — 값은 그대로 남고 입력 창에 이렇게 표시 | 입력 창 |
 | **아이템 없음** | 스티커에 아이템이 없거나 연결된 아이템이 지워짐 (WIDTH·WEIGHT를 못 가져옴) | 목록 배지 |
 | **아래 설명** | 양식 맨 아래 작은 글씨 칸 (D14:F18) | `note` |
-| **QR 그림 올리기** | EZ-TEX QR 그림에서 주소를 읽어 넣기 (번호만 넣어도 됨 → `https://eztexerp.com/erp/qr/번호`) | `qr` (주소 글자로 저장) |
+| **QR 그림 올리기** | EZ-TEX QR 그림에서 주소를 읽어 넣기 (번호만 넣어도 됨 → `https://eztexerp.com/erp/qr/번호`) — 2026-12-13부터 'TAG · 부가 정보' 칸에서 | `tagInfo.qr` (주소 글자로 저장) |
 | **엑셀 다운로드 · 엑셀 받기** | 체크한 스티커(목록) / 이 스티커(입력 창)를 양식 그대로 엑셀로. 여러 장 인쇄는 엑셀 '전체 통합 문서 인쇄' | `useHangerSticker.downloadStickers` |
 
 > ⚠️ 메뉴·화면 이름은 대표님 표현 그대로 **'헹거 스티커'** ('행거 스티커'·'택'·'라벨'로 바꿔 쓰지 말 것).
@@ -496,10 +496,29 @@
 | **견적 · 견적서 연결** | 견적일 · 유효기간 · 완료 · 비고 + GRP 견적서 연결 (단가는 견적서에서 — 상담에는 단가 칸 없음) | `quote` · `quote.quoteIds` |
 | **[상담 원단 그대로] · [컬렉션에서 담기]** | 상담 원단을 스와치 원단에 / 컬렉션 하나를 통째로 담기 (이미 있는 원단은 빼고) | `CounselForm`, `CounselPickers.CollectionPickModal` |
 | **내 상담 · 즐겨찾기** | 상담자가 나인 상담 / 내가 ★ 한 상담 (즐겨찾기는 사람마다 — 누르면 바로 저장) | `favoriteBy` |
-| **[TAG 뽑기]** | 스와치 원단 TAG (헹거 스티커 엑셀 양식) — **다음 차례** (지금은 '준비 중') | |
+| **[TAG 뽑기]** | 스와치 발송 원단 **SWATCH TAG** 엑셀 한 번에 (원단 하나 = 시트 하나 — 2026-12-13, 아래 2-R) | `useTagInfo.downloadSwatches` |
 
 > ⚠️ 메뉴 이름은 **'고객 상담 관리'** (EZ-TEX와 같은 말 — '상담 일지'·'영업 일지'로 쓰지 말 것). 고객 = **고객사**(거래처 고르기 칸), 견적서의 **바이어**와 같은 값.
 > ⚠️ **스와치**는 바이어에게 보내는 원단 조각(TAG 붙임) — LAB-DIP의 **바이어 스와치**(바이어에게 받아 공장에 보내는 것)와 다름.
+
+## 2-R. TAG · 부가 정보 · SWATCH TAG (2026-12-13 — 상세는 `docs/swatch-tag.md`)
+
+| 표준 용어 | 뜻 | 필드 / 위치 |
+|---|---|---|
+| **TAG · 부가 정보** | EZ-TEX '원단 정보 관리'의 TAG 정보 + 원단 부가 정보 — 원단 하나에 하나 (원단 = 연결된 설계서, 저장할 때 서로 옮김). 설계서 · 원가 계산기 칸 | `fabric.tagInfo` = `sheet.tagInfo`, `components/tag/TagInfoFields` |
+| **TAG 정보** | CONTENT(혼용률) · FABRICATION(원단 구조 — 헹거 스티커 TYPE) · REMARK(한 · 영 설명) | `content` · `fabrication` · `remark` |
+| **부가 정보** | CATEGORY · WEIGHT 구분 · CARE(EZ-TEX 'WASH') · FUNCTION — TAG 목록 설정에서 고름 | `category` · `weightClass` · `care[]` · `functions[]` |
+| **WEIGHT 구분** | LIGHT-WEIGHT(250gsm↓) · MID-WEIGHT(250~400gsm) · HEAVY-WEIGHT(400gsm↑) — **사람이 고름** (gsm으로 자동 아님 — 대표님 결정) | `weightClass` |
+| **FUNCTION** | DURABLE · QUICK-DRY · 4 WAY-STRETCH … — SWATCH TAG 오른쪽 긴 칸 | `functions[]` |
+| **QR** (TAG) | EZ-TEX QR 주소 (EZ-TEX 안 번호라 GRP에서 못 만듦) — EZ-TEX TAG 엑셀 · QR 그림 · 번호로 넣음 | `tagInfo.qr` |
+| **SWATCH TAG** | 바이어에게 보내는 스와치 카드 — EZ-TEX TAG 엑셀 양식(AT2001_TAG.xlsx) 그대로, 원단 하나 = 시트 하나. RWS · WOOLMARK 로고 일괄 | `utils/swatchTagExcel`, 양식 `assets/swatch-tag-template.xlsx` |
+| **[TAG ▾]** (설계서) | 설계서 머리줄 — SWATCH TAG 엑셀 / 헹거 스티커 엑셀 (지금 화면 값) | `DesignSheetPage` |
+| **EZ-TEX TAG 가져오기** | 원단 관리 머리줄 — EZ-TEX TAG 정리본(.json) + EZ-TEX TAG 엑셀(QR) → GRP 원단만. **빈 칸만 채움**, 다른 칸은 골라서 | `components/tag/TagImportModal` |
+| **채움 · 다름** (가져오기) | 빈 칸에 들어갈 값(출처 EZ-TEX · 스티커) / GRP 값과 EZ-TEX 값이 다른 칸 (체크하면 EZ-TEX 값으로) | `planTagImport` `fills` · `diffs` |
+| **스티커 예전 값** | 아이템 TAG 정보가 비어서 헹거 스티커에 저장돼 있던 값을 씀 (노란 칸) | `stickerTagOf` `fromItem` |
+
+> ⚠️ 이름은 EZ-TEX와 같게 **'TAG 정보' · '부가 정보'** (원단 비고 · 스펙과 섞지 말 것). 헹거 스티커 **TYPE** = TAG 정보 **FABRICATION** (같은 값).
+> ⚠️ SWATCH TAG(바이어 스와치 카드)와 **헹거 스티커**(헹거에 붙이는 작은 스티커)는 다른 양식 — 값은 같은 TAG 정보에서.
 
 ## 3. 저장 규약 (데이터 유실 방지)
 
@@ -629,7 +648,9 @@
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 가견적서 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
   직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 원가 계산기(두 칸 + 설명) · 설계서 · 가설계서(`compact` 한 줄)가 같이 씀.
 - 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` 한 곳 (원단 관리 목록 · 원단 없음 알림 · 원단 저장 · 삭제 · [설계서 만들기] · 설계서 '기존 원단에서 연결' — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 보되, 설계서가 다른 원단을 가리키면 원단 쪽 연결은 예전 것이라 안 씀 — 2026-12-13).
-  원단 값 → 설계서 칸은 `costFields.sheetPatchFromFabric` 한 곳 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기]). 저장 때 같이 넘어가는 원가 칸은 `costFields.ITEM_COST_SYNC_KEYS` (MOQ · MCQ 포함) + 원단 비고(`remarks` ↔ `fabricRemarks`) — 2026-12-13
+  원단 값 → 설계서 칸은 `costFields.sheetPatchFromFabric` 한 곳 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기]).
+- **TAG · 부가 정보는 원단 하나에 한 값** — 칸은 `components/tag/TagInfoFields` 하나(설계서 · 원가 계산기), 정리 · 비교는 `utils/tagInfo`, 헹거 스티커 값은 `hangerSticker.stickerTagOf` (2026-12-13).
+  양식 엑셀을 장마다 복사해 값만 바꾸는 엑셀(헹거 스티커 · SWATCH TAG)은 `utils/xlsxTemplateBook.buildTemplateWorkbook` 한 엔진 — 새 양식은 칸 위치 · 그림 이름만 적은 껍데기 파일로. 파일 이름은 `templateFile.tagFileName`. 저장 때 같이 넘어가는 원가 칸은 `costFields.ITEM_COST_SYNC_KEYS` (MOQ · MCQ 포함) + 원단 비고(`remarks` ↔ `fabricRemarks`) — 2026-12-13
 - 서차지 값(견적서 · 가견적서 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 미포함'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
 - **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).
   원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).

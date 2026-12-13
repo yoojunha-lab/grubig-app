@@ -14,7 +14,7 @@ import { CollectionPickModal, QuotePickModal, quoteLineText } from './CounselPic
 //  기본 정보: 상담 번호(저장할 때 자동) · 상담일 · 고객사(거래처) · 브랜드 · 내수/수출 · 상담자 · 즐겨찾기
 //  비고 / 상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 견적(견적일 · 유효기간 · 완료 · 비고 · GRP 견적서 연결)
 //  원단 담기: [+ 원단 추가](컬렉션 관리와 같은 창) · [컬렉션에서 담기] · 스와치는 [상담 원단 그대로]
-//  [TAG 뽑기]는 SWATCH 차례에 붙임 (헹거 스티커 엑셀로 — 대표님 2026-12-13)
+//  [TAG 뽑기] = 스와치 발송 원단 SWATCH TAG 엑셀 한 번에 (EZ-TEX TAG 양식 — 원단 하나 = 시트 하나, 2026-12-13 useTagInfo.downloadSwatches)
 // ============================================================
 
 const inputCls = 'w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white';
@@ -43,7 +43,7 @@ const Section = ({ title, count, right, children, tone = 'bg-white' }) => (
 
 export const CounselForm = ({
   c, setC, isSaved, dirty, busy, nextNo, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
-  counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onDuplicate, onDelete, onPrintQuote,
+  counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onDuplicate, onDelete, onPrintQuote, onDownloadSwatchTags,
   partners = [], savePartner, deletePartner, makeEmptyPartner, showToast = () => {},
 }) => {
   // 고르는 창 — { kind: 'fabric' | 'collection' | 'quote', target: 'counsel' | 'swatch' }
@@ -54,6 +54,15 @@ export const CounselForm = ({
 
   const brandOptions = useMemo(() => brandsOfBuyer(counsels, c.buyerName), [counsels, c.buyerName]);
   const rowsOf = (target) => (target === 'swatch' ? c.swatch.fabrics : c.fabrics);
+  // [TAG 뽑기] — 스와치 발송 원단 중 원단 관리에 있는 것 (지운 원단은 빼고 알려 줌 — 2026-12-13)
+  const [tagBusy, setTagBusy] = useState(false);
+  const swatchTagFabrics = c.swatch.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
+  const downloadSwatchTags = async () => {
+    const gone = c.swatch.fabrics.length - swatchTagFabrics.length;
+    if (gone > 0 && !window.confirm(`원단 관리에 없는 원단 ${gone}개는 빼고 SWATCH TAG ${swatchTagFabrics.length}장을 뽑을까요?`)) return;
+    setTagBusy(true);
+    try { await onDownloadSwatchTags(swatchTagFabrics, { fileExtra: c.buyerName }); } finally { setTagBusy(false); }
+  };
   const targetLabel = (target) => (target === 'swatch' ? '스와치 발송 원단' : '상담 원단');
 
   // ── 원단 담기 · 빼기 ──
@@ -194,8 +203,11 @@ export const CounselForm = ({
               <button type="button" onClick={() => setPicker({ kind: 'fabric', target: 'swatch' })} className={`${subBtn} bg-white text-amber-700 border-amber-200 hover:bg-amber-50`}><Plus className="w-3.5 h-3.5" /> 원단 추가</button>
               <button type="button" onClick={() => setPicker({ kind: 'collection', target: 'swatch' })} className={`${subBtn} bg-white text-amber-700 border-amber-200 hover:bg-amber-50`}><Boxes className="w-3.5 h-3.5" /> 컬렉션에서 담기</button>
               {c.swatch.fabrics.length > 0 && <button type="button" onClick={() => clearAll('swatch')} className={`${subBtn} bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:bg-red-50`}>모두 빼기</button>}
-              <button type="button" disabled title="스와치 TAG 뽑기는 다음 차례에 붙여요 (헹거 스티커 엑셀 양식으로)"
-                className={`${subBtn} bg-white text-slate-400 border-slate-200`}><Tag className="w-3.5 h-3.5" /> TAG 뽑기 (준비 중)</button>
+              {onDownloadSwatchTags && (
+                <button type="button" onClick={downloadSwatchTags} disabled={swatchTagFabrics.length === 0 || tagBusy}
+                  title="스와치 발송 원단 SWATCH TAG를 엑셀 하나로 (원단 하나 = 시트 하나 · EZ-TEX TAG 양식) — TAG 정보는 원단 관리(설계서 · 원가 계산기)에서"
+                  className={`${subBtn} bg-white text-teal-800 border-teal-300 hover:bg-teal-50`}><Tag className="w-3.5 h-3.5" /> TAG 뽑기{swatchTagFabrics.length > 0 ? ` (${swatchTagFabrics.length}장)` : ''}</button>
+              )}
             </div>
           )}>
           <div className="flex flex-wrap items-end gap-3 mb-3">

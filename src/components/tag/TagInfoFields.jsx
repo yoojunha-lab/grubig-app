@@ -1,0 +1,203 @@
+import React, { useRef, useState } from 'react';
+import { Tag, Upload, Loader2, Settings2, Download, Printer } from 'lucide-react';
+import { tagInfoForm } from '../../utils/tagInfo';
+import { normalizeQrInput, eztexQrNumber, orderCare, STICKER_TYPE_SUGGESTIONS } from '../../utils/hangerSticker';
+import { readQrFromImage } from '../../utils/hangerStickerQr';
+
+// ============================================================
+// 'TAG · 부가 정보' 칸 — 설계서 · 원가 계산기(설계서 없이 등록한 원단) 공용 (대표님 요청 2026-12-13)
+//  · EZ-TEX '원단 정보 관리'의 TAG 정보(CONTENT · FABRICATION · REMARK) + 부가 정보(CATEGORY · WEIGHT 구분 · CARE · FUNCTION) + QR
+//  · 원단 하나에 한 값 — 설계서에서 고치면 저장할 때 원단에도, 원가 계산기에서 고치면 설계서에도 (원단 비고와 같은 방식)
+//  · 목록(CATEGORY · WEIGHT 구분 · CARE · FUNCTION)은 TAG 목록 설정 [⚙ 목록 고치기] (헹거 스티커 설정과 같은 목록)
+//  · QR: EZ-TEX QR 그림을 올리면(파일 · 끌어 놓기 · 붙여 넣기) 안의 주소를 읽음. 번호만 넣어도 주소로 (헹거 스티커와 같음)
+//  · [SWATCH TAG 엑셀] [헹거 스티커 엑셀] — 지금 화면 값으로 이 원단 하나
+// ============================================================
+
+const inputCls = 'w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs outline-none focus:ring-2 ring-teal-200';
+const labelCls = 'block text-[11px] font-bold text-slate-500 mb-0.5';
+const btnCls = 'text-[11px] font-bold rounded px-2 py-1 border flex items-center gap-1 disabled:opacity-50 whitespace-nowrap';
+
+// 체크해서 고르는 칸 (CARE · FUNCTION) — 설정에서 지운 예전 값도 보이게
+const CheckChips = ({ label, hint, items = [], picked = [], onToggle }) => {
+  const choices = [...items, ...picked.filter(v => !items.includes(v))];
+  return (
+    <div>
+      <label className={labelCls}>{label} {hint && <span className="font-medium text-slate-400">{hint}</span>}</label>
+      <div className="flex flex-wrap gap-1">
+        {choices.map(item => {
+          const on = picked.includes(item);
+          return (
+            <label key={item} className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-bold cursor-pointer select-none ${on ? 'bg-teal-50 border-teal-300 text-teal-900' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}`}>
+              <input type="checkbox" checked={on} onChange={() => onToggle(item)} className="w-3 h-3 accent-teal-600" />
+              {item}
+              {!items.includes(item) && <span className="text-[10px] font-medium text-slate-400">(설정에 없음)</span>}
+            </label>
+          );
+        })}
+        {choices.length === 0 && <span className="text-[11px] text-slate-400">목록이 비어 있어요 — [목록 고치기]에서 넣어 주세요</span>}
+      </div>
+    </div>
+  );
+};
+
+// 고르는 칸 (CATEGORY · WEIGHT 구분) — 설정에 없는 예전 값도 보이게
+const PickSelect = ({ label, value, items = [], onChange }) => (
+  <div>
+    <label className={labelCls}>{label}</label>
+    <select value={value || ''} onChange={e => onChange(e.target.value)} className={`${inputCls} font-bold`}>
+      <option value="">— 골라 주세요 —</option>
+      {items.map(c => <option key={c} value={c}>{c}</option>)}
+      {value && !items.includes(value) && <option value={value}>{value} (설정에 없음)</option>}
+    </select>
+  </div>
+);
+
+// QR — 주소 · 번호 칸 + QR 그림 올리기
+const TagQrField = ({ value, onChange }) => {
+  const [reading, setReading] = useState(false);
+  const [note, setNote] = useState(null); // { type: 'ok' | 'warn' | 'error', text }
+  const fileRef = useRef(null);
+  const qrNumber = eztexQrNumber(value);
+
+  const readFile = async (file) => {
+    if (!file) return;
+    if (!String(file.type || '').startsWith('image/')) {
+      setNote({ type: 'error', text: '그림 파일(PNG·JPG)을 올려 주세요.' });
+      return;
+    }
+    setReading(true);
+    setNote(null);
+    try {
+      const text = await readQrFromImage(file);
+      if (!text) {
+        setNote({ type: 'error', text: '그림에서 QR을 찾지 못했어요. QR이 잘 보이는 그림을 올리거나 번호를 직접 넣어 주세요.' });
+        return;
+      }
+      const qr = normalizeQrInput(text);
+      onChange(qr);
+      const no = eztexQrNumber(qr);
+      setNote(no
+        ? { type: 'ok', text: `QR을 읽었어요 — EZ-TEX ${no}번` }
+        : { type: 'warn', text: 'QR을 읽었어요. EZ-TEX 주소가 아니에요 — 맞는 QR인지 확인해 주세요.' });
+    } catch (e) {
+      setNote({ type: 'error', text: e?.message || 'QR을 읽지 못했어요.' });
+    } finally {
+      setReading(false);
+    }
+  };
+  const onPaste = (e) => {
+    const file = [...(e.clipboardData?.files || [])].find(f => String(f.type || '').startsWith('image/'));
+    if (!file) return; // 글자는 그대로 붙여 넣음
+    e.preventDefault();
+    readFile(file);
+  };
+
+  return (
+    <div onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); readFile(e.dataTransfer?.files?.[0]); }}>
+      <label className={labelCls}>QR <span className="font-medium text-slate-400">(EZ-TEX QR — 그림을 올리면 주소를 읽어요 · 끌어 놓기 · 붙여 넣기도 돼요)</span></label>
+      <div className="flex gap-1.5">
+        <input type="text" value={value || ''} onChange={e => onChange(e.target.value)} onBlur={() => { const v = normalizeQrInput(value); if (v !== (value || '')) onChange(v); }}
+          onPaste={onPaste} placeholder="QR 주소 또는 EZ-TEX 번호 (예: 4383)" className={`${inputCls} font-mono`} />
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={reading}
+          className={`${btnCls} text-teal-800 bg-teal-50 border-teal-200 hover:bg-teal-100 shrink-0`}>
+          {reading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />} QR 그림 올리기
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden"
+          onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; readFile(f); }} />
+      </div>
+      <p className={`text-[11px] mt-0.5 ${note?.type === 'error' ? 'text-red-600 font-bold' : note?.type === 'warn' ? 'text-amber-700 font-bold' : note ? 'text-emerald-700 font-bold' : 'text-slate-400'}`}>
+        {note?.text || (qrNumber ? `EZ-TEX QR ${qrNumber}번` : value ? 'EZ-TEX 주소가 아니에요 — 맞는 QR인지 확인해 주세요.' : 'QR이 없으면 SWATCH TAG · 헹거 스티커에서 QR 자리를 비워요.')}
+      </p>
+    </div>
+  );
+};
+
+/**
+ * @param {object} props
+ * @param {object} props.value 지금 TAG 정보 (원단 · 설계서 tagInfo — 없으면 빈 칸)
+ * @param {(next: object) => void} props.onChange
+ * @param {{ categories, weightClasses, careItems, functions }} props.options TAG 목록 설정
+ * @param {() => void} [props.onOpenSettings] [⚙ 목록 고치기]
+ * @param {{ complete, label }} [props.fiberBlend] 원사 섬유 조성으로 만든 혼용률 (있으면 [섬유 혼용률로 채우기])
+ * @param {() => void} [props.onDownloadSwatch] [SWATCH TAG 엑셀]
+ * @param {() => void} [props.onDownloadHanger] [헹거 스티커 엑셀]
+ * @param {string} [props.footnote] 칸 아래 안내 (예: '저장하면 원단에도 같이 들어가요')
+ */
+export const TagInfoFields = ({ value, onChange, options, onOpenSettings, fiberBlend, onDownloadSwatch, onDownloadHanger, footnote }) => {
+  const t = tagInfoForm(value);
+  const patch = (fields) => onChange({ ...t, ...fields });
+  const toggle = (key, item, order) => {
+    const list = t[key] || [];
+    const next = list.includes(item) ? list.filter(v => v !== item) : [...list, item];
+    patch({ [key]: key === 'care' ? orderCare(next, order) : [...order.filter(v => next.includes(v)), ...next.filter(v => !order.includes(v))] });
+  };
+  const o = options || { categories: [], weightClasses: [], careItems: [], functions: [] };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+          <Tag className="w-3.5 h-3.5 text-teal-600" /> TAG · 부가 정보
+          <span className="text-[11px] font-medium text-slate-400">SWATCH TAG · 헹거 스티커에 들어가요</span>
+        </h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onOpenSettings && (
+            <button type="button" onClick={onOpenSettings} className={`${btnCls} text-slate-600 bg-white border-slate-300 hover:bg-slate-50`}>
+              <Settings2 className="w-3.5 h-3.5" /> 목록 고치기
+            </button>
+          )}
+          {onDownloadSwatch && (
+            <button type="button" onClick={onDownloadSwatch} title="지금 화면 값으로 이 원단 SWATCH TAG 엑셀 (EZ-TEX TAG 양식 그대로)"
+              className={`${btnCls} text-teal-800 bg-teal-50 border-teal-300 hover:bg-teal-100`}>
+              <Download className="w-3.5 h-3.5" /> SWATCH TAG 엑셀
+            </button>
+          )}
+          {onDownloadHanger && (
+            <button type="button" onClick={onDownloadHanger} title="지금 화면 값으로 이 원단 헹거 스티커 엑셀 (기타 ▾ 헹거 스티커와 같은 양식)"
+              className={`${btnCls} text-amber-800 bg-amber-50 border-amber-300 hover:bg-amber-100`}>
+              <Printer className="w-3.5 h-3.5" /> 헹거 스티커 엑셀
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+        <PickSelect label="CATEGORY" value={t.category} items={o.categories} onChange={v => patch({ category: v })} />
+        <PickSelect label="WEIGHT 구분" value={t.weightClass} items={o.weightClasses} onChange={v => patch({ weightClass: v })} />
+        <div className="sm:col-span-2">
+          <label className={labelCls}>FABRICATION <span className="font-medium text-slate-400">(원단 구조 — 헹거 스티커 TYPE)</span></label>
+          <input type="text" list="tag-fabrication-list" value={t.fabrication} onChange={e => patch({ fabrication: e.target.value.toUpperCase() })}
+            placeholder="예: SINGLE SPAN" className={`${inputCls} uppercase`} />
+          <datalist id="tag-fabrication-list">{STICKER_TYPE_SUGGESTIONS.map(v => <option key={v} value={v} />)}</datalist>
+        </div>
+        <div className="sm:col-span-4">
+          <label className={labelCls}>CONTENT <span className="font-medium text-slate-400">(혼용률)</span></label>
+          <input type="text" value={t.content} onChange={e => patch({ content: e.target.value })}
+            placeholder="예: 79%Merino Wool(17.5mic) 16%Nylon 5%PU" className={inputCls} />
+          {/* 섬유 혼용률 (원사 섬유 조성 × 원사 비율 — 설계서 '섬유 혼용률'과 같은 값). 누를 때만 채움 */}
+          {fiberBlend?.complete && fiberBlend.label !== String(t.content || '').trim() && (
+            <button type="button" onClick={() => patch({ content: fiberBlend.label })}
+              className="mt-1 text-[10px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded px-1.5 py-0.5 hover:bg-violet-100">
+              섬유 혼용률로 채우기 → {fiberBlend.label}
+            </button>
+          )}
+        </div>
+        <div className="sm:col-span-4">
+          <label className={labelCls}>REMARK <span className="font-medium text-slate-400">(SWATCH TAG 위 설명 — 한글 · 영문, Enter로 줄 바꿈)</span></label>
+          <textarea value={t.remark} onChange={e => patch({ remark: e.target.value })} rows={3}
+            placeholder="예: AEGIS CORE 방적 기술을 적용한 … / A Single Span fabric developed with …" className={`${inputCls} resize-y leading-relaxed`} />
+        </div>
+        <div className="sm:col-span-2">
+          <CheckChips label="CARE" hint="(세탁 — EZ-TEX WASH)" items={o.careItems} picked={t.care} onToggle={item => toggle('care', item, o.careItems)} />
+        </div>
+        <div className="sm:col-span-2">
+          <CheckChips label="FUNCTION" hint="(SWATCH TAG 오른쪽)" items={o.functions} picked={t.functions} onToggle={item => toggle('functions', item, o.functions)} />
+        </div>
+        <div className="sm:col-span-4">
+          <TagQrField value={t.qr} onChange={qr => patch({ qr })} />
+        </div>
+      </div>
+      {footnote && <p className="text-[11px] text-slate-400">{footnote}</p>}
+    </div>
+  );
+};

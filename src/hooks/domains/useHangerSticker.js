@@ -1,10 +1,10 @@
 import { useRef } from 'react';
 import {
-  cleanStickerForSave, sortStickers, stickerCellValues, stickerFieldsFromFabric, normalizeCare, STICKER_CARE_MAX_LINES,
+  cleanStickerForSave, sortStickers, stickerCellValues, stickerFieldsFromFabric, stickerTagOf, STICKER_CARE_MAX_LINES,
 } from '../../utils/hangerSticker';
 import { buildStickerWorkbook } from '../../utils/hangerStickerExcel';
-import { makeQrPng } from '../../utils/hangerStickerQr';
-import { todayLocalISO } from '../../utils/helpers';
+import { withQrPngs } from '../../utils/hangerStickerQr';
+import { loadTemplateBytes, saveXlsxFile, tagFileName, artListText } from '../../utils/templateFile';
 import templateUrl from '../../assets/hanger-sticker-template.xlsx?url';
 
 // ============================================================
@@ -19,42 +19,12 @@ import templateUrl from '../../assets/hanger-sticker-template.xlsx?url';
 // ============================================================
 
 const COLLECTION = 'hangerStickers';
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const newStickerId = () => `hs_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-// 양식 파일은 한 번만 받아 둠 — 엑셀(zip) 파일이 맞을 때만 ('PK'로 시작)
-//  배포 뒤 예전 화면을 새로고침 안 하고 쓰면 옛 양식 주소가 없어서 호스팅이 첫 화면(HTML)을 돌려줌
-//  → 그걸 담아 두면 그 창에서는 계속 실패하므로 담지 않고 새로고침을 안내
-let templateBytes = null;
-const loadTemplate = async () => {
-  if (templateBytes) return templateBytes;
-  const res = await fetch(templateUrl);
-  if (!res.ok) throw new Error('스티커 양식 파일을 받지 못했어요.');
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('프로그램이 새로 바뀌었어요. 새로고침(F5) 후 다시 받아 주세요.');
-  templateBytes = bytes;
-  return templateBytes;
-};
-
-// 파일 이름에 못 쓰는 글자 빼기
-const safeFilePart = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
-const fileNameFor = (items) => (items.length === 1
-  ? `헹거스티커_${safeFilePart(items[0].art) || '스티커'}.xlsx`
-  : `헹거스티커_${items.length}장_${todayLocalISO()}.xlsx`);
-
-const saveFile = (bytes, fileName) => {
-  const url = URL.createObjectURL(new Blob([bytes], { type: XLSX_MIME }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-};
-
+// 양식 받기 · 파일 내려받기 · 파일 이름은 utils/templateFile.js (SWATCH TAG와 같이 씀 — 2026-12-13)
+const fileNameFor = (items) => tagFileName('헹거스티커', items.map(s => s.art));
 // 확인 창에 보일 ART 목록 (5개까지)
-const artList = (list) => list.slice(0, 5).map(s => s.art || '이름 없음').join(', ') + (list.length > 5 ? ` 외 ${list.length - 5}장` : '');
+const artList = (list) => artListText(list.map(s => s.art));
 
 export const useHangerSticker = (hangerStickers, savedFabrics, stickerOptions, saveDocToCloud, deleteDocFromCloud, showToast, user) => {
   const savingRef = useRef(false);      // 저장 중 잠금 (빠르게 두 번 눌러도 한 번만)
@@ -88,6 +58,9 @@ export const useHangerSticker = (hangerStickers, savedFabrics, stickerOptions, s
     const fabric = fabricOf(clean);
     const fromFabric = fabric ? stickerFieldsFromFabric(fabric) : null;
     const spec = fromFabric ? { width: fromFabric.width, weight: fromFabric.weight } : {};
+    // CATEGORY · CONTENT · TYPE · CARE · QR도 지금 아이템 TAG 정보로 적어 둠 (아이템이 지워졌을 때 쓰는 마지막 값 — 2026-12-13)
+    const tag = fabric ? stickerTagOf(clean, fabric) : null;
+    const tagFields = tag ? { title: tag.title, content: tag.content, type: tag.type, care: tag.care, qr: tag.qr } : {};
 
     const now = new Date().toISOString();
     const who = user?.displayName || user?.email?.split('@')[0] || 'Unknown';
@@ -96,6 +69,7 @@ export const useHangerSticker = (hangerStickers, savedFabrics, stickerOptions, s
       ...(existing || {}),
       ...clean,
       ...spec,
+      ...tagFields,
       id: editingId || newStickerId(),
       createdAt: existing?.createdAt || now,
       createdBy: existing?.createdBy || who,
@@ -127,18 +101,19 @@ export const useHangerSticker = (hangerStickers, savedFabrics, stickerOptions, s
   /**
    * 엑셀 다운로드 — 고른 스티커를 ART 순서로 (1장 = 시트 1장). WIDTH·WEIGHT는 지금 아이템 값
    *  받기 전에 한 번에 확인: QR 없음 · WIDTH/WEIGHT 빈 칸 · CARE가 칸(2줄)보다 많음. 반환: 받았으면 true
+   *  itemOf: 스티커 → 아이템을 직접 줄 때 (설계서 화면 [헹거 스티커 엑셀] — 저장 전 설계서 값 · 2026-12-13). 없으면 원단 관리에서 찾음
    */
-  const downloadStickers = async (list) => {
+  const downloadStickers = async (list, { itemOf = null } = {}) => {
     if (downloadingRef.current) return false;
     const items = sortStickers((list || []).filter(Boolean));
     if (items.length === 0) {
       showToast('엑셀로 받을 스티커를 골라 주세요.', 'error');
       return false;
     }
-    const cells = items.map(s => ({ sticker: s, values: stickerCellValues(s, fabricOf(s)) }));
+    const cells = items.map(s => ({ sticker: s, values: stickerCellValues(s, itemOf ? itemOf(s) : fabricOf(s)) }));
     const noQr = cells.filter(c => !c.values.qr.trim()).map(c => c.sticker);
     const noSpec = cells.filter(c => !c.values.width.trim() || !c.values.weight.trim()).map(c => c.sticker);
-    const careOver = cells.filter(c => normalizeCare(c.sticker.care).length > STICKER_CARE_MAX_LINES).map(c => c.sticker);
+    const careOver = cells.filter(c => c.values.care.split('\n').filter(Boolean).length > STICKER_CARE_MAX_LINES).map(c => c.sticker);
     const warnings = [
       noQr.length && `· QR이 없는 스티커 ${noQr.length}장 (${artList(noQr)}) — QR 자리를 비워요`,
       noSpec.length && `· WIDTH·WEIGHT가 빈 스티커 ${noSpec.length}장 (${artList(noSpec)}) — 원단 관리에서 폭·gsm을 넣어 주세요`,
@@ -148,15 +123,9 @@ export const useHangerSticker = (hangerStickers, savedFabrics, stickerOptions, s
 
     downloadingRef.current = true;
     try {
-      const template = await loadTemplate();
-      const pages = [];
-      for (const { sticker, values } of cells) {
-        const qr = values.qr.trim();
-        const qrPng = qr ? await makeQrPng(qr) : null;
-        if (qr && !qrPng) throw new Error(`${sticker.art || '이름 없음'}의 QR 글자가 너무 길어서 QR을 만들 수 없어요.`);
-        pages.push({ sticker: values, qrPng });
-      }
-      saveFile(buildStickerWorkbook(template, pages), fileNameFor(items));
+      const template = await loadTemplateBytes(templateUrl, '스티커');
+      const pages = (await withQrPngs(cells)).map(p => ({ sticker: p.values, qrPng: p.qrPng }));
+      saveXlsxFile(buildStickerWorkbook(template, pages), fileNameFor(items));
       showToast(items.length === 1
         ? `'${items[0].art}' 스티커를 엑셀로 받았어요.`
         : `스티커 ${items.length}장을 엑셀로 받았어요. 한 번에 인쇄하려면 엑셀 인쇄 설정에서 '전체 통합 문서 인쇄'를 고르세요.`, 'success');

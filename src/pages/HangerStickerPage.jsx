@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tag, Plus, Download, Search, Loader2, Printer, QrCode, Settings2 } from 'lucide-react';
 import { StickerEditModal } from '../components/sticker/StickerEditModal';
 import { StickerSettingsModal } from '../components/sticker/StickerSettingsModal';
-import { sortStickers, stickerMatches, stickerSpecOf, normalizeCare, qrShortLabel } from '../utils/hangerSticker';
+import { sortStickers, stickerMatches, stickerSpecOf, stickerTagOf, qrShortLabel } from '../utils/hangerSticker';
 import { formatMonthDay } from '../utils/helpers';
 
 // ============================================================
@@ -10,7 +10,7 @@ import { formatMonthDay } from '../utils/helpers';
 //  · 저장된 스티커 목록 — 체크해서 [엑셀 다운로드] (TAG 엑셀 양식 그대로, 1장 = 시트 1장, ART 순서)
 //  · [+ 스티커 만들기] / 줄을 누르면 입력 창 (components/sticker/StickerEditModal — 오른쪽에 미리보기)
 //  · WIDTH·WEIGHT는 늘 지금 아이템 값 (원단 관리에서 고치면 따라감). 아이템이 없으면 '아이템 없음' + 마지막 저장 값
-//  · [⚙ 설정] — CATEGORY · CARE 목록 (components/sticker/StickerSettingsModal, settings/general.hangerStickerOptions)
+//  · [⚙ 설정] — TAG 목록 CATEGORY · WEIGHT 구분 · CARE · FUNCTION (components/sticker/StickerSettingsModal, settings/general.hangerStickerOptions)
 //  · 저장·삭제·엑셀 만들기는 hooks/domains/useHangerSticker.js (Firestore hangerStickers)
 // ============================================================
 
@@ -44,7 +44,6 @@ const Dash = () => <span className="text-slate-300">—</span>;
 export const HangerStickerPage = ({
   stickers = [],          // 저장된 스티커 (Firestore hangerStickers)
   savedFabrics = [],      // 아이템 (원단 관리)
-  yarnLibrary = [],
   stickerOptions,         // 설정 { categories, careItems }
   onSaveStickerOptions,   // (key, list) => 성공 true
   saveSticker, deleteSticker, downloadStickers,
@@ -58,7 +57,11 @@ export const HangerStickerPage = ({
 
   const fabricById = useMemo(() => new Map((savedFabrics || []).map(f => [String(f.id), f])), [savedFabrics]);
   const fabricOf = (s) => (s.fabricId ? fabricById.get(String(s.fabricId)) || null : null);
-  const rows = useMemo(() => sortStickers(stickers).filter(s => stickerMatches(s, search)), [stickers, search]);
+  // 목록 · 찾기도 아이템 TAG 정보 값으로 (스티커 엑셀과 같은 값 — hangerSticker.stickerTagOf, 2026-12-13)
+  const viewOf = (s) => { const t = stickerTagOf(s, fabricOf(s)); return { ...s, title: t.title, content: t.content, type: t.type, care: t.care, qr: t.qr }; };
+  const rows = useMemo(() => sortStickers(stickers.map(viewOf)).filter(s => stickerMatches(s, search)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stickers, search, fabricById]);
   // 고른 스티커 (다른 PC에서 지운 스티커는 저절로 빠짐)
   const selected = useMemo(() => stickers.filter(s => selectedIds.has(s.id)), [stickers, selectedIds]);
   const shownSelected = rows.filter(r => selectedIds.has(r.id)).length;
@@ -102,10 +105,10 @@ export const HangerStickerPage = ({
           <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
             <Tag className="w-6 h-6 text-amber-600" /> 헹거 스티커
           </h2>
-          <p className="text-[11px] text-slate-500 mt-0.5">아이템을 고르면 ART · WIDTH · WEIGHT가 채워져요 (WIDTH·WEIGHT는 아이템 값 그대로). 체크한 스티커를 TAG 엑셀 양식 그대로 받아요 (스티커 1장 = 시트 1장).</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">아이템을 고르면 ART · WIDTH · WEIGHT · TAG 정보(CATEGORY · CONTENT · TYPE · CARE · QR)가 채워져요 (아이템 값 그대로 — 원단 관리에서 고쳐요). 체크한 스티커를 TAG 엑셀 양식 그대로 받아요 (스티커 1장 = 시트 1장).</p>
         </div>
         <div className="flex gap-2 w-full sm:w-auto">
-          <button type="button" onClick={() => setSettingsOpen(true)} title="CATEGORY · CARE 목록"
+          <button type="button" onClick={() => setSettingsOpen(true)} title="TAG 목록 — CATEGORY · WEIGHT 구분 · CARE · FUNCTION"
             className="bg-white border border-slate-300 text-slate-600 px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5 text-sm font-bold">
             <Settings2 className="w-4 h-4" /> <span className="hidden sm:inline">설정</span>
           </button>
@@ -177,7 +180,7 @@ export const HangerStickerPage = ({
                     const checked = selectedIds.has(s.id);
                     const fabric = fabricOf(s);
                     const spec = stickerSpecOf(s, fabric);
-                    const care = normalizeCare(s.care);
+                    const care = s.care;
                     return (
                       <tr key={s.id} onClick={() => openEditor(s.id)}
                         className={`cursor-pointer transition-colors ${checked ? 'bg-amber-50/70' : 'hover:bg-slate-50'}`}>
@@ -255,13 +258,11 @@ export const HangerStickerPage = ({
         stickerId={editor.id}
         stickers={stickers}
         savedFabrics={savedFabrics}
-        yarnLibrary={yarnLibrary}
         options={stickerOptions}
         onSave={saveSticker}
         onDelete={handleDelete}
         onDownload={(sticker) => downloadStickers([sticker])}
         onOpenSticker={(id) => openEditor(id)}
-        onOpenSettings={() => setSettingsOpen(true)}
         onClose={closeEditor}
       />
     )}
@@ -269,6 +270,7 @@ export const HangerStickerPage = ({
       <StickerSettingsModal
         options={stickerOptions}
         stickers={stickers}
+        fabrics={savedFabrics}
         onSave={onSaveStickerOptions}
         onClose={() => setSettingsOpen(false)}
       />

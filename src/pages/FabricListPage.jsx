@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, X, Database, Upload, Filter, ChevronLeft, ChevronRight, Settings, Archive, AlertTriangle, FileText } from 'lucide-react';
+import { Search, X, Database, Upload, Filter, ChevronLeft, ChevronRight, Settings, Archive, AlertTriangle, FileText, Tag } from 'lucide-react';
 import { DesktopFabricRow } from '../components/fabric/DesktopFabricRow';
 import { MobileFabricCard } from '../components/fabric/MobileFabricCard';
 import { NewFabricMenu } from '../components/fabric/FabricSheetParts';
@@ -72,6 +72,7 @@ export const FabricListPage = ({
   onNewFabric,
   costSettings,
   onOpenCostSettings,
+  onOpenTagImport,   // [EZ-TEX TAG 가져오기] — TAG · 부가 정보 + QR (2026-12-13)
 }) => {
   const [linkFilter, setLinkFilter] = useState('all');
   const [knitFactoryFilter, setKnitFactoryFilter] = useState(ALL);
@@ -236,6 +237,12 @@ export const FabricListPage = ({
             <button onClick={handleBackupFabrics} className="justify-center items-center gap-1.5 px-3 py-2 text-slate-600 hover:bg-slate-50 border-r border-slate-200 text-sm font-bold flex transition-colors"><Database className="w-4 h-4 text-blue-500" /> 백업</button>
             <button onClick={() => setIsBulkModalOpen(true)} className="justify-center items-center gap-1.5 px-3 py-2 text-emerald-700 hover:bg-emerald-50 text-sm font-bold flex transition-colors"><Upload className="w-4 h-4" /> 엑셀</button>
           </div>
+          {onOpenTagImport && (
+            <button onClick={onOpenTagImport} title="EZ-TEX 원단 정보 관리의 TAG 정보 · 부가 정보 · QR을 GRP 원단으로 — 빈 칸만 채우고 다른 칸은 골라요"
+              className="flex items-center gap-1.5 px-3 py-2 bg-white border border-teal-300 text-teal-800 text-sm font-bold rounded-lg hover:bg-teal-50 shadow-sm shrink-0">
+              <Tag className="w-4 h-4 text-teal-600" /> EZ-TEX TAG 가져오기
+            </button>
+          )}
           {onOpenCostSettings && (
             <button onClick={onOpenCostSettings} title="편직 정액·LOSS 구간·가공 유형·이화학·운임·외관검사 검사소 — 전 품목 공통" className="bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5 text-sm font-bold shadow-sm shrink-0">
               <Settings className="w-4 h-4 text-slate-500" /> 원가 설정

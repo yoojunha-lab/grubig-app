@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History } from 'lucide-react';
+import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History, Tag } from 'lucide-react';
 import { DesignStepper } from '../components/design/DesignStepper';
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
@@ -25,6 +25,8 @@ import { matchSheetKnitting, sheetKnitAlarm, resolveKnitConfig, sheetSpandexMach
 import { fabricFiberBlend, spandexSlotsOf, spandexKindOfYarn } from '../utils/fiberContent';
 import { specFieldChanges, fieldTimeline, cellFieldKeys } from '../utils/sheetFieldLog';
 import { FieldHistoryButton } from '../components/design-sheet/FieldHistoryButton';
+import { TagInfoFields } from '../components/tag/TagInfoFields';
+import { tagItemFromSheet } from '../utils/tagInfo';
 
 // 편직 조직도 관련 부호
 const KNIT_SYMBOLS = ['︹', '︺', '︿', '﹀', '━', '┃', '╋', '○', '●', '◎', '△', '▽'];
@@ -147,7 +149,12 @@ export const DesignSheetPage = ({
   costSettings = null,
   onOpenCostSettings,
   // === 가견적서 (가설계서 전용 — 2026-11-24) ===
-  onExportTempQuote             // (가설계서, 'pdf' | 'excel') => 지금 화면 값으로 가견적서 PDF·엑셀
+  onExportTempQuote,            // (가설계서, 'pdf' | 'excel') => 지금 화면 값으로 가견적서 PDF·엑셀
+  // === TAG · 부가 정보 (SWATCH TAG · 헹거 스티커 — 2026-12-13) ===
+  tagOptions = null,            // TAG 목록 설정 { categories, weightClasses, careItems, functions }
+  onOpenTagSettings,            // [⚙ 목록 고치기]
+  onDownloadSwatch,             // (아이템) => SWATCH TAG 엑셀 (지금 화면 값)
+  onDownloadHanger              // (아이템) => 헹거 스티커 엑셀 (지금 화면 값)
 }) => {
   const isSelfDesignSheet = !sheetInput.devRequestId;
   const isDevOrderLocked = true; // 현재 시스템에서 자체설계서는 빈칸 유지(Lock), 의뢰 연결건은 자동 부여 후 Lock
@@ -185,6 +192,10 @@ export const DesignSheetPage = ({
   const [isSheetLoadModalOpen, setIsSheetLoadModalOpen] = React.useState(false);
   // 설계서 인쇄 (편직처용 / 염색소용 — 개발 고도화 3단계 2026-11-24). 저장된 설계서만, 저장 안 한 변경이 있으면 먼저 저장
   const [printMenuOpen, setPrintMenuOpen] = React.useState(false);
+  // [TAG ▾] — SWATCH TAG · 헹거 스티커 엑셀 (지금 화면 값으로 이 원단 하나 — 2026-12-13)
+  const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
+  const tagItem = () => tagItemFromSheet(sheetInput);
+  const canTag = !isTempMode && typeof onDownloadSwatch === 'function';
   const [printJob, setPrintJob] = React.useState(null); // { sheet, mode }
   const yarnNameOf = (yarnId) => {
     const id = String(yarnId || '').split('::')[0];
@@ -486,6 +497,31 @@ export const DesignSheetPage = ({
         {/* 버튼 줄 — 좁은 화면(휴대폰)에서는 글자가 꺾이지 않게 다음 줄로 넘김 */}
         <div className="flex flex-wrap justify-end gap-2 [&>button]:whitespace-nowrap">
           {/* 정식 · 새 설계서: 기존 설계서 불러오기 버튼 (스펙만 복사 — 원본은 그대로) */}
+          {/* TAG — SWATCH TAG · 헹거 스티커 엑셀 (아래 'TAG · 부가 정보' 칸 값 — 2026-12-13) */}
+          {canTag && (
+            <div className="relative">
+              <button onClick={() => setTagMenuOpen(v => !v)}
+                title="이 원단 SWATCH TAG · 헹거 스티커 엑셀 — 아래 'TAG · 부가 정보' 칸 값 그대로"
+                className="px-4 py-2 text-xs font-bold text-teal-800 bg-teal-50 border border-teal-300 hover:bg-teal-100 rounded shadow-sm transition-colors flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5" /> TAG <ChevronDown className="w-3 h-3" />
+              </button>
+              {tagMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setTagMenuOpen(false)} />
+                  <div className="absolute right-0 top-full mt-1 z-50 w-[230px] bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden text-left">
+                    <button onClick={() => { setTagMenuOpen(false); onDownloadSwatch(tagItem()); }} className="w-full text-left px-3 py-2.5 hover:bg-slate-50 border-b border-slate-100">
+                      <div className="text-[11px] font-extrabold text-slate-800">SWATCH TAG 엑셀</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">바이어에게 보내는 스와치 카드 (EZ-TEX TAG 양식)</div>
+                    </button>
+                    <button onClick={() => { setTagMenuOpen(false); onDownloadHanger?.(tagItem()); }} className="w-full text-left px-3 py-2.5 hover:bg-slate-50">
+                      <div className="text-[11px] font-extrabold text-slate-800">헹거 스티커 엑셀</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">기타 ▾ 헹거 스티커와 같은 양식</div>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {/* 설계서 인쇄 — 편직처용 / 염색소용 (원가 없이, 제 N판) */}
           {editingSheetId && !isTempMode && (
             <div className="relative">
@@ -1093,6 +1129,23 @@ export const DesignSheetPage = ({
               ))}
             </div>
           </details>
+        )}
+
+        {/* TAG · 부가 정보 — SWATCH TAG · 헹거 스티커 (EZ-TEX 원단 정보 관리 TAG 정보 · 부가 정보 — 2026-12-13)
+            원단 하나에 한 값: 저장하면 연결된 원단에도 (원단 비고와 같은 방식). 공장 인쇄에는 안 나옴 */}
+        {canTag && (
+          <div className="mb-2 px-3 py-2 bg-teal-50/40 rounded-lg border border-teal-200 print:hidden">
+            <TagInfoFields
+              value={sheetInput.tagInfo}
+              onChange={(next) => setSheetInput?.(prev => ({ ...prev, tagInfo: next }))}
+              options={tagOptions}
+              onOpenSettings={onOpenTagSettings}
+              fiberBlend={fiberBlend}
+              onDownloadSwatch={() => onDownloadSwatch(tagItem())}
+              onDownloadHanger={onDownloadHanger ? () => onDownloadHanger(tagItem()) : undefined}
+              footnote={sheetInput.linkedFabricId ? '저장하면 연결된 원단에도 같이 들어가요 (원단 관리 · 고객 상담 [TAG 뽑기]가 같은 값).' : '아이템화(원단 등록)하면 원단에도 같이 들어가요. 엑셀은 지금 화면 값으로 받아요.'}
+            />
+          </div>
         )}
 
         {/* 원단 리스트 연동 섹션 (가설계서 모드에서는 숨김 — 가설계서는 원단 연결 불필요) */}

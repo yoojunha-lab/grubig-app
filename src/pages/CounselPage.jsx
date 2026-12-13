@@ -24,7 +24,7 @@ const toggleCls = (on) => `px-2.5 py-1.5 rounded-lg text-xs font-bold border fle
 export const CounselPage = ({
   counsels = [], savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
   partners = [], savePartner, deletePartner, makeEmptyPartner,
-  navGuardRef, user, showToast = () => {}, onPrintQuote,
+  navGuardRef, user, showToast = () => {}, onPrintQuote, onDownloadSwatchTags,
   counselInput, setCounselInput, editingCounselId, counselDirty, favoriteKey,
   newCounsel, openCounsel, duplicateCounsel, discardCounsel, saveCounsel, deleteCounsel, toggleFavorite,
 }) => {
@@ -268,6 +268,7 @@ export const CounselPage = ({
                 favoriteOn={isFav(counselInput)} onToggleFavorite={() => toggleFavorite(editingCounselId)}
                 onSave={handleSave} onClose={backToList} onDuplicate={() => duplicate(editingCounselId)} onDelete={() => remove(editingCounselId)}
                 onPrintQuote={onPrintQuote}
+                onDownloadSwatchTags={onDownloadSwatchTags}
                 partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
                 showToast={showToast}
               />
