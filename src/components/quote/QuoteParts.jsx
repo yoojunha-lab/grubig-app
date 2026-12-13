@@ -110,14 +110,12 @@ export const ToggleButton = ({ on, onClick, children }) => (
   </button>
 );
 
-//  chemLocked: 시험성적서를 늘 단가에서 빼는 견적 (소량 견적 방식 — 2026-12-13) → 버튼 대신 그 글자 (컬러당 따로 받음)
-export const ExcludeToggles = ({ label, visual, chem, onChange, note, chemLocked = '' }) => (
+//  기준 견적 · 별도 견적 · 가설계서 판매가 표 공용 (시험성적서는 두 방식 모두 버튼 — 기본 포함, 2026-12-13 2차)
+export const ExcludeToggles = ({ label, visual, chem, onChange, note }) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
     <span className="font-extrabold text-slate-600">{label}</span>
     <ToggleButton on={visual} onClick={() => onChange('excludeVisual', !visual)}>외관검사 제외</ToggleButton>
-    {chemLocked
-      ? <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded-md px-2 py-1">{chemLocked}</span>
-      : <ToggleButton on={chem} onClick={() => onChange('excludeChem', !chem)}>시험성적서(이화학) 제외</ToggleButton>}
+    <ToggleButton on={chem} onClick={() => onChange('excludeChem', !chem)}>시험성적서(이화학) 제외</ToggleButton>
     <span className="text-[10px] text-slate-400">{note}</span>
   </div>
 );
@@ -228,10 +226,13 @@ export const SurchargeLine = ({ sur, currency, unit, warnings = [], emptyText = 
 };
 
 /**
- * [서차지 표 넣기] 띠 + 시험성적서 컬러당 금액 (소량 견적 방식 — 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
+ * [서차지 표 넣기] 띠 + 시험성적서 안내 (소량 견적 방식 — 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
  *  checked: 바이어 견적서(가견적서)에 서차지 표를 넣을지 · testFee: quoteModel.quoteTestFeePerColor 결과 (없으면 안내)
+ *  chemIncluded: 시험성적서를 단가에 넣는 견적 (기본 — [시험성적서 제외]를 안 누름) · chemParts: quoteModel.chemIncludedParts 글자
+ *   ('기본 단가 2컬러까지, 2,000 / 3,000YD 4컬러까지 …') — 포함이면 '단가 포함: … 추가 컬러는 컬러당', 제외면 '컬러당 — 단가에서 빼고 한 줄'
  */
-export const SurchargeTableToggle = ({ checked, onChange, testFee, docLabel = '바이어 견적서' }) => (
+const feeText = (fee) => (fee.currency === 'USD' ? `$${num(fee.amount)}` : `₩${num(fee.amount)}`);
+export const SurchargeTableToggle = ({ checked, onChange, testFee, chemIncluded = true, chemParts = '', docLabel = '바이어 견적서' }) => (
   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 bg-teal-50/60 border border-teal-200 rounded-lg px-3 py-2 text-xs">
     <label className="inline-flex items-center gap-1.5 font-bold text-teal-800 cursor-pointer select-none">
       <input type="checkbox" className="w-4 h-4 accent-teal-600" checked={checked === true} onChange={(e) => onChange(e.target.checked)} />
@@ -243,8 +244,19 @@ export const SurchargeTableToggle = ({ checked, onChange, testFee, docLabel = '�
         : `끄면 ${docLabel}에는 '소량은 요청 시 서차지로 견적' 한 줄만 — 바이어가 물어보면 켜고 다시 뽑아요.`}
     </span>
     <span className="text-[11px] text-slate-600 sm:ml-auto">
-      시험성적서: {testFee ? <b className="font-mono text-teal-800">컬러당 {testFee.currency === 'USD' ? `$${num(testFee.amount)}` : `₩${num(testFee.amount)}`}</b> : <span className="text-slate-400">품목을 넣으면 나와요</span>}
-      {testFee && testFee.currency === 'USD' && <span className="text-slate-400"> (₩{num(testFee.krw)} ÷ 견적 환율, $1 올림)</span>} — 단가에서 빼고 견적서에 한 줄
+      시험성적서:{' '}
+      {!testFee && <span className="text-slate-400">품목을 넣으면 나와요</span>}
+      {testFee && chemIncluded && (
+        <>
+          <b className="text-teal-800">단가 포함</b>{chemParts ? ` (${chemParts})` : ''} · 추가 컬러는 컬러당 <b className="font-mono text-teal-800">{feeText(testFee)}</b>
+        </>
+      )}
+      {testFee && !chemIncluded && (
+        <>
+          <b className="font-mono text-teal-800">컬러당 {feeText(testFee)}</b> — 단가에서 빼고 {docLabel}에 한 줄
+        </>
+      )}
+      {testFee && testFee.currency === 'USD' && <span className="text-slate-400"> (₩{num(testFee.krw)} ÷ 견적 환율, $1 올림)</span>}
     </span>
   </div>
 );

@@ -9,7 +9,7 @@ import { num, usd } from '../../utils/helpers';
 import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY } from '../../constants/quote';
 import {
   normalizeSmallOrder, isSmallLotRow, normalizeRunning, formatQuotePrice, getItemTierRate, getTierAddRaw,
-  getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote,
+  getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote, getCustomExclude,
 } from '../../utils/quoteModel';
 
 /**
@@ -83,6 +83,7 @@ export const SmallLotModal = ({
   const unit = quoteUnit(quote);
   const isM = unit === 'M';
   const wholesale = isWholesaleQuote(quote);
+  const chemOut = getCustomExclude(quote).excludeChem;   // 별도 견적 [시험성적서 제외] — 켜면 단가에서 빼고 컬러당 따로
 
   // ── 입력 확인 ── (막는 것: 원단 · 빈 컬러 칸. 최소 미달은 경고만 — 대표님 결정)
   const colorNums = form.colorQtys.map(v => Math.round(Number(v) || 0));   // 넣은 값 (견적서 단위)
@@ -364,7 +365,7 @@ export const SmallLotModal = ({
                     </tfoot>
                   </table>
                   <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
-                    원가 — 기본 {formatQuotePrice(row?.basePrice ?? null, currency)}/YD ({tier.key === MOQ_BASE_TIER_KEY ? '1,000YD' : tier.label} 원가 · 시험성적서 뺌 · 위험마진 포함)
+                    원가 — 기본 {formatQuotePrice(row?.basePrice ?? null, currency)}/YD ({tier.key === MOQ_BASE_TIER_KEY ? '1,000YD' : tier.label} 원가 · {chemOut ? '시험성적서 뺌 — 컬러당 따로' : `시험성적서 ${pricing.lines.length}컬러 포함`} · 위험마진 포함)
                     · MOQ 서차지 원가 {fmt(row?.smallCalc?.moqCost || 0)}/YD · 서차지는 이익율만 적용(정액 없음)하고 {fmt(snap?.unit || (isUsd ? 0.05 : 50))} 단위로 올려요. 금액은 화면에서만 보여요.
                   </p>
                 </div>

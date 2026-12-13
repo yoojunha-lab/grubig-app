@@ -5,7 +5,7 @@ import {
   quotePriceBasis, buildQuoteTerms, validateQuoteForExport, isRunningRow, formatColorSplit,
   quoteUnit, toUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
-  isSmallLotRow, smallLotRowPricing, smallColorLabel, quoteTestFeePerColor,
+  isSmallLotRow, smallLotRowPricing, smallColorLabel, smallLotTestFee,
 } from '../../utils/quoteModel';
 
 // GRUBIG ERP - 바이어 견적서 내보내기 (PDF 인쇄 · 엑셀)
@@ -161,7 +161,8 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
         [priceKey]: v.price ?? '',
         ...(hasSmall ? { 'Amount': v.amount ?? '' } : {}),
       });
-      const fee = hasSmall ? quoteTestFeePerColor(targetQuote) : null;
+      // 시험성적서 줄 — 별도 견적에서 [시험성적서 제외]일 때만 (포함이면 단가에 들어 있음 — 2026-12-13 2차)
+      const fee = hasSmall ? smallLotTestFee(targetQuote) : null;
       rows = specialRows.flatMap((r, idx) => {
         const small = isSmallLotRow(r) ? smallLotRowPricing(r, targetQuote, cur) : null;
         const head = line({

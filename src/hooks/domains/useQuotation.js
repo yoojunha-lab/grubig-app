@@ -118,8 +118,8 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // 이 견적의 환율 (품목을 넣을 때 기록. 아직 없으면 그 시장의 지금 환율)
   const quoteRateOf = (q) => Number(q?.exchangeRate) || currentRateFor(quoteMarket(q));
   const currencyOf = (marketType) => (marketType === 'export' ? 'USD' : 'KRW');
-  // 기준 견적 외관검사·시험성적서 제외 — 소량 견적 방식은 시험성적서를 늘 단가에서 뺌 (견적서에 컬러당 금액 한 줄)
-  const excludeOf = (q) => ({ excludeVisual: q?.excludeVisual === true, excludeChem: isMoqQuote(q) || q?.excludeChem === true });
+  // 기준 견적 외관검사·시험성적서 제외 — 두 방식 모두 버튼으로 (기본 포함 — 2026-12-13 2차. 소량 견적 방식에서 빼면 견적서에 컬러당 금액 한 줄)
+  const excludeOf = (q) => ({ excludeVisual: q?.excludeVisual === true, excludeChem: q?.excludeChem === true });
   // 별도 견적 줄 계산 옵션 (견적 환율·시장·별도 견적 제외·견적 방식) — 줄 넣기·고치기·러닝 생지 창 공용
   const customOptsOf = (q) => ({ rate: quoteRateOf(q), marketType: q.marketType, exclude: getCustomExclude(q), priceModel: quotePriceModel(q) });
 
@@ -145,7 +145,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  calc: 같은 원단·같은 환율로 이미 계산해 둔 원가 표 결과(calculateCost)가 있으면 넘겨받아 그대로 씀
   //   (원가 표와 판매가 미리보기가 원가 엔진을 두 번 돌리지 않게 — 예전 개발 의뢰 원가 견적 창에서 씀)
   //  tiers: 그 견적의 구간 (기본: 지금 구간). 예전 800YD 견적에 원단을 더 넣으면 800YD도 같은 가정(2컬러)으로 수량 계산
-  //  priceModel: 'moq' 소량 견적 방식이면 시험성적서를 빼고(단가에서 — 컬러당 따로), 원단 MOQ·MCQ와 서차지 원가(smallLot)를 같이 저장.
+  //  priceModel: 'moq' 소량 견적 방식이면 원단 MOQ·MCQ와 서차지 원가(smallLot)를 같이 저장 (시험성적서는 excludeChem대로 — 기본 포함).
   //   2,000YD는 원가 표에 없어 원가 엔진이 같이 낸 값(calc.smallLot.tiers)을 씀
   const createQuoteItem = (fabric, { rate, marketType = 'domestic', marginRate, excludeVisual = false, excludeChem = false, calc: givenCalc = null, tiers = QUOTE_TIERS, priceModel = PRICE_MODEL_TIERS } = {}) => {
     const currency = currencyOf(marketType);
@@ -172,7 +172,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       const parts = partsFromCost(tc?.[marketType]);
       riskPct = Number(tc?.riskPct) || riskPct;
       costParts[t.key] = parts;
-      basePrices[`basePrice${t.key}`] = computeBaseFromParts(parts, tc?.riskPct, { excludeVisual, excludeChem: moq || excludeChem }, currency);
+      basePrices[`basePrice${t.key}`] = computeBaseFromParts(parts, tc?.riskPct, { excludeVisual, excludeChem }, currency);
     });
     const smallLot = moq ? smallLotOf(calc.smallLot, marketType) : null;
     return {
@@ -193,9 +193,12 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  [러닝 생지 견적] row.running이 있으면 원사·편직은 생지 짠 수량으로 짠 원가, 염색은 컬러별 실제 수량.
   //   수량 = 컬러별 합계, 컬러 = 칸 수로 맞춰 둠 (견적서·견적 목록·출력 전 확인이 일반 줄과 같이 읽음)
   //  priceModel: 소량 견적 방식 견적이면 MCQ는 원단 MCQ (기준 견적과 같은 값 — fabricSpec)
-  //  [소량 견적] row.smallOrder가 있고 소량 견적 방식이면 — 기준원가 = 총수량이 속한 단가 구간 원가 (MCQ 충족 · 시험성적서 뺌),
-  //   서차지 원가 = 정확한 수량으로 (smallCalc — MOQ 서차지 원가 · 컬러마다 MCQ 서차지 원가), 원단 MOQ·MCQ 스냅샷(smallLot)
+  //  [소량 견적] row.smallOrder가 있고 소량 견적 방식이면 — 기준원가 = 총수량이 속한 단가 구간 원가 (MCQ 충족),
+  //   시험성적서는 그 구간 가정 컬러수 대신 실제 컬러수 × 1컬러 검사비 ÷ 총수량 (모든 컬러 같은 금액 — 2026-12-13 2차, 별도 견적
+  //   [시험성적서 제외]면 뺌 — 원가 조각 chem이 이 값이라 버튼으로 빼고 넣음),
+  //   서차지 원가 = 정확한 수량으로 (smallCalc — MOQ 서차지 원가(이화학 뺌) · 컬러마다 MCQ 서차지 원가), 원단 MOQ·MCQ 스냅샷(smallLot)
   //   구간 방식 견적이면 소량 조건을 버리고 일반 줄 (수량 = 컬러별 합계 · 컬러 = 칸 수 그대로 — 고르게 나눈다고 봄)
+  //  소량 견적 방식 견적의 줄에는 시험성적서 컬러당 원(chemFeePerColorKrw)을 적어 둠 — 별도 견적서만 뽑아도 '컬러당 금액' 줄이 나가게
   const createCustomItem = (fabric, row, { rate, marketType = 'domestic', exclude = {}, priceModel = PRICE_MODEL_TIERS }) => {
     const currency = currencyOf(marketType);
     const running = normalizeRunning(row.running);
@@ -218,6 +221,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       marginRate: isBlank(row.marginRate) ? null : row.marginRate,   // 비우면 수량 구간의 견적 일괄값
       marginAdd: isBlank(row.marginAdd) ? null : row.marginAdd,      // 비우면 수량 구간의 견적 정액
       show: row.show !== false,                                       // 별도 견적서에 표시
+      ...(priceModel === PRICE_MODEL_MOQ && calc?.smallLot ? { chemFeePerColorKrw: Number(calc.smallLot.chemFeePerColorKrw) || 0 } : {}),
       costWarnings: calc?.costWarnings || [],
     };
     if (!(qty > 0 && colors > 0) || !calculateCostAtQty) return { ...base, basePrice: null, costParts: null, dye: null };
@@ -226,12 +230,16 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       const exact = smallLotExact((q, opts) => calculateCostAtQty(fabric, q, rate, opts), smallOrder.colorQtys, snap);
       const tierTc = calc?.smallLot?.tiers?.[exact.tierKey]
         || calculateCostAtQty(fabric, priceTierForQty(qty).qty, rate, { assumeMcq: true });
-      const costParts = partsFromCost(tierTc?.[marketType]);
+      // 시험성적서 = 실제 컬러수 × 1컬러 검사비 ÷ 총수량 (그 수량·컬러로 원가 엔진 — 단가 구간 가정 컬러수 대신)
+      const chemTc = calculateCostAtQty(fabric, qty, rate, { colorQtys: smallOrder.colorQtys });
+      const tierParts = partsFromCost(tierTc?.[marketType]);
+      const chemYd = Number(chemTc?.[marketType]?.chemYd) || 0;
+      const costParts = { ...tierParts, raw: tierParts.raw - tierParts.chem + chemYd, chem: chemYd };
       return {
         ...base,
         qty, colors,
         costParts, riskPct: Number(tierTc?.riskPct) || 0,
-        basePrice: computeBaseFromParts(costParts, tierTc?.riskPct, { ...exclude, excludeChem: true }, currency),
+        basePrice: computeBaseFromParts(costParts, tierTc?.riskPct, exclude, currency),
         ...(snap ? { smallLot: snap } : {}),
         smallCalc: { tierKey: exact.tierKey, moqCost: exact.moqCost, colors: exact.colors },
         dye: null,
@@ -488,8 +496,6 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  원가 조각이 없는 예전 품목이 하나라도 있으면 바꾸지 않음 — 단가는 그대로인데 견적서에만 'NOT INCLUDED'가
   //  찍히는 일 방지. [현재 원가로 다시 계산]을 먼저 하면 모든 품목에 원가 조각이 생김
   const handleQuoteExcludeChange = (field, checked) => {
-    // 소량 견적 방식은 시험성적서를 늘 단가에서 빼고 컬러당 따로 받음 — 바꿀 수 없음
-    if (field === 'excludeChem' && isMoqQuote(quoteInput)) return;
     const noParts = (quoteInput.items || []).filter(it => !it.costParts).length;
     if (noParts > 0) {
       showToast(`예전에 넣은 품목 ${noParts}개는 원가 조각이 없어 제외를 적용할 수 없어요. [현재 원가로 다시 계산]을 먼저 눌러 주세요.`, 'error');

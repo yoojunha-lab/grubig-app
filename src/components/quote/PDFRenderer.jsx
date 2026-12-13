@@ -6,7 +6,7 @@ import {
   quoteValidUntilLine, formatColorSplit,
   quoteUnit, formatUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
-  isSmallLotRow, smallLotRowPricing, smallColorLabel, quoteTestFeePerColor, formatQuotePrice,
+  isSmallLotRow, smallLotRowPricing, smallColorLabel, smallLotTestFee, formatQuotePrice,
 } from '../../utils/quoteModel';
 import { formatSurcharge } from '../../utils/surchargeModel';
 
@@ -315,13 +315,14 @@ const SurchargeTable = ({ quote, unit }) => {
 
 /**
  * 별도 견적서 — 소량 견적 줄의 컬러별 표 (대표님 결정 2026-12-13 · 예시 견적서 모양 그대로)
- *  COLOR · Q'TY · BASE · MOQ SUR. · MCQ SUR. · UNIT PRICE · AMOUNT + 합계 + 시험성적서(컬러수 × 컬러당 금액, 필요 시)
+ *  COLOR · Q'TY · BASE · MOQ SUR. · MCQ SUR. · UNIT PRICE · AMOUNT + 합계
+ *  + 시험성적서(컬러수 × 컬러당 금액, 필요 시) — 별도 견적에서 [시험성적서 제외]일 때만 (포함이면 단가에 들어 있음 — 2026-12-13 2차)
  *  단가·서차지는 견적서 단위 (M 견적서는 M당) — quoteModel.smallLotRowPricing
  */
 const SmallLotLines = ({ row, pricing, quote, currency, unit }) => {
   const money = (v) => formatQuotePrice(v, currency);
   const sur = (v) => (Number(v) > 0 ? `+${formatSurcharge(v, currency)}` : '–');
-  const fee = quoteTestFeePerColor(quote);
+  const fee = smallLotTestFee(quote);
   const colors = pricing.lines.length;
   const feeTotal = fee ? fee.amount * colors : null;   // 컬러수 × 컬러당 금액 (단가에는 안 들어감 — 따로 청구)
   return (

@@ -456,10 +456,13 @@ export const calcCustomQuotePrice = (row, quote, currency) => {
 /** 바이어 별도 견적서에 나갈 줄 (견적서 표시 체크된 줄) */
 export const getShownCustomItems = (quote) => (quote?.customItems || []).filter(r => r && r.show !== false);
 
-/** 별도 견적 전체 — 외관검사 / 시험성적서 제외. 소량 견적 방식은 시험성적서를 늘 뺌 (견적서에 컬러당 금액 한 줄 — 2026-12-13) */
+/**
+ * 별도 견적 전체 — 외관검사 / 시험성적서 제외 (두 방식 모두 버튼으로 — 기본 포함, 2026-12-13 2차)
+ *  소량 견적 방식에서 제외면 별도 견적서에 '시험성적서 컬러당 금액 별도' 한 줄
+ */
 export const getCustomExclude = (quote) => ({
   excludeVisual: quote?.customExcludeVisual === true,
-  excludeChem: isMoqQuote(quote) || quote?.customExcludeChem === true,
+  excludeChem: quote?.customExcludeChem === true,
 });
 
 // ----------------------------------------------------------------------
@@ -614,6 +617,9 @@ const TERMS_TEXT = {
     moqMin: (total, color, unit) => `MINIMUM ORDER: ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR`,
     moqAsk: (total, color, unit) => `SMALL LOT SURCHARGES AVAILABLE UPON REQUEST (FROM ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR)`,
     testFee: (fee) => `TEST REPORT (IF REQUIRED): ${fee} PER COLOR, CHARGED SEPARATELY`,
+    testIncl: (parts, fee) => `TEST REPORT INCLUDED IN PRICE: ${parts}. ADDITIONAL COLORS: ${fee} PER COLOR`,
+    chemPart: (label, n) => `${label} UP TO ${n} ${n === 1 ? 'COLOR' : 'COLORS'}`,
+    chemBase: 'BASE',
     smallValid: 'SMALL LOT PRICES (PER COLOR, INCL. SURCHARGES) ARE VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY. IF QUANTITY PER COLOR CHANGES, THE PRICE WILL BE RE-QUOTED',
   },
   ko: {
@@ -638,6 +644,9 @@ const TERMS_TEXT = {
     moqMin: (total, color, unit) => `최소 오더: 원단당 ${total}${unit} / 컬러당 ${color}${unit}`,
     moqAsk: (total, color, unit) => `소량 오더(원단당 ${total}${unit} · 컬러당 ${color}${unit}부터)는 서차지로 견적 가능합니다`,
     testFee: (fee) => `시험성적서(필요 시): 컬러당 ${fee} 별도`,
+    testIncl: (parts, fee) => `시험성적서 단가 포함: ${parts} — 추가 컬러는 컬러당 ${fee}`,
+    chemPart: (label, n) => `${label} ${n}컬러까지`,
+    chemBase: '기본 단가',
     smallValid: '소량 오더 단가(컬러별 · 서차지 포함)는 적힌 수량·컬러 구성에만 적용되며, 컬러별 수량이 바뀌면 다시 견적합니다',
   },
 };
@@ -678,7 +687,8 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     //  [러닝 생지 견적 2026-10-07] 컬러별 수량이 적힌 줄은 그 수량 기준 단가 — 견적서에 나가는 줄이 모두 그렇다면
     //  '고르게 나눈 기준' 두 줄은 빼고, 하나라도 있으면 '컬러별 수량이 적힌 줄' 한 줄을 더함 (대표님 OK)
     //  [소량 견적 2026-12-13] 소량 견적 줄도 컬러별 수량이 적힌 줄 — 'VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY' 한 줄
-    //   소량 견적 방식 견적은 시험성적서를 단가에서 빼고 컬러당 금액 한 줄 ('NOT INCLUDED' 대신)
+    //   시험성적서 제외면 소량 견적 방식 견적은 컬러당 금액 한 줄 ('NOT INCLUDED' 대신 — 금액을 모르면 'NOT INCLUDED'),
+    //   포함이면 줄마다 적힌 컬러수만큼 단가에 들어 있어서 줄 없음 (2026-12-13 2차)
     const shown = getShownCustomItems(quote);
     const running = shown.filter(isRunningRow).length;
     const small = shown.filter(isSmallLotRow).length;
@@ -689,16 +699,18 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     if (running > 0) lines.push(T.specialStated);
     if (small > 0) lines.push(T.smallValid);
     if (ex.excludeVisual) lines.push(T.visual);
-    if (isMoqQuote(quote)) {
-      const fee = quoteTestFeePerColor(quote);
-      if (fee !== null) lines.push(T.testFee(fee.text));
-    } else if (ex.excludeChem) lines.push(T.chem);
+    if (ex.excludeChem) {
+      const fee = isMoqQuote(quote) ? quoteTestFeePerColor(quote) : null;
+      lines.push(fee !== null ? T.testFee(fee.text) : T.chem);
+    }
     if (isKrw) lines.push(T.vat);
     lines.push(T.specialOther);
     return lines;
   }
   if (isMoqQuote(quote)) {
-    // 소량 견적 방식 (2026-12-13): 기본 단가 범위 · 서차지(표를 넣을 때만 표 · 아니면 '요청 시') · 시험성적서 컬러당 금액
+    // 소량 견적 방식 (2026-12-13): 기본 단가 범위 · 서차지(표를 넣을 때만 표 · 아니면 '요청 시') · 시험성적서
+    //  시험성적서 (2026-12-13 2차): 포함이면 '단가 포함: 기본 단가 2컬러 · 2,000/3,000YD 4컬러 … 추가 컬러는 컬러당',
+    //  제외면 '컬러당 금액 별도' (금액을 모르면 'NOT INCLUDED')
     const min = quoteSmallLotMin(quote);
     lines.push(T.moqPerUnit(unit));
     lines.push(T.moqBase(unit));
@@ -709,7 +721,11 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
       lines.push(T.moqAsk(num(min.total), num(min.color), unit));
     }
     const fee = quoteTestFeePerColor(quote);
-    if (fee !== null) lines.push(T.testFee(fee.text));
+    if (quote?.excludeChem === true) lines.push(fee !== null ? T.testFee(fee.text) : T.chem);
+    else {
+      const parts = chemIncludedParts(quote, quoteTermsLang(quote));
+      if (parts && fee !== null) lines.push(T.testIncl(parts, fee.text));
+    }
     if (quote?.excludeVisual === true) lines.push(T.visual);
     if (isKrw) lines.push(T.vat);
     lines.push(T.bulk);
@@ -863,7 +879,9 @@ export const tierUnitLabel = (tier, quote) => {
 //  · 품목마다 넣을 때의 원단 MOQ·MCQ와 경계별 서차지 원가(item.smallLot — surchargeModel.smallLotOf 결과, 견적 통화)를 저장
 //  · 견적서 서차지 = 구간 맨 아래 수량 서차지 원가 ÷ (1 − 그 품목 기본 단가 이익율) → 올림 ($0.05 · ₩50). YD당 정액은 안 붙음
 //  · M 견적서: 경계는 1M 단위 올림 (300YD → 275M), 서차지는 YD 원가 × 1.0936 뒤 올림
-//  · 시험성적서: 단가에서 빼고 컬러당 금액 한 줄 — 원가 설정 이화학 컬러당 금액(원), 수출은 견적 환율로 $1 단위 올림
+//  · 시험성적서 (2026-12-13 2차 — [시험성적서 제외] 버튼, 기본 포함): 포함이면 단가 구간 컬러수만큼 단가에 (MOQ 서차지에도 이화학 차이) ·
+//    약관 '단가 포함: 기본 단가 2컬러까지 … 추가 컬러는 컬러당'. 제외면 단가에서 빼고 '컬러당 금액 별도' 한 줄
+//    — 컬러당 금액 = 원가 설정 이화학 컬러당 금액(원), 수출은 견적 환율로 $1 단위 올림
 // ----------------------------------------------------------------------
 
 /**
@@ -875,7 +893,8 @@ export const itemSurcharges = (item, quote) => {
   if (!snap) return null;
   const rate = getItemTierRate(item, quote, MOQ_BASE_TIER_KEY);
   const factor = isMeterQuote(quote) ? YD_PER_M : 1;
-  const br = smallLotBrackets(snap, { rate, factor });
+  // 시험성적서를 단가에 넣는 견적이면 MOQ 서차지에도 이화학 차이 (2026-12-13 2차 — 기본 포함)
+  const br = smallLotBrackets(snap, { rate, factor, chem: quote?.excludeChem !== true });
   const conv = (b) => ({ ...b, fromUnit: toUnitBreak(b.from, quote), toUnit: toUnitBreak(b.to + 1, quote) - 1 });
   return {
     moqYd: snap.moqYd, mcqYd: snap.mcqYd,
@@ -930,18 +949,51 @@ export const quoteSmallLotMin = (quote) => {
 };
 
 /**
- * 시험성적서 컬러당 금액 (소량 견적 방식 — 단가에서 빼고 견적서에 한 줄). 품목에 금액이 없으면 null
+ * 시험성적서 컬러당 금액 (소량 견적 방식 — 제외면 '컬러당 금액 별도' 한 줄, 포함이면 '추가 컬러는 컬러당'). 품목에 금액이 없으면 null
  *  수출: 원 ÷ 견적 환율 → $1 단위 올림 ($143), 내수: 원 그대로
+ *  금액은 기준 견적 품목·소량 견적 줄의 원단 스냅샷(smallLot) 또는 별도 견적 줄에 적어 둔 값(chemFeePerColorKrw — 2026-12-13 2차:
+ *  별도 견적서만 뽑을 때 시험성적서가 조용히 빠지던 문제)
  * @returns {null|{ krw: number, amount: number, currency: string, text: string }}
  */
 export const quoteTestFeePerColor = (quote) => {
-  const rows = [...(quote?.items || []), ...(quote?.customItems || [])];   // 기준 견적 품목 · 별도 견적 줄 (소량 견적 방식이면 둘 다 원단 스냅샷이 있음)
-  const krw = Math.max(0, ...rows.map(it => Number(it?.smallLot?.chemFeePerColorKrw) || 0));
+  const rows = [...(quote?.items || []), ...(quote?.customItems || [])];   // 기준 견적 품목 · 별도 견적 줄
+  const krw = Math.max(0, ...rows.map(it => Number(it?.smallLot?.chemFeePerColorKrw ?? it?.chemFeePerColorKrw) || 0));
   if (!(krw > 0)) return null;
   const isUsdQuote = quote?.currency === 'USD';
   const amount = isUsdQuote ? Math.ceil(cleanFloat(krw / safeRate(quote?.exchangeRate))) : krw;
   return { krw, amount, currency: isUsdQuote ? 'USD' : 'KRW', text: isUsdQuote ? `USD ${num(amount)}` : `KRW ${num(amount)}` };
 };
+
+/**
+ * 시험성적서를 단가에 넣을 때 구간별 컬러수 글자 (소량 견적 방식 — 견적서 약관 줄 · 견적서 화면 공용)
+ *  보여 주는 단가 구간을 컬러수가 같은 것끼리 묶음 — 'BASE UP TO 2 COLORS, 2,000 / 3,000 YD UP TO 4 COLORS, 5,000 YD UP TO 6 COLORS'
+ *  / '기본 단가 2컬러까지, 2,000 / 3,000YD 4컬러까지, 5,000YD 6컬러까지'. 컬러수를 모르면(예전 품목) ''
+ *  컬러수 = 품목 스냅샷의 chemColors (원가 설정 이화학 컬러수 — 기본 단가·MOQ 서차지는 1,000YD 컬러수)
+ * @param {'en'|'ko'} lang
+ */
+export const chemIncludedParts = (quote, lang = 'ko') => {
+  const colors = (quote?.items || []).find(it => it?.smallLot?.chemColors)?.smallLot?.chemColors;
+  if (!colors) return '';
+  const T = TERMS_TEXT[lang === 'en' ? 'en' : 'ko'];
+  const unit = quoteUnit(quote);
+  const groups = [];
+  getShownTiers(quote).forEach(t => {
+    const n = Number(colors[t.key]) || 0;
+    if (!(n > 0)) return;
+    const last = groups[groups.length - 1];
+    if (last && last.n === n) last.tiers.push(t); else groups.push({ n, tiers: [t] });
+  });
+  return groups.map(g => {
+    const base = g.tiers.filter(t => t.key === MOQ_BASE_TIER_KEY);
+    const rest = g.tiers.filter(t => t.key !== MOQ_BASE_TIER_KEY);
+    const label = [base.length ? T.chemBase : '', rest.length ? (lang === 'en' ? tierLabels(rest, unit) : tierLabels(rest, unit).replace(/ (YD|M)$/, '$1')) : '']
+      .filter(Boolean).join(lang === 'en' ? ', ' : ' · ');
+    return T.chemPart(label, g.n);
+  }).join(', ');
+};
+
+/** 소량 견적 줄 표의 시험성적서 줄 (컬러수 × 컬러당 금액) — 별도 견적에서 시험성적서를 뺐을 때만 (포함이면 단가에 들어 있음). 없으면 null */
+export const smallLotTestFee = (quote) => (getCustomExclude(quote).excludeChem ? quoteTestFeePerColor(quote) : null);
 
 /**
  * 서차지 예시 줄 — '300 YD × 1 COLOR = BASE + MOQ (300–499) + MCQ (250–399)' (서차지 표 아래)

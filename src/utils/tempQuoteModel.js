@@ -14,7 +14,8 @@
 //   · 견적 이력에는 남기지 않음 (PDF·엑셀만) — 견적 모양은 내보낼 때마다 지금 원가로 새로 만듦
 // ■ 소량 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E, 견적서와 같은 구조):
 //   · 가설계서 = 소량 견적 방식 (내수·수출 같음 — 대표님 "수출이랑 내수 동일한 시스템" 2026-12-13) — 단가 = 기본(1,000YD 원가 ·
-//     MOQ~1,999YD)·2,000·3,000·5,000YD, 시험성적서는 단가에서 빼고 컬러당 따로, 원단 MOQ·MCQ와 서차지(품목 smallLot) —
+//     MOQ~1,999YD)·2,000·3,000·5,000YD, 시험성적서는 [시험성적서 제외]대로 (기본 포함 — 2026-12-13 2차, 빼면 컬러당 따로),
+//     원단 MOQ·MCQ와 서차지(품목 smallLot) —
 //     가견적서에 MOQ 칸 · [서차지 표 넣기](quoteShowSurcharge, 기본 끔). 표시 구간은 quoteShownTiersMoq (기본 넷 다)
 //     (처음엔 수출만 — 같은 날 내수도. 예전 6구간 표시 칸 quoteShownTiers는 문서에 남지만 안 씀)
 //   · 거래 구분 [브랜드 직거래 | 도매상] (quoteSalesChannel — 도매상은 YD당 정액 없음) — 두 방식 모두
@@ -54,10 +55,10 @@ export const tempSalesChannel = (sheet) => (sheet?.quoteSalesChannel === SALES_C
 /** 가견적서 유효기간 기본값 (견적서와 같음 — 2주) */
 export const TEMP_DEFAULT_VALIDITY = '2weeks';
 
-/** 외관검사 · 시험성적서(이화학) 제외 — 켰을 때(true)만 뺌. 소량 견적 방식(수출)은 시험성적서를 늘 뺌 (컬러당 따로) */
+/** 외관검사 · 시험성적서(이화학) 제외 — 켰을 때(true)만 뺌 (두 방식 모두 버튼으로 — 기본 포함, 2026-12-13 2차) */
 export const tempExclude = (sheet) => ({
   excludeVisual: sheet?.excludeVisual === true,
-  excludeChem: tempPriceModel(sheet) === PRICE_MODEL_MOQ || sheet?.excludeChem === true,
+  excludeChem: sheet?.excludeChem === true,
 });
 
 /** 뺀 항목 이름 — '외관검사' / '시험성적서' / '외관검사·시험성적서' / '' (안 뺌) */
@@ -125,7 +126,7 @@ export const makeTempQuoteDefaults = () => ({
 export const normalizeTempQuoteFields = (sheet) => ({
   marketType: tempMarket(sheet),
   excludeVisual: sheet?.excludeVisual === true,
-  excludeChem: sheet?.excludeChem === true,   // 저장값 그대로 (소량 견적 방식에서 늘 빼는 건 tempExclude가 — 내수로 돌리면 원래 값)
+  excludeChem: sheet?.excludeChem === true,   // 저장값 그대로
   quoteMarginRate: toTempTierRate(sheet?.quoteMarginRate),
   quoteMarginAdd: toTempTierAdd(sheet?.quoteMarginAdd),
   quoteShownTiers: tempShownTiers({ ...sheet, marketType: 'domestic' }),

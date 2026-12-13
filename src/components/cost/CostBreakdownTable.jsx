@@ -5,7 +5,7 @@ import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../..
 import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry, finishingUnitOf } from '../../utils/costModel';
 import { COST_DISPLAY_TIERS, COST_TIER_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
-import { smallLotOf, smallLotBrackets, formatSurcharge, noChemCostYd, SMALL_LOT_DECISION_RATE } from '../../utils/surchargeModel';
+import { smallLotOf, smallLotBrackets, formatSurcharge, SMALL_LOT_DECISION_RATE } from '../../utils/surchargeModel';
 import { MOQ_QUOTE_TIERS } from '../../constants/quote';
 
 /**
@@ -525,6 +525,8 @@ export const CostBreakdownTable = ({
 /**
  * 소량 견적 칸 — 지금 보기(내수/수출)의 원단 MOQ · MCQ, 견적서 서차지 표, 단가 구간 원가, 경고
  *  서차지는 이익율 20%(기본 단가 기본 이익율) 기준 — 견적서에서는 그 견적의 이익율로 다시 계산돼요
+ *  시험성적서는 새 견적 기본(단가 포함 — 2026-12-13 2차)으로: MOQ 서차지에 이화학 차이 포함 · 단가 구간 원가도 이화학 포함
+ *  ([시험성적서 제외] 견적은 MOQ 서차지가 그 차이만큼 작아요)
  */
 // 원단 MOQ·MCQ 값 옆 표시 — 직접 넣은 값이면 '직접 (자동 N)', 아니면 '자동' (원가 계산기 MOQ·MCQ 칸 — 2026-12-13)
 const QtySourceTag = ({ manual, autoYd }) => (manual
@@ -535,7 +537,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
   const snap = smallLotOf(calc?.smallLot, viewMode);
   if (!snap) return null;
   const dyeMinKg = Number(calc?.smallLot?.dye?.minKg) || 100;
-  const br = smallLotBrackets(snap);
+  const br = smallLotBrackets(snap, { chem: true });   // 시험성적서 포함 (새 견적 기본)
   const cur = snap.currency;
   const money = (v) => (cur === 'USD' ? `$${num(v, 'export')}` : `₩${num(v)}`);
   const unitTxt = cur === 'USD' ? `$${snap.unit}` : `₩${num(snap.unit)}`;
@@ -554,7 +556,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
             <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.moqYd)} YD<QtySourceTag manual={snap.moqManual} autoYd={snap.moqAutoYd} /></span>
           </div>
           {br.moq.map(b => (
-            <div key={b.from} className={`flex justify-between border-t border-slate-100 first:border-t-0 ${cell}`} title={`서차지 원가 ${money(b.cost)}/yd (${num(b.from)}YD − 1,000YD 원가, 이화학 뺌)`}>
+            <div key={b.from} className={`flex justify-between border-t border-slate-100 first:border-t-0 ${cell}`} title={`서차지 원가 ${money(b.cost)}/yd (${num(b.from)}YD − 1,000YD 원가 · 시험성적서 포함 견적 기준 — 제외 견적은 이화학 차이만큼 작아요)`}>
               <span className="text-slate-500">{range(b)}</span>
               <span className={`font-mono font-bold ${b.price > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{b.price > 0 ? `+${formatSurcharge(b.price, cur)}` : '–'}</span>
             </div>
@@ -579,9 +581,9 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
       </div>
       {!compact && (
         <div className="text-[11px] text-slate-500 mt-1.5">
-          단가 구간 원가 (이화학 뺌 · 위험마진 전, YD당):{' '}
+          단가 구간 원가 (시험성적서 포함 · 위험마진 전, YD당):{' '}
           {MOQ_QUOTE_TIERS.map((t, i) => (
-            <span key={t.key} className="font-mono">{i > 0 ? ' · ' : ''}{t.key === '1k' ? '기본 (1,000YD)' : t.label.replace(' YD', 'YD')} {money(noChemCostYd(calc.smallLot.tiers?.[t.key], viewMode))}</span>
+            <span key={t.key} className="font-mono">{i > 0 ? ' · ' : ''}{t.key === '1k' ? '기본 (1,000YD)' : t.label.replace(' YD', 'YD')} {money(Number(calc.smallLot.tiers?.[t.key]?.[viewMode]?.rawCostYd) || 0)}</span>
           ))}
         </div>
       )}

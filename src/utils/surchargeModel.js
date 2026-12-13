@@ -4,9 +4,11 @@
 //   여기서는 엔진 결과를 빼고 나누기만 함 (원가 계산식은 여기에 없음)
 // ■ 판가 = (기본 원가 + MOQ 서차지 원가 + MCQ 서차지 원가) ÷ (1 − 이익율) + [브랜드 직거래면 YD당 정액]
 //   · 기본 원가: 1,000YD 원가 (컬러마다 MCQ 충족 가정) — 원단 MOQ ~ 1,999YD. 2,000·3,000·5,000YD는 그 수량 원가
-//     시험성적서(이화학)는 단가에서 빼고 '컬러당 금액'으로 따로 (견적서 한 줄)
+//     시험성적서(이화학)는 견적마다 [시험성적서 제외]로 고름 (2026-12-13 2차 — 기본 포함): 포함이면 그 구간 컬러수(원가 설정
+//     이화학 컬러수 — 기본 단가 2 · 2,000·3,000YD 4 · 5,000YD 6컬러)만큼 단가에, 제외면 '컬러당 금액'으로 따로 (견적서 한 줄)
 //   · MOQ 서차지 원가 (총수량 q, YD당) = q 원가 − 1,000YD 원가 (둘 다 MCQ 충족 가정 · 이화학 뺌)
 //       → 작은 수량에서 YD당 더 드는 편직 정액 · 편직 LOSS · 수입 원사 운반비 · 운임
+//       + 시험성적서를 단가에 넣는 견적이면 이화학 차이 (q YD와 1,000YD의 YD당 이화학 차이 — 경계마다 chem으로 따로 둠)
 //   · MCQ 서차지 원가 (컬러 수량 c, YD당) = 염색 최소 청구로 더 내는 염가공비 ÷ c
 //       = max(0, 최소 kg − 컬러 완성 kg) × 염가공료 ÷ c (엔진의 dyeBillOf — c YD 한 컬러 염가공비 − MCQ 충족 염가공비)
 // ■ 원단 MOQ · MCQ는 원단마다 한 값 — 내수·수출 · 견적 방식 상관없이 같은 숫자 (대표님 "수출이랑 내수 동일한 시스템", 2026-12-13)
@@ -73,8 +75,10 @@ export const formatSurcharge = (v, currency) => {
 const lineSum = (tc, market, group, key) => (tc?.[market]?.lines?.[group] || [])
   .filter(l => !key || l.key === key)
   .reduce((s, l) => s + toNum(l.amt), 0);
-// 이화학(시험성적서) 뺀 YD당 순원가 — 소량 견적 방식은 시험성적서를 컬러당 따로 받음
+// 이화학(시험성적서) 뺀 YD당 순원가 — 서차지는 이화학을 따로 (시험성적서를 단가에 넣는 견적만 더함 — chemYdOf)
 export const noChemCostYd = (tc, market) => toNum(tc?.[market]?.rawCostYd) - toNum(tc?.[market]?.chemYd);
+// YD당 이화학(시험성적서) 원가
+const chemYdOf = (tc, market) => toNum(tc?.[market]?.chemYd);
 // 생지 로트 원가 (YD당) — 재료비(수입 원사 운반비 포함) + 편직비 → MOQ 판단
 const lotCostYd = (tc, market) => lineSum(tc, market, 'material') + lineSum(tc, market, 'knit');
 const dyeCostYd = (tc, market) => lineSum(tc, market, 'proc', 'dye');
@@ -113,9 +117,10 @@ export const priceTierForQty = (qty) => {
  * @returns {{
  *   smallLot,                                    // 쓴 설정 (경계 · 소량 최소 · 올림 단위)
  *   tiers: { '1k', '2k', '3k', '5k' },          // 단가 구간 원가 (엔진 결과 — MCQ 충족 가정)
- *   moq: [{ qty, cost: {domestic, export}, lot: {domestic, export} }],  // 경계 수량의 MOQ 서차지 원가 (YD당) — lot = 편직 쪽만 (MOQ 판단)
+ *   moq: [{ qty, cost: {domestic, export}, chem: {domestic, export}, lot: {domestic, export} }],
+ *        // 경계 수량의 MOQ 서차지 원가 (YD당, 이화학 뺌) · chem = 이화학 차이 (시험성적서를 단가에 넣는 견적만 더함) · lot = 편직 쪽만 (MOQ 판단)
  *   mcq: [{ qty, cost: {domestic, export}, shortKg }],                  // 경계 수량(컬러당)의 MCQ 서차지 원가 (YD당) — shortKg = 최소 청구로 더 내는 kg
- *   dye: { fee, minKg }, chemFeePerColorKrw,
+ *   dye: { fee, minKg }, chemFeePerColorKrw, chemColors: { '1k': 2, '2k': 4, … },   // 단가 구간마다 단가에 넣는 이화학 컬러수
  *   moqYd, moqAutoYd, moqManualYd, mcqYd, mcqAutoYd, mcqManualYd   // 원단 MOQ·MCQ (내수·수출 같은 값)
  * }}
  */
@@ -130,6 +135,7 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
     return {
       qty: q,
       cost: byMarket(m => Math.max(0, noChemCostYd(tc, m) - noChemCostYd(base, m))),
+      chem: byMarket(m => Math.max(0, chemYdOf(tc, m) - chemYdOf(base, m))),
       lot: byMarket(m => Math.max(0, lotCostYd(tc, m) - lotCostYd(base, m))),
     };
   });
@@ -154,6 +160,7 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
     mcq,
     dye: { fee: toNum(base?.dye?.fee), minKg: toNum(base?.dye?.minKg) },
     chemFeePerColorKrw: toNum(base?.chem?.feePerColor),
+    chemColors: Object.fromEntries(MOQ_QUOTE_TIERS.map(t => [t.key, toNum(tiers[t.key]?.chem?.colors)])),
     moqYd: moqManualYd || moqAutoYd, moqAutoYd, moqManualYd,
     mcqYd: mcqInfo.yd, mcqAutoYd: mcqInfo.autoYd, mcqManualYd: mcqInfo.manualYd,
   };
@@ -165,7 +172,8 @@ export const buildSmallLotCosts = (at, settings, known = {}, fixed = {}) => {
  * @param {'domestic'|'export'} market
  * @returns {null|{
  *   market, currency, unit, baseQty, moqYd, moqAutoYd, moqManual, mcqYd, mcqAutoYd, mcqManual, minTotalYd, minColorYd,
- *   moq: [{ qty, cost }], mcq: [{ qty, cost }], chemFeePerColorKrw(시험성적서 컬러당 원), warnings: string[]
+ *   moq: [{ qty, cost, chem }], mcq: [{ qty, cost }], chemFeePerColorKrw(시험성적서 컬러당 원), chemColors(단가 구간별 이화학 컬러수),
+ *   warnings: string[]
  * }}
  *  원단 MOQ·MCQ는 시장과 상관없이 같은 값 (buildSmallLotCosts에서 정함) — 서차지 원가·통화·올림 단위만 시장마다
  */
@@ -185,9 +193,10 @@ export const smallLotOf = (costs, market) => {
     mcqManual: toNum(costs.mcqManualYd) > 0,
     minTotalYd: sl.minTotalYd,
     minColorYd: sl.minColorYd,
-    moq: costs.moq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
+    moq: costs.moq.map(b => ({ qty: b.qty, cost: b.cost[market], chem: toNum(b.chem?.[market]) })),
     mcq: costs.mcq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
-    chemFeePerColorKrw: costs.chemFeePerColorKrw,   // 시험성적서(이화학) 컬러당 원 — 견적서에 '컬러당 금액' 한 줄 (단가에서 뺌)
+    chemFeePerColorKrw: costs.chemFeePerColorKrw,   // 시험성적서(이화학) 컬러당 원 — 제외면 '컬러당 금액' 한 줄 · 포함이면 '추가 컬러는 컬러당'
+    chemColors: { ...(costs.chemColors || {}) },    // 단가 구간마다 단가에 넣는 이화학 컬러수 (포함일 때 견적서 약관 줄)
   };
   return { ...snap, warnings: smallLotWarnings(snap, costs) };
 };
@@ -197,20 +206,24 @@ export const smallLotOf = (costs, market) => {
  *  · 구간 = 경계 ~ 다음 경계 − 1, 단 원단 MOQ·MCQ에서 끝남 (MCQ 300 → 150–249 · 250–299 / MCQ 600 → … · 400–599)
  *    MOQ 구간은 1,000YD(기본 단가 수량)를 넘지 않음. 원단 MOQ·MCQ 이상 수량은 서차지 없음 (구간 없음)
  *  · 서차지 = 구간 맨 아래 수량의 서차지 원가로 (그 구간에서 가장 비쌈)
+ *  · chem: 시험성적서를 단가에 넣는 견적이면 true — MOQ 서차지에 이화학 차이를 더함 (예전 품목처럼 chem 값이 없으면 0)
  * @param {Object} snap smallLotOf 결과 (견적 품목에 저장된 값 — 예전 품목도 같은 규칙)
- * @param {{ rate?: number, factor?: number }} opts rate: 이익율(%) — 견적의 기본 단가 이익율, factor: M 견적서면 1.0936
+ * @param {{ rate?: number, factor?: number, chem?: boolean }} opts rate: 이익율(%) — 견적의 기본 단가 이익율, factor: M 견적서면 1.0936
  * @returns {{ moq: [{ from, to, cost, price }], mcq: [{ from, to, cost, price }] }}
  */
-export const smallLotBrackets = (snap, { rate = SMALL_LOT_DECISION_RATE, factor = 1 } = {}) => {
+export const smallLotBrackets = (snap, { rate = SMALL_LOT_DECISION_RATE, factor = 1, chem = false } = {}) => {
   if (!snap) return { moq: [], mcq: [] };
   const price = (cost) => surchargePrice(cost, rate, snap.currency, snap.unit, factor);
-  const below = (list, limit, lastEnd) => list
+  const below = (list, limit, lastEnd, costOf) => list
     .map((b, i) => ({ b, next: list[i + 1]?.qty ?? lastEnd }))
     .filter(({ b }) => b.qty < limit)
-    .map(({ b, next }) => ({ from: b.qty, to: Math.min(next, limit) - 1, cost: b.cost, price: price(b.cost) }));
+    .map(({ b, next }) => {
+      const cost = costOf(b);
+      return { from: b.qty, to: Math.min(next, limit) - 1, cost, price: price(cost) };
+    });
   return {
-    moq: below(snap.moq || [], Math.min(toNum(snap.moqYd), snap.baseQty), snap.baseQty),
-    mcq: below(snap.mcq || [], toNum(snap.mcqYd), Infinity),
+    moq: below(snap.moq || [], Math.min(toNum(snap.moqYd), snap.baseQty), snap.baseQty, (b) => cleanFloat(toNum(b.cost) + (chem ? toNum(b.chem) : 0))),
+    mcq: below(snap.mcq || [], toNum(snap.mcqYd), Infinity, (b) => toNum(b.cost)),
   };
 };
 

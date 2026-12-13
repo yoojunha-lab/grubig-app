@@ -11,7 +11,7 @@ import {
   calcCustomQuotePrice, getCustomRowRate, getCustomRowAddRaw, getMarginAddCurrency, toQuoteCurrencyAdd, quoteMarket,
   normalizeRunning, formatColorSplit, getQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
   quoteUnit, formatUnitPrice, calcUnitAmount, toUnitQty, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit,
-  isMoqQuote, isWholesaleQuote, itemSurcharges, quoteTestFeePerColor,
+  isMoqQuote, isWholesaleQuote, itemSurcharges, quoteTestFeePerColor, chemIncludedParts,
   isSmallLotRow, smallLotRowPricing, smallLotMinWarning, getTierAddRaw,
 } from '../utils/quoteModel';
 import { FabricPickerModal } from '../components/quote/FabricPickerModal';
@@ -387,8 +387,8 @@ export const QuotationPage = ({
                 </table>
               </div>
               <p className="text-[10px] text-slate-400 mt-1">
-                판매가 = 영업 기준원가{isMoq ? '(시험성적서 뺌)' : ''} ÷ (1 − 매출이익율%) + YD당 정액{isWholesale ? ' (도매상 견적은 정액 없음)' : ''}. YD당 정액은 원화로 적고, 수출 견적은 견적 환율로 나눠 $로 더해요. 품목마다 아래 표에서 이익율을 따로 바꿀 수 있어요.
-                {isMoq && <> 서차지 = 서차지 원가 ÷ (1 − 그 품목 기본 단가 이익율) → 올림 (YD당 정액은 안 붙음).</>}
+                판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액{isWholesale ? ' (도매상 견적은 정액 없음)' : ''}. YD당 정액은 원화로 적고, 수출 견적은 견적 환율로 나눠 $로 더해요. 품목마다 아래 표에서 이익율을 따로 바꿀 수 있어요.
+                {isMoq && <> 서차지 = 서차지 원가 ÷ (1 − 그 품목 기본 단가 이익율) → 올림 (YD당 정액은 안 붙음 · 시험성적서 포함이면 MOQ 서차지에 그 차이도).</>}
               </p>
             </div>
 
@@ -398,6 +398,8 @@ export const QuotationPage = ({
                 checked={quoteInput.showSurchargeTable === true}
                 onChange={(v) => handleQuoteSettingChange('showSurchargeTable', v)}
                 testFee={testFee}
+                chemIncluded={quoteInput.excludeChem !== true}
+                chemParts={chemIncludedParts(quoteInput, 'ko')}
                 docLabel="바이어 견적서"
               />
             )}
@@ -408,8 +410,9 @@ export const QuotationPage = ({
               visual={quoteInput.excludeVisual === true}
               chem={quoteInput.excludeChem === true}
               onChange={handleQuoteExcludeChange}
-              chemLocked={isMoq ? '시험성적서는 단가에서 빼고 컬러당 따로' : ''}
-              note="누르면 기준 견적 모든 품목의 기준원가에서 그 비용을 빼고, 기준 견적서에 '불포함'으로 적혀요."
+              note={isMoq
+                ? "누르면 기준 견적 모든 품목의 기준원가에서 그 비용을 빼고, 기준 견적서에 '불포함'(시험성적서는 '컬러당 금액 별도')으로 적혀요."
+                : "누르면 기준 견적 모든 품목의 기준원가에서 그 비용을 빼고, 기준 견적서에 '불포함'으로 적혀요."}
             />
           </>
         )}
@@ -570,8 +573,9 @@ export const QuotationPage = ({
             visual={quoteInput.customExcludeVisual === true}
             chem={quoteInput.customExcludeChem === true}
             onChange={handleCustomExcludeChange}
-            chemLocked={isMoq ? '시험성적서는 단가에서 빼고 컬러당 따로' : ''}
-            note="누르면 별도 견적 모든 줄의 기준원가에서 그 비용을 빼고, 별도 견적서에 '불포함'으로 적혀요."
+            note={isMoq
+              ? "누르면 별도 견적 모든 줄의 기준원가에서 그 비용을 빼고, 별도 견적서에 '불포함'(시험성적서는 '컬러당 금액 별도')으로 적혀요. 소량 견적 줄은 실제 컬러수만큼 시험성적서가 들어가요."
+              : "누르면 별도 견적 모든 줄의 기준원가에서 그 비용을 빼고, 별도 견적서에 '불포함'으로 적혀요."}
           />
         )}
 

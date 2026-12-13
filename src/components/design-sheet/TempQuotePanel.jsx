@@ -2,7 +2,7 @@ import React from 'react';
 import { DollarSign, RotateCcw, Home, Globe, CheckSquare, Square } from 'lucide-react';
 import { num, usd, clampNum, rateLabel, rateForMarket, QUOTE_VALIDITY_OPTIONS } from '../../utils/helpers';
 import { QUOTE_TIER_GROUPS, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, PRICE_MODEL_MOQ, SALES_CHANNELS, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
-import { formatQuotePrice, getBasePrice, itemSurcharges, quoteTestFeePerColor, toUnitBreak } from '../../utils/quoteModel';
+import { chemIncludedParts, formatQuotePrice, getBasePrice, itemSurcharges, quoteTestFeePerColor, toUnitBreak } from '../../utils/quoteModel';
 import { DraftNumberInput, ExcludeToggles, ExportButtons, SurchargeLine, SurchargeTableToggle } from '../quote/QuoteParts';
 import {
   buildTempQuote, tempSellPrice, tempShownTiers, tempShownTiersField, tempMarket, toTempTierRate, toTempTierAdd, tempBaseBeforeExclude,
@@ -144,6 +144,8 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
           checked={sheet?.quoteShowSurcharge === true}
           onChange={(v) => patch({ quoteShowSurcharge: v })}
           testFee={testFee}
+          chemIncluded={!exclude.excludeChem}
+          chemParts={chemIncludedParts(quote, 'ko')}
           docLabel="가견적서"
         />
       )}
@@ -154,8 +156,9 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
         visual={exclude.excludeVisual}
         chem={exclude.excludeChem}
         onChange={(field, value) => patch({ [field]: value })}
-        chemLocked={moq ? '시험성적서는 단가에서 빼고 컬러당 따로' : ''}
-        note="누르면 영업 기준원가에서 그 비용을 빼고, 가견적서에 '불포함'으로 적혀요."
+        note={moq
+          ? "누르면 영업 기준원가에서 그 비용을 빼고, 가견적서에 '불포함'(시험성적서는 '컬러당 금액 별도')으로 적혀요."
+          : "누르면 영업 기준원가에서 그 비용을 빼고, 가견적서에 '불포함'으로 적혀요."}
       />
 
       {/* 구간별 판매가 표 */}
