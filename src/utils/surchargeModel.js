@@ -210,7 +210,8 @@ export const smallLotOf = (costs, market) => {
     mcqManual: toNum(costs.mcqManualYd) > 0,
     minTotalYd: running ? sl.minColorYd : sl.minTotalYd,
     minColorYd: sl.minColorYd,
-    moq: costs.moq.map(b => ({ qty: b.qty, cost: b.cost[market], chem: toNum(b.chem?.[market]) })),
+    // 생지 러닝 아이템은 MOQ 서차지 원가를 담지 않음 (moqYd 0이라 어차피 안 쓰지만 — 나중에 다른 곳이 그대로 읽지 않게, 2026-12-14 검토)
+    moq: running ? [] : costs.moq.map(b => ({ qty: b.qty, cost: b.cost[market], chem: toNum(b.chem?.[market]) })),
     mcq: costs.mcq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
     chemFeePerColorKrw: costs.chemFeePerColorKrw,   // 시험성적서(이화학) 컬러당 원 — 제외면 '컬러당 금액' 한 줄 · 포함이면 '추가 컬러는 컬러당'
     chemColors: { ...(costs.chemColors || {}) },    // 단가 구간마다 단가에 넣는 이화학 컬러수 (포함일 때 견적서 약관 줄)

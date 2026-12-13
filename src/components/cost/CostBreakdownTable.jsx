@@ -8,6 +8,7 @@ import { COST_WARNING_TITLE } from './CostWarnings';
 import { FoldHead } from '../common/FoldHead';
 import { useFoldPref } from '../../hooks/useFoldPref';
 import { smallLotOf, smallLotBrackets, formatSurcharge, SMALL_LOT_DECISION_RATE } from '../../utils/surchargeModel';
+import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 
 /**
  * 원가 분해 표 — 견적서 단가 구간과 같은 4구간: 기본 단가(1,000YD 원가) · 2,000 · 3,000 · 5,000YD (MCQ 충족 기준 — 2026-12-13).
@@ -573,11 +574,12 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
   // 생지 러닝 아이템 (원단 관리 [생지 러닝] 체크 — 2026-12-13 7차): MOQ 없음 · 수량 상관없이 2,000YD 단가 · MCQ 서차지만
   const running = snap.greigeRunning === true;
   const moqText = running ? 'MOQ 없음 (생지 러닝)' : `MOQ ${num(snap.moqYd)} YD`;
+  const runningPrice = `수량 상관없이 ${num(GREIGE_RUNNING_START_QTY)}YD 단가`;
   return (
     <>
     {/* 인쇄용 한 줄 — 화면 칸은 인쇄 안 함 (설계서 인쇄본에도 소량 정보가 남게 — 2026-12-13) */}
     <div className={`hidden print:block ${secP} border-t border-slate-200 text-[11px] text-slate-700`}>
-      <b>소량 견적</b> — 원단 {moqText} · MCQ {num(snap.mcqYd)} YD/컬러 — {running ? '수량 상관없이 2,000YD 단가 · 컬러당 MCQ보다 적으면 MCQ 서차지' : '그보다 적으면 서차지'} (이익율 {SMALL_LOT_DECISION_RATE}% 기준)
+      <b>소량 견적</b> — 원단 {moqText} · MCQ {num(snap.mcqYd)} YD/컬러 — {running ? `${runningPrice} · 컬러당 MCQ보다 적으면 MCQ 서차지` : '그보다 적으면 서차지'} (이익율 {SMALL_LOT_DECISION_RATE}% 기준)
       {sumLine(br.moq, '') && <> · MOQ {sumLine(br.moq, '')}</>}
       {sumLine(br.mcq, '/컬러') && <> · MCQ {sumLine(br.mcq, '/컬러')}</>}
     </div>
@@ -589,7 +591,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
         titleCls={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-teal-800`}
         summary={<>
           <span className="text-[11px] font-bold font-mono text-slate-700">{moqText} · MCQ {num(snap.mcqYd)} YD/컬러</span>
-          <span className="text-[11px] text-slate-500">{running ? '— 수량 상관없이 2,000YD 단가 · MCQ 서차지만' : '— 그보다 적으면 서차지'}</span>
+          <span className="text-[11px] text-slate-500">{running ? `— ${runningPrice} · MCQ 서차지만` : '— 그보다 적으면 서차지'}</span>
           {snap.warnings.length > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700"><AlertTriangle className="w-3.5 h-3.5" /> 확인 {snap.warnings.length}</span>}
         </>}
         right={<span className="text-[10px] font-normal text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</span>}
@@ -605,8 +607,8 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
           </div>
           {running && (
             <div className={`text-slate-600 leading-snug ${cell}`}>
-              생지를 크게 짜 두고 파는 아이템 — 견적서는 수량 상관없이 <b>2,000YD 단가</b> (기본 · 2,000 칸을 합쳐 '수량 무관'), MOQ 서차지 없음.
-              <span className="block text-[10px] text-slate-500 mt-0.5">1,000YD 이하 오더는 시험성적서 비용 별도 (견적서 한 줄) · 적은 오더의 운임 차이는 그루빅 부담 · 생지 로트 기준 MOQ였다면 {num(snap.moqAutoYd)} YD</span>
+              생지를 크게 짜 두고 파는 아이템 — 견적서는 수량 상관없이 <b>{num(GREIGE_RUNNING_START_QTY)}YD 단가</b> (기본 · {num(GREIGE_RUNNING_START_QTY)} 칸을 합쳐 '수량 무관'), MOQ 서차지 없음.
+              <span className="block text-[10px] text-slate-500 mt-0.5">{num(GREIGE_RUNNING_TEST_SEPARATE_MAX)}YD 이하 오더는 시험성적서 비용 별도 (견적서 한 줄) · 적은 오더의 운임 차이는 그루빅 부담 · 생지 로트 기준 MOQ였다면 {num(snap.moqAutoYd)} YD</span>
             </div>
           )}
           {!running && br.moq.map(b => (

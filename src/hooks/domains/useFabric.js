@@ -5,6 +5,7 @@ import { makeInitialCostFields, pickItemCostFields, syncItemCostFields } from '.
 import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
 import { fabricSyncHistoryEntry } from '../../utils/sheetHistory';
 import { cleanTagInfo } from '../../utils/tagInfo';
+import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 
 // GRUBIG ERP - 원단(Fabric) 도메인 로직 및 비용 계산 훅
 
@@ -143,6 +144,14 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     const itemToSave = { id: editingFabricId || `fab_${Date.now()}`, date: new Date().toLocaleDateString(), ...fabricInput, updatedAt: new Date().toISOString() };
     // TAG · 부가 정보 — 칸마다 띄어쓰기 정리 (원가 계산기 'TAG · 부가 정보' 칸 — 2026-12-13)
     if (itemToSave.tagInfo) itemToSave.tagInfo = cleanTagInfo(itemToSave.tagInfo);
+    // 생지 러닝 — 원단 관리 목록 체크 한 곳에서만 바꿈 → 원가 계산기를 연 뒤 목록에서 바꿨어도 저장된 지금 값을 그대로 (2026-12-14 검토)
+    if (editingFabricId) {
+      const saved = (savedFabrics || []).find(f => String(f.id) === String(editingFabricId));
+      delete itemToSave.greigeRunning;
+      delete itemToSave.greigeRunningLog;
+      if (saved?.greigeRunning === true) itemToSave.greigeRunning = true;
+      if (saved?.greigeRunningLog) itemToSave.greigeRunningLog = saved.greigeRunningLog;
+    }
     // 연결된 설계서 — 원단 쪽 linkedSheetId 가 없어도 설계서 쪽 linkedFabricId 로 찾음 (원단 관리 목록 칩과 같은 규칙 — fabricRowModel.findLinkedSheet)
     //  한쪽만 이어진 예전 자료면 원단에도 이어 줌 (2026-12-13 — 예전엔 칩은 보이는데 저장은 설계서로 안 넘어갔음)
     const linkedSheet = editingFabricId ? findLinkedSheet(itemToSave, designSheets) : null;
@@ -262,8 +271,11 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     const cur = (latestRef.current.savedFabrics || []).find(f => String(f.id) === String(fabric?.id)) || fabric;
     if (!cur?.id) return false;
     const name = cur.article || '이 원단';
+    // 이미 그 값이면 저장 안 함 (다른 창에서 먼저 바꾼 뒤 옛 줄을 누른 경우 — 기록만 새로 쌓이지 않게)
+    if ((cur.greigeRunning === true) === (on === true)) return true;
+    const startQty = GREIGE_RUNNING_START_QTY.toLocaleString('en-US');
     const msg = on
-      ? `${name}을(를) 생지 러닝 아이템으로 바꿀까요?\n\n· 견적서: MOQ 없음 · 수량 상관없이 2,000YD 단가부터 (컬러당 MCQ보다 적을 때만 MCQ 서차지)\n· 시험성적서를 단가에 넣는 견적이면 '1,000YD 이하 오더는 시험성적서 비용 별도' 한 줄\n· 이미 만든 견적은 [현재 원가로 다시 계산]을 눌러야 바뀌어요`
+      ? `${name}을(를) 생지 러닝 아이템으로 바꿀까요?\n\n· 견적서: MOQ 없음 · 수량 상관없이 ${startQty}YD 단가부터 (컬러당 MCQ보다 적을 때만 MCQ 서차지)\n· 시험성적서를 단가에 넣는 견적이면 '${GREIGE_RUNNING_TEST_SEPARATE_MAX.toLocaleString('en-US')}YD 이하 오더는 시험성적서 비용 별도' 한 줄\n· 이미 만든 견적은 [현재 원가로 다시 계산]을 눌러야 바뀌어요`
       : `${name}의 생지 러닝을 풀까요?\n\n· 견적서에 원단 MOQ와 MOQ 서차지가 다시 붙어요\n· 이미 만든 견적은 [현재 원가로 다시 계산]을 눌러야 바뀌어요`;
     if (!window.confirm(msg)) return false;
     const now = new Date().toISOString();
@@ -274,7 +286,7 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
       updatedAt: now,
     });
     if (ok === false) return false;
-    showToast(on ? `${name} — 생지 러닝 아이템으로 바꿨어요 (MOQ 없음 · 2,000YD 단가부터)` : `${name} — 생지 러닝을 풀었어요`, 'success');
+    showToast(on ? `${name} — 생지 러닝 아이템으로 바꿨어요 (MOQ 없음 · ${startQty}YD 단가부터)` : `${name} — 생지 러닝을 풀었어요`, 'success');
     return true;
   };
 

@@ -35,7 +35,7 @@ import { smallLotBrackets, surchargePrice, surchargeRiskFactor, priceTierForQty 
 import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
   MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
-  SALES_CHANNEL_WHOLESALE, GREIGE_RUNNING_START_TIER_KEY, GREIGE_RUNNING_TEST_SEPARATE_MAX,
+  SALES_CHANNEL_WHOLESALE, GREIGE_RUNNING_START_TIER_KEY, GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX,
 } from '../constants/quote';
 
 const isBlank = (v) => v === undefined || v === null || v === '';
@@ -761,7 +761,7 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     }
     // 생지 러닝 아이템이 있으면 — MOQ 없음 · 2,000YD 단가 한 줄 + (시험성적서 포함이면) 1,000YD 이하 시험성적서 별도 (7-B절)
     if ((quote?.items || []).some(isGreigeRunningItem)) {
-      lines.push(T.running(num(greigeRunningStartTier().qty), unit));
+      lines.push(T.running(num(GREIGE_RUNNING_START_QTY), unit));
       if (quote?.excludeChem !== true) lines.push(T.runningTest(num(GREIGE_RUNNING_TEST_SEPARATE_MAX), unit));
     }
     if (quote?.excludeChem === true) lines.push(T.chem);
@@ -1206,19 +1206,15 @@ export const smallLotRowPricing = (row, quote, currency, opts = {}) => {
 /** 생지 러닝 아이템 품목·별도 견적 줄인지 (소량 견적 방식 견적에서 넣을 때 적어 둔 값) */
 export const isGreigeRunningItem = (item) => item?.greigeRunning === true;
 
-/** 생지 러닝 아이템이 시작하는 단가 구간 (2,000YD) */
-export const greigeRunningStartTier = () => MOQ_QUOTE_TIERS.find(t => t.key === GREIGE_RUNNING_START_TIER_KEY);
-
 /**
  * 판가를 낼 단가 구간 키 — 생지 러닝 아이템의 기본 단가 칸(2,000YD보다 적은 구간)은 2,000YD (그 밖은 그대로)
  *  기준원가가 없는 예전 품목(2,000YD 값 없음)은 그대로 둠
  */
 export const quotePriceTierKey = (item, tierKey, quote) => {
   if (!isMoqQuote(quote) || !isGreigeRunningItem(item)) return tierKey;
-  const start = greigeRunningStartTier();
   const tier = findQuoteTier(tierKey);
-  if (!start || !tier || tier.qty >= start.qty) return tierKey;
-  return getBasePrice(item, start.key) === null ? tierKey : start.key;
+  if (!tier || tier.qty >= GREIGE_RUNNING_START_QTY) return tierKey;
+  return getBasePrice(item, GREIGE_RUNNING_START_TIER_KEY) === null ? tierKey : GREIGE_RUNNING_START_TIER_KEY;
 };
 
 /**

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { PartnerSelectField } from '../components/common/PartnerSelectField';
 import { num, usd, roundUsd, QUOTE_VALIDITY_OPTIONS, rateForMarket, rateLabel } from '../utils/helpers';
-import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS } from '../constants/quote';
+import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS, GREIGE_RUNNING_START_QTY } from '../constants/quote';
 import {
   calcQuotePrice, formatQuotePrice, getBasePrice, getItemTierRate, getShownTiers, isNewMarginModel,
   calcCustomQuotePrice, getCustomRowRate, getCustomRowAddRaw, getMarginAddCurrency, toQuoteCurrencyAdd, quoteMarket,
@@ -515,7 +515,7 @@ export const QuotationPage = ({
                               <div className={`font-mono text-[13px] text-right ${main ? 'font-bold text-indigo-700' : 'text-slate-600'}`}>{formatQuotePrice(price, currency)}</div>
                               {isM && <div className="text-[10px] font-bold text-teal-600 mt-0.5 text-right" title={`M 견적서에 '${t.label.replace(/ YD$/, ' M')}' 단가로 나가요 (YD 판가 × 1.0936)`}>{meterPrice(price)}</div>}
                               <div className="text-[10px] text-slate-400 mt-0.5 text-right">원가 {formatQuotePrice(base, currency)}</div>
-                              {cell.anyQty && <div className="text-[10px] font-bold text-teal-700 mt-0.5 text-right" title="생지 러닝 아이템 — 수량 상관없이 2,000YD 단가 (견적서에 칸을 합쳐 '수량 무관')">생지 러닝 · 수량 무관</div>}
+                              {cell.anyQty && <div className="text-[10px] font-bold text-teal-700 mt-0.5 text-right" title={`생지 러닝 아이템 — 수량 상관없이 ${num(GREIGE_RUNNING_START_QTY)}YD 단가 (견적서에 칸을 합쳐 '수량 무관')`}>생지 러닝 · 수량 무관</div>}
                             </>
                           )}
                           {!isLegacy && (
@@ -688,6 +688,8 @@ export const QuotationPage = ({
                         {row.sourceType === DEV_QUOTE_SOURCE && <DevSourceBadge />}
                         {running && <RunningGreigeBadge greigeQty={running.greigeQty} />}
                         {small && <SmallLotBadge />}
+                        {/* 생지 러닝 아이템 줄 — 2,000YD보다 적어도 2,000YD 기준 원가라 판가가 낮아 보임 → 칩으로 알림 (2026-12-14 검토) */}
+                        {isGreigeRunningItem(row) && <GreigeRunningBadge />}
                       </div>
                       <div className="text-[11px] text-slate-500 flex items-center gap-1 flex-wrap">
                         <span>{row.itemName}</span>
@@ -782,7 +784,7 @@ export const QuotationPage = ({
                           <div className="space-y-0.5">
                             {smallPricing.lines.map((l, i) => (
                               <div key={i} className="font-mono text-[13px] font-extrabold text-orange-800 whitespace-nowrap"
-                                title={`컬러 ${i + 1} — 기본 ${formatQuotePrice(smallPricing.base, currency)} + MOQ ${formatQuotePrice(smallPricing.moqSur, currency)} + MCQ ${formatQuotePrice(l.mcqSur, currency)}`}>
+                                title={`컬러 ${i + 1} — 기본 ${formatQuotePrice(smallPricing.base, currency)}${isGreigeRunningItem(row) ? ' (생지 러닝 — MOQ 없음)' : ` + MOQ ${formatQuotePrice(smallPricing.moqSur, currency)}`} + MCQ ${formatQuotePrice(l.mcqSur, currency)}`}>
                                 <span className="text-[10px] font-bold text-slate-400 mr-1">{i + 1}</span>{formatQuotePrice(l.price, currency)}{isM ? <span className="text-[10px] font-bold text-teal-600">/M</span> : ''}
                               </div>
                             ))}

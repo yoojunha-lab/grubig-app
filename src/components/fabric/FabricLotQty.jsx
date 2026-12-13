@@ -6,6 +6,7 @@
 // ============================================================
 import React from 'react';
 import { num, todayLocalISO } from '../../utils/helpers';
+import { GREIGE_RUNNING_HELP } from '../../constants/quote';
 
 const ManualTag = ({ autoYd }) => (
   <span className="text-[10px] font-bold text-indigo-600 ml-0.5" title={`원가 계산기 · 설계서에 직접 넣은 값 (자동 ${num(autoYd)} YD)`}>직접</span>
@@ -26,7 +27,7 @@ const GreigeRunningCheck = ({ on, log, onToggle, className = '' }) => (
   <label
     onClick={(e) => e.stopPropagation()}
     className={`inline-flex items-center gap-1 cursor-pointer select-none font-sans text-[10px] font-bold rounded px-1 py-px border ${on ? 'text-teal-800 bg-teal-100 border-teal-300' : 'text-slate-500 bg-white border-slate-200 hover:border-teal-300'} ${className}`}
-    title={`생지 러닝 아이템 — 생지를 크게 짜 두고 파는 원단. 켜면 견적서는 MOQ 없음 · 수량 상관없이 2,000YD 단가부터 (컬러당 MCQ보다 적을 때만 MCQ 서차지), 1,000YD 이하 오더는 시험성적서 비용 별도. 누르면 확인 뒤 바로 저장${runningLogText(log) ? `\n마지막: ${runningLogText(log)}` : ''}`}
+    title={`${GREIGE_RUNNING_HELP}. 누르면 확인 뒤 바로 저장${runningLogText(log) ? `\n마지막: ${runningLogText(log)}` : ''}`}
   >
     <input type="checkbox" className="w-3 h-3 accent-teal-600" checked={on} onChange={(e) => onToggle?.(e.target.checked)} />
     생지 러닝

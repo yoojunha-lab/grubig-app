@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Download, ClipboardPaste, FileSpreadsheet, Search, ChevronDown, ChevronRight, Square, CheckSquare, AlertTriangle } from 'lucide-react';
 import { num } from '../../utils/helpers';
 import { surchargeRangeLabel } from '../../utils/quoteModel';
+import { GREIGE_RUNNING_HELP, GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 import { formatSurcharge } from '../../utils/surchargeModel';
 
 // ============================================================
@@ -145,7 +146,7 @@ export const RunningGreigeBadge = ({ greigeQty }) => (
 //  이건 원단에 붙는 표시 — MOQ 없음 · 수량 상관없이 2,000YD 단가부터 · MCQ 서차지만 (바이어 견적서에는 'NO MOQ' · 'ANY Q'TY'로)
 export const GreigeRunningBadge = () => (
   <span
-    title="생지 러닝 아이템 — 생지를 크게 짜 두고 파는 원단이라 MOQ가 없고, 수량 상관없이 2,000YD 단가예요. 컬러당 MCQ보다 적을 때만 MCQ 서차지. 1,000YD 이하 오더는 시험성적서 비용 별도 (원단 관리에서 체크)"
+    title={`${GREIGE_RUNNING_HELP} (원단 관리 MOQ · MCQ 칸에서 체크)`}
     className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[10px] font-extrabold leading-none text-teal-800 bg-teal-100 border border-teal-300 rounded px-1 py-0.5"
   >
     생지 러닝
@@ -223,8 +224,8 @@ export const SurchargeLine = ({ sur, currency, unit, warnings = [], testSeparate
         <span className="font-extrabold text-teal-800">서차지 ({unit}당)</span>
         <span className="font-bold text-slate-500">MOQ</span>
         {sur.greigeRunning ? (
-          <span className="font-bold text-teal-700" title="생지 러닝 아이템 — 견적서에 기본 · 2,000 칸을 합쳐 2,000 단가 + '수량 무관'. 적은 오더의 운임 차이는 그루빅 부담">
-            없음 (생지 러닝 — 수량 상관없이 2,000{unit} 단가{testSeparate ? ` · 1,000${unit} 이하 오더는 시험성적서 별도` : ''})
+          <span className="font-bold text-teal-700" title={`${GREIGE_RUNNING_HELP}. 견적서는 기본 · ${num(GREIGE_RUNNING_START_QTY)} 칸을 합쳐 한 단가 + '수량 무관'`}>
+            없음 (생지 러닝 — 수량 상관없이 {num(GREIGE_RUNNING_START_QTY)}{unit} 단가{testSeparate ? ` · ${num(GREIGE_RUNNING_TEST_SEPARATE_MAX)}${unit} 이하 오더는 시험성적서 별도` : ''})
           </span>
         ) : (
           <>

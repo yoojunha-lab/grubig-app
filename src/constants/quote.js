@@ -44,6 +44,11 @@ export const MOQ_BASE_TIER_KEY = '1k';
 //   1,000YD 이하 오더는 시험성적서 비용 별도 (시험성적서 포함 견적만 — 견적서 약관 한 줄), 적은 오더의 운임 차이는 그루빅 부담
 export const GREIGE_RUNNING_START_TIER_KEY = '2k';
 export const GREIGE_RUNNING_TEST_SEPARATE_MAX = 1000;
+//   시작 구간 수량 (2,000YD) — 화면 글자 · 원가 엔진 옵션 · [러닝 생지 견적] 기본 생지 수량이 같이 씀 (숫자를 따로 적지 말 것)
+export const GREIGE_RUNNING_START_QTY = MOQ_QUOTE_TIERS.find(t => t.key === GREIGE_RUNNING_START_TIER_KEY)?.qty || 2000;
+//   마우스를 올리면 보이는 설명 (원단 관리 칩 · [생지 러닝] 체크 · 원가 계산기/설계서 MOQ 칸 · 견적서 칩 — 한 곳)
+const fmtQty = (v) => Number(v).toLocaleString('en-US');
+export const GREIGE_RUNNING_HELP = `생지 러닝 아이템 — 생지를 크게 짜 두고 파는 원단이라 MOQ가 없고, 견적서는 수량 상관없이 ${fmtQty(GREIGE_RUNNING_START_QTY)}YD 단가부터 (컬러당 MCQ보다 적을 때만 MCQ 서차지). ${fmtQty(GREIGE_RUNNING_TEST_SEPARATE_MAX)}YD 이하 오더는 시험성적서 비용 별도 · 적은 오더의 운임 차이는 그루빅 부담`;
 // 소량 견적 방식 새 견적서에서 바이어 견적서에 기본으로 보여줄 단가 구간 — 넷 다 (기본 · 2,000 · 3,000 · 5,000YD)
 export const DEFAULT_MOQ_SHOWN_TIERS = MOQ_QUOTE_TIERS.map(t => t.key);
 // 소량 견적 방식 구간 묶음 머리 (구간 설정 표) — 한 묶음

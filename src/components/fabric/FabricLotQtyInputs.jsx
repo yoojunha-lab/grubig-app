@@ -1,6 +1,7 @@
 import React from 'react';
 import { num } from '../../utils/helpers';
 import { SMALL_LOT_BASE_QTY } from '../../constants/costing';
+import { GREIGE_RUNNING_HELP } from '../../constants/quote';
 
 // ============================================================
 // 원단 MOQ(총수량) · MCQ(컬러당) 직접 넣는 칸 — 비우면 자동 (원가 엔진 calc.smallLot · calc.mcq)
@@ -14,7 +15,7 @@ import { SMALL_LOT_BASE_QTY } from '../../constants/costing';
 // ============================================================
 
 const RUNNING_MOQ_TEXT = '생지 러닝 — MOQ 없음 (원단 관리에서 바꿔요)';
-const RUNNING_MOQ_HINT = '생지 러닝 아이템 — 견적서는 수량 상관없이 2,000YD 단가부터 · MOQ 서차지 없음 · 컬러당 MCQ보다 적을 때만 MCQ 서차지. 원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크로 켜고 꺼요';
+const RUNNING_MOQ_HINT = `${GREIGE_RUNNING_HELP}. 원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크로 켜고 꺼요`;
 
 /** 자동값 · 경고 — 두 모양이 같이 씀 */
 const lotInfoOf = (calc, moqYd, mcqYd) => {

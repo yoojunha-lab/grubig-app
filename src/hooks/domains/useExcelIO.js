@@ -169,7 +169,8 @@ export const useExcelIO = ({
             visualInspector: findIdByName(costSettings.visualInspectors, row.VisualInspector, DEFAULT_VISUAL_INSPECTOR_ID, '외관검사 검사소'),
             riskMarginPct: Math.max(0, parsePercentCell(row.RiskMarginPct, text.RiskMarginPct) ?? 0),
             moqYd: lotQty('MoqYd'), mcqYd: lotQty('McqYd'),
-            ...(parseYesCell(row.GreigeRunning) ? { greigeRunning: true } : {}),
+            // 생지 러닝 — 켜고 끄는 건 원단 관리 체크 한 곳이지만, 새로 등록하는 원단(백업 되살리기 포함)은 엑셀 값 그대로 + 기록
+            ...(parseYesCell(row.GreigeRunning) ? { greigeRunning: true, greigeRunningLog: { on: true, by: '엑셀 일괄 등록', at: new Date().toISOString() } } : {}),
             etcCosts: [],
             // 염가공료: 0(염색 없음)은 0 그대로, 빈 칸만 기본 8,800원 (예전엔 0을 넣어도 8,800이 됐음)
             dyeingFee: dyeingFee === null ? 8800 : Math.max(0, dyeingFee),

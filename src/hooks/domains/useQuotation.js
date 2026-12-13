@@ -3,7 +3,7 @@ import { num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '..
 import { MCQ_MIN_YD } from '../../constants/costing';
 import {
   QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE,
-  PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND, MOQ_QUOTE_TIERS, GREIGE_RUNNING_START_TIER_KEY,
+  PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND, MOQ_QUOTE_TIERS, GREIGE_RUNNING_START_QTY,
 } from '../../constants/quote';
 import {
   normalizeQuote, isNewMarginModel, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
@@ -269,7 +269,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     }
     // 생지 러닝 아이템의 일반 줄 — 2,000YD보다 적어도 원사·편직·운임·이화학은 2,000YD 기준, 염색만 이 수량·컬러대로 (7-B절)
     //  ([러닝 생지 견적] 줄은 넣은 생지 짠 수량 그대로)
-    const runningFrom = grRunning && !running ? (MOQ_QUOTE_TIERS.find(t => t.key === GREIGE_RUNNING_START_TIER_KEY)?.qty || 0) : 0;
+    const runningFrom = grRunning && !running ? GREIGE_RUNNING_START_QTY : 0;
     const tc = calculateCostAtQty(fabric, qty, rate, { ...customRowCostOpts({ running, colors }), ...(runningFrom > 0 ? { runningFromQty: runningFrom } : {}) });
     const costParts = partsFromCost(tc?.[marketType]);
     return {

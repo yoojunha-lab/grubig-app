@@ -7,7 +7,7 @@ import { CostWarningBadge } from '../cost/CostWarnings';
 import { GreigeRunningBadge } from './QuoteParts';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { num, usd } from '../../utils/helpers';
-import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
+import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 import {
   normalizeSmallOrder, isSmallLotRow, normalizeRunning, formatQuotePrice, getItemTierRate, getTierAddRaw,
   getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote, getCustomExclude, tierUnitLabel,
@@ -246,7 +246,7 @@ export const SmallLotModal = ({
                 <div className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1.5 flex-wrap">
                   <span>{row.widthCut}/{row.widthFull}" · {row.gsm}g</span>
                   {snap && (greigeRunning
-                    ? <><GreigeRunningBadge /><span className="font-bold text-teal-700">MOQ 없음 · MCQ {num(mcqUnit)}{unit}/컬러 · 수량 상관없이 2,000{unit} 단가</span></>
+                    ? <><GreigeRunningBadge /><span className="font-bold text-teal-700">MOQ 없음 · MCQ {num(mcqUnit)}{unit}/컬러 · 수량 상관없이 {num(GREIGE_RUNNING_START_QTY)}{unit} 단가</span></>
                     : <span className="font-bold text-orange-700">원단 MOQ {num(moqUnit)}{unit} · MCQ {num(mcqUnit)}{unit}/컬러</span>
                   )}
                   {!isEdit && <CostWarningBadge warnings={row.costWarnings} />}
