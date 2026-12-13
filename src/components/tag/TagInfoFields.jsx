@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Tag, Upload, Loader2, Settings2, Download, Printer } from 'lucide-react';
 import { tagInfoForm } from '../../utils/tagInfo';
-import { normalizeQrInput, eztexQrNumber, orderCare, STICKER_TYPE_SUGGESTIONS } from '../../utils/hangerSticker';
+import { normalizeQrInput, eztexQrNumber, orderCare, STICKER_TYPE_SUGGESTIONS, STICKER_CARE_MAX_LINES } from '../../utils/hangerSticker';
 import { readQrFromImage } from '../../utils/hangerStickerQr';
 
 // ============================================================
@@ -188,7 +188,13 @@ export const TagInfoFields = ({ value, onChange, options, onOpenSettings, fiberB
             placeholder="예: AEGIS CORE 방적 기술을 적용한 … / A Single Span fabric developed with …" className={`${inputCls} resize-y leading-relaxed`} />
         </div>
         <div className="sm:col-span-2">
-          <CheckChips label="CARE" hint="(세탁 — EZ-TEX WASH)" items={o.careItems} picked={t.care} onToggle={item => toggle('care', item, o.careItems)} />
+          <CheckChips label="CARE" hint="(세탁 — EZ-TEX WASH · 헹거 스티커 · SWATCH TAG · FDS 같이)" items={o.careItems} picked={t.care} onToggle={item => toggle('care', item, o.careItems)} />
+          {/* 헹거 스티커 CARE 칸은 2줄 — 넘치면 잘림. 자세한 세탁 설명은 FDS 'FDS에만 더 적는 줄'에 (CARE 합침 2026-12-13) */}
+          {t.care.length > STICKER_CARE_MAX_LINES && (
+            <p className="mt-1 text-[10px] text-amber-700">
+              헹거 스티커 CARE 칸은 {STICKER_CARE_MAX_LINES}줄까지라 {t.care.length}개면 잘릴 수 있어요 — 자세한 세탁 설명은 FDS 'FDS에만 더 적는 줄'에 적어 주세요.
+            </p>
+          )}
         </div>
         <div className="sm:col-span-2">
           <CheckChips label="FUNCTION" hint="(SWATCH TAG 오른쪽)" items={o.functions} picked={t.functions} onToggle={item => toggle('functions', item, o.functions)} />

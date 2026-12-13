@@ -81,7 +81,8 @@ export const useTestReport = ({ saveDocToCloud, deleteDocFromCloud, showToast, u
     try {
       const next = {
         ...doc,
-        care: (doc.care || []).map(c => String(c).trim()).filter(Boolean),   // 빈 줄은 빼고 저장
+        care: (doc.care || []).map(c => String(c).trim()).filter(Boolean),   // 빈 줄은 빼고 저장 (위 칸 = 아이템 TAG CARE)
+        careExtra: (doc.careExtra || []).map(c => String(c).trim()).filter(Boolean), // FDS 에만 더 적는 CARE 줄 (2026-12-13 — 이 칸이 있으면 새 모양)
         updatedAt: new Date().toISOString(), updatedBy: user?.email || '',
       };
       const ok = await saveDocToCloud('fabricDataSheets', next);

@@ -140,7 +140,7 @@ export const SheetTestFdsPanel = ({ sheet, calc = null, fabrics = [], designShee
               </p>
               {diffs.length > 0 && (
                 <p className="flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-300 rounded px-2 py-0.5">
-                  <AlertTriangle className="w-3 h-3 shrink-0" /> 설계서 스펙과 다른 칸: <b>{diffs.map(d => d.label).join(', ')}</b> — [FDS 열기]에서 맞추기
+                  <AlertTriangle className="w-3 h-3 shrink-0" /> 설계서와 다른 칸: <b>{diffs.map(d => d.label).join(', ')}</b> — [FDS 열기]에서 맞추기
                 </p>
               )}
               {stale?.stale && received.length > 0 && (

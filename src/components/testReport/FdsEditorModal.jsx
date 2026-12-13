@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, Save, Printer, FileText, Plus, Minus, ArrowUp, ArrowDown, RotateCcw, Wand2, Send, Trash2, Settings2, AlertTriangle } from 'lucide-react';
+import { X, Save, Printer, FileText, Plus, Minus, ArrowUp, ArrowDown, RotateCcw, Wand2, Send, Trash2, Settings2, AlertTriangle, Lock } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { useGuardedModal } from '../../hooks/useGuardedModal';
@@ -12,7 +12,9 @@ import {
 // ============================================================
 // FDS 만들기 · 고치기 (그루빅 DATASHEET — 처음 2026-11-29 · 넓힘 2026-12-13 설계서 '성적서 · FDS' 칸)
 //  1. GENERAL (ARTICLE SPEC) · 2. ORDER INFORMATION — 설계서 · 원단 · 원가 엔진 값이 원본: 다르면 '다름' + [맞추기] (§8 기준 하나)
-//  3. TECHNICAL DATA — 성적서 결과 (넣을 성적서 고르기 · 재투입 합격 반영) · 4. CARE · 5. CAUTIONS (설정 목록 + 추천)
+//  3. TECHNICAL DATA — 성적서 결과 (넣을 성적서 고르기 · 재투입 합격 반영) · 5. CAUTIONS (설정 목록 + 추천)
+//  4. CARE — 위 칸 🔒 아이템 'TAG · 부가 정보' CARE (헹거 스티커 · SWATCH TAG 와 같은 값 — 설계서 TAG 칸에서 고침, 다르면 '다름' + [맞추기])
+//           아래 'FDS 에만 더 적는 줄' (바이어용 자세한 세탁 설명 — 2026-12-13 CARE 합침)
 //  + 바이어 전달 기록 (인쇄 안 됨) — 그때 화면 내용을 묶어 둠 · 저장해야 남음
 //  props: initial(FDS) · isNew · source(원본 값 — fdsSourceOf) · records(이 Article 시험 기록) · settings(fdsSettings 저장 값)
 //         buyers(바이어 이름) · user · onSave(doc, { print }) · onClose · onPrintDoc(doc) · onOpenSettings
@@ -45,6 +47,7 @@ export const FdsEditorModal = ({
   const excluded = new Set(doc.excludeRecordIds || []);
   const diffs = fdsDiffs(doc, source);
   const diffOf = (key) => diffs.find(d => d.key === key);
+  const careDiff = diffOf('care');
   const stale = fdsStaleInfo(doc, records);
   const results = useMemo(() => fdsResultsOf(records, doc), [records, doc]);
   const hits = cautionRuleHits({ fiberContent: doc.general?.fiberContent, description: doc.general?.description, results });
@@ -223,8 +226,28 @@ export const FdsEditorModal = ({
           </section>
 
           <section className="bg-white border border-slate-200 rounded-xl p-3">
-            <h4 className="text-xs font-extrabold text-slate-700 mb-2">4. CARE INSTRUCTIONS <span className="font-normal text-slate-500">— 한 줄에 하나</span></h4>
-            <textarea value={(doc.care || []).join('\n')} onChange={e => setDoc(prev => ({ ...prev, care: e.target.value.split('\n') }))} rows={4} className={`${INPUT} resize-none font-mono text-xs`} />
+            <h4 className="text-xs font-extrabold text-slate-700 mb-2">4. CARE INSTRUCTIONS <span className="font-normal text-slate-500">— 위: 아이템 CARE (헹거 스티커 · SWATCH TAG와 같은 값) · 아래: FDS에만 더 적는 줄</span></h4>
+            <div className="grid grid-cols-12 gap-2 items-center">
+              <span className="col-span-3 text-[11px] font-extrabold text-slate-600 flex items-center gap-1 flex-wrap">
+                <Lock className="w-3 h-3 text-slate-400" /> 아이템 CARE
+                {careDiff && <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded px-1" title={`아이템 CARE: ${careDiff.src || '(없음)'}`}>다름</span>}
+              </span>
+              <div className="col-span-9 flex gap-1 items-center flex-wrap">
+                {(doc.care || []).length > 0
+                  ? (doc.care || []).map(c => <span key={c} className={`text-[11px] font-mono font-bold px-1.5 py-0.5 rounded border ${careDiff ? 'border-amber-400 bg-amber-50/60 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>{c}</span>)
+                  : <span className="text-[11px] text-slate-500">없음</span>}
+                {careDiff && (
+                  <button type="button" onClick={() => syncOne('care')} title={`아이템 CARE '${careDiff.src || '(없음)'}'(으)로`} className={`${SMALL_BTN} shrink-0 text-amber-800 bg-amber-50 border-amber-300 hover:bg-amber-100`}><Wand2 className="w-3 h-3" /> 맞추기</button>
+                )}
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">
+              {(source?.care || []).length === 0
+                ? "아이템에 CARE가 없어요 — 설계서(설계서 없는 원단은 원가 계산기) 'TAG · 부가 정보'에서 CARE를 체크하면 여기 들어가요."
+                : "아이템 CARE는 설계서 'TAG · 부가 정보'에서 고쳐요 (헹거 스티커 · SWATCH TAG도 같이 바뀌어요)."}
+            </p>
+            <label className="block text-[11px] font-bold text-slate-500 mt-2 mb-0.5">FDS에만 더 적는 줄 <span className="font-normal">(한 줄에 하나 — 예: DO NOT BLEACH · IRON ON LOW TEMPERATURE)</span></label>
+            <textarea value={(doc.careExtra || []).join('\n')} onChange={e => setDoc(prev => ({ ...prev, careExtra: e.target.value.split('\n') }))} rows={4} className={`${INPUT} resize-none font-mono text-xs`} />
           </section>
 
           <section className="bg-white border border-slate-200 rounded-xl p-3">

@@ -181,7 +181,8 @@
 | 어디에 | 아이템화된 설계서 위쪽(샘플 오더 칸 아래) **'성적서 · FDS' 칸** — 성적서 목록 · [성적서 PDF 올리기] · [직접 입력] · FDS 상태 · [FDS 만들기/열기] · [인쇄] · 바이어 전달 기록. 샘플 진행 중 설계서는 '아이템화하면 …' 한 줄 |
 | 원본 | 시험 기록(`testReports`) · FDS(`fabricDataSheets`)가 원본 — 설계서에 복사하지 않고 **Article 로 찾아서** 보여 줌 (설계서에서 올려도 생산 ▾ 시험성적서에 보이고, 거기서 올려도 설계서에 보임) |
 | 성적서 PDF 파일 | **Firebase Storage 로 저장 (추천)** — Storage 는 Blaze 요금제가 꼭 필요해서 대표님이 콘솔에서 바꾸신 뒤 붙임. 그 전에는 지금처럼 결과 · 번호 · 파일 이름만 (📄 파일 이름) |
-| FDS 칸 (추천) | 1. **GENERAL = ARTICLE SPEC** — FIBER CONTENT · DESCRIPTION · **CONSTRUCTION(조직)** · WIDTH · WEIGHT(**g/m² · g/yd · oz/yd²**) · **DENSITY(가공 후 밀도)** · **DYEING(선염/후염)** · MACHINE GAUGE(고를 때만) · CERTIFICATIONS · ORIGIN / 2. **ORDER INFORMATION** — **MOQ · MCQ**(원가 엔진 값 = 견적서 · 원단 관리와 같음) · SMALL LOT(서차지 한 줄) · **LEAD TIME** / 3. TECHNICAL DATA + **TESTED BY 줄**(시험소 · 성적서 번호 · 발행일) / 4. CARE / 5. **CAUTIONS(주의사항)** |
+| FDS 칸 (추천) | 1. **GENERAL = ARTICLE SPEC** — FIBER CONTENT · DESCRIPTION · **CONSTRUCTION(조직)** · WIDTH · WEIGHT(**g/m² · g/yd · oz/yd²**) · **DENSITY(가공 후 밀도)** · **DYEING(선염/후염)** · MACHINE GAUGE(고를 때만) · CERTIFICATIONS · ORIGIN / 2. **ORDER INFORMATION** — **MOQ · MCQ**(원가 엔진 값 = 견적서 · 원단 관리와 같음) · SMALL LOT(서차지 한 줄) · **LEAD TIME** / 3. TECHNICAL DATA + **TESTED BY 줄**(시험소 · 성적서 번호 · 발행일) / 4. **CARE**(아래 'CARE 합침') / 5. **CAUTIONS(주의사항)** |
+| **CARE 합침** (대표님 "합쳐 줘" 2026-12-13) | 기준 = 아이템 **'TAG · 부가 정보' CARE 체크** 하나 (목록 = 'TAG 목록 설정' CARE 하나 — 헹거 스티커 · SWATCH TAG 와 같은 값). FDS 4. CARE 위 칸은 그 값 🔒 (설계서 TAG 칸에서 고침 — 다르면 '다름' + [맞추기], 아이템 CARE 를 다 빼도 '다름') + 아래 **'FDS에만 더 적는 줄'**(바이어용 자세한 세탁 설명). 인쇄는 아이템 CARE 먼저. 새 FDS 의 더 적는 줄 = 마지막에 고친 FDS 것 (예전 기본 4줄은 없앰). 헹거 스티커 CARE 칸이 2줄이라 자세한 설명은 TAG 목록에 안 넣고 FDS 에만 — 설계서 TAG 칸에서 CARE 3개 이상이면 안내 |
 | 따라오는 칸 | ARTICLE SPEC · MOQ · MCQ 는 설계서(없으면 원단) · 원가 엔진 값이 원본 — FDS 는 바이어용 글자라 고칠 수 있게 두고, 다르면 **'다름' + [맞추기] · [모두 맞추기]** (§8 기준 하나). 게이지는 저절로 안 넣고 [넣기] |
 | 주의사항 | [⚙ FDS 설정] 목록(회사 공통 — `settings/general.fdsSettings`)에서 체크. 항목마다 '언제 추천할지' — 늘 · 울 · 스판(PU) · 필링 3급 이하 · 마찰 견뢰 3급 이하 · 사행도/토킹 ±5% 이상 · 추천 안 함. 섬유는 FIBER CONTENT 로 보고, 비었으면 DESCRIPTION(원단명 'Wool Jersey')으로. 새 FDS 는 추천대로 체크, FDS 창 [추천대로 고르기] · 목록에 없는 줄은 직접 |
 | 재투입 | **재투입으로 다시 시험한 컬러의 예전 불합격 값은 FDS 결과에서 뺌** (불합격 항목 · 시료는 SUMMARY 비고 '(B)'로). 아이템별 결과 표는 예전처럼 다 보여 줌(불합격 빨강) |
@@ -195,6 +196,7 @@
 `{ …예전 칸, general: { fiberContent, description, construction, width, weight, density, dyeMethod, gauge, certifications, origin }, order: { moq, mcq, smallLot, leadTime, minQty(예전 '최소 수량'을 고친 값만) }, generalRemarks: { 칸 key: Remark }, testedBy, excludeRecordIds: [기록 id], cautions: [글자], sends: [{ id, buyer, date, memo, snapshot(그때 내용), at, by }] }`
 - 예전 FDS(ORDER 칸 없음)는 열 때 `normalizeFdsDoc` — '최소 수량' 기본 글자('1,000YD Total / 400 yd per colour')는 지우고 MOQ · MCQ 를 원본 값으로 (헛 '저장할까요?' 없음), 고친 글자면 MINIMUM QUANTITY 줄로 남김
 - `settings/general.fdsSettings`: `{ cautions: [{ id, text, rule }], leadTime }` — 없으면 기본 주의사항 7개 · LEAD TIME 빈칸
+- CARE (2026-12-13 합침): `care` = 아이템 TAG CARE 를 옮겨 둔 값 · `careExtra` = FDS 에만 더 적는 줄. `careExtra` 가 없는 예전 FDS 는 열 때 적혀 있던 `care` 줄 → `careExtra`, `care` = 지금 아이템 CARE (저장 전까지는 아이템 CARE 를 따라감 — MOQ · MCQ 와 같은 방식). 인쇄 줄 `fdsCareLines`
 
 ### 파일
 
@@ -209,14 +211,15 @@
 - 성적서 올리기 · FDS 창 · 인쇄는 시험성적서 화면과 **같은 훅** (예전 화면 안 코드를 옮김) · 생산 현황 합격/불합격 연결도 같은 `saveRecord`
 - MOQ · MCQ = `fabricRowModel.fabricLotQty`(원가 엔진) — 원단 관리 · 견적서 · 가견적서와 같은 값 · 서차지 줄은 견적서 약관과 같은 뜻
 - 설계서 칸 모양 = 샘플 오더 칸(`SheetSampleOrderPanel`)과 같은 띠 모양 · 글자 11px · 배지 10px · 번호 font-mono (terminology §5)
-- 주의사항 설정 = 헹거 스티커 [⚙ 설정] CARE 목록과 같은 '목록 + 체크' 방식 (FDS CARE 와 헹거 스티커 CARE 목록은 아직 따로 — 대표님 결정 대기)
+- 주의사항 설정 = 헹거 스티커 [⚙ 설정] CARE 목록과 같은 '목록 + 체크' 방식
+- CARE = 아이템 TAG CARE (`tagInfo.care` — 설계서 → 원단) 하나 · 목록 'TAG 목록 설정' 하나 — 헹거 스티커 `stickerTagOf` · SWATCH TAG 와 같은 기준. '다름' + [맞추기]는 ARTICLE SPEC(`fdsDiffs` · `applyFdsSource`)과 같은 방식
 
 ### 확인한 것 (2026-12-13)
 
-- node 시험 30개 — 설계서 값 먼저 · oz/yd² · MOQ/MCQ(원가 엔진) · 밀도 · 염색 · 게이지 · 원단으로 채우기 · 재투입(B 컬러 일광만 빼기 — 표 2급 · FDS 4급, 재투입 결과 대기면 안 뺌) · 성적서 빼기 · Article 대소문자/띄어쓰기 · TESTED BY · 주의사항 추천(울 · 스판 · 필링 3 · 마찰 습 3 · 사행도 ±5%) · '다름' · [맞추기] · 예전 FDS 정리 · 보낸 뒤 바뀜(빈 줄 · 저장 시각 무시) · 그때 내용 인쇄 · PU 알아보기(PURE 아님) · 한글 줄 이름 빼기 · 원단명으로 울 추천
+- node 시험 42개 (CARE 합침 12개 더함 — 설계서 TAG 먼저 · 원단 · WASHING MACHINE → MACHINE WASHABLE · 새 FDS 위/아래 · 예전 FDS 정리 · '다름'(다 빼도) · [맞추기] 위 칸만 · 인쇄 줄 · 보낸 뒤 바뀜 · 그때 내용 · 원본 없이 인쇄) — 설계서 값 먼저 · oz/yd² · MOQ/MCQ(원가 엔진) · 밀도 · 염색 · 게이지 · 원단으로 채우기 · 재투입(B 컬러 일광만 빼기 — 표 2급 · FDS 4급, 재투입 결과 대기면 안 뺌) · 성적서 빼기 · Article 대소문자/띄어쓰기 · TESTED BY · 주의사항 추천(울 · 스판 · 필링 3 · 마찰 습 3 · 사행도 ±5%) · '다름' · [맞추기] · 예전 FDS 정리 · 보낸 뒤 바뀜(빈 줄 · 저장 시각 무시) · 그때 내용 인쇄 · PU 알아보기(PURE 아님) · 한글 줄 이름 빼기 · 원단명으로 울 추천
 - DEV 미리보기(시험용 성적서 3장 — 불합격 → 재투입 합격 · 결과 대기 — 와 아이템화 설계서를 잠깐 넣고 확인 뒤 지움): 설계서 칸(성적서 2장 · 결과 대기 8일째 · '재투입 반영' · 📄 파일 이름) → [FDS 만들기](폭 56/58" · 260 g/m² (350 g/yd · 7.7 oz/yd²) · 밀도 · PIECE DYED · MOQ/MCQ · 일광 4급 · TESTED BY 두 성적서 · 추천 주의사항) → 보낸 기록 → 저장 → 설계서 GSM 270 → 칸에 '다름 WEIGHT' → [맞추기] 저장 → '보낸 뒤 바뀜' → [인쇄](270) · [그때 FDS](260) · [⚙ FDS 설정] 저장 · 시험성적서 화면 아이템별 결과(일광 2 빨강 그대로) · [FDS 만들기] — 콘솔 오류 없음
+- CARE 합침 미리보기: 예전 FDS(기본 4줄) → 위 HAND WASH · DRY CLEAN 🔒 · 아래 4줄 → 저장 → 설계서 TAG 칸 TUMBLE DRY 체크 → TAG 칸 '2줄까지라 3개면 잘릴 수 있어요' · 칸에 '설계서와 다른 칸: CARE' → [맞추기] → 저장하고 인쇄(DRY CLEAN · HAND WASH 다음 4줄) — 콘솔 오류 없음
 
 ### 남은 것
 
 - **성적서 PDF 파일 저장 (Firebase Storage)** — 대표님이 Firebase 콘솔에서 Blaze 요금제로 바꾸신 뒤: 올릴 때 파일도 저장 · [PDF 보기] · 예전 기록 줄 [PDF 붙이기] · 바이어 양식 FDS 파일 첨부 · Storage 규칙(로그인한 사람만)
-- 헹거 스티커 CARE 목록과 FDS CARE 를 합칠지

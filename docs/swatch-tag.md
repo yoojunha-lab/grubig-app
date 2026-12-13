@@ -34,7 +34,7 @@
 | FABRICATION | `fabrication` | TAG 정보 FABRICATION | SWATCH J4 · 헹거 스티커 TYPE |
 | CONTENT | `content` | TAG 정보 CONTENT | SWATCH F6 · 헹거 스티커 CONTENT |
 | REMARK | `remark` (줄 바꿈 허용) | TAG 정보 REMARK | SWATCH C8 (한 · 영 설명) |
-| CARE | `care[]` (설정 순서) | 부가 정보 WASH | SWATCH O10 (빈 줄 하나로 띄움) · 헹거 스티커 CARE |
+| CARE | `care[]` (설정 순서) | 부가 정보 WASH | SWATCH O10 (빈 줄 하나로 띄움) · 헹거 스티커 CARE · **FDS 4. CARE 위 칸**(2026-12-13 합침 — `docs/test-report.md` §9) |
 | FUNCTION | `functions[]` (설정 순서) | 부가 정보 FUNCTION | SWATCH O16 (빈 줄 둘로 띄움 — EZ-TEX 그대로) |
 | QR | `qr` (EZ-TEX 주소) | — (원단 정보에 없음) | SWATCH · 헹거 스티커 QR |
 

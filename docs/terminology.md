@@ -467,6 +467,7 @@
 | **ORDER INFORMATION** | FDS 2. — MOQ · MCQ(원가 엔진 값 = 견적서와 같음) · SMALL LOT(서차지 한 줄) · LEAD TIME | `fds.order` |
 | **주의사항 (CAUTIONS)** | FDS 5. — [⚙ FDS 설정] 목록에서 체크 · 섬유 · 시험 결과로 **'추천'** | `fds.cautions`, `settings/general.fdsSettings` |
 | **재투입 반영** | 재투입으로 다시 시험한 컬러의 예전 불합격 값을 FDS 결과에서 뺌 (아이템별 결과 표는 그대로) | `retestSkipsOf` |
+| **아이템 CARE · FDS에만 더 적는 줄** | FDS 4. CARE — 위 칸은 아이템 'TAG · 부가 정보' CARE(헹거 스티커 · SWATCH TAG 와 같은 값 · FDS 에서 잠금 · '다름' [맞추기]), 아래는 FDS 에만 적는 자세한 세탁 설명 (2026-12-13 CARE 합침) | `fds.care` · `fds.careExtra`, `fdsCareLines` |
 | **바이어 전달 기록 · 보낸 뒤 바뀜** | FDS를 바이어에게 보낸 날 · 바이어 · 메모 + 그때 내용(다시 인쇄 가능). 그 뒤 FDS를 고치면 '보낸 뒤 바뀜' | `fds.sends[].snapshot`, `fdsChangedSince` |
 | **투입 양식** | 의뢰서 창 맨 위 — KOTITI 기본 양식 · 등록된 바이어 양식(코오롱스포츠) · 기타 바이어 양식 (2026-11-30) | `request.form`, `utils/buyerForms` |
 | **바이어 양식** | 바이어가 준 시험 의뢰서 양식 — 등록된 것은 **양식 그대로 엑셀로 받기**, 안 된 것은 '기타 바이어 양식'(기록만). 새 양식은 Claude와 하나씩 넣음 | `request.buyerForm`, `BuyerFormSections` |

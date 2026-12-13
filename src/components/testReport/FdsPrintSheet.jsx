@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { todayLocalISO } from '../../utils/helpers';
-import { FDS_GENERAL_FIELDS, FDS_ORDER_FIELDS, normalizeFdsDoc } from '../../utils/fdsModel';
+import { FDS_GENERAL_FIELDS, FDS_ORDER_FIELDS, normalizeFdsDoc, fdsCareLines } from '../../utils/fdsModel';
 
 // ============================================================
 // FDS 인쇄 — 그루빅 DATASHEET 'PRODUCT INFORMATION' 모양 (공유 드라이브 FDS/PW1012 DATASHEET 등 — B3, 2026-11-29)
@@ -54,7 +54,7 @@ export const FdsPrintSheet = ({ doc: raw }) => {
   const hasRemark = tech.some(r => has(r.remark));
   const hasOrder = FDS_ORDER_FIELDS.some(f => has(doc.order?.[f.key]));
   const cautions = (doc.cautions || []).filter(has);
-  const care = (doc.care || []).filter(has);
+  const care = fdsCareLines(doc).filter(has); // 아이템 CARE 먼저 · FDS 에만 더 적는 줄 (2026-12-13 CARE 합침)
   let no = 0;
 
   return createPortal(

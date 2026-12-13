@@ -3,6 +3,7 @@ import {
 } from './testReportModel';
 import { calculateGYd, num, todayLocalISO } from './helpers';
 import { fabricLotQty, findLinkedSheet } from '../components/fabric/fabricRowModel';
+import { normalizeCare } from './hangerSticker';
 
 // ============================================================
 // FDS (그루빅 DATASHEET — 'PRODUCT INFORMATION') — 바이어에게 주는 원단 자료
@@ -11,7 +12,9 @@ import { fabricLotQty, findLinkedSheet } from '../components/fabric/fabricRowMod
 //   1. GENERAL SPECIFICATIONS (ARTICLE SPEC) — 설계서 · 원단에서 따라옴 (원본과 다르면 '다름' + [맞추기])
 //   2. ORDER INFORMATION — MOQ · MCQ (견적서와 같은 원가 엔진 값) · 서차지 한 줄 · LEAD TIME
 //   3. TECHNICAL DATA — 성적서 결과 (가장 낮은 등급 · 재투입으로 다시 합격한 컬러의 예전 불합격 값은 뺌 · 성적서마다 빼기)
-//   4. CARE · 5. CAUTIONS (주의사항 — [⚙ FDS 설정] 목록에서 고름, 섬유 · 시험 결과로 추천)
+//   4. CARE — 위 칸 = 아이템 'TAG · 부가 정보' CARE (헹거 스티커 · SWATCH TAG 와 같은 값 · 'TAG 목록 설정' 목록 하나 — 대표님 "합쳐 줘" 2026-12-13)
+//      FDS 에서는 잠금 (설계서 TAG 칸에서 고침 · 다르면 '다름' + [맞추기]) + 아래 'FDS 에만 더 적는 줄'(careExtra — 바이어용 자세한 세탁 설명)
+//   5. CAUTIONS (주의사항 — [⚙ FDS 설정] 목록에서 고름, 섬유 · 시험 결과로 추천)
 //   + 바이어 전달 기록 — 보낸 때 FDS 내용을 그대로 묶어 둠 (나중에 고쳐도 그때 것을 다시 인쇄 · '보낸 뒤 바뀜')
 //  바이어에게 가는 종이라 원가 · 판매가 · 편직처 · 염색소 이름은 칸이 없음 (게이지만 고르면 넣음)
 //  Firestore fabricDataSheets — Article 마다 하나 (id fds_<ARTICLE>)
@@ -22,8 +25,10 @@ const s = (v) => str(v).trim();
 const squash = (v) => str(v).replace(/\s+/g, '');
 const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const clone = (v) => JSON.parse(JSON.stringify(v ?? null));
+const cleanLines = (xs) => (Array.isArray(xs) ? xs : []).map(x => s(x)).filter(Boolean);
 
-export const DEFAULT_FDS_CARE = ['MACHINE WASH COLD', 'DO NOT BLEACH', 'IRON ON LOW TEMPERATURE', 'DRY FLAT'];
+//  (예전 새 FDS 기본 CARE 4줄 'MACHINE WASH COLD · DO NOT BLEACH · IRON ON LOW TEMPERATURE · DRY FLAT'은 없앰 — 2026-12-13 CARE 합침.
+//   CARE 는 아이템 TAG CARE, 자세한 설명은 'FDS 에만 더 적는 줄' — 마지막 FDS 의 그 줄로 시작)
 export const FDS_COLOR_GROUPS = ['MEDIUM COLORS', 'LIGHT COLORS', 'DARK COLORS', 'ALL COLORS'];
 export const FDS_NOTE = 'The following data is for general reference only.\nExact specifications to be confirmed at time of order.';
 /** 서차지 한 줄 — 견적서 약관 'UPCHARGE APPLIES FOR ORDERS BELOW MCQ/MOQ'와 같은 뜻 */
@@ -86,6 +91,8 @@ export const fdsSourceOf = ({ fabric = null, sheet = null, calc = null, yarnLibr
   const wpi = s(fin.walesPerInch);
   const q = calc ? fabricLotQty(calc) : null;
   const yarns = Array.isArray(sheet?.yarns) && sheet.yarns.some(y => s(y?.yarnId) || s(y?.tempName)) ? sheet.yarns : fabric?.yarns;
+  //  CARE = 아이템 TAG · 부가 정보 (설계서 → 없으면 원단 — 저장할 때 서로 옮기는 같은 값)
+  const sheetCare = normalizeCare(sheet?.tagInfo?.care);
   return {
     fiberContent: compositionOf({ yarns }, yarnLibrary),
     description: s(pick(sheet?.fabricName, fabric?.itemName)),
@@ -97,6 +104,7 @@ export const fdsSourceOf = ({ fabric = null, sheet = null, calc = null, yarnLibr
     gauge: s(knit.gauge) ? `${s(knit.gauge).replace(/G$/i, '')}G${s(knit.machineInch) ? ` × ${s(knit.machineInch).replace(/"$/, '')}"` : ''}` : '',
     moq: q?.moqYd ? `${num(q.moqYd)} YD PER ARTICLE` : '',
     mcq: q?.mcqYd ? `${num(q.mcqYd)} YD PER COLOR` : '',
+    care: sheetCare.length ? sheetCare : normalizeCare(fabric?.tagInfo?.care),
   };
 };
 
@@ -241,8 +249,8 @@ export const recommendedCautions = (settings, hits) => resolveFdsSettings(settin
 // ============================================================
 // 문서
 // ============================================================
-/** 새 FDS (Article · 원본 값 · 성적서 · 앞서 저장한 FDS 의 케어 문구 · FDS 설정) */
-export const makeFdsDoc = ({ articleNo, fabric = null, source = null, records = [], lastCare = null, settings = null }) => {
+/** 새 FDS (Article · 원본 값 · 성적서 · 앞서 저장한 FDS 의 'FDS 에만 더 적는 CARE 줄' · FDS 설정) */
+export const makeFdsDoc = ({ articleNo, fabric = null, source = null, records = [], lastCareExtra = null, settings = null }) => {
   const src = source || fdsSourceOf({ fabric });
   const st = resolveFdsSettings(settings);
   const doc = {
@@ -259,7 +267,8 @@ export const makeFdsDoc = ({ articleNo, fabric = null, source = null, records = 
     rows: [],
     testedBy: '',
     excludeRecordIds: [],
-    care: (lastCare && lastCare.length ? lastCare : DEFAULT_FDS_CARE).map(String),
+    care: [...(src.care || [])],
+    careExtra: cleanLines(lastCareExtra),
     cautions: [],
     note: FDS_NOTE,
     sends: [],
@@ -292,7 +301,13 @@ export const normalizeFdsDoc = (raw, source = null) => {
   delete d.general.minQty;
   d.generalRemarks = { ...(d.generalRemarks || {}) };
   d.rows = Array.isArray(d.rows) ? d.rows : [];
-  d.care = Array.isArray(d.care) ? d.care : [];
+  //  CARE (2026-12-13 합침) — careExtra 가 없는 예전 FDS: 적혀 있던 줄은 'FDS 에만 더 적는 줄'로, 위 칸은 아이템 CARE
+  if (!Array.isArray(d.careExtra)) {
+    d.careExtra = cleanLines(d.care);
+    d.care = [...(source?.care || [])];
+  } else {
+    d.care = normalizeCare(d.care);
+  }
   d.cautions = Array.isArray(d.cautions) ? d.cautions : [];
   d.excludeRecordIds = Array.isArray(d.excludeRecordIds) ? d.excludeRecordIds : [];
   d.sends = Array.isArray(d.sends) ? d.sends : [];
@@ -302,14 +317,22 @@ export const normalizeFdsDoc = (raw, source = null) => {
   return d;
 };
 
-/** 원본과 다른 칸 [{ key, label, section, value, src }] — 원본이 비었거나, 고르는 칸(게이지)이 비었으면 안 셈 */
+const careText = (list) => normalizeCare(list).join(' · ');
+/**
+ * 원본과 다른 칸 [{ key, label, section, value, src }] — 원본이 비었거나, 고르는 칸(게이지)이 비었으면 안 셈
+ *  CARE(위 칸)는 FDS 에서 못 고치는 칸이라 원본이 비어도 다르면 셈 (아이템 CARE 를 다 뺐으면 [맞추기]로 비움)
+ */
 export const fdsDiffs = (doc, source) => {
   if (!doc || !source) return [];
-  return ALL_FIELDS.filter(f => f.src).map(f => {
+  const out = ALL_FIELDS.filter(f => f.src).map(f => {
     const value = s(doc[f.section]?.[f.key]);
     const src = s(source[f.key]);
     return { key: f.key, label: f.label, section: f.section, value, src };
   }).filter(x => x.src && x.value !== x.src && !(ALL_FIELDS.find(f => f.key === x.key)?.optional && !x.value));
+  const careValue = careText(doc.care);
+  const careSrc = careText(source.care);
+  if (careValue !== careSrc) out.push({ key: 'care', label: 'CARE', section: 'care', value: careValue, src: careSrc });
+  return out;
 };
 /** 다른 칸을 원본 값으로 (keys 를 주면 그 칸만) */
 export const applyFdsSource = (doc, source, keys = null) => {
@@ -318,8 +341,11 @@ export const applyFdsSource = (doc, source, keys = null) => {
     const v = s(source?.[f.key]);
     if (v) next[f.section][f.key] = v;
   });
+  if (!keys || keys.includes('care')) next.care = normalizeCare(source?.care);
   return next;
 };
+/** 인쇄 CARE 줄 — 아이템 CARE 먼저, 그 아래 FDS 에만 더 적는 줄 */
+export const fdsCareLines = (doc) => [...normalizeCare(doc?.care), ...cleanLines(doc?.careExtra)];
 
 /**
  * 저장된 결과 줄이 지금 성적서 결과와 다른지 — 새 성적서를 받았거나 성적서를 넣고 뺐을 때 '[성적서 결과로 다시 채우기]' 안내
@@ -336,7 +362,6 @@ export const fdsStaleInfo = (doc, records) => {
 };
 
 // ── 내용 비교 · 전달 기록 ──
-const cleanLines = (xs) => (Array.isArray(xs) ? xs : []).map(x => s(x)).filter(Boolean);
 /** FDS 내용만 (인쇄에 나오는 것) — 저장할 모양 · 비교 · 전달 기록에 묶어 두는 모양 */
 export const fdsContentOf = (doc) => ({
   articleNo: articleKey(doc?.articleNo),
@@ -347,7 +372,8 @@ export const fdsContentOf = (doc) => ({
   rows: (doc?.rows || []).map(r => ({ key: str(r.key), method: str(r.method).trim(), detail: s(r.detail), result: s(r.result), remark: s(r.remark) }))
     .filter(r => r.method || r.result),
   testedBy: s(doc?.testedBy),
-  care: cleanLines(doc?.care),
+  care: normalizeCare(doc?.care),
+  careExtra: cleanLines(doc?.careExtra),
   cautions: cleanLines(doc?.cautions),
   note: str(doc?.note).trim(),
 });
@@ -382,6 +408,8 @@ export const fdsEditorStateFor = ({ articleNo, fdsDocs = [], records = [], fabri
   const recs = fdsRecordsOf(records, art);
   const saved = (fdsDocs || []).find(d => d.id === fdsIdOf(art));
   if (saved) return { doc: normalizeFdsDoc(saved, source), isNew: false, records: recs, source, fabric: fab, sheet: sh };
-  const lastCare = [...(fdsDocs || [])].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0]?.care || null;
-  return { doc: makeFdsDoc({ articleNo: art, fabric: fab, source, records: recs, lastCare, settings }), isNew: true, records: recs, source, fabric: fab, sheet: sh };
+  //  'FDS 에만 더 적는 CARE 줄'은 마지막에 고친 FDS 것으로 시작 (예전 FDS 면 적혀 있던 CARE 줄)
+  const last = [...(fdsDocs || [])].sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))[0];
+  const lastCareExtra = last ? normalizeFdsDoc(last).careExtra : null;
+  return { doc: makeFdsDoc({ articleNo: art, fabric: fab, source, records: recs, lastCareExtra, settings }), isNew: true, records: recs, source, fabric: fab, sheet: sh };
 };
