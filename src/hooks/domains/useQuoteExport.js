@@ -4,6 +4,7 @@ import {
   calcQuotePrice, getShownTiers, getShownCustomItems, calcCustomQuotePrice,
   quotePriceBasis, buildQuoteTerms, validateQuoteForExport, isRunningRow, formatColorSplit,
   quoteUnit, toUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
+  isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
 } from '../../utils/quoteModel';
 
 // GRUBIG ERP - 바이어 견적서 내보내기 (PDF 인쇄 · 엑셀)
@@ -11,6 +12,7 @@ import {
 //  · kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — 바이어에게 따로 보냄
 //  · PDF는 인쇄할 견적을 따로 담아(pdfQuote) PDFRenderer가 그림 — 편집 중인 견적(quoteInput)은 건드리지 않음
 //  · M 견적서 (2026-11-16, quote.priceUnit 'M'): PDF와 같이 단가·g/M·MCQ·수량·구간을 M로, 파일 이름에 '_M'
+//  · 소량 견적 방식 (2026-12-13, quote.priceModel 'moq'): PDF와 같이 MOQ 칸 · BASE 단가 칸, [서차지 표 넣기]면 표 아래에 서차지 표·예시 줄
 
 // 파일 이름 앞부분 — 'Quotation' / 'Quotation_Special', M 견적서는 끝에 '_M' (PDF·엑셀 같이)
 const quoteFilePrefix = (quote, isSpecial) =>
@@ -98,9 +100,11 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
 
     let rows;
     let cols;
+    let surchargeBlock = [];   // 소량 견적 방식 서차지 표 (기준 견적서 · [서차지 표 넣기] — 표와 약관 사이)
     if (!isSpecial) {
       // 기준 견적서: 고른 구간만 (PDF와 같은 판매가·같은 조건 문구)
       const tiers = getShownTiers(targetQuote);
+      const isMoq = isMoqQuote(targetQuote);
       rows = (targetQuote.items || []).map((item, idx) => {
         const row = {
           'No': idx + 1,
@@ -110,12 +114,28 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
           'Full(inch)': item.widthFull ?? '',
           'GSM': item.gsm ?? '',
           [`g/${unit}`]: toUnitWeight(item.gYd, targetQuote),
+          ...(isMoq ? { [`MOQ(${unit}/article)`]: item.moqYd ? toUnitBreak(item.moqYd, targetQuote) : '' } : {}),
           [`MCQ(${unit}/color)`]: toUnitMcq(item.mcqYd, targetQuote),
         };
         tiers.forEach(t => { row[`${tierUnitLabel(t, targetQuote).replace(/ (YD|M)$/, '$1')} (${cur})`] = cell(calcQuotePrice(item, t.key, targetQuote, cur)); });
         return row;
       });
-      cols = [{ wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, { wch: 13 }, ...tiers.map(() => ({ wch: 14 }))];
+      cols = [{ wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, ...(isMoq ? [{ wch: 14 }] : []), { wch: 13 }, ...tiers.map(() => ({ wch: isMoq ? 20 : 14 }))];
+      if (isMoq && targetQuote.showSurchargeTable === true) {
+        // 품목마다 MOQ 서차지(원단 총수량) · MCQ 서차지(컬러당) — 숫자 칸 (0 = '–', 그 품목에 없는 구간은 빈칸)
+        const sc = quoteSurchargeColumns(targetQuote);
+        const val = (v) => (v === null ? '' : v > 0 ? v : '–');
+        surchargeBlock = [
+          [],
+          [`SMALL LOT SURCHARGES (${cur} PER ${unit === 'M' ? 'METER' : 'YARD'}, ADDED TO BASE PRICE)`],
+          ['', 'Article', ...sc.moq.map(c => `MOQ ${surchargeRangeLabel(c)} ${unit}`), ...sc.mcq.map(c => `MCQ ${surchargeRangeLabel(c)} ${unit}/color`)],
+          ...(targetQuote.items || []).map((item, idx) => {
+            const sur = itemSurcharges(item, targetQuote);
+            return [idx + 1, item.article || '', ...sc.moq.map(c => val(itemSurchargeAt(sur, 'moq', c))), ...sc.mcq.map(c => val(itemSurchargeAt(sur, 'mcq', c)))];
+          }),
+          ...(surchargeExampleLine(targetQuote) ? [[surchargeExampleLine(targetQuote)]] : []),
+        ];
+      }
     } else {
       // 별도 견적서: '견적서' 체크한 줄만 (수량·컬러·조건·단가)
       //  러닝 생지 줄이 있으면 'Qty per Color(YD)' 열(250/182/242)을 Colors 옆에 더함 — 없으면 예전 모양 그대로 (2026-10-07)
@@ -150,6 +170,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     ];
     const ws = window.XLSX.utils.aoa_to_sheet(meta);
     window.XLSX.utils.sheet_add_json(ws, rows, { origin: 'A5' });
+    if (surchargeBlock.length) window.XLSX.utils.sheet_add_aoa(ws, surchargeBlock, { origin: -1 }); // 서차지 표 (소량 견적 방식)
     window.XLSX.utils.sheet_add_aoa(ws, [[], ...notes.map(n => [n])], { origin: -1 }); // 표 아래 조건 (PDF 약관과 같은 문구)
     ws['!cols'] = cols;
 

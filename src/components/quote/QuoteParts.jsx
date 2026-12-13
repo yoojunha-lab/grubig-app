@@ -65,6 +65,24 @@ export const MeterUnitBadge = ({ className = 'bg-teal-50 text-teal-700 border-te
   </span>
 );
 
+// 소량 견적 방식 견적 표시 (2026-12-13 — MOQ·MCQ 서차지) · 도매상 견적 표시 — 견적 목록
+export const MoqQuoteBadge = () => (
+  <span
+    title="소량 견적 방식 — 단가는 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지, 시험성적서는 컬러당 따로"
+    className="inline-block align-middle whitespace-nowrap text-[9px] font-extrabold leading-none border rounded px-1 py-0.5 bg-teal-50 text-teal-700 border-teal-200"
+  >
+    MOQ
+  </span>
+);
+export const WholesaleBadge = () => (
+  <span
+    title="도매상 견적 — YD당 정액 없이 이익율만"
+    className="inline-block align-middle whitespace-nowrap text-[9px] font-extrabold leading-none border rounded px-1 py-0.5 bg-orange-50 text-orange-700 border-orange-200"
+  >
+    도매
+  </span>
+);
+
 // 칸 머리줄의 PDF·엑셀 버튼 — unit 'M'이면 버튼에 'M' 표시 (M 견적서로 나감)
 export const ExportButtons = ({ onPdf, onExcel, label, unit = 'YD' }) => {
   const isM = unit === 'M';
@@ -89,11 +107,14 @@ export const ToggleButton = ({ on, onClick, children }) => (
   </button>
 );
 
-export const ExcludeToggles = ({ label, visual, chem, onChange, note }) => (
+//  chemLocked: 시험성적서를 늘 단가에서 빼는 견적 (소량 견적 방식 — 2026-12-13) → 버튼 대신 그 글자 (컬러당 따로 받음)
+export const ExcludeToggles = ({ label, visual, chem, onChange, note, chemLocked = '' }) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
     <span className="font-extrabold text-slate-600">{label}</span>
     <ToggleButton on={visual} onClick={() => onChange('excludeVisual', !visual)}>외관검사 제외</ToggleButton>
-    <ToggleButton on={chem} onClick={() => onChange('excludeChem', !chem)}>시험성적서(이화학) 제외</ToggleButton>
+    {chemLocked
+      ? <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded-md px-2 py-1">{chemLocked}</span>
+      : <ToggleButton on={chem} onClick={() => onChange('excludeChem', !chem)}>시험성적서(이화학) 제외</ToggleButton>}
     <span className="text-[10px] text-slate-400">{note}</span>
   </div>
 );

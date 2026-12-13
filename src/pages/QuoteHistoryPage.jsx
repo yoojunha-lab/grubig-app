@@ -5,8 +5,9 @@ import {
   calcQuotePrice, normalizeQuote, getShownTiers, getShownCustomItems, calcCustomQuotePrice,
   normalizeRunning, formatColorSplit, isMeterQuote,
   quoteUnit, formatUnitPrice, toUnitMcq, tierUnitLabel, rowUnitQty,
+  isMoqQuote, isWholesaleQuote, toUnitBreak,
 } from '../utils/quoteModel';
-import { RunningGreigeBadge, MeterUnitBadge } from '../components/quote/QuoteParts';
+import { RunningGreigeBadge, MeterUnitBadge, MoqQuoteBadge, WholesaleBadge } from '../components/quote/QuoteParts';
 
 export const QuoteHistoryPage = ({
   quoteBuyerFilter,
@@ -102,6 +103,9 @@ export const QuoteHistoryPage = ({
                       <span className={`text-[9px] px-1 py-0.5 rounded font-bold uppercase border ${quote.marketType === 'domestic' ? 'border-blue-200 text-blue-600' : 'border-emerald-200 text-emerald-600'}`}>{quote.marketType === 'domestic' ? 'DOM' : 'EXP'} ({quote.currency})</span>
                       {/* M 견적서 (2026-11-16) — PDF·Excel도 M로 나감 */}
                       {isMeterQuote(quote) && <MeterUnitBadge />}
+                      {/* 소량 견적 방식 · 도매상 (2026-12-13) */}
+                      {isMoqQuote(quote) && <MoqQuoteBadge />}
+                      {isWholesaleQuote(quote) && <WholesaleBadge />}
                     </div>
                     {quote.exchangeRate ? <div className="text-[9px] text-slate-400 font-mono mt-0.5">환율 ￦{num(quote.exchangeRate)}/$</div> : null}
                   </td>
@@ -151,6 +155,7 @@ export const QuoteHistoryPage = ({
                                   <tr>
                                     <th className="py-2 px-3 font-bold">Article</th>
                                     <th className="py-2 px-3">Spec</th>
+                                    {isMoqQuote(quote) && <th className="py-2 px-3 text-right">MOQ</th>}
                                     <th className="py-2 px-3 text-right">MCQ</th>
                                     {/* M 견적서(2026-11-16)는 보낸 그대로 — 구간 이름·단가·MCQ를 M로 */}
                                     {getShownTiers(quote).map(t => (
@@ -160,7 +165,7 @@ export const QuoteHistoryPage = ({
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                   {(quote.items || []).length === 0 && (
-                                    <tr><td colSpan={3 + getShownTiers(quote).length} className="py-3 px-3 text-center text-slate-400">기준 견적 품목 없음</td></tr>
+                                    <tr><td colSpan={(isMoqQuote(quote) ? 4 : 3) + getShownTiers(quote).length} className="py-3 px-3 text-center text-slate-400">기준 견적 품목 없음</td></tr>
                                   )}
                                   {(quote.items || []).map((item, idx) => {
                                     // 실제 나간 단가로 표시: calcQuotePrice = 기준원가 + 매출이익율(%) + YD당 정액.
@@ -171,6 +176,7 @@ export const QuoteHistoryPage = ({
                                       <tr key={idx} className="hover:bg-slate-50">
                                         <td className="py-2 px-3 font-bold text-slate-800 uppercase whitespace-nowrap">{item.article}</td>
                                         <td className="py-2 px-3 text-slate-600 truncate max-w-[150px]" title={item.itemName}>{item.itemName}</td>
+                                        {isMoqQuote(quote) && <td className="py-2 px-3 text-right text-teal-700 font-bold whitespace-nowrap">{item.moqYd ? `${num(toUnitBreak(item.moqYd, quote))} ${quoteUnit(quote)}` : '—'}</td>}
                                         <td className="py-2 px-3 text-right text-orange-600 font-bold whitespace-nowrap">{num(toUnitMcq(item.mcqYd, quote))} {quoteUnit(quote)}</td>
                                         {getShownTiers(quote).map(t => (
                                           <td key={t.key} className={`py-2 px-3 text-right font-mono whitespace-nowrap ${t.main ? 'text-blue-700 font-bold' : 'text-slate-500'}`}>{formatUnitPrice(calcQuotePrice(item, t.key, quote, cur), quote, cur)}</td>

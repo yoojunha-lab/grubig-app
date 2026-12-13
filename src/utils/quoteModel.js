@@ -18,10 +18,21 @@
 //   [현재 원가로 다시 계산]·시장 구분 전환·복제(다시 계산) 때 700YD로 바꿈 (1-A. getQuoteTiers · upgradeQuoteTiers)
 // ■ 견적서 단위 YD / M (대표님 요청 2026-11-16 — M로 견적을 원하는 바이어): 원가·화면은 늘 YD, 바이어 견적서(PDF·엑셀)만
 //   M로 환산해서 내보냄 (quote.priceUnit 'M' — 견적마다 저장, 없으면 YD). 구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산 — 6절)
+// ■ 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E): quote.priceModel
+//   · 'tiers' 구간 방식 (값이 없는 예전 견적 · 내수): 300~5,000YD 6구간 단가
+//   · 'moq'   소량 견적 방식 (새 수출 견적): 단가 = 기본(원단 MOQ ~ 1,999YD — 1,000YD 원가) · 2,000 · 3,000 · 5,000YD,
+//     소량은 구간 단가 대신 MOQ·MCQ 서차지 (품목에 원단 MOQ·MCQ와 서차지 원가 smallLot 저장 — utils/surchargeModel.js).
+//     시험성적서는 단가에서 빼고 '컬러당 금액' 한 줄. 서차지 표는 [서차지 표 넣기]를 켤 때만 바이어 견적서에 (7절)
+//   · 거래 구분 quote.salesChannel: 'brand' 브랜드 직거래(기본 — YD당 정액 더함) / 'wholesale' 도매상(정액 없음) — 두 방식 모두
 
 import { smartRound, roundUsd, applyGrossMargin, num, usd, getQuoteValidUntil } from './helpers';
 import { normalizeColorQtys } from './costModel';
-import { QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS } from '../constants/quote';
+import { smallLotBrackets } from './surchargeModel';
+import {
+  QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
+  MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
+  SALES_CHANNEL_WHOLESALE,
+} from '../constants/quote';
 
 const isBlank = (v) => v === undefined || v === null || v === '';
 const clampRate = (n) => Math.min(99, Math.max(0, Number(n) || 0));
@@ -29,14 +40,21 @@ const safeRate = (rate) => (Number(rate) > 0 ? Number(rate) : 1450);
 const hasOwn = (obj, key) => !!obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
 
 /**
- * 지금 구간 + 예전 구간 (수량 순 — 300·500·700·800·1,000·3,000·5,000YD)
+ * 지금 구간 + 소량 견적 방식 구간 + 예전 구간 (수량 순 — 300·500·700·800·1,000·2,000·3,000·5,000YD)
  *  예전 견적을 읽을 때도 구간 이름·기본값을 찾고, 저장된 예상가(개발 의뢰 snapshot)를 저장 때 구간 그대로 보여 줄 때 씀
  */
-export const ALL_QUOTE_TIERS = [...QUOTE_TIERS, ...RETIRED_QUOTE_TIERS].sort((a, b) => a.qty - b.qty);
+export const ALL_QUOTE_TIERS = [...QUOTE_TIERS, ...MOQ_EXTRA_TIERS, ...RETIRED_QUOTE_TIERS].sort((a, b) => a.qty - b.qty);
 /** 지금 구간 + 예전 구간 키 — 품목에 남아 있는 구간 값을 빠짐없이 다룰 때 (원가 조각·통화 환산) */
 export const ALL_QUOTE_TIER_KEYS = ALL_QUOTE_TIERS.map(t => t.key);
 
 export const findQuoteTier = (key) => ALL_QUOTE_TIERS.find(t => t.key === key);
+
+/** 견적 방식 — 'moq' 소량 견적 방식 / 'tiers' 구간 방식 (값이 없는 예전 견적) */
+export const quotePriceModel = (quote) => (quote?.priceModel === PRICE_MODEL_MOQ ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS);
+/** 소량 견적 방식(MOQ·MCQ 서차지) 견적인지 */
+export const isMoqQuote = (quote) => quotePriceModel(quote) === PRICE_MODEL_MOQ;
+/** 도매상 견적인지 (YD당 정액 없음 — 값이 없으면 브랜드 직거래) */
+export const isWholesaleQuote = (quote) => quote?.salesChannel === SALES_CHANNEL_WHOLESALE;
 
 // ----------------------------------------------------------------------
 // 1. 기본값 · 정규화
@@ -157,15 +175,16 @@ const quoteHasTier = (quote, key) =>
   || hasOwn(quote?.bulkMarginRate, key)
   || hasOwn(quote?.marginAdd, key);
 
-/** 이 견적이 아직 쓰는 예전 구간 (예: 800YD로 만든 견적이면 [800YD]) — 바꿀 구간(700YD) 값이 이미 있으면 안 씀 */
-export const getRetiredTiersInUse = (quote) =>
-  RETIRED_QUOTE_TIERS.filter(r => quoteHasTier(quote, r.key) && !quoteHasTier(quote, r.replacedBy));
+/** 이 견적이 아직 쓰는 예전 구간 (예: 800YD로 만든 견적이면 [800YD]) — 바꿀 구간(700YD) 값이 이미 있으면 안 씀. 소량 견적 방식은 없음 */
+export const getRetiredTiersInUse = (quote) => (isMoqQuote(quote) ? [] :
+  RETIRED_QUOTE_TIERS.filter(r => quoteHasTier(quote, r.key) && !quoteHasTier(quote, r.replacedBy)));
 
 /** 예전 구간(800YD)으로 만든 견적인지 */
 export const usesRetiredTiers = (quote) => getRetiredTiersInUse(quote).length > 0;
 
-/** 이 견적의 구간 (수량 순) — 지금 구간, 예전 견적은 그 자리에 예전 구간 (700YD 자리에 800YD) */
+/** 이 견적의 구간 (수량 순) — 지금 구간, 예전 견적은 그 자리에 예전 구간 (700YD 자리에 800YD). 소량 견적 방식은 기본·2,000·3,000·5,000YD */
 export const getQuoteTiers = (quote) => {
+  if (isMoqQuote(quote)) return MOQ_QUOTE_TIERS;
   const retired = getRetiredTiersInUse(quote);
   if (retired.length === 0) return QUOTE_TIERS;
   return QUOTE_TIERS.map(t => retired.find(r => r.replacedBy === t.key) || t);
@@ -227,8 +246,36 @@ export const getShownTiers = (quote) => {
   const saved = Array.isArray(quote?.shownTiers) && quote.shownTiers.length ? quote.shownTiers : LEGACY_TIER_KEYS;
   const tiers = getQuoteTiers(quote);
   const shown = tiers.filter(t => saved.includes(t.key));
-  // 안전장치: 표시 구간이 하나도 안 남으면(구간이 바뀐 뒤 남은 옛 키뿐) 예전 3구간 — 견적서에 단가 칸이 없어지지 않게
-  return shown.length ? shown : tiers.filter(t => LEGACY_TIER_KEYS.includes(t.key));
+  // 안전장치: 표시 구간이 하나도 안 남으면(구간이 바뀐 뒤 남은 옛 키뿐) 예전 3구간 (소량 견적 방식은 단가 구간 넷 다) — 견적서에 단가 칸이 없어지지 않게
+  if (shown.length) return shown;
+  return isMoqQuote(quote) ? tiers : tiers.filter(t => LEGACY_TIER_KEYS.includes(t.key));
+};
+
+/**
+ * 견적 방식 바꾸기 — 구간 방식 ↔ 소량 견적 방식 (시장 구분 전환 · [견적 방식] · 복제(다시 계산) 때, 다시 계산하기 전에)
+ *  · 견적서 표시: 그 방식의 기본 (구간 방식 500·700·1,000·3,000YD / 소량 견적 방식 넷 다)
+ *  · 구간 이익율·YD당 정액·품목별 이익율: 새 방식 구간에 값이 없으면 기본값 (있던 값은 그대로 — 되돌리면 다시 씀)
+ *  · 품목 기준원가는 부르는 쪽이 새 방식으로 다시 계산 (소량 견적 방식은 시험성적서를 빼고 원단 MOQ·MCQ를 같이 저장)
+ */
+export const withPriceModel = (quote, model) => {
+  const priceModel = model === PRICE_MODEL_MOQ ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS;
+  // 같은 방식이면 그대로 (값이 없는 예전 견적은 방식 이름만 적어 둠 — 견적서 표시·이익율은 건드리지 않음)
+  if (quotePriceModel(quote) === priceModel) return quote?.priceModel === priceModel ? quote : { ...quote, priceModel };
+  const next = { ...quote, priceModel };
+  const keys = getQuoteTierKeys(next);
+  const addBasis = getMarginAddCurrency(quote);
+  const fill = (obj, def) => ({
+    ...(obj && typeof obj === 'object' ? obj : {}),
+    ...Object.fromEntries(keys.filter(k => isBlank(obj && typeof obj === 'object' ? obj[k] : undefined)).map(k => [k, def(k)])),
+  });
+  const bulk = fill(quote?.bulkMarginRate, defaultTierRate);
+  return {
+    ...next,
+    bulkMarginRate: bulk,
+    marginAdd: fill(quote?.marginAdd, (k) => defaultTierAdd(k, addBasis, quote?.exchangeRate)),
+    shownTiers: priceModel === PRICE_MODEL_MOQ ? [...DEFAULT_MOQ_SHOWN_TIERS] : [...DEFAULT_SHOWN_TIERS],
+    items: (quote?.items || []).map(it => ({ ...it, marginRate: fill(it.marginRate, (k) => bulk[k]) })),
+  };
 };
 
 /**
@@ -330,8 +377,8 @@ export const getTierAddRaw = (quote, tier) => {
   return LEGACY_TIER_KEYS.includes(tier) ? 0 : defaultTierAdd(tier, getMarginAddCurrency(quote), quote?.exchangeRate);
 };
 
-/** 견적 통화로 바꾼 구간 YD당 정액 (판매가 계산용) */
-export const getTierAdd = (quote, tier) => toQuoteCurrencyAdd(getTierAddRaw(quote, tier), quote);
+/** 견적 통화로 바꾼 구간 YD당 정액 (판매가 계산용) — 도매상 견적은 0 (2026-12-13) */
+export const getTierAdd = (quote, tier) => (isWholesaleQuote(quote) ? 0 : toQuoteCurrencyAdd(getTierAddRaw(quote, tier), quote));
 
 /**
  * 기준 견적 판매가 (화면·PDF·엑셀·견적 목록 공통). 기준원가가 없으면 null ('—' 표시).
@@ -379,8 +426,8 @@ export const getCustomRowRate = (row, quote) =>
 export const getCustomRowAddRaw = (row, _quote) =>
   (isBlank(row?.marginAdd) ? 0 : Math.max(0, Number(row.marginAdd) || 0));
 
-/** 견적 통화로 바꾼 별도 견적 줄 YD당 정액 (판매가 계산용) */
-export const getCustomRowAdd = (row, quote) => toQuoteCurrencyAdd(getCustomRowAddRaw(row, quote), quote);
+/** 견적 통화로 바꾼 별도 견적 줄 YD당 정액 (판매가 계산용) — 도매상 견적은 0 (2026-12-13) */
+export const getCustomRowAdd = (row, quote) => (isWholesaleQuote(quote) ? 0 : toQuoteCurrencyAdd(getCustomRowAddRaw(row, quote), quote));
 
 /** 별도 견적 판매가 (YD당). 기준원가가 없으면(수량·컬러 미입력) null */
 export const calcCustomQuotePrice = (row, quote, currency) => {
@@ -488,6 +535,15 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
   if (missing.length) {
     errors.push(`단가가 없는 칸이 있어요 (예전에 넣은 품목): ${listOf(missing, 6)}\n→ [현재 원가로 다시 계산]을 누르거나, 그 구간의 '견적서 표시'를 끄세요.\n   (원단이 삭제된 품목은 다시 계산해도 채워지지 않아요 — 그 품목을 빼거나 구간 표시를 끄세요)`);
   }
+  // 소량 견적 방식: 원단 MOQ·MCQ(서차지 원가)가 없는 품목 (원단이 삭제된 품목 등) — 서차지 표를 넣을 때는 막고, 아니면 확인만
+  if (isMoqQuote(quote)) {
+    const noLot = items.filter(it => !it.smallLot);
+    if (noLot.length && quote.showSurchargeTable === true) {
+      errors.push(`원단 MOQ·MCQ(서차지)가 없는 품목이 있어요: ${listOf(noLot.map(it => it.article))}\n→ [현재 원가로 다시 계산]을 누르거나, 서차지 표를 끄세요.`);
+    } else if (noLot.length) {
+      warnings.push(`원단 MOQ·MCQ가 없는 품목 ${noLot.length}개 (견적서 MOQ·MCQ 칸이 비어요): ${listOf(noLot.map(it => it.article))}`);
+    }
+  }
   const warned = items.filter(it => (it.costWarnings || []).length > 0);
   if (warned.length) warnings.push(`'원가 확인 필요' 품목 ${warned.length}개: ${listOf(warned.map(it => it.article))}`);
   return { errors, warnings };
@@ -524,6 +580,13 @@ const TERMS_TEXT = {
     specialUneven: (unit) => `IF AN UNEVEN SPLIT LEAVES ANY COLOR BELOW MCQ (${unit} PER COLOR), THE PRICE MAY BE ADJUSTED`,
     specialStated: 'WHERE QUANTITY PER COLOR IS STATED, THE PRICE IS BASED ON THAT SPLIT AND MAY BE ADJUSTED IF IT CHANGES',
     specialOther: 'OTHER QUANTITIES OR COLORS: PLEASE ASK FOR A NEW QUOTATION',
+    // 소량 견적 방식 (2026-12-13)
+    moqPerUnit: (unit) => `PRICES ARE PER ${unit === 'M' ? 'METER' : 'YARD'}, BASED ON ORDER QUANTITY PER PO (SAME ARTICLE, SAME DELIVERY ONLY)`,
+    moqBase: (unit) => `BASE PRICE: FROM MOQ (TOTAL PER ARTICLE) UP TO 1,999 ${unit}, WITH MCQ PER COLOR`,
+    moqTable: (unit) => `SMALL LOT: SURCHARGES PER ${unit} IN THE SURCHARGE TABLE ARE ADDED TO THE BASE PRICE. SURCHARGES ARE CUMULATIVE (MOQ + MCQ)`,
+    moqMin: (total, color, unit) => `MINIMUM ORDER: ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR`,
+    moqAsk: (total, color, unit) => `SMALL LOT SURCHARGES AVAILABLE UPON REQUEST (FROM ${total} ${unit} PER ARTICLE / ${color} ${unit} PER COLOR)`,
+    testFee: (fee) => `TEST REPORT (IF REQUIRED): ${fee} PER COLOR, CHARGED SEPARATELY`,
   },
   ko: {
     tolerance: '중량·폭 ±5% 오차 허용',
@@ -540,6 +603,13 @@ const TERMS_TEXT = {
     specialUneven: (unit) => `컬러별 수량이 고르지 않아 어느 컬러가 MCQ(컬러당 ${unit})보다 적으면 단가가 조정될 수 있습니다`,
     specialStated: '컬러별 수량이 적힌 줄은 그 수량 기준의 단가이며, 수량이 바뀌면 단가가 조정될 수 있습니다',
     specialOther: '다른 수량·컬러는 새로 견적을 요청해 주세요',
+    // 소량 견적 방식 (2026-12-13)
+    moqPerUnit: (unit) => `단가는 ${unit}당 가격이며, 오더(PO)별 수량 기준입니다 (같은 원단 · 같은 납기만 합산)`,
+    moqBase: (unit) => `기본 단가: 원단 MOQ(원단 총수량) ~ 1,999${unit}, 컬러별 MCQ 이상`,
+    moqTable: (unit) => `소량 오더: 서차지 표의 ${unit}당 서차지를 기본 단가에 더합니다 (MOQ 서차지 + MCQ 서차지 합산)`,
+    moqMin: (total, color, unit) => `최소 오더: 원단당 ${total}${unit} / 컬러당 ${color}${unit}`,
+    moqAsk: (total, color, unit) => `소량 오더(원단당 ${total}${unit} · 컬러당 ${color}${unit}부터)는 서차지로 견적 가능합니다`,
+    testFee: (fee) => `시험성적서(필요 시): 컬러당 ${fee} 별도`,
   },
 };
 
@@ -589,6 +659,24 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     if (ex.excludeChem) lines.push(T.chem);
     if (isKrw) lines.push(T.vat);
     lines.push(T.specialOther);
+    return lines;
+  }
+  if (isMoqQuote(quote)) {
+    // 소량 견적 방식 (2026-12-13): 기본 단가 범위 · 서차지(표를 넣을 때만 표 · 아니면 '요청 시') · 시험성적서 컬러당 금액
+    const min = quoteSmallLotMin(quote);
+    lines.push(T.moqPerUnit(unit));
+    lines.push(T.moqBase(unit));
+    if (quote?.showSurchargeTable === true) {
+      lines.push(T.moqTable(unit));
+      lines.push(T.moqMin(num(min.total), num(min.color), unit));
+    } else {
+      lines.push(T.moqAsk(num(min.total), num(min.color), unit));
+    }
+    const fee = quoteTestFeePerColor(quote);
+    if (fee !== null) lines.push(T.testFee(fee.text));
+    if (quote?.excludeVisual === true) lines.push(T.visual);
+    if (isKrw) lines.push(T.vat);
+    lines.push(T.bulk);
     return lines;
   }
   const tiers = getShownTiers(quote);
@@ -685,10 +773,20 @@ export const rowUnitQty = (row, quote) => {
   return toUnitQty(row?.qty, quote);
 };
 
-/** MCQ(컬러당 최소 수량, YD) → 견적서 단위 (M는 10M 단위 올림 — 500YD → 460M). 비어 있으면 300YD (견적서 표시와 같은 기본값) */
+/**
+ * MCQ(컬러당 최소 수량, YD) → 견적서 단위 (M는 10M 단위 올림 — 500YD → 460M). 비어 있으면 300YD (견적서 표시와 같은 기본값)
+ *  소량 견적 방식은 서차지 경계와 같게 1M 단위 올림 (400YD → 366M — toUnitBreak)
+ */
 export const toUnitMcq = (mcqYd, quote) => {
   const yd = Number(mcqYd) || 300;
+  if (isMoqQuote(quote)) return toUnitBreak(yd, quote);
   return isMeterQuote(quote) ? Math.ceil(cleanFloat((yd * M_PER_YD) / 10)) * 10 : yd;
+};
+
+/** 수량 경계(원단 MOQ·MCQ·서차지 구간 · 최소 오더, YD) → 견적서 단위 (M는 1M 단위 올림 — 300YD → 275M). 소량 견적 방식 */
+export const toUnitBreak = (yd, quote) => {
+  const v = Number(yd) || 0;
+  return isMeterQuote(quote) ? Math.ceil(cleanFloat(v * M_PER_YD)) : v;
 };
 
 /** 중량 g/YD → 견적서 단위 (M는 g/M = g/YD × 1.0936, 반올림 정수) */
@@ -714,5 +812,100 @@ export const splitToUnit = (colorQtys, quote) => {
   return result;
 };
 
-/** 구간 이름 — 견적서 단위로 ('300 YD' / M 견적서는 같은 숫자에 '300 M') */
-export const tierUnitLabel = (tier, quote) => (isMeterQuote(quote) ? tier.label.replace(/ YD$/, ' M') : tier.label);
+/**
+ * 구간 이름 — 견적서 단위로 ('300 YD' / M 견적서는 같은 숫자에 '300 M')
+ *  소량 견적 방식의 기본 단가(1,000YD 원가)는 'BASE (MOQ–1,999 YD)' — 원단 MOQ부터 2,000 전까지 이 단가
+ */
+export const tierUnitLabel = (tier, quote) => {
+  const unit = quoteUnit(quote);
+  if (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY) return `BASE (MOQ–1,999 ${unit})`;
+  return unit === 'M' ? tier.label.replace(/ YD$/, ' M') : tier.label;
+};
+
+// ----------------------------------------------------------------------
+// 7. 소량 견적 방식 — 원단 MOQ·MCQ · 서차지 표 · 시험성적서 컬러당 금액 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E)
+//  · 품목마다 넣을 때의 원단 MOQ·MCQ와 경계별 서차지 원가(item.smallLot — surchargeModel.smallLotOf 결과, 견적 통화)를 저장
+//  · 견적서 서차지 = 구간 맨 아래 수량 서차지 원가 ÷ (1 − 그 품목 기본 단가 이익율) → 올림 ($0.05 · ₩50). YD당 정액은 안 붙음
+//  · M 견적서: 경계는 1M 단위 올림 (300YD → 275M), 서차지는 YD 원가 × 1.0936 뒤 올림
+//  · 시험성적서: 단가에서 빼고 컬러당 금액 한 줄 — 원가 설정 이화학 컬러당 금액(원), 수출은 견적 환율로 $1 단위 올림
+// ----------------------------------------------------------------------
+
+/**
+ * 품목의 견적서 서차지 표 (견적서 단위) — 소량 견적 방식 품목이 아니면(원단 MOQ·MCQ 없음) null
+ * @returns {null|{ moqYd, mcqYd, moqUnit, mcqUnit, moq: [{ from, to, fromUnit, toUnit, cost, price }], mcq: [...] }}
+ */
+export const itemSurcharges = (item, quote) => {
+  const snap = item?.smallLot;
+  if (!snap) return null;
+  const rate = getItemTierRate(item, quote, MOQ_BASE_TIER_KEY);
+  const factor = isMeterQuote(quote) ? YD_PER_M : 1;
+  const br = smallLotBrackets(snap, { rate, factor });
+  const conv = (b) => ({ ...b, fromUnit: toUnitBreak(b.from, quote), toUnit: toUnitBreak(b.to + 1, quote) - 1 });
+  return {
+    moqYd: snap.moqYd, mcqYd: snap.mcqYd,
+    moqUnit: toUnitBreak(snap.moqYd, quote), mcqUnit: toUnitBreak(snap.mcqYd, quote),
+    moq: br.moq.map(conv), mcq: br.mcq.map(conv),
+  };
+};
+
+/** 서차지 구간 이름 — '300–499' (견적서 단위 숫자) */
+export const surchargeRangeLabel = (b) => `${num(b.fromUnit)}–${num(b.toUnit)}`;
+
+/**
+ * 견적의 서차지 표 칸 — 품목마다 경계가 다를 수 있어(원가 설정을 바꾼 뒤 넣은 품목) 모든 품목의 구간을 모음 (맨 아래 수량 순)
+ * @returns {{ moq: [{ from, to, fromUnit, toUnit }], mcq: [...] }}
+ */
+export const quoteSurchargeColumns = (quote) => {
+  const collect = (kind) => {
+    const map = new Map();
+    (quote?.items || []).forEach(it => (itemSurcharges(it, quote)?.[kind] || []).forEach(b => {
+      const k = `${b.from}-${b.to}`;
+      if (!map.has(k)) map.set(k, { from: b.from, to: b.to, fromUnit: b.fromUnit, toUnit: b.toUnit });
+    }));
+    return [...map.values()].sort((a, b) => a.from - b.from || a.to - b.to);
+  };
+  return { moq: collect('moq'), mcq: collect('mcq') };
+};
+
+/** 품목의 그 서차지 구간 금액 (없는 구간·서차지 정보 없는 품목은 null) */
+export const itemSurchargeAt = (surcharges, kind, col) =>
+  (surcharges?.[kind] || []).find(b => b.from === col.from && b.to === col.to)?.price ?? null;
+
+/** 견적의 최소 오더 (견적서 단위) — 품목에 저장된 소량 최소 (없으면 300YD / 150YD) */
+export const quoteSmallLotMin = (quote) => {
+  const snap = (quote?.items || []).find(it => it?.smallLot)?.smallLot;
+  return {
+    total: toUnitBreak(snap?.minTotalYd ?? 300, quote),
+    color: toUnitBreak(snap?.minColorYd ?? 150, quote),
+  };
+};
+
+/**
+ * 시험성적서 컬러당 금액 (소량 견적 방식 — 단가에서 빼고 견적서에 한 줄). 품목에 금액이 없으면 null
+ *  수출: 원 ÷ 견적 환율 → $1 단위 올림 ($143), 내수: 원 그대로
+ * @returns {null|{ krw: number, amount: number, currency: string, text: string }}
+ */
+export const quoteTestFeePerColor = (quote) => {
+  const krw = Math.max(0, ...(quote?.items || []).map(it => Number(it?.smallLot?.chemFeePerColorKrw) || 0));
+  if (!(krw > 0)) return null;
+  const isUsdQuote = quote?.currency === 'USD';
+  const amount = isUsdQuote ? Math.ceil(cleanFloat(krw / safeRate(quote?.exchangeRate))) : krw;
+  return { krw, amount, currency: isUsdQuote ? 'USD' : 'KRW', text: isUsdQuote ? `USD ${num(amount)}` : `KRW ${num(amount)}` };
+};
+
+/**
+ * 서차지 예시 줄 — '300 YD × 1 COLOR = BASE + MOQ (300–499) + MCQ (250–399)' (서차지 표 아래)
+ *  가장 작은 MOQ 구간 수량을 한 컬러로 받을 때 — 품목이 없으면 ''
+ */
+export const surchargeExampleLine = (quote) => {
+  const cols = quoteSurchargeColumns(quote);
+  const first = cols.moq[0];
+  if (!first) return '';
+  const unit = quoteUnit(quote);
+  const mcq = cols.mcq.find(c => first.from >= c.from && first.from <= c.to);
+  const ko = quoteTermsLang(quote) === 'ko';
+  const parts = [ko ? '기본 단가' : 'BASE', `MOQ (${surchargeRangeLabel(first)})`, ...(mcq ? [`MCQ (${surchargeRangeLabel(mcq)})`] : [])];
+  return ko
+    ? `예) ${num(first.fromUnit)}${unit} 한 컬러 = ${parts.join(' + ')}`
+    : `E.G. ${num(first.fromUnit)} ${unit} × 1 COLOR = ${parts.join(' + ')}`;
+};

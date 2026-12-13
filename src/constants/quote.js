@@ -38,6 +38,21 @@ export const MOQ_EXTRA_TIERS = [
 export const MOQ_QUOTE_TIERS = [...QUOTE_TIERS.filter(t => ['1k', '3k', '5k'].includes(t.key)), ...MOQ_EXTRA_TIERS]
   .sort((a, b) => a.qty - b.qty);
 export const MOQ_BASE_TIER_KEY = '1k';
+// 소량 견적 방식 새 견적서에서 바이어 견적서에 기본으로 보여줄 단가 구간 — 넷 다 (기본 · 2,000 · 3,000 · 5,000YD)
+export const DEFAULT_MOQ_SHOWN_TIERS = MOQ_QUOTE_TIERS.map(t => t.key);
+// 소량 견적 방식 구간 묶음 머리 (구간 설정 표) — 한 묶음
+export const MOQ_TIER_GROUPS = [
+  { key: 'mcq', label: '단가 구간', hint: '원단 MOQ 이상 · 컬러마다 MCQ 이상 — 그보다 적으면 서차지' },
+];
+
+// ■ 거래 구분 (대표님 결정 2026-12-13): 견적마다 고름 — 브랜드 직거래(기본)는 YD당 정액을 더하고, 도매상은 정액 없음
+//   (기준 견적 · 별도 견적 모두. 값이 없는 예전 견적은 브랜드 직거래 = 지금까지와 같음)
+export const SALES_CHANNEL_BRAND = 'brand';
+export const SALES_CHANNEL_WHOLESALE = 'wholesale';
+export const SALES_CHANNELS = [
+  { key: SALES_CHANNEL_BRAND, label: '브랜드 직거래', hint: 'YD당 정액을 더해요' },
+  { key: SALES_CHANNEL_WHOLESALE, label: '도매상', hint: 'YD당 정액 없이 (이익율만)' },
+];
 
 // ■ 지금은 쓰지 않는 예전 구간 (대표님 결정 2026-10-21 — 800YD → 700YD)
 //   · 예전 견적(800YD로 만든 견적)은 바이어에게 보낸 그대로 보존: 견적 목록·PDF·엑셀·수정 화면 모두 800YD 그대로

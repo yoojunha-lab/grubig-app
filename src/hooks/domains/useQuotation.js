@@ -1,6 +1,9 @@
 import { useState, useRef } from 'react';
 import { calculateMcqYd, num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '../../utils/helpers';
-import { QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE } from '../../constants/quote';
+import {
+  QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE,
+  PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND,
+} from '../../constants/quote';
 import {
   normalizeQuote, isNewMarginModel, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
   makeDefaultTierRates, makeDefaultTierAdds, toQuoteTierRate, defaultTierRate, computeBaseFromParts, partsFromCost,
@@ -8,7 +11,9 @@ import {
   normalizeRunning, customRowCostOpts, sumColorQtys, validateRunning, calcCustomQuotePrice,
   ALL_QUOTE_TIER_KEYS, getQuoteTiers, getQuoteTierKeys, upgradeQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
   quoteUnit, isMeterQuote, fromUnitQty, rowUnitQty,
+  quotePriceModel, isMoqQuote, withPriceModel,
 } from '../../utils/quoteModel';
+import { smallLotOf } from '../../utils/surchargeModel';
 
 // GRUBIG ERP - 견적서(Quotation) 도메인 로직 및 훅
 //
@@ -30,6 +35,11 @@ import {
 //  · [800YD → 700YD — 2026-10-21] 예전 800YD 견적은 보낸 그대로 보존 — 구간 설정 칸·버튼·원단 추가는 그 견적의 구간
 //    (getQuoteTiers / getQuoteTierKeys)으로. [현재 원가로 다시 계산]·시장 구분 전환·복제(다시 계산) 때만
 //    upgradeQuoteTiers로 700YD로 바꾼 뒤 다시 계산 (800YD의 이익율·정액·견적서 표시는 700YD로 옮김)
+//  · [소량 견적 방식 — 2026-12-13, docs/costing-model.md §5-E] quote.priceModel 'moq': 기준 견적 단가 = 기본(1,000YD 원가)·2,000·
+//    3,000·5,000YD (시험성적서 뺌 — excludeOf), 품목에 원단 MOQ·MCQ와 서차지 원가(item.smallLot) 저장. 새 수출 견적의 기본 —
+//    시장 구분을 수출로 바꾸면 소량 견적 방식, 내수로 바꾸면 구간 방식 (withPriceModel). 수출 견적은 [견적 방식]으로 바꿀 수 있음
+//    (handlePriceModelChange). [현재 원가로 다시 계산]은 방식 그대로, 복제(다시 계산)할 때 수출 구간 방식 견적은 소량 견적 방식으로
+//    · 거래 구분 quote.salesChannel 'brand'(기본)/'wholesale'(도매상 — YD당 정액 없음) · quote.showSurchargeTable (기본 끔)
 
 // 빈 견적서 초기 상태 (신규 작성 / "새 견적서" 초기화 공용 팩토리)
 // validityOption 기본값 '2weeks' = 작성일로부터 2주
@@ -44,6 +54,9 @@ const makeBlankQuote = () => ({
   excludeVisual: false, excludeChem: false,   // 기준 견적 전체: 외관검사·시험성적서(이화학) 제외
   customExcludeVisual: false, customExcludeChem: false, // 별도 견적 전체: 외관검사·시험성적서(이화학) 제외
   priceUnit: 'YD',                            // 바이어 견적서 단위 'YD' / 'M' (2026-11-16 — M는 PDF·엑셀만 M로 환산, quoteModel 6절)
+  priceModel: PRICE_MODEL_TIERS,              // 견적 방식 (2026-12-13) — 내수 = 구간 방식, 수출로 바꾸면 소량 견적 방식 'moq'
+  salesChannel: SALES_CHANNEL_BRAND,          // 거래 구분 — 브랜드 직거래(YD당 정액 더함) / 도매상(정액 없음)
+  showSurchargeTable: false,                  // 소량 견적 방식: 바이어 견적서에 MOQ·MCQ 서차지 표 넣기 (기본 끔 — 끄면 '요청 시' 한 줄)
   remarks: '', items: [], customItems: [], validityOption: '2weeks'
 });
 
@@ -61,6 +74,13 @@ const tierUpgradeAsk = (tierUpgrade) => `예전 구간을 지금 구간으로 �
 const tierUpgradeDone = (tierUpgrade) => (tierUpgrade ? ` 예전 구간을 바꿨어요: ${tierUpgrade}` : '');
 // 원단이 삭제된 기준 견적 품목은 다시 계산할 수 없어 새 구간(700YD) 단가가 없음 → 그 칸 '—' (itemsMissing: 그런 기준 견적 품목 수)
 const tierUpgradeMissing = (tierUpgrade, itemsMissing) => (tierUpgrade && itemsMissing > 0 ? '기준 견적 품목은 새 구간 단가가 없어 \'—\'' : '');
+
+// [소량 견적 방식 — 2026-12-13] 시장마다 기본 견적 방식 (수출 = 소량 견적 방식, 내수 = 구간 방식) · 바꿀 때 안내 말
+const modelForMarket = (marketType) => (marketType === 'export' ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS);
+const PRICE_MODEL_LABEL = { [PRICE_MODEL_MOQ]: '소량 견적 방식(MOQ·MCQ 서차지)', [PRICE_MODEL_TIERS]: '구간 방식(300~5,000YD 6구간)' };
+const priceModelAsk = (model) => (model === PRICE_MODEL_MOQ
+  ? '소량 견적 방식으로 바꿔요 — 단가는 기본(MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지, 시험성적서는 컬러당 따로'
+  : '구간 방식(300~5,000YD 6구간)으로 바꿔요');
 
 // [견적 환율 원칙 — 대표님 결정 2026-10-03]
 //  · 견적 품목의 기준원가는 넣을 때의 원가·견적 환율(exchangeRate)로 저장하고, 환율이 바뀌어도 자동으로 다시 계산하지 않음
@@ -89,7 +109,10 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // 이 견적의 환율 (품목을 넣을 때 기록. 아직 없으면 그 시장의 지금 환율)
   const quoteRateOf = (q) => Number(q?.exchangeRate) || currentRateFor(quoteMarket(q));
   const currencyOf = (marketType) => (marketType === 'export' ? 'USD' : 'KRW');
-  const excludeOf = (q) => ({ excludeVisual: q?.excludeVisual === true, excludeChem: q?.excludeChem === true });
+  // 기준 견적 외관검사·시험성적서 제외 — 소량 견적 방식은 시험성적서를 늘 단가에서 뺌 (견적서에 컬러당 금액 한 줄)
+  const excludeOf = (q) => ({ excludeVisual: q?.excludeVisual === true, excludeChem: isMoqQuote(q) || q?.excludeChem === true });
+  // 별도 견적 줄 계산 옵션 (견적 환율·시장·별도 견적 제외·견적 방식) — 줄 넣기·고치기·러닝 생지 창 공용
+  const customOptsOf = (q) => ({ rate: quoteRateOf(q), marketType: q.marketType, exclude: getCustomExclude(q), priceModel: quotePriceModel(q) });
 
   // MCQ 결정: 원단에 직접 입력값(fabric.mcqYd)이 있으면 우선, 없으면 자동 계산
   // 자동 계산 식: 100,000g ÷ (G/YD × (1 + 가공 LOSS%)), 100단위 올림 — 가공 LOSS는 품목 가공 유형별(원가 설정)
@@ -100,14 +123,20 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     return Math.max(300, calculateMcqYd(Number(calc?.effectiveGYd) || 0, Number(calc?.processLossPct) || 0));
   };
 
-  const fabricSpec = (fabric, calc) => ({
-    fabricId: fabric.id, article: fabric.article, itemName: fabric.itemName,
-    widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm,
-    gYd: calc?.theoreticalGYd ?? 0,
-    mcqYd: resolveMcqYd(fabric, calc),
-    // 표시용 출처 (예전 개발 의뢰 원가 견적 품목 'devRequest' — 견적서 화면의 '개발' 배지. 지금 원단에는 없음)
-    ...(fabric.sourceType ? { sourceType: fabric.sourceType } : {}),
-  });
+  //  [소량 견적 방식 — 2026-12-13] MCQ는 원가에서 정한 원단 MCQ(염색 최소 청구 기준), 원단 MOQ도 같이 — 원단에 직접 넣은 MCQ는 안 씀
+  //   (기준 견적·별도 견적 같은 값 — 한 견적 안에서 같은 원단 MCQ가 다르지 않게)
+  const fabricSpec = (fabric, calc, { marketType = 'domestic', priceModel = PRICE_MODEL_TIERS } = {}) => {
+    const lot = priceModel === PRICE_MODEL_MOQ ? smallLotOf(calc?.smallLot, marketType) : null;
+    return {
+      fabricId: fabric.id, article: fabric.article, itemName: fabric.itemName,
+      widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm,
+      gYd: calc?.theoreticalGYd ?? 0,
+      mcqYd: lot ? lot.mcqYd : resolveMcqYd(fabric, calc),
+      ...(lot ? { moqYd: lot.moqYd } : {}),
+      // 표시용 출처 (예전 개발 의뢰 원가 견적 품목 'devRequest' — 견적서 화면의 '개발' 배지. 지금 원단에는 없음)
+      ...(fabric.sourceType ? { sourceType: fabric.sourceType } : {}),
+    };
+  };
 
   // 기준 견적 품목 생성. base = 영업 기준원가(원가 표 같은 구간의 finalCostYd), 판가는 calcQuotePrice에서 마진 적용.
   // marginRate = 원단별 매출이익율(%) — 일괄값을 기본으로 받아 표에서 개별 수정 가능.
@@ -116,9 +145,12 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  calc: 같은 원단·같은 환율로 이미 계산해 둔 원가 표 결과(calculateCost)가 있으면 넘겨받아 그대로 씀
   //   (원가 표와 판매가 미리보기가 원가 엔진을 두 번 돌리지 않게 — 예전 개발 의뢰 원가 견적 창에서 씀)
   //  tiers: 그 견적의 구간 (기본: 지금 구간). 예전 800YD 견적에 원단을 더 넣으면 800YD도 같은 가정(2컬러)으로 수량 계산
-  const createQuoteItem = (fabric, { rate, marketType = 'domestic', marginRate, excludeVisual = false, excludeChem = false, calc: givenCalc = null, tiers = QUOTE_TIERS } = {}) => {
+  //  priceModel: 'moq' 소량 견적 방식이면 시험성적서를 빼고(단가에서 — 컬러당 따로), 원단 MOQ·MCQ와 서차지 원가(smallLot)를 같이 저장.
+  //   2,000YD는 원가 표에 없어 원가 엔진이 같이 낸 값(calc.smallLot.tiers)을 씀
+  const createQuoteItem = (fabric, { rate, marketType = 'domestic', marginRate, excludeVisual = false, excludeChem = false, calc: givenCalc = null, tiers = QUOTE_TIERS, priceModel = PRICE_MODEL_TIERS } = {}) => {
     const currency = currencyOf(marketType);
     const keys = tiers.map(t => t.key);
+    const moq = priceModel === PRICE_MODEL_MOQ;
     const safeMarginRate = toQuoteTierRate(marginRate, defaultTierRate, keys);
     const calc = givenCalc || calculateCost(fabric, rate);
     // calculateCost 반환값이 null/undefined일 때 방어 (삭제된 원단 등)
@@ -134,17 +166,19 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const basePrices = {};
     let riskPct = 0;
     tiers.forEach(t => {
-      // 원가 표 구간 결과를 그대로 씀 (원가 표에 없는 구간이면 같은 가정으로 수량 계산 — 예전 800YD 등)
-      const tc = calc[t.costKey]
+      // 원가 표 구간 결과를 그대로 씀 (원가 표에 없는 구간이면 소량 견적 계산 값 → 같은 가정으로 수량 계산 — 예전 800YD 등)
+      const tc = (t.costKey && calc[t.costKey]) || calc.smallLot?.tiers?.[t.key]
         || (calculateCostAtQty ? calculateCostAtQty(fabric, t.qty, rate, { colors: t.colors, assumeMcq: t.assumeMcq }) : null);
       const parts = partsFromCost(tc?.[marketType]);
       riskPct = Number(tc?.riskPct) || riskPct;
       costParts[t.key] = parts;
-      basePrices[`basePrice${t.key}`] = computeBaseFromParts(parts, tc?.riskPct, { excludeVisual, excludeChem }, currency);
+      basePrices[`basePrice${t.key}`] = computeBaseFromParts(parts, tc?.riskPct, { excludeVisual, excludeChem: moq || excludeChem }, currency);
     });
+    const smallLot = moq ? smallLotOf(calc.smallLot, marketType) : null;
     return {
-      ...fabricSpec(fabric, calc),
+      ...fabricSpec(fabric, calc, { marketType, priceModel }),
       ...basePrices,
+      ...(smallLot ? { smallLot } : {}),   // 원단 MOQ·MCQ · 경계별 서차지 원가 (견적 통화, 넣을 때 값 보존)
       costParts, riskPct,
       marginRate: safeMarginRate,   // 원단별 매출이익율(%) 구간별 객체 — 일괄값 기본, 표에서 구간마다 개별 수정 가능
       // '원가 확인 필요' 사유 (혼용률·미등록 원사·단가 0원 등) — 기준원가와 같이 이 시점 값으로 저장, 품목 표에 배지로 표시
@@ -158,17 +192,18 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  exclude: 별도 견적 전체의 외관검사·시험성적서 제외 (줄마다 하던 예전 값은 버림)
   //  [러닝 생지 견적] row.running이 있으면 원사·편직은 생지 짠 수량으로 짠 원가, 염색은 컬러별 실제 수량.
   //   수량 = 컬러별 합계, 컬러 = 칸 수로 맞춰 둠 (견적서·견적 목록·출력 전 확인이 일반 줄과 같이 읽음)
-  const createCustomItem = (fabric, row, { rate, marketType = 'domestic', exclude = {} }) => {
+  //  priceModel: 소량 견적 방식 견적이면 MCQ는 원단 MCQ (기준 견적과 같은 값 — fabricSpec)
+  const createCustomItem = (fabric, row, { rate, marketType = 'domestic', exclude = {}, priceModel = PRICE_MODEL_TIERS }) => {
     const currency = currencyOf(marketType);
     const running = normalizeRunning(row.running);
     const qty = running ? sumColorQtys(running.colorQtys) : Math.round(Number(row.qty) || 0);
     const colors = running ? running.colorQtys.length : Math.round(Number(row.colors) || 0);
     const calc = calculateCost(fabric, rate);
-    const { excludeVisual: _oldVisual, excludeChem: _oldChem, running: _oldRunning, ...rest } = row;
+    const { excludeVisual: _oldVisual, excludeChem: _oldChem, running: _oldRunning, moqYd: _oldMoq, ...rest } = row;
     const base = {
       ...rest,
       id: row.id || newRowId(),
-      ...fabricSpec(fabric, calc),
+      ...fabricSpec(fabric, calc, { marketType, priceModel }),
       qty: running ? qty : row.qty, colors: running ? colors : row.colors,
       ...(running ? { running } : {}),                                // 러닝 생지 줄만 (일반 줄에는 이 칸이 없음)
       marginRate: isBlank(row.marginRate) ? null : row.marginRate,   // 비우면 수량 구간의 견적 일괄값
@@ -196,11 +231,13 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // 기준 견적 품목을 지금 원가로 다시 만들기 (원단이 삭제된 품목은 그대로 두고 개수만 셈)
   //  toUsd: 통화가 바뀔 때(true = 원→$, false = $→원) 삭제된 원단 품목의 기준원가를 환율로만 환산 (null = 통화 그대로)
   //  convRate: 그 원↔$ 환산에 쓰는 환율 (없으면 rate) — 시장 구분 전환 때 '수출 쪽' 환율 (handleQuoteSettingChange)
-  const rebuildItems = (items, rate, marketType, toUsd = null, exclude = {}, convRate = rate) => {
+  //  priceModel: 그 견적의 방식 (소량 견적 방식이면 기본·2,000·3,000·5,000YD + 원단 MOQ·MCQ)
+  const rebuildItems = (items, rate, marketType, toUsd = null, exclude = {}, convRate = rate, priceModel = PRICE_MODEL_TIERS) => {
     let missing = 0;
+    const tiers = getQuoteTiers({ priceModel });
     const next = (items || []).map(item => {
       const fabric = findFabric(item.fabricId);
-      if (fabric) return createQuoteItem(fabric, { rate, marketType, marginRate: item.marginRate, ...exclude });
+      if (fabric) return createQuoteItem(fabric, { rate, marketType, marginRate: item.marginRate, ...exclude, tiers, priceModel });
       missing++;
       if (toUsd === null) return item;
       // 원단이 삭제된 품목: 통화만 바꿈. 원가 조각이 있으면 환산한 조각으로 기준원가를 다시 만듦
@@ -224,12 +261,12 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   // 별도 견적 줄을 지금 원가로 다시 계산 (줄의 수량·컬러·이익율·정액·표시는 그대로)
   //  toUsd: 통화가 바뀔 때 원단이 삭제된 줄의 기준원가 환산 / addToUsd: 줄에 직접 넣은 정액을 환산할 때만 (예전 $ 정액 → 원화)
   //  convRate: 그 원↔$ 환산에 쓰는 환율 (없으면 rate) — rebuildItems와 같음
-  const rebuildCustomItems = (rows, rate, marketType, toUsd = null, exclude = {}, addToUsd = null, convRate = rate) => {
+  const rebuildCustomItems = (rows, rate, marketType, toUsd = null, exclude = {}, addToUsd = null, convRate = rate, priceModel = PRICE_MODEL_TIERS) => {
     let missing = 0;
     const next = (rows || []).map(row => {
       const marginAdd = (addToUsd !== null && !isBlank(row.marginAdd)) ? convertAmount(row.marginAdd, addToUsd, convRate) : row.marginAdd;
       const fabric = findFabric(row.fabricId);
-      if (fabric) return createCustomItem(fabric, { ...row, marginAdd }, { rate, marketType, exclude });
+      if (fabric) return createCustomItem(fabric, { ...row, marginAdd }, { rate, marketType, exclude, priceModel });
       missing++;
       if (toUsd === null) return row;
       const patch = { marginAdd };
@@ -272,19 +309,23 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const convRate = toUsd ? rate : oldRate;
     const tierUpgrade = describeTierUpgrade(quoteInput);
     const rateChanges = describeCustomRateChanges(quoteInput);   // 구간이 바뀌어 이익율이 달라지는 별도 견적 줄 (이익율 빈칸)
+    // [2026-12-13] 수출 = 소량 견적 방식, 내수 = 구간 방식 (시장마다 기본 방식으로 바꿈)
+    const nextModel = modelForMarket(value);
+    const modelChange = quotePriceModel(quoteInput) !== nextModel;
     if ((hasItems || hasAdd) && !window.confirm(
       `시장 구분을 ${toUsd ? '수출($)' : '내수(₩)'}로 바꿉니다.\n\n` +
       (hasItems ? `· 기준 견적·별도 견적 단가를 현재 원가로 다시 계산해요\n   적용 환율: ₩${num(oldRate)} → ₩${num(rate)} (지금 ${rateLabel(value)})\n` : '') +
+      (modelChange && items.length > 0 ? `· 기준 견적을 ${priceModelAsk(nextModel)}\n` : '') +
       (tierUpgrade ? `· ${tierUpgradeAsk(tierUpgrade)}\n` : '') +
       (rateChanges ? `· ${rateChanges}\n` : '') +
       (hasAdd ? `· 예전 수출 견적의 YD당 정액($)을 이 견적의 환율 ₩${num(convRate)}로 원화로 바꿔요\n` : '') +
       `\n계속할까요?`
     )) return;
-    const src = upgradeQuoteTiers(quoteInput);
-    const rebuilt = rebuildItems(src.items, rate, value, toUsd, excludeOf(src), convRate);
-    const rebuiltRows = rebuildCustomItems(rows, rate, value, toUsd, getCustomExclude(src), convertAdd ? false : null, convRate);
+    const src = withPriceModel(upgradeQuoteTiers(quoteInput), nextModel);
+    const rebuilt = rebuildItems(src.items, rate, value, toUsd, excludeOf(src), convRate, nextModel);
+    const rebuiltRows = rebuildCustomItems(rows, rate, value, toUsd, getCustomExclude(src), convertAdd ? false : null, convRate, nextModel);
     setQuoteInput(prev => {
-      const up = upgradeQuoteTiers(prev);
+      const up = withPriceModel(upgradeQuoteTiers(prev), nextModel);
       return {
         ...up,
         marketType: value,
@@ -300,7 +341,51 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const missing = rebuilt.missing + rebuiltRows.missing;
     const noNewTier = tierUpgradeMissing(tierUpgrade, rebuilt.missing);
     if (missing > 0) showToast(`${missingLabel([...(src.items || []), ...rows])}는 원가를 다시 계산하지 못해 환율로만 환산했어요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(tierUpgrade)}`, 'error');
-    else if (tierUpgrade) showToast(`시장 구분을 바꿨어요.${tierUpgradeDone(tierUpgrade)}`, 'success');
+    else if (tierUpgrade || modelChange) showToast(`시장 구분을 바꿨어요.${modelChange ? ` 견적 방식: ${PRICE_MODEL_LABEL[nextModel]}` : ''}${tierUpgradeDone(tierUpgrade)}`, 'success');
+  };
+
+  // [견적 방식] (2026-12-13) — 수출 견적만: 소량 견적 방식(MOQ·MCQ 서차지) ↔ 구간 방식(6구간)
+  //  기준 견적 단가가 달라지므로(구간·시험성적서·원단 MOQ·MCQ) 기준·별도 견적을 지금 원가로 다시 계산 — 견적 환율은 그대로
+  //  이익율·정액은 그대로 두고 새 구간(2,000YD 등)만 기본값, 견적서 표시는 그 방식 기본
+  const handlePriceModelChange = (model) => {
+    const target = model === PRICE_MODEL_MOQ ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS;
+    if (quotePriceModel(quoteInput) === target) return;
+    if (target === PRICE_MODEL_MOQ && quoteMarket(quoteInput) !== 'export') {
+      showToast('소량 견적 방식은 지금 수출 견적만 써요. (내수는 구간 방식)', 'error');
+      return;
+    }
+    const items = quoteInput.items || [];
+    const rows = quoteInput.customItems || [];
+    if (items.length > 0 && !isNewMarginModel(quoteInput)) {
+      showToast('아주 옛날 방식(추가 마크업) 견적이라 견적 방식을 바꿀 수 없어요. 새 견적으로 작성해 주세요.', 'error');
+      return;
+    }
+    const rate = quoteRateOf(quoteInput);
+    const hasRows = items.length + rows.length > 0;
+    const tierUpgrade = describeTierUpgrade(quoteInput);
+    if (hasRows && !window.confirm(
+      `견적 방식을 ${PRICE_MODEL_LABEL[target]}으로 바꿉니다.\n\n` +
+      `· 기준 견적 ${items.length}개 · 별도 견적 ${rows.length}줄 단가를 지금 원가(원가 설정·원사 단가)로 다시 계산해요 — 견적 환율 ₩${num(rate)} 그대로\n` +
+      `· 견적서 표시 구간은 그 방식 기본으로 바뀌어요 (이익율·정액은 그대로, 새 구간은 기본값)\n` +
+      (tierUpgrade ? `· ${tierUpgradeAsk(tierUpgrade)}\n` : '') +
+      `\n계속할까요?`
+    )) return;
+    const src = withPriceModel(upgradeQuoteTiers(quoteInput), target);
+    const rebuilt = rebuildItems(src.items, rate, src.marketType, null, excludeOf(src), rate, target);
+    const rebuiltRows = rebuildCustomItems(rows, rate, src.marketType, null, getCustomExclude(src), null, rate, target);
+    setQuoteInput(prev => ({
+      ...withPriceModel(upgradeQuoteTiers(prev), target),
+      ...(hasRows ? { exchangeRate: prev.exchangeRate || rate } : {}),
+      items: rebuilt.items,
+      customItems: rebuiltRows.rows,
+    }));
+    const missing = rebuilt.missing + rebuiltRows.missing;
+    showToast(
+      missing > 0
+        ? `견적 방식을 바꿨어요: ${PRICE_MODEL_LABEL[target]}. (${missingLabel([...(src.items || []), ...rows])}는 원가를 다시 계산하지 못해 그대로 — 빈 구간은 '—')`
+        : `견적 방식을 바꿨어요: ${PRICE_MODEL_LABEL[target]}${hasRows ? ' — 단가를 다시 계산했어요.' : ''}`,
+      missing > 0 ? 'error' : 'success'
+    );
   };
 
   // [현재 원가로 다시 계산] — 견적 단가는 저장 당시 값 그대로가 원칙이라, 누를 때만 지금 원가·지금 환율로 다시 계산.
@@ -328,8 +413,9 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       `매출이익율과 YD당 정액은 그대로 둡니다.${rateChanges ? `\n단, ${rateChanges}` : ''}\n\n계속할까요?`
     )) return;
     const src = upgradeQuoteTiers(quoteInput);
-    const rebuilt = rebuildItems(src.items, rate, src.marketType, null, excludeOf(src));
-    const rebuiltRows = rebuildCustomItems(rows, rate, src.marketType, null, getCustomExclude(src));
+    const model = quotePriceModel(src);   // 견적 방식은 그대로 (2026-12-13 — 예전 구간 방식 수출 견적도 구간 방식 그대로)
+    const rebuilt = rebuildItems(src.items, rate, src.marketType, null, excludeOf(src), rate, model);
+    const rebuiltRows = rebuildCustomItems(rows, rate, src.marketType, null, getCustomExclude(src), null, rate, model);
     setQuoteInput(prev => ({ ...upgradeQuoteTiers(prev), exchangeRate: rate, items: rebuilt.items, customItems: rebuiltRows.rows }));
     const missing = rebuilt.missing + rebuiltRows.missing;
     const noNewTier = tierUpgradeMissing(tierUpgrade, rebuilt.missing);
@@ -423,6 +509,8 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
   //  원가 조각이 없는 예전 품목이 하나라도 있으면 바꾸지 않음 — 단가는 그대로인데 견적서에만 'NOT INCLUDED'가
   //  찍히는 일 방지. [현재 원가로 다시 계산]을 먼저 하면 모든 품목에 원가 조각이 생김
   const handleQuoteExcludeChange = (field, checked) => {
+    // 소량 견적 방식은 시험성적서를 늘 단가에서 빼고 컬러당 따로 받음 — 바꿀 수 없음
+    if (field === 'excludeChem' && isMoqQuote(quoteInput)) return;
     const noParts = (quoteInput.items || []).filter(it => !it.costParts).length;
     if (noParts > 0) {
       showToast(`예전에 넣은 품목 ${noParts}개는 원가 조각이 없어 제외를 적용할 수 없어요. [현재 원가로 다시 계산]을 먼저 눌러 주세요.`, 'error');
@@ -467,7 +555,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     //  처음 넣는 품목이면 그 시장의 지금 환율 (내수 환율 / 수출 환율)
     const rate = quoteRateOf(quoteInput);
     // 구간은 그 견적의 구간 (예전 800YD 견적이면 800YD도 계산 — 견적 안 품목 구간을 같게)
-    const newItem = createQuoteItem(fabric, { rate, marketType: quoteInput.marketType, marginRate: quoteInput.bulkMarginRate, ...excludeOf(quoteInput), tiers: getQuoteTiers(quoteInput) });
+    const newItem = createQuoteItem(fabric, { rate, marketType: quoteInput.marketType, marginRate: quoteInput.bulkMarginRate, ...excludeOf(quoteInput), tiers: getQuoteTiers(quoteInput), priceModel: quotePriceModel(quoteInput) });
     setQuoteInput(prev => ({ ...prev, exchangeRate: prev.exchangeRate || rate, items: [...(prev.items || []), newItem] }));
     setSelectedFabricIdForQuote('');
     const warns = newItem.costWarnings || [];
@@ -510,7 +598,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       }
 
       const fabric = findByArticle(art);
-      if (fabric) { newItems.push(createQuoteItem(fabric, { rate, marketType: quoteInput.marketType, marginRate: quoteInput.bulkMarginRate, ...excludeOf(quoteInput), tiers })); }
+      if (fabric) { newItems.push(createQuoteItem(fabric, { rate, marketType: quoteInput.marketType, marginRate: quoteInput.bulkMarginRate, ...excludeOf(quoteInput), tiers, priceModel: quotePriceModel(quoteInput) })); }
       else { notFound.push(art); }
     });
 
@@ -560,10 +648,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     if (fresh.length === 0) return { rows: [], duplicates };
     const rate = quoteRateOf(quoteInput);
     const startQty = isMeterQuote(quoteInput) ? fromUnitQty(DEFAULT_CUSTOM_QTY, quoteInput) : DEFAULT_CUSTOM_QTY;
-    const rows = fresh.map(f => createCustomItem(
-      f, { qty: startQty, colors: DEFAULT_CUSTOM_COLORS },
-      { rate, marketType: quoteInput.marketType, exclude: getCustomExclude(quoteInput) }
-    ));
+    const rows = fresh.map(f => createCustomItem(f, { qty: startQty, colors: DEFAULT_CUSTOM_COLORS }, customOptsOf(quoteInput)));
     setQuoteInput(prev => ({ ...prev, exchangeRate: prev.exchangeRate || rate, customItems: [...(prev.customItems || []), ...rows] }));
     return { rows, duplicates };
   };
@@ -638,7 +723,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     if ('qty' in patch || 'colors' in patch || 'running' in patch) {
       const fabric = findFabric(row.fabricId);
       if (!fabric) { showToast('원단이 삭제되어 수량·컬러를 바꿔 다시 계산할 수 없어요.', 'error'); return; }
-      updated = createCustomItem(fabric, next, { rate: quoteRateOf(quoteInput), marketType: quoteInput.marketType, exclude: getCustomExclude(quoteInput) });
+      updated = createCustomItem(fabric, next, customOptsOf(quoteInput));
     } else if ('marginRate' in patch) {
       updated = { ...next, marginRate: cleanRowMargin(patch.marginRate, 99) };
     } else if ('marginAdd' in patch) {
@@ -679,7 +764,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const row = createCustomItem(
       fabric,
       { ...(existing || {}), running: draft.running, marginRate: cleanRowMargin(draft.marginRate, 99), marginAdd: cleanRowMargin(draft.marginAdd, Infinity) },
-      { rate, marketType, exclude }
+      { rate, marketType, exclude, priceModel: quotePriceModel(quoteInput) }
     );
     const out = { row, price: null, calc: null, freshBase: null, lotBase: null, extras: [], currency, marketType, exclude };
     const running = normalizeRunning(row.running);
@@ -719,7 +804,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     const built = createCustomItem(
       fabric,
       { ...(target || {}), running: draft.running, marginRate: cleanRowMargin(draft.marginRate, 99), marginAdd: cleanRowMargin(draft.marginAdd, Infinity) },
-      { rate, marketType: quoteInput.marketType, exclude: getCustomExclude(quoteInput) }
+      customOptsOf({ ...quoteInput, exchangeRate: rate })
     );
     setQuoteInput(prev => {
       const list = prev.customItems || [];
@@ -833,15 +918,19 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
       const market = quoteMarket(duplicatedQuote);
       const rate = currentRateFor(market);
       const oldRate = Number(duplicatedQuote.exchangeRate) || null;
+      // [2026-12-13] 다시 계산하면 수출 구간 방식 견적은 소량 견적 방식으로 (내수는 그 견적 방식 그대로)
+      const model = market === 'export' ? PRICE_MODEL_MOQ : quotePriceModel(duplicatedQuote);
+      const toMoq = model !== quotePriceModel(duplicatedQuote) && (duplicatedQuote.items || []).length > 0;
       if (window.confirm(
         `복제한 견적의 단가를 지금 원가로 다시 계산할까요?\n\n` +
         `[확인] 지금 원가·지금 ${rateLabel(market)}(₩${num(rate)})로 다시 계산 (권장)` +
+        `${toMoq ? `\n   — 기준 견적을 ${priceModelAsk(model)}` : ''}` +
         `${tierUpgrade ? `\n   — 예전 구간도 지금 구간으로: ${tierUpgrade}` : ''}${rateChanges ? `\n   — ${rateChanges}` : ''}\n` +
-        `[취소] 원본 견적 당시 단가 그대로${oldRate ? ` (원본 환율 ₩${num(oldRate)})` : ''}${tierUpgrade ? ' — 예전 구간도 그대로' : ''}`
+        `[취소] 원본 견적 당시 단가 그대로${oldRate ? ` (원본 환율 ₩${num(oldRate)})` : ''}${tierUpgrade || toMoq ? ' — 구간도 그대로' : ''}`
       )) {
-        const src = upgradeQuoteTiers(duplicatedQuote);
-        const rebuilt = rebuildItems(src.items, rate, src.marketType, null, excludeOf(src));
-        const rebuiltRows = rebuildCustomItems(src.customItems, rate, src.marketType, null, getCustomExclude(src));
+        const src = withPriceModel(upgradeQuoteTiers(duplicatedQuote), model);
+        const rebuilt = rebuildItems(src.items, rate, src.marketType, null, excludeOf(src), rate, model);
+        const rebuiltRows = rebuildCustomItems(src.customItems, rate, src.marketType, null, getCustomExclude(src), null, rate, model);
         duplicatedQuote = { ...src, exchangeRate: rate, items: rebuilt.items, customItems: rebuiltRows.rows };
         recalculated = true;
         missing = rebuilt.missing + rebuiltRows.missing;
@@ -858,7 +947,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
 
   return {
     quoteInput, setQuoteInput,
-    handleQuoteSettingChange, handleRecalcQuote, createQuoteItem,
+    handleQuoteSettingChange, handleRecalcQuote, handlePriceModelChange, createQuoteItem,
     handleQuoteMarginChange, handleBulkMarginRateChange, handleQuoteItemMarginChange,
     handleToggleShownTier, handleResetTierDefaults, handleQuoteExcludeChange,
     handleAddFabricToQuote, handleGridPaste,

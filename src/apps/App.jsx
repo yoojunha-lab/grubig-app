@@ -538,7 +538,7 @@ const App = () => {
   } = useYarn(yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFromCloud, showToast, designSheets, costSettings, tempDesignSheets);
 
   const {
-    quoteInput, setQuoteInput, handleQuoteSettingChange, handleRecalcQuote, createQuoteItem,
+    quoteInput, setQuoteInput, handleQuoteSettingChange, handleRecalcQuote, handlePriceModelChange, createQuoteItem,
     handleQuoteMarginChange, handleBulkMarginRateChange, handleQuoteItemMarginChange,
     handleToggleShownTier, handleResetTierDefaults, handleQuoteExcludeChange,
     handleAddFabricToQuote, handleGridPaste,
@@ -1504,6 +1504,7 @@ const App = () => {
             handleNewQuote={handleNewQuote}
             handleQuoteSettingChange={handleQuoteSettingChange}
             handleRecalcQuote={handleRecalcQuote}
+            handlePriceModelChange={handlePriceModelChange}
             handleQuoteMarginChange={handleQuoteMarginChange}
             handleBulkMarginRateChange={handleBulkMarginRateChange}
             handleQuoteItemMarginChange={handleQuoteItemMarginChange}

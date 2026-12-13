@@ -5,13 +5,15 @@ import {
 } from 'lucide-react';
 import { PartnerSelectField } from '../components/common/PartnerSelectField';
 import { num, usd, roundUsd, QUOTE_VALIDITY_OPTIONS, rateForMarket, rateLabel } from '../utils/helpers';
-import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE } from '../constants/quote';
+import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS } from '../constants/quote';
 import {
   calcQuotePrice, formatQuotePrice, getBasePrice, getItemTierRate, getShownTiers, isNewMarginModel,
   calcCustomQuotePrice, getCustomRowRate, getCustomRowAddRaw, getMarginAddCurrency, toQuoteCurrencyAdd, quoteMarket,
   normalizeRunning, formatColorSplit, getQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
   quoteUnit, formatUnitPrice, calcUnitAmount, toUnitQty, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit,
+  isMoqQuote, isWholesaleQuote, itemSurcharges, quoteTestFeePerColor, surchargeRangeLabel,
 } from '../utils/quoteModel';
+import { formatSurcharge } from '../utils/surchargeModel';
 import { FabricPickerModal } from '../components/quote/FabricPickerModal';
 import { RunningGreigeModal } from '../components/quote/RunningGreigeModal';
 import { CostWarningBadge } from '../components/cost/CostWarnings';
@@ -36,6 +38,9 @@ import {
 //    M면 판가 아래에 바이어 견적서에 나갈 M 단가('→ ₩14,500/M') (quoteModel 6절)
 //    별도 견적은 수량 칸을 M로 넣고 YD로 바꿔 계산 (2026-11-16 2차 — 1,000M → 1,094YD, 칸 아래 '= 1,094YD로 계산'),
 //    컬러당 수량·MCQ·총액도 M로. 러닝 생지 컬러별 수량도 창에서 M로 (RunningGreigeModal)
+//  · 소량 견적 방식 (2026-12-13 — docs/costing-model.md §5-E): 수출 견적 기본. 단가 = 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD,
+//    품목마다 원단 MOQ·MCQ 칸과 서차지 줄(내부 화면에는 늘), [서차지 표 넣기]를 켜면 바이어 견적서에도 서차지 표.
+//    시험성적서는 단가에서 빼고 컬러당 금액 한 줄. [거래 구분] 도매상은 YD당 정액 없음 (두 방식 모두)
 // ============================================================
 
 export const QuotationPage = ({
@@ -49,6 +54,7 @@ export const QuotationPage = ({
   handleNewQuote,
   handleQuoteSettingChange,
   handleRecalcQuote,
+  handlePriceModelChange, // 견적 방식 — 소량 견적 방식 ↔ 구간 방식 (수출 견적만, useQuotation)
   handleQuoteMarginChange,
   handleBulkMarginRateChange,
   handleQuoteItemMarginChange,
@@ -98,6 +104,12 @@ export const QuotationPage = ({
   const unit = quoteUnit(quoteInput);
   const isM = unit === 'M';
   const meterPrice = (ydPrice) => `→ ${formatUnitPrice(ydPrice, quoteInput, currency)}/M`; // 견적서에 나갈 M 단가
+  // 소량 견적 방식 (2026-12-13) · 거래 구분 — 도매상은 YD당 정액 없음
+  const isMoq = isMoqQuote(quoteInput);
+  const isWholesale = isWholesaleQuote(quoteInput);
+  const tierGroups = (isMoq ? MOQ_TIER_GROUPS : QUOTE_TIER_GROUPS).filter(g => quoteTiers.some(t => t.group === g.key));
+  const tierName = (t) => (isMoq && t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : t.label);   // 화면 구간 이름 (기본 단가 = 1,000YD 원가)
+  const testFee = isMoq ? quoteTestFeePerColor(quoteInput) : null;
 
   // 칸 접기/펴기, 체크 선택, 원단 검색 팝업(기준/별도)
   const [openStd, setOpenStd] = useState(true);
@@ -214,6 +226,40 @@ export const QuotationPage = ({
             <div className={`w-full border rounded-lg px-2 py-2 text-right font-mono font-bold text-sm ${rateDiffers ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>￦{num(quoteRate)}</div>
             {rateDiffers && <div className="text-[10px] text-amber-700 mt-0.5 text-right">지금 {rateLabel(market)} ￦{num(currentRate)}</div>}
           </div>
+
+          {/* 3행 (2026-12-13): 거래 구분 · 견적 방식 */}
+          <div className="sm:col-span-1 lg:col-span-2" title="브랜드 직거래는 판매가에 YD당 정액을 더하고, 도매상은 정액 없이 이익율만 (기준·별도 견적 모두)">
+            <label className="block text-xs font-bold text-slate-500 mb-1">거래 구분</label>
+            <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
+              {SALES_CHANNELS.map(c => {
+                const on = (isWholesale ? 'wholesale' : 'brand') === c.key;
+                return (
+                  <button key={c.key} type="button" aria-pressed={on} title={c.hint}
+                    onClick={() => { if (!on) handleQuoteSettingChange('salesChannel', c.key); }}
+                    className={`flex-1 py-1.5 rounded-md text-[11px] font-bold transition-all ${on ? `bg-white shadow-sm ${c.key === 'wholesale' ? 'text-orange-600' : 'text-indigo-600'}` : 'text-slate-400'}`}>
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {market === 'export' && handlePriceModelChange && (
+            <div className="sm:col-span-1 lg:col-span-3" title="소량 견적 방식: 단가는 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD, 소량은 MOQ·MCQ 서차지 — 수출 견적 기본. 구간 방식: 300~5,000YD 6구간 단가 (예전 수출 견적)">
+              <label className="block text-xs font-bold text-slate-500 mb-1">견적 방식</label>
+              <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
+                {[{ key: PRICE_MODEL_MOQ, label: '소량 견적 (MOQ·MCQ 서차지)' }, { key: PRICE_MODEL_TIERS, label: '구간 (300~5,000YD 6구간)' }].map(m => {
+                  const on = (isMoq ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS) === m.key;
+                  return (
+                    <button key={m.key} type="button" aria-pressed={on}
+                      onClick={() => { if (!on) handlePriceModelChange(m.key); }}
+                      className={`flex-1 py-1.5 rounded-md text-[11px] font-bold transition-all ${on ? `bg-white shadow-sm ${m.key === PRICE_MODEL_MOQ ? 'text-teal-600' : 'text-slate-700'}` : 'text-slate-400'}`}>
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
         {isM && (
           <div className="mt-3 flex items-start gap-2 bg-teal-50 border border-teal-200 text-teal-800 rounded-lg px-3 py-2 text-[11px]">
@@ -243,7 +289,7 @@ export const QuotationPage = ({
         icon={Tags}
         title="기준 견적"
         count={items.length}
-        desc="정해 둔 수량 구간별 단가 — 고른 구간만 바이어 견적서에 나가요"
+        desc={isMoq ? '기본 단가(원단 MOQ~1,999YD)·2,000·3,000·5,000YD — 소량은 MOQ·MCQ 서차지' : '정해 둔 수량 구간별 단가 — 고른 구간만 바이어 견적서에 나가요'}
         open={openStd}
         onToggle={() => setOpenStd(o => !o)}
         actions={<ExportButtons label="기준 견적서" unit={unit} onPdf={() => handleDownloadPDF(null, 'standard')} onExcel={() => handleDownloadQuoteExcel(null, 'standard')} />}
@@ -279,9 +325,9 @@ export const QuotationPage = ({
                   <thead>
                     <tr className="bg-slate-50 text-[10px] font-bold">
                       <th className="w-32 border-b border-slate-200"></th>
-                      {QUOTE_TIER_GROUPS.map(g => (
+                      {tierGroups.map(g => (
                         <th key={g.key} colSpan={quoteTiers.filter(t => t.group === g.key).length} title={g.hint}
-                          className={`py-1 border-b border-l border-slate-200 ${g.key === 'mcq' ? 'text-blue-600' : 'text-amber-700'}`}>
+                          className={`py-1 border-b border-l border-slate-200 ${isMoq ? 'text-teal-700' : g.key === 'mcq' ? 'text-blue-600' : 'text-amber-700'}`}>
                           {g.label} <span className="font-medium text-slate-400">· {g.hint}</span>
                         </th>
                       ))}
@@ -289,7 +335,10 @@ export const QuotationPage = ({
                     <tr className="bg-slate-50">
                       <th className="text-left px-3 py-1.5 text-slate-500 font-bold border-b border-slate-200">구간</th>
                       {quoteTiers.map((t, i) => (
-                        <th key={t.key} className={`px-2 py-1.5 text-center font-extrabold border-b border-slate-200 ${i > 0 && quoteTiers[i - 1].group !== t.group ? 'border-l-2 border-l-slate-300' : 'border-l border-slate-100'} ${t.main ? 'text-indigo-700' : 'text-slate-700'}`}>{t.label}</th>
+                        <th key={t.key} className={`px-2 py-1.5 text-center font-extrabold border-b border-slate-200 ${i > 0 && quoteTiers[i - 1].group !== t.group ? 'border-l-2 border-l-slate-300' : 'border-l border-slate-100'} ${t.main ? 'text-indigo-700' : 'text-slate-700'}`}>
+                          {tierName(t)}
+                          {isMoq && t.key === MOQ_BASE_TIER_KEY && <span className="block text-[10px] font-semibold text-slate-400">MOQ ~ 1,999YD</span>}
+                        </th>
                       ))}
                     </tr>
                   </thead>
@@ -324,11 +373,12 @@ export const QuotationPage = ({
                     <tr>
                       <td className="px-3 py-1.5 font-bold text-slate-600 leading-tight">
                         YD당 정액 ({addSym})
+                        {isWholesale && <span className="block text-[10px] font-bold text-orange-600">도매상 견적 — 안 더함</span>}
                         {showAddUsd && <span className="block text-[9px] font-semibold text-slate-400">견적 환율 ￦{num(quoteRate)}로 $ 환산</span>}
                         {addBasis === 'USD' && <span className="block text-[9px] font-semibold text-amber-600">예전 수출 견적 — $로 적혀 있음</span>}
                       </td>
                       {quoteTiers.map((t, i) => (
-                        <td key={t.key} className={`px-1.5 py-1 ${i > 0 && quoteTiers[i - 1].group !== t.group ? 'border-l-2 border-l-slate-300' : 'border-l border-slate-100'} ${shownKeys.includes(t.key) ? 'bg-indigo-50/60' : ''}`}>
+                        <td key={t.key} className={`px-1.5 py-1 ${i > 0 && quoteTiers[i - 1].group !== t.group ? 'border-l-2 border-l-slate-300' : 'border-l border-slate-100'} ${shownKeys.includes(t.key) ? 'bg-indigo-50/60' : ''} ${isWholesale ? 'opacity-40' : ''}`}>
                           <DraftNumberInput step="any" value={tierValue(quoteInput.marginAdd, t.key)} onValue={(v) => handleQuoteMarginChange('add', t.key, v)}
                             className="w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-right text-xs font-bold text-slate-700 outline-none focus:border-indigo-400" placeholder="0" />
                           {showAddUsd && <div className="text-[9px] text-slate-400 text-right mt-0.5">{addInUsd(quoteInput.marginAdd?.[t.key])}</div>}
@@ -338,8 +388,31 @@ export const QuotationPage = ({
                   </tbody>
                 </table>
               </div>
-              <p className="text-[10px] text-slate-400 mt-1">판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액. YD당 정액은 원화로 적고, 수출 견적은 견적 환율로 나눠 $로 더해요. 품목마다 아래 표에서 이익율을 따로 바꿀 수 있어요.</p>
+              <p className="text-[10px] text-slate-400 mt-1">
+                판매가 = 영업 기준원가{isMoq ? '(시험성적서 뺌)' : ''} ÷ (1 − 매출이익율%) + YD당 정액{isWholesale ? ' (도매상 견적은 정액 없음)' : ''}. YD당 정액은 원화로 적고, 수출 견적은 견적 환율로 나눠 $로 더해요. 품목마다 아래 표에서 이익율을 따로 바꿀 수 있어요.
+                {isMoq && <> 서차지 = 서차지 원가 ÷ (1 − 그 품목 기본 단가 이익율) → 올림 (YD당 정액은 안 붙음).</>}
+              </p>
             </div>
+
+            {/* 소량 견적 방식 — 서차지 표 넣기 · 시험성적서 컬러당 (2026-12-13) */}
+            {isMoq && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 bg-teal-50/60 border border-teal-200 rounded-lg px-3 py-2 text-xs">
+                <label className="inline-flex items-center gap-1.5 font-bold text-teal-800 cursor-pointer select-none">
+                  <input type="checkbox" className="w-4 h-4 accent-teal-600" checked={quoteInput.showSurchargeTable === true}
+                    onChange={(e) => handleQuoteSettingChange('showSurchargeTable', e.target.checked)} />
+                  서차지 표 넣기
+                </label>
+                <span className="text-[11px] text-slate-500">
+                  {quoteInput.showSurchargeTable === true
+                    ? '바이어 견적서에 품목마다 MOQ·MCQ 서차지 표와 예시 줄이 나가요.'
+                    : "끄면 바이어 견적서에는 '소량은 요청 시 서차지로 견적' 한 줄만 — 바이어가 물어보면 켜고 다시 뽑아요."}
+                </span>
+                <span className="text-[11px] text-slate-600 sm:ml-auto">
+                  시험성적서: {testFee ? <b className="font-mono text-teal-800">컬러당 {testFee.currency === 'USD' ? `$${num(testFee.amount)}` : `₩${num(testFee.amount)}`}</b> : <span className="text-slate-400">품목을 넣으면 나와요</span>}
+                  {testFee && testFee.currency === 'USD' && <span className="text-slate-400"> (₩{num(testFee.krw)} ÷ 견적 환율, $1 올림)</span>} — 단가에서 빼고 견적서에 한 줄
+                </span>
+              </div>
+            )}
 
             {/* 기준 견적 전체 — 외관검사·시험성적서 제외 */}
             <ExcludeToggles
@@ -347,6 +420,7 @@ export const QuotationPage = ({
               visual={quoteInput.excludeVisual === true}
               chem={quoteInput.excludeChem === true}
               onChange={handleQuoteExcludeChange}
+              chemLocked={isMoq ? '시험성적서는 단가에서 빼고 컬러당 따로' : ''}
               note="누르면 기준 견적 모든 품목의 기준원가에서 그 비용을 빼고, 기준 견적서에 '불포함'으로 적혀요."
             />
           </>
@@ -386,11 +460,12 @@ export const QuotationPage = ({
                 <th className="px-2 py-2 w-11 text-center">Full</th>
                 <th className="px-2 py-2 w-[52px] text-right">GSM</th>
                 <th className="px-2 py-2 w-[52px] text-right">g/YD</th>
-                <th className="px-2 py-2 w-14 text-right text-orange-600 bg-orange-50/50" title="컬러당 최소 수량">MCQ</th>
+                {isMoq && <th className="px-2 py-2 w-14 text-right text-teal-700 bg-teal-50/50" title="원단 MOQ (원단 총수량) — 생지 로트가 차는 수량. 이보다 적으면 MOQ 서차지">MOQ</th>}
+                <th className="px-2 py-2 w-14 text-right text-orange-600 bg-orange-50/50" title={isMoq ? '원단 MCQ (컬러당) — 염색 최소 청구가 없어지는 수량. 이보다 적으면 MCQ 서차지' : '컬러당 최소 수량'}>MCQ</th>
                 {shownTiers.map(t => (
                   <th key={t.key} className={`px-2 py-1.5 w-[100px] text-right ${t.main ? 'bg-indigo-50 text-indigo-900' : 'bg-slate-100'}`}>
-                    {t.label} ({cSym})
-                    <span className={`block text-[9px] font-normal normal-case ${t.main ? 'text-indigo-400' : 'text-slate-400'}`}>{t.group === 'small' ? '2컬러까지 · ' : ''}판가 / 이익율%</span>
+                    {tierName(t)} ({cSym})
+                    <span className={`block text-[9px] font-normal normal-case ${t.main ? 'text-indigo-400' : 'text-slate-400'}`}>{t.group === 'small' ? '2컬러까지 · ' : ''}{isMoq && t.key === MOQ_BASE_TIER_KEY ? 'MOQ~1,999 · ' : ''}판가 / 이익율%</span>
                   </th>
                 ))}
                 <th className="px-2 py-1.5 w-9 text-center"></th>
@@ -400,8 +475,10 @@ export const QuotationPage = ({
               {items.map((item, idx) => {
                 const id = String(item.fabricId);
                 const checked = selStd.includes(id);
+                const sur = isMoq ? itemSurcharges(item, quoteInput) : null;   // 소량 견적 방식 — 서차지 (견적서 단위 · 그 품목 기본 단가 이익율)
                 return (
-                  <tr key={item.fabricId + '_' + idx} className={`group transition-colors divide-x divide-slate-100 ${checked ? 'bg-indigo-50/40' : 'hover:bg-slate-50'}`}>
+                  <React.Fragment key={item.fabricId + '_' + idx}>
+                  <tr className={`group transition-colors divide-x divide-slate-100 ${checked ? 'bg-indigo-50/40' : 'hover:bg-slate-50'}`}>
                     <td className="px-2 py-2 text-center"><input type="checkbox" className="w-3.5 h-3.5 accent-indigo-600" checked={checked} onChange={() => toggleSel(selectedStd, setSelectedStd, id)} /></td>
                     <td className="px-2 py-2 text-slate-400 font-mono text-center text-[13px]">{idx + 1}</td>
                     <td className="px-2 py-2 font-bold text-slate-800 text-[13px] uppercase break-words">
@@ -419,6 +496,7 @@ export const QuotationPage = ({
                     <td className="px-2 py-2 text-slate-500 text-center text-[13px]">{item.widthFull}"</td>
                     <td className="px-2 py-2 text-right text-slate-500 text-[13px]">{item.gsm}</td>
                     <td className="px-2 py-2 text-right text-slate-500 font-mono text-[13px]">{num(item.gYd)}</td>
+                    {isMoq && <td className="px-2 py-2 text-right text-teal-700 font-bold font-mono bg-teal-50/30 text-[13px]">{item.moqYd ? num(item.moqYd) : '—'}</td>}
                     <td className="px-2 py-2 text-right text-orange-600 font-bold font-mono bg-orange-50/30 text-[13px]">{num(item.mcqYd || 300)}</td>
 
                     {/* 구간별 판가 + 원가, 그 아래 작게 원단별 매출이익율(%) 개별 입력 */}
@@ -459,6 +537,15 @@ export const QuotationPage = ({
 
                     <td className="p-2 text-center"><button onClick={() => handleRemoveItemFromQuote(idx)} title="빼기" className="text-slate-300 hover:text-red-500 p-1 transition-colors"><X className="w-4 h-4" /></button></td>
                   </tr>
+                  {isMoq && (
+                    <tr className={checked ? 'bg-indigo-50/40' : ''} style={{ borderTopWidth: 0 }}>
+                      <td colSpan={2} />
+                      <td colSpan={9 + shownTiers.length} className="px-2 pb-2 pt-0">
+                        <SurchargeLine sur={sur} currency={currency} unit={unit} warnings={item.smallLot?.warnings} />
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 );
               })}
 
@@ -468,7 +555,7 @@ export const QuotationPage = ({
                   <td className="p-2 border-t border-slate-200 bg-slate-50" colSpan="2">
                     <ArticleQuickAdd onAdd={(text) => handleGridPaste(text, 'standard')} />
                   </td>
-                  <td colSpan={6 + shownTiers.length} className="p-2 text-xs text-slate-400 border-t border-slate-200 bg-slate-50/50 h-[42px] align-middle overflow-hidden">
+                  <td colSpan={(isMoq ? 7 : 6) + shownTiers.length} className="p-2 text-xs text-slate-400 border-t border-slate-200 bg-slate-50/50 h-[42px] align-middle overflow-hidden">
                     <PasteHint />
                   </td>
                 </tr>
@@ -534,7 +621,7 @@ export const QuotationPage = ({
                 <th className="px-2 py-2">원단</th>
                 <th className="px-2 py-2 w-[196px]" title={isM ? 'M 견적서 — 수량은 M로 넣어요 (원가는 YD로 바꿔서 계산)' : undefined}>수량 ({unit}) · 컬러</th>
                 <th className="px-2 py-2 w-[78px] text-right">이익율 %</th>
-                <th className="px-2 py-2 w-[90px] text-right">YD당 정액 ({addSym})</th>
+                <th className="px-2 py-2 w-[90px] text-right" title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요' : undefined}>YD당 정액 ({addSym}){isWholesale && <span className="block text-[9px] font-bold text-orange-600">도매상 — 안 더함</span>}</th>
                 <th className="px-2 py-2 w-[112px] text-right">판가 / YD</th>
                 <th className="px-2 py-2 w-[110px] text-right">총액</th>
                 <th className="px-2 py-2 w-[52px] text-center" title="별도 견적서(바이어용)에 이 줄을 넣을지">견적서</th>
@@ -722,5 +809,37 @@ export const QuotationPage = ({
       />
     )}
     </>
+  );
+};
+
+/**
+ * 기준 견적 품목 아래 서차지 줄 (소량 견적 방식 — 내부 화면에는 늘 보임, 2026-12-13)
+ *  'MOQ 서차지 300–499 +$1.85 · 500–699 +$0.70 · 700–999 –  |  MCQ 서차지 150–249 +$3.05 · 250–399 +$0.95' + 경고
+ */
+const SurchargeLine = ({ sur, currency, unit, warnings = [] }) => {
+  if (!sur) {
+    return <div className="text-[11px] text-amber-700">원단 MOQ·MCQ가 없어요 — [현재 원가로 다시 계산]을 누르면 채워져요. (원단이 삭제된 품목은 안 채워져요)</div>;
+  }
+  const cell = (b) => (
+    <span key={b.from} className="whitespace-nowrap">
+      <span className="text-slate-500">{surchargeRangeLabel(b)}</span>{' '}
+      <b className={`font-mono ${b.price > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{b.price > 0 ? `+${formatSurcharge(b.price, currency)}` : '–'}</b>
+    </span>
+  );
+  return (
+    <div className="text-[11px] leading-relaxed">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="font-extrabold text-teal-800">서차지 ({unit}당)</span>
+        <span className="font-bold text-slate-500">MOQ</span>
+        {sur.moq.map((b, i) => <React.Fragment key={`m${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
+        <span className="text-slate-300 mx-1">|</span>
+        <span className="font-bold text-slate-500">MCQ</span>
+        {sur.mcq.map((b, i) => <React.Fragment key={`c${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
+        <span className="text-slate-400">/ 컬러</span>
+      </div>
+      {(warnings || []).map(w => (
+        <div key={w} className="flex items-start gap-1 font-bold text-amber-700"><AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" /> {w}</div>
+      ))}
+    </div>
   );
 };

@@ -5,7 +5,9 @@ import {
   calcQuotePrice, getShownTiers, getShownCustomItems, calcCustomQuotePrice, quotePriceBasis, buildQuoteTerms,
   quoteValidUntilLine, formatColorSplit,
   quoteUnit, formatUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
+  isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine,
 } from '../../utils/quoteModel';
+import { formatSurcharge } from '../../utils/surchargeModel';
 
 // 견적서 PDF — 단일 연속 표 + 브라우저 자동 페이지 분할 방식.
 //  · 행 높이(Spec 줄바꿈)와 무관하게 행이 페이지 경계에서 잘리지 않음 (각 행 break-inside: avoid)
@@ -21,13 +23,16 @@ import {
 //  · [2026-10-07] 별도 견적서의 러닝 생지 줄은 수량 아래에 컬러별 수량(250/182/242)을 작게 적음 ('러닝 생지'라는 말은 안 나감)
 //  · [2026-11-16] M 견적서 (quote.priceUnit 'M'): 단가·g/M·MCQ·수량·구간 이름을 M로 (quoteModel 6절 — 원가·화면은 YD 그대로)
 //    구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산). 폭은 인치 그대로
+//  · [2026-12-13] 소량 견적 방식 (quote.priceModel 'moq'): MOQ 칸 · 'BASE (MOQ–1,999 YD)' 단가 칸.
+//    [서차지 표 넣기]를 켰을 때만 표 아래에 품목별 MOQ·MCQ 서차지 표와 예시 줄 (끄면 약관에 '요청 시' 한 줄 — quoteModel 7절)
 
-// 기준 견적서 열 너비(%) — 구간 수에 따라 스펙 칸과 가격 칸을 나눔
-const standardColumns = (n) => {
+// 기준 견적서 열 너비(%) — 구간 수에 따라 스펙 칸과 가격 칸을 나눔 (소량 견적 방식은 MOQ 칸이 하나 더)
+const standardColumns = (n, withMoq = false) => {
   const narrow = n >= 6;
   const info = narrow
     ? { article: 10, cut: 4, full: 4, gsm: 5, gyd: 5, mcq: 7 }
     : { article: 12, cut: 5, full: 5, gsm: 6, gyd: 6.5, mcq: 8 };
+  if (withMoq) info.moq = info.mcq;
   const price = n <= 3 ? 11 : n === 4 ? 10 : n === 5 ? 8.5 : 7.5;
   const used = Object.values(info).reduce((s, v) => s + v, 0) + price * n;
   return { ...info, spec: Math.max(10, 100 - used), price };
@@ -44,7 +49,9 @@ export const PDFRenderer = ({
   const items = quoteInput.items || [];
   const shownTiers = getShownTiers(quoteInput);
   const rows = getShownCustomItems(quoteInput);
-  const col = standardColumns(shownTiers.length);
+  const isMoq = isMoqQuote(quoteInput);                                        // 소량 견적 방식 (MOQ 칸 · 서차지 표)
+  const showSurcharge = isMoq && quoteInput.showSurchargeTable === true;
+  const col = standardColumns(shownTiers.length, isMoq);
   const priceBasis = quotePriceBasis(currency);
   const terms = buildQuoteTerms(quoteInput, isSpecial ? 'special' : 'standard'); // 내수 = 한글, 수출 = 영문
   const validUntil = quoteValidUntilLine(quoteInput);                           // '견적 유효기간: …까지' / 'VALID UNTIL: …'
@@ -112,13 +119,14 @@ export const PDFRenderer = ({
                 <col style={{ width: `${col.full}%` }} />{/* Full */}
                 <col style={{ width: `${col.gsm}%` }} />{/* GSM */}
                 <col style={{ width: `${col.gyd}%` }} />{/* g/YD */}
+                {isMoq && <col style={{ width: `${col.moq}%` }} />}{/* MOQ (소량 견적 방식) */}
                 <col style={{ width: `${col.mcq}%` }} />{/* MCQ */}
                 {shownTiers.map(t => <col key={t.key} style={{ width: `${col.price}%` }} />)}
               </colgroup>
               <thead>
                 {/* 바이어/날짜 띠 — 2·3장에서도 어느 견적서인지 식별되도록 매 페이지 반복 */}
                 <tr>
-                  <th colSpan={7 + shownTiers.length} className="text-left font-bold text-slate-400 uppercase pt-0 pb-1" style={{ fontSize: '9px', letterSpacing: '0.04em' }}>
+                  <th colSpan={(isMoq ? 8 : 7) + shownTiers.length} className="text-left font-bold text-slate-400 uppercase pt-0 pb-1" style={{ fontSize: '9px', letterSpacing: '0.04em' }}>
                     {quoteInput.buyerName || ''} · {quoteInput.date} · {quoteInput.currency}{isM ? ' · PER METER' : ''}
                   </th>
                 </tr>
@@ -129,6 +137,7 @@ export const PDFRenderer = ({
                   <th className="py-2 font-bold text-slate-900 text-center uppercase">Full</th>
                   <th className="py-2 font-bold text-slate-900 text-right uppercase">GSM</th>
                   <th className="py-2 font-bold text-slate-900 text-right uppercase">g/{unit}</th>
+                  {isMoq && <th className="py-2 font-bold text-slate-900 text-right uppercase">MOQ<span className="block text-[8px] font-semibold">PER ARTICLE</span></th>}
                   <th className="py-2 font-bold text-slate-900 text-right text-orange-600 uppercase">MCQ<span className="block text-[8px] font-semibold">PER COLOR</span></th>
                   {shownTiers.map(t => (
                     <th key={t.key} className="py-2 font-bold text-slate-900 text-right uppercase">{tierUnitLabel(t, quoteInput)}</th>
@@ -144,6 +153,7 @@ export const PDFRenderer = ({
                     <td className="py-3 text-center text-slate-500">{item.widthFull}"</td>
                     <td className="py-3 text-right text-slate-500">{item.gsm}</td>
                     <td className="py-3 text-right text-slate-500 font-mono">{num(toUnitWeight(item.gYd, quoteInput))}</td>
+                    {isMoq && <td className="py-3 text-right text-slate-900 font-mono font-bold">{item.moqYd ? `${num(toUnitBreak(item.moqYd, quoteInput))} ${unit}` : '—'}</td>}
                     <td className="py-3 text-right text-slate-900 font-mono font-bold">{num(toUnitMcq(item.mcqYd, quoteInput))} {unit}</td>
                     {shownTiers.map(t => (
                       <td key={t.key} className={`py-3 text-right font-mono ${t.main ? 'font-bold' : ''}`}>{unitPrice(calcQuotePrice(item, t.key, quoteInput, currency))}</td>
@@ -211,6 +221,9 @@ export const PDFRenderer = ({
             </table>
           )}
 
+          {/* 소량 견적 방식 — 서차지 표 ([서차지 표 넣기]를 켰을 때만 · 기준 견적서) */}
+          {!isSpecial && showSurcharge && <SurchargeTable quote={quoteInput} unit={unit} />}
+
           {/* 표 끝 약관 — 한 덩어리로 안 잘리게 */}
           <div className="border-t-2 border-slate-800 pt-6 mt-10 text-[10px] text-slate-500 font-medium leading-relaxed pb-4 avoid-break">
             <p className="mb-1">• {validUntil.label}: <span className="font-bold text-slate-800">{validUntil.date}</span>{validUntil.suffix}</p>
@@ -225,5 +238,48 @@ export const PDFRenderer = ({
       </div>
     </div>,
     document.body
+  );
+};
+
+/**
+ * 기준 견적서 서차지 표 (소량 견적 방식 · [서차지 표 넣기]) — 품목마다 MOQ 서차지(원단 총수량) · MCQ 서차지(컬러당), 견적서 단위당.
+ *  '–' = 서차지 없음 (원단 MOQ·MCQ 이상 또는 올림 단위보다 작음), 빈칸 = 그 품목에는 없는 구간. 아래에 예시 줄
+ */
+const SurchargeTable = ({ quote, unit }) => {
+  const cols = quoteSurchargeColumns(quote);
+  if (cols.moq.length + cols.mcq.length === 0) return null;
+  const currency = quote.currency;
+  const example = surchargeExampleLine(quote);
+  const cell = (v) => (v === null ? '' : v > 0 ? `+${formatSurcharge(v, currency)}` : '–');
+  return (
+    <div className="mt-8">
+      <p className="text-[11px] font-bold text-slate-900 uppercase mb-1 avoid-break">Small lot surcharges (per {unit === 'M' ? 'meter' : 'yard'}, added to base price)</p>
+      <table className="w-full text-[10px] text-left border-collapse" style={{ tableLayout: 'fixed' }}>
+        <thead>
+          <tr className="border-b border-slate-400">
+            <th className="py-1.5 font-bold text-slate-900 uppercase" style={{ width: '22%' }} rowSpan={2}>Article</th>
+            {cols.moq.length > 0 && <th colSpan={cols.moq.length} className="py-1 font-bold text-slate-900 text-center uppercase border-l border-slate-300">MOQ surcharge<span className="block text-[8px] font-semibold text-slate-500">TOTAL QTY PER ARTICLE ({unit})</span></th>}
+            {cols.mcq.length > 0 && <th colSpan={cols.mcq.length} className="py-1 font-bold text-orange-600 text-center uppercase border-l border-slate-300">MCQ surcharge<span className="block text-[8px] font-semibold text-slate-500">QTY PER COLOR ({unit})</span></th>}
+          </tr>
+          <tr className="border-b-2 border-slate-800">
+            {cols.moq.map((c, i) => <th key={`m${c.from}-${c.to}`} className={`py-1.5 font-bold text-slate-900 text-right font-mono ${i === 0 ? 'border-l border-slate-300' : ''}`}>{surchargeRangeLabel(c)}</th>)}
+            {cols.mcq.map((c, i) => <th key={`c${c.from}-${c.to}`} className={`py-1.5 font-bold text-slate-900 text-right font-mono ${i === 0 ? 'border-l border-slate-300' : ''}`}>{surchargeRangeLabel(c)}</th>)}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-200">
+          {(quote.items || []).map((item, idx) => {
+            const sur = itemSurcharges(item, quote);
+            return (
+              <tr key={idx} className="avoid-break">
+                <td className="py-2 font-bold text-slate-800 uppercase break-words">{item.article}</td>
+                {cols.moq.map((c, i) => <td key={`m${c.from}-${c.to}`} className={`py-2 text-right font-mono ${i === 0 ? 'border-l border-slate-200' : ''}`}>{cell(itemSurchargeAt(sur, 'moq', c))}</td>)}
+                {cols.mcq.map((c, i) => <td key={`c${c.from}-${c.to}`} className={`py-2 text-right font-mono ${i === 0 ? 'border-l border-slate-200' : ''}`}>{cell(itemSurchargeAt(sur, 'mcq', c))}</td>)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {example && <p className="text-[10px] text-slate-600 font-bold mt-2 avoid-break">{example}</p>}
+    </div>
   );
 };

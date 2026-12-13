@@ -125,7 +125,8 @@ export const buildSmallLotCosts = (at, settings, known = {}) => {
  * @param {'domestic'|'export'} market
  * @returns {null|{
  *   market, currency, unit, baseQty, moqYd, mcqYd, mcqCapped(가장 큰 MCQ에서도 서차지가 남음), minTotalYd, minColorYd,
- *   moq: [{ qty, cost }], mcq: [{ qty, cost }], mcqLossKrw(가장 큰 MCQ에서 컬러당 최소 청구로 더 내는 원), warnings: string[]
+ *   moq: [{ qty, cost }], mcq: [{ qty, cost }], mcqLossKrw(가장 큰 MCQ에서 컬러당 최소 청구로 더 내는 원),
+ *   chemFeePerColorKrw(시험성적서 컬러당 원), warnings: string[]
  * }}
  */
 export const smallLotOf = (costs, market) => {
@@ -148,6 +149,7 @@ export const smallLotOf = (costs, market) => {
     moq: costs.moq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
     mcq: costs.mcq.map(b => ({ qty: b.qty, cost: b.cost[market] })),
     mcqLossKrw: lastMcq ? lastMcq.shortKg * costs.dye.fee : 0,
+    chemFeePerColorKrw: costs.chemFeePerColorKrw,   // 시험성적서(이화학) 컬러당 원 — 견적서에 '컬러당 금액' 한 줄 (단가에서 뺌)
   };
   return { ...snap, warnings: smallLotWarnings(snap, costs) };
 };
