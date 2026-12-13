@@ -363,7 +363,7 @@ export const QuotationPage = ({
                             <DraftNumberInput step="any" value={tierValue(quoteInput.bulkMarginRate, t.key)} onValue={(v) => handleBulkMarginRateChange(t.key, v)}
                               title="모든 품목의 이 구간 이익율을 한 번에 바꿔요 (품목마다 따로 바꾼 값도 덮어씀)"
                               className="w-full bg-white border border-indigo-200 rounded px-1.5 py-1 pr-5 text-right text-xs font-bold text-indigo-700 outline-none focus:border-indigo-500" placeholder="0" />
-                            <span className="absolute right-1.5 top-1.5 text-[9px] text-indigo-300 font-bold pointer-events-none">%</span>
+                            <span className="absolute right-1.5 top-1.5 text-[10px] text-indigo-300 font-bold pointer-events-none">%</span>
                           </div>
                         </td>
                       ))}
@@ -372,8 +372,8 @@ export const QuotationPage = ({
                       <td className="px-3 py-1.5 font-bold text-slate-600 leading-tight">
                         YD당 정액 ({addSym})
                         {isWholesale && <span className="block text-[10px] font-bold text-orange-600">도매상 견적 — 안 더함</span>}
-                        {showAddUsd && <span className="block text-[9px] font-semibold text-slate-400">견적 환율 ￦{num(quoteRate)}로 $ 환산</span>}
-                        {addBasis === 'USD' && <span className="block text-[9px] font-semibold text-amber-600">예전 수출 견적 — $로 적혀 있음</span>}
+                        {showAddUsd && <span className="block text-[10px] font-semibold text-slate-400">견적 환율 ￦{num(quoteRate)}로 $ 환산</span>}
+                        {addBasis === 'USD' && <span className="block text-[10px] font-semibold text-amber-600">예전 수출 견적 — $로 적혀 있음</span>}
                       </td>
                       {quoteTiers.map((t, i) => (
                         <td key={t.key} className={`px-1.5 py-1 ${i > 0 && quoteTiers[i - 1].group !== t.group ? 'border-l-2 border-l-slate-300' : 'border-l border-slate-100'} ${shownKeys.includes(t.key) ? 'bg-indigo-50/60' : ''} ${isWholesale ? 'opacity-40' : ''}`}>
@@ -381,7 +381,7 @@ export const QuotationPage = ({
                           <DraftNumberInput step="any" value={tierValue(quoteInput.marginAdd, t.key)} onValue={(v) => handleQuoteMarginChange('add', t.key, v)}
                             disabled={isWholesale} title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요 (브랜드 직거래로 바꾸면 이 값이 다시 더해져요)' : undefined}
                             className="w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-right text-xs font-bold text-slate-700 outline-none focus:border-indigo-400 disabled:bg-slate-100 disabled:cursor-not-allowed" placeholder="0" />
-                          {showAddUsd && <div className="text-[9px] text-slate-400 text-right mt-0.5">{addInUsd(quoteInput.marginAdd?.[t.key])}</div>}
+                          {showAddUsd && <div className="text-[10px] text-slate-400 text-right mt-0.5">{addInUsd(quoteInput.marginAdd?.[t.key])}</div>}
                         </td>
                       ))}
                     </tr>
@@ -456,7 +456,7 @@ export const QuotationPage = ({
                 {shownTiers.map(t => (
                   <th key={t.key} className={`px-2 py-1.5 w-[100px] text-right ${t.main ? 'bg-indigo-50 text-indigo-900' : 'bg-slate-100'}`}>
                     {tierName(t)} ({cSym})
-                    <span className={`block text-[9px] font-normal normal-case ${t.main ? 'text-indigo-400' : 'text-slate-400'}`}>{t.group === 'small' ? '2컬러까지 · ' : ''}{isMoq && t.key === MOQ_BASE_TIER_KEY ? 'MOQ~1,999 · ' : ''}판가 / 이익율%</span>
+                    <span className={`block text-[10px] font-normal normal-case ${t.main ? 'text-indigo-400' : 'text-slate-400'}`}>{t.group === 'small' ? '2컬러까지 · ' : ''}{isMoq && t.key === MOQ_BASE_TIER_KEY ? 'MOQ~1,999 · ' : ''}판가 / 이익율%</span>
                   </th>
                 ))}
                 <th className="px-2 py-1.5 w-9 text-center"></th>
@@ -500,13 +500,13 @@ export const QuotationPage = ({
                           {base === null ? (
                             <div className="text-right" title="예전에 넣은 품목이라 이 구간 단가가 없어요. [현재 원가로 다시 계산]을 누르면 채워져요. (원단이 삭제된 품목은 채워지지 않아요 — 품목을 빼거나 구간 표시를 끄세요)">
                               <div className="font-mono text-[13px] text-slate-300">—</div>
-                              <div className="text-[9px] text-amber-600 mt-0.5">다시 계산 필요</div>
+                              <div className="text-[10px] text-amber-600 mt-0.5">다시 계산 필요</div>
                             </div>
                           ) : (
                             <>
                               <div className={`font-mono text-[13px] text-right ${t.main ? 'font-bold text-indigo-700' : 'text-slate-600'}`}>{formatQuotePrice(price, currency)}</div>
-                              {isM && <div className="text-[9px] font-bold text-teal-600 mt-0.5 text-right" title={`M 견적서에 '${t.label.replace(/ YD$/, ' M')}' 단가로 나가요 (YD 판가 × 1.0936)`}>{meterPrice(price)}</div>}
-                              <div className="text-[9px] text-slate-400 mt-0.5 text-right">원가 {formatQuotePrice(base, currency)}</div>
+                              {isM && <div className="text-[10px] font-bold text-teal-600 mt-0.5 text-right" title={`M 견적서에 '${t.label.replace(/ YD$/, ' M')}' 단가로 나가요 (YD 판가 × 1.0936)`}>{meterPrice(price)}</div>}
+                              <div className="text-[10px] text-slate-400 mt-0.5 text-right">원가 {formatQuotePrice(base, currency)}</div>
                             </>
                           )}
                           {!isLegacy && (
@@ -519,7 +519,7 @@ export const QuotationPage = ({
                                 placeholder="0"
                                 title="이 원단의 해당 구간 매출이익율(%)"
                               />
-                              <span className="absolute right-1 top-1 text-[8px] text-slate-300 font-bold pointer-events-none">%</span>
+                              <span className="absolute right-1 top-1 text-[10px] text-slate-400 font-bold pointer-events-none">%</span>
                             </div>
                           )}
                         </td>
@@ -764,7 +764,7 @@ export const QuotationPage = ({
                       <input type="number" step="any" value={isWholesale ? '' : (row.marginAdd ?? '')} disabled={isWholesale} onChange={(e) => handleCustomItemChange(row.id, { marginAdd: e.target.value })}
                         className={`w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-right text-xs font-bold outline-none focus:border-indigo-400 disabled:bg-slate-100 disabled:cursor-not-allowed ${row.marginAdd === null || row.marginAdd === undefined ? 'text-slate-400' : 'text-slate-700'}`}
                         placeholder={isWholesale ? '안 더함' : fmtAdd(addDefault)} title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요' : (small ? '비워 두면 그 단가 구간의 정액 (기준 견적과 같음 · 서차지에는 안 붙음)' : '비워 두면 0 (별도 견적은 정액 기본값 없음)')} />
-                      {!isWholesale && showAddUsd && Number(row.marginAdd) > 0 && <div className="text-[9px] text-slate-400 text-right mt-0.5">{addInUsd(row.marginAdd)}</div>}
+                      {!isWholesale && showAddUsd && Number(row.marginAdd) > 0 && <div className="text-[10px] text-slate-400 text-right mt-0.5">{addInUsd(row.marginAdd)}</div>}
                     </td>
                     <td className="px-2 py-2 text-right">
                       {small ? (
@@ -782,12 +782,12 @@ export const QuotationPage = ({
                       ) : (
                         <>
                           <div className="font-mono text-[14px] font-extrabold text-amber-800">{formatQuotePrice(price, currency)}</div>
-                          {isM && price !== null && <div className="text-[9px] font-bold text-teal-600 mt-0.5" title="M 견적서에 나갈 단가 (YD 판가 × 1.0936)">{meterPrice(price)}</div>}
+                          {isM && price !== null && <div className="text-[10px] font-bold text-teal-600 mt-0.5" title="M 견적서에 나갈 단가 (YD 판가 × 1.0936)">{meterPrice(price)}</div>}
                         </>
                       )}
-                      <div className="text-[9px] text-slate-400 mt-0.5">원가 {formatQuotePrice(row.basePrice ?? null, currency)}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">원가 {formatQuotePrice(row.basePrice ?? null, currency)}</div>
                       {row.dye?.minApplied && (
-                        <div className="text-[9px] font-bold text-rose-600 mt-0.5"
+                        <div className="text-[10px] font-bold text-rose-600 mt-0.5"
                           title={Array.isArray(row.dye.perColorKgs)
                             ? `컬러별 생지 ${row.dye.perColorKgs.map(kg => num(kg)).join(' / ')}kg — 완성 kg가 ${num(row.dye.minKg)}kg보다 적은 컬러는 모자란 kg만큼 더 청구 (염색 최소 청구)`
                             : row.dye.perColorFinishedKg !== undefined
