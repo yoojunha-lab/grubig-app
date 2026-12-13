@@ -24,11 +24,11 @@ export const RoundLdChip = ({ ldNo, roundNo, prefix = '', className = '' }) => {
 /**
  * 개발 건 칩 — link = labdipDevLink(…) (null이면 안 보임)
  *  보라 = 개발 메뉴 색 · 아이템화됐으면 초록 '→ PW1060' · Drop · 찾을 수 없음은 회색 점선
- *  size: 'sm'(목록) | 'md'(작성 화면)
+ *  size: 'sm'(목록) | 'md'(작성 화면) — 글자는 둘 다 10px (9px 이하 안 씀 — terminology §5, 2026-12-13), md는 여백 · 아이콘이 큼
  */
 export const LabdipDevChip = ({ link, size = 'sm' }) => {
   if (!link) return null;
-  const text = size === 'sm' ? 'text-[9px] px-1' : 'text-[10px] px-1.5';
+  const text = size === 'sm' ? 'text-[10px] px-1' : 'text-[10px] px-1.5';
   const dim = link.missing || link.dropped;
   return (
     <span className="inline-flex flex-wrap items-center gap-1 align-middle" title={link.title}>

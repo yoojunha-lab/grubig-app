@@ -87,8 +87,8 @@ const NoCell = ({ ld }) => (
   <div>
     <div className={`font-mono font-extrabold ${ld.ldNo ? 'text-slate-800' : 'text-slate-300 text-xs'}`}>{ld.ldNo || '번호 없음'}</div>
     <div className="flex flex-wrap gap-1 mt-0.5">
-      {ld.mode === 'direct' && !ld.legacy && <span className="text-[9px] font-extrabold px-1 py-px rounded border text-indigo-700 bg-indigo-50 border-indigo-200">EZ-TEX{ld.eztexNo ? ` ${ld.eztexNo}` : ''}</span>}
-      {ld.legacy && <span className="text-[9px] font-extrabold px-1 py-px rounded border text-slate-500 bg-slate-50 border-slate-200">예전 기록</span>}
+      {ld.mode === 'direct' && !ld.legacy && <span className="text-[10px] font-extrabold px-1 py-px rounded border text-indigo-700 bg-indigo-50 border-indigo-200">EZ-TEX{ld.eztexNo ? ` ${ld.eztexNo}` : ''}</span>}
+      {ld.legacy && <span className="text-[10px] font-extrabold px-1 py-px rounded border text-slate-500 bg-slate-50 border-slate-200">예전 기록</span>}
     </div>
   </div>
 );

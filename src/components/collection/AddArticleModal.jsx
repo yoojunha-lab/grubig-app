@@ -1,10 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import { X, Search, Check, Package, Plus } from 'lucide-react';
+import { ModalBackdrop } from '../common/ModalBackdrop';
+import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 
 // 원단 리스트(savedFabrics)에서 아티클을 검색·다중선택해서 컬렉션에 담는 모달
 //  - 이미 담긴 원단(existingFabricIds)은 비활성 + "담김" 배지 표시
 //  - onConfirm(selectedFabrics): 선택된 원단 객체 배열을 부모로 전달
 //  - title · hint: 다른 화면에서 같이 쓸 때 제목 · 안내 글 (영업 ▾ 고객 상담 — 2026-12-13). 비우면 컬렉션 글 그대로
+//  - 팝업 규약(terminology §4, 2026-12-13 맞춤): 배경은 ModalBackdrop — 창 밖 어두운 곳을 누르면 닫힘.
+//    원단을 골라 놓고 아직 안 담았으면 [X] · [취소] · 창 밖 어느 쪽으로 닫든 '담을까요?'
+//    ('저장하고 나가기' = 담기 — Drop 사유 창처럼 고르는 칸만 있는 창의 규칙)
 export const AddArticleModal = ({
   isOpen,
   onClose,
@@ -18,6 +23,7 @@ export const AddArticleModal = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [askClose, setAskClose] = useState(false); // 고른 원단을 안 담고 닫으려 할 때 '담을까요?'
 
   const existingSet = useMemo(
     () => new Set((existingFabricIds || []).map(id => String(id))),
@@ -55,15 +61,24 @@ export const AddArticleModal = ({
     });
   };
 
+  // 고른 것 버리고 닫기
   const handleClose = () => {
+    setAskClose(false);
     setSelectedIds(new Set());
     setSearchTerm('');
     onClose();
   };
 
+  // [X] · [취소] · 창 밖 — 고른 원단이 있으면 먼저 물어봄
+  const requestClose = () => {
+    if (selectedIds.size > 0) setAskClose(true);
+    else handleClose();
+  };
+
   const handleConfirm = () => {
     const selected = (fabrics || []).filter(f => selectedIds.has(f.id));
     if (selected.length === 0) return;
+    setAskClose(false);
     onConfirm(selected);
     setSelectedIds(new Set());
     setSearchTerm('');
@@ -72,7 +87,7 @@ export const AddArticleModal = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4">
+    <ModalBackdrop className="fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4" onClose={requestClose}>
       <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[85vh]">
         {/* 헤더 */}
         <div className="p-5 border-b border-slate-200 flex items-center justify-between shrink-0">
@@ -87,7 +102,7 @@ export const AddArticleModal = ({
               </p>
             )}
           </div>
-          <button onClick={handleClose} className="text-slate-400 hover:text-slate-600 transition-colors">
+          <button onClick={requestClose} className="text-slate-400 hover:text-slate-600 transition-colors">
             <X className="w-6 h-6" />
           </button>
         </div>
@@ -169,7 +184,7 @@ export const AddArticleModal = ({
           </span>
           <div className="flex gap-2">
             <button
-              onClick={handleClose}
+              onClick={requestClose}
               className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
             >
               취소
@@ -184,6 +199,14 @@ export const AddArticleModal = ({
           </div>
         </div>
       </div>
-    </div>
+
+      <UnsavedChangesDialog
+        open={askClose}
+        message={`고른 원단 ${selectedIds.size}개를 아직 안 담았어요. 담을까요?`}
+        onSave={handleConfirm}
+        onDiscard={handleClose}
+        onKeepEditing={() => setAskClose(false)}
+      />
+    </ModalBackdrop>
   );
 };
