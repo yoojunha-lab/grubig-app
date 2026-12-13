@@ -1,32 +1,33 @@
 import React from 'react';
 import { DollarSign, RotateCcw, Home, Globe, CheckSquare, Square } from 'lucide-react';
 import { num, usd, clampNum, rateLabel, rateForMarket, QUOTE_VALIDITY_OPTIONS } from '../../utils/helpers';
-import { QUOTE_TIERS, QUOTE_TIER_GROUPS, QUOTE_TIER_KEYS } from '../../constants/quote';
-import { formatQuotePrice, getBasePrice, makeDefaultTierRates, makeDefaultTierAdds } from '../../utils/quoteModel';
-import { DraftNumberInput, ExcludeToggles, ExportButtons } from '../quote/QuoteParts';
+import { QUOTE_TIER_GROUPS, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, PRICE_MODEL_MOQ, SALES_CHANNELS, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
+import { formatQuotePrice, getBasePrice, itemSurcharges, quoteTestFeePerColor, toUnitBreak } from '../../utils/quoteModel';
+import { DraftNumberInput, ExcludeToggles, ExportButtons, SurchargeLine, SurchargeTableToggle } from '../quote/QuoteParts';
 import {
-  buildTempQuote, tempSellPrice, tempShownTiers, tempMarket, toTempTierRate, toTempTierAdd, tempBaseBeforeExclude,
-  tempExclude, tempExcludeLabel, TEMP_DEFAULT_VALIDITY,
+  buildTempQuote, tempSellPrice, tempShownTiers, tempShownTiersField, tempMarket, toTempTierRate, toTempTierAdd, tempBaseBeforeExclude,
+  tempExclude, tempExcludeLabel, tempTiers, tempPriceModel, tempSalesChannel, tempDefaultMargins, TEMP_DEFAULT_VALIDITY,
 } from '../../utils/tempQuoteModel';
 
 /**
  * 가설계서 영업 견적 시뮬레이션 · 가견적서 (대표님 요청 2026-11-24 — 견적서와 같은 계산)
  *  · 시장 구분(TempMarketToggle — 원가 표 머리줄) · 외관검사/시험성적서 제외 · 6구간 매출이익율·YD당 정액 → 최종 판매가
  *  · '가견적서 표시' 체크한 구간만 가견적서 PDF·엑셀에 나감 (견적서와 같은 양식 — Article = 원단명)
- *  계산 규칙: utils/tempQuoteModel.js · docs/costing-model.md §5-D
+ *  [2026-12-13] 수출 가설계서 = 소량 견적 방식 (견적서와 같은 구조) — 기본 단가(MOQ~1,999YD)·2,000·3,000·5,000YD,
+ *   원단 MOQ·MCQ · 서차지 줄 · [서차지 표 넣기] · 시험성적서 컬러당 · 거래 구분 (내수 가설계서는 6구간 그대로)
+ *  계산 규칙: utils/tempQuoteModel.js · docs/costing-model.md §5-D · §5-E
  */
 
-// 판매가 표 — 항목 칸 + 6구간 칸
+// 판매가 표 — 항목 칸 + 구간 칸 (내수 6구간 / 수출 소량 견적 방식 4구간)
 //  설계서 둘째 장 폭(1280px 화면에서 약 490px)에 가로 스크롤 없이 들어가게 칸을 좁게
-const PRICE_GRID = { gridTemplateColumns: `minmax(78px, 1.1fr) repeat(${QUOTE_TIERS.length}, minmax(0, 1fr))` };
+const priceGrid = (n) => ({ gridTemplateColumns: `minmax(78px, 1.1fr) repeat(${n}, minmax(0, 1fr))` });
 // 묶음(2컬러 기준 / MCQ 충족 기준)이 바뀌는 첫 칸에 굵은 왼쪽 선
-const groupEdge = (i) => (i > 0 && QUOTE_TIERS[i - 1].group !== QUOTE_TIERS[i].group ? 'border-l-2 border-slate-300' : '');
-const tierGroups = QUOTE_TIER_GROUPS
-  .map(g => ({ ...g, count: QUOTE_TIERS.filter(t => t.group === g.key).length }))
+const groupEdge = (tiers, i) => (i > 0 && tiers[i - 1].group !== tiers[i].group ? 'border-l-2 border-slate-300' : '');
+const groupsOf = (tiers, moq) => (moq ? MOQ_TIER_GROUPS : QUOTE_TIER_GROUPS)
+  .map(g => ({ ...g, count: tiers.filter(t => t.group === g.key).length }))
   .filter(g => g.count > 0);
-const SMALL_TIERS = QUOTE_TIERS.filter(t => t.group === 'small');
-const SMALL_RANGE = SMALL_TIERS.length ? `${num(SMALL_TIERS[0].qty)}~${num(SMALL_TIERS[SMALL_TIERS.length - 1].qty)}YD` : '';
-const MCQ_FROM = `${num(Math.min(...QUOTE_TIERS.filter(t => t.group === 'mcq').map(t => t.qty)))}YD`;
+// 구간 이름 — 소량 견적 방식의 1,000YD 원가 칸은 '기본 단가' (견적서 화면과 같은 말)
+const tierHead = (t, moq) => (moq && t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : t.label);
 
 /** 시장 구분 [내수 ₩ | 수출 $] — 가설계서마다 저장. 원가 표·판매가가 같이 바뀜 (원가 표 머리줄에 둠) */
 export const TempMarketToggle = ({ sheet, setSheet, exchangeRates }) => {
@@ -53,19 +54,19 @@ export const TempMarketToggle = ({ sheet, setSheet, exchangeRates }) => {
   );
 };
 
-// 판매가 표 한 줄 — 항목 칸 + 6구간 칸 (3,000YD 강조)
-const PriceRow = ({ label, sub, head, strong, children }) => (
+// 판매가 표 한 줄 — 항목 칸 + 구간 칸 (3,000YD 강조)
+const PriceRow = ({ tiers, label, sub, head, strong, children }) => (
   <div
     className={`grid items-center border-t border-slate-100 ${head ? 'bg-slate-200 text-xs font-extrabold text-slate-600' : strong ? 'bg-emerald-50' : 'bg-white'}`}
-    style={PRICE_GRID}
+    style={priceGrid(tiers.length)}
   >
     <div className={`px-2 py-1.5 text-left leading-tight ${head ? '' : strong ? 'text-[11px] font-extrabold text-emerald-800' : 'text-[10px] font-bold text-slate-500'}`}>
       {label}
       {sub && <div className="text-[9px] font-semibold text-slate-400 leading-tight">{sub}</div>}
     </div>
-    {QUOTE_TIERS.map((t, i) => (
+    {tiers.map((t, i) => (
       <div key={t.key}
-        className={`px-0.5 py-1.5 text-center whitespace-nowrap ${groupEdge(i)} ${t.main ? (head ? 'text-blue-700 bg-blue-100/70' : strong ? 'bg-emerald-100 text-emerald-900 font-black text-[13px]' : 'bg-blue-50/40') : (strong ? 'text-emerald-800 font-extrabold text-[12px]' : 'text-[11px]')}`}>
+        className={`px-0.5 py-1.5 text-center whitespace-nowrap ${groupEdge(tiers, i)} ${t.main ? (head ? 'text-blue-700 bg-blue-100/70' : strong ? 'bg-emerald-100 text-emerald-900 font-black text-[13px]' : 'bg-blue-50/40') : (strong ? 'text-emerald-800 font-extrabold text-[12px]' : 'text-[11px]')}`}>
         {children(t)}
       </div>
     ))}
@@ -77,6 +78,12 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
   const { item, quote, rate, currency, market } = built;
   const isExport = market === 'export';
   const sym = isExport ? '$' : '₩';
+  const tiers = tempTiers(sheet);                         // 내수 6구간 / 수출 기본·2,000·3,000·5,000YD
+  const moq = tempPriceModel(sheet) === PRICE_MODEL_MOQ;  // 수출 = 소량 견적 방식
+  const groups = groupsOf(tiers, moq);
+  const wholesale = tempSalesChannel(sheet) === SALES_CHANNEL_WHOLESALE;
+  const sur = moq ? itemSurcharges(item, quote) : null;   // 서차지 (그 품목 기본 단가 이익율 — 견적서와 같음)
+  const testFee = moq ? quoteTestFeePerColor(quote) : null;
   const shown = tempShownTiers(sheet);
   const exclude = tempExclude(sheet);
   const excludedLabel = tempExcludeLabel(sheet);   // '외관검사' / '시험성적서' / '외관검사·시험성적서' / '' (안 뺌)
@@ -85,14 +92,14 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
   const patch = (p) => setSheet?.(prev => ({ ...prev, ...p }));
   const setRate = (key, v) => setSheet?.(prev => ({ ...prev, quoteMarginRate: { ...toTempTierRate(prev.quoteMarginRate), [key]: clampNum(v, 0, 99) } }));
   const setAdd = (key, v) => setSheet?.(prev => ({ ...prev, quoteMarginAdd: { ...toTempTierAdd(prev.quoteMarginAdd), [key]: Math.max(0, Number(v) || 0) } }));
-  // 가견적서 표시 — 1개 이상은 켜 둠 (견적서와 같음)
+  // 가견적서 표시 — 1개 이상은 켜 둠 (견적서와 같음). 방식마다 따로 저장 (수출 quoteShownTiersMoq / 내수 quoteShownTiers)
   const toggleShown = (key) => setSheet?.(prev => {
     const cur = tempShownTiers(prev);
     const next = cur.includes(key) ? cur.filter(k => k !== key) : [...cur, key];
     if (next.length === 0) return prev;
-    return { ...prev, quoteShownTiers: QUOTE_TIER_KEYS.filter(k => next.includes(k)) };
+    return { ...prev, [tempShownTiersField(prev)]: tempTiers(prev).map(t => t.key).filter(k => next.includes(k)) };
   });
-  const resetMargins = () => patch({ quoteMarginRate: makeDefaultTierRates(), quoteMarginAdd: makeDefaultTierAdds('KRW') });
+  const resetMargins = () => setSheet?.(prev => ({ ...prev, ...tempDefaultMargins(prev) }));
 
   return (
     <div className="mt-3 border-2 border-emerald-300 bg-emerald-50/40 rounded-lg p-3 space-y-2">
@@ -113,31 +120,62 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
         </div>
       </div>
 
+      {/* 거래 구분 — 브랜드 직거래 / 도매상(YD당 정액 없음) (견적서와 같음) */}
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <span className="font-extrabold text-slate-500">거래 구분</span>
+        <div className="flex bg-slate-100 p-0.5 rounded-lg gap-0.5">
+          {SALES_CHANNELS.map(c => {
+            const on = tempSalesChannel(sheet) === c.key;
+            return (
+              <button key={c.key} type="button" aria-pressed={on} title={c.hint}
+                onClick={() => { if (!on) patch({ quoteSalesChannel: c.key }); }}
+                className={`px-2.5 py-1 rounded-md font-bold ${on ? `bg-white shadow-sm ${c.key === SALES_CHANNEL_WHOLESALE ? 'text-orange-600' : 'text-indigo-600'}` : 'text-slate-400'}`}>
+                {c.label}
+              </button>
+            );
+          })}
+        </div>
+        {wholesale && <span className="text-orange-600 font-bold">도매상 — YD당 정액을 판매가에 안 더해요</span>}
+      </div>
+
+      {/* 소량 견적 방식 (수출) — 서차지 표 넣기 · 시험성적서 컬러당 (견적서와 같은 부품) */}
+      {moq && (
+        <SurchargeTableToggle
+          checked={sheet?.quoteShowSurcharge === true}
+          onChange={(v) => patch({ quoteShowSurcharge: v })}
+          testFee={testFee}
+          docLabel="가견적서"
+        />
+      )}
+
       {/* 외관검사 · 시험성적서 제외 (견적서와 같은 버튼) */}
       <ExcludeToggles
         label="이 가설계서"
         visual={exclude.excludeVisual}
         chem={exclude.excludeChem}
         onChange={(field, value) => patch({ [field]: value })}
+        chemLocked={moq ? '시험성적서는 단가에서 빼고 컬러당 따로' : ''}
         note="누르면 영업 기준원가에서 그 비용을 빼고, 가견적서에 '불포함'으로 적혀요."
       />
 
       {/* 구간별 판매가 표 */}
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <div className="min-w-[470px]">
-          <div className="grid bg-slate-100 text-[10px] font-extrabold" style={PRICE_GRID}>
+          <div className="grid bg-slate-100 text-[10px] font-extrabold" style={priceGrid(tiers.length)}>
             <div />
-            {tierGroups.map((g, gi) => (
+            {groups.map((g, gi) => (
               <div key={g.key} title={g.hint} style={{ gridColumn: `span ${g.count}` }}
                 className={`py-1 text-center ${gi > 0 ? 'border-l-2 border-slate-300' : ''} ${g.key === 'mcq' ? 'text-blue-700' : 'text-amber-700'}`}>
                 {g.label}
               </div>
             ))}
           </div>
-          <PriceRow label="구간" head>
-            {(t) => <span>{t.label}</span>}
+          <PriceRow tiers={tiers} label="구간" head>
+            {(t) => (moq && t.key === MOQ_BASE_TIER_KEY
+              ? <span className="leading-tight">{tierHead(t, moq)}<span className="block text-[10px] font-bold text-slate-500">MOQ~1,999</span></span>
+              : <span>{tierHead(t, moq)}</span>)}
           </PriceRow>
-          <PriceRow label={`영업 기준원가 (${sym})`} sub={excluding ? `${excludedLabel} 뺀 값` : ''}>
+          <PriceRow tiers={tiers} label={`영업 기준원가 (${sym})`} sub={excluding ? `${excludedLabel} 뺀 값` : ''}>
             {(t) => (
               <div className="flex flex-col items-center leading-tight">
                 <span className="font-mono text-slate-600">{formatQuotePrice(getBasePrice(item, t.key), currency)}</span>
@@ -149,13 +187,13 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
               </div>
             )}
           </PriceRow>
-          <PriceRow label="매출이익율 (%)">
+          <PriceRow tiers={tiers} label="매출이익율 (%)">
             {(t) => (
               <DraftNumberInput step="any" min="0" max="99" value={quote.bulkMarginRate?.[t.key] ?? ''} onValue={(v) => setRate(t.key, v)} placeholder="0"
                 className="w-12 border border-emerald-300 rounded px-0.5 py-0.5 text-center font-mono text-[11px] font-bold text-emerald-800 outline-none focus:ring-2 ring-emerald-200 bg-white" />
             )}
           </PriceRow>
-          <PriceRow label="YD당 정액 (₩)" sub={isExport ? `원화로 적고 ${rateLabel('export')} ₩${num(rate)}로 $ 환산` : ''}>
+          <PriceRow tiers={tiers} label="YD당 정액 (₩)" sub={wholesale ? '도매상 — 안 더함' : isExport ? `원화로 적고 ${rateLabel('export')} ₩${num(rate)}로 $ 환산` : ''}>
             {(t) => (
               <div className="flex flex-col items-center">
                 <DraftNumberInput step="any" min="0" value={quote.marginAdd?.[t.key] ?? ''} onValue={(v) => setAdd(t.key, v)} placeholder="0"
@@ -166,10 +204,10 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
               </div>
             )}
           </PriceRow>
-          <PriceRow label={`최종 판매가 / yd (${sym})`} strong>
+          <PriceRow tiers={tiers} label={`최종 판매가 / yd (${sym})`} strong>
             {(t) => <span className="font-mono">{formatQuotePrice(tempSellPrice(built, t.key), currency)}</span>}
           </PriceRow>
-          <PriceRow label="가견적서 표시" sub="체크한 구간만 PDF·엑셀에">
+          <PriceRow tiers={tiers} label="가견적서 표시" sub="체크한 구간만 PDF·엑셀에">
             {(t) => {
               const on = shown.includes(t.key);
               return (
@@ -199,13 +237,25 @@ export const TempQuotePanel = ({ sheet, setSheet, calc, exchangeRates, onExport 
             {QUOTE_VALIDITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
-        <span className="text-slate-500">
-          MCQ (컬러당) <b className="font-mono text-orange-600">{num(item.mcqYd)} YD</b>
-          <span className="text-slate-400"> · {SMALL_RANGE}는 2컬러까지(소량 염색비 포함), {MCQ_FROM} 이상은 컬러마다 MCQ 기준</span>
-        </span>
+        {moq ? (
+          <span className="text-slate-500">
+            원단 MOQ <b className="font-mono text-teal-700">{item.moqYd ? `${num(toUnitBreak(item.moqYd, quote))} YD` : '—'}</b>
+            {' · '}MCQ (컬러당) <b className="font-mono text-orange-600">{num(item.mcqYd)} YD</b>
+            <span className="text-slate-400"> · 그보다 적으면 서차지 (아래)</span>
+          </span>
+        ) : (
+          <span className="text-slate-500">
+            MCQ (컬러당) <b className="font-mono text-orange-600">{num(item.mcqYd)} YD</b>
+            <span className="text-slate-400"> · 300~700YD는 2컬러까지(소량 염색비 포함), 1,000YD 이상은 컬러마다 MCQ 기준</span>
+          </span>
+        )}
       </div>
+      {moq && (
+        <SurchargeLine sur={sur} currency={currency} unit="YD" warnings={item.smallLot?.warnings}
+          emptyText="원단 MOQ·MCQ를 계산하지 못했어요 — 원사·원가 칸을 확인해 주세요 (원가 설정 ⑨ 소량 견적)." />
+      )}
       <p className="text-[10px] text-slate-400">
-        판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액 · 가견적서는 견적서와 같은 양식 (Article = 원단명, 폭·GSM·g/YD 같이) — 견적 이력에는 남지 않아요.
+        판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액{moq ? ' · 서차지 = 서차지 원가 ÷ (1 − 기본 단가 이익율) → 올림 (정액 안 붙음)' : ''} · 가견적서는 견적서와 같은 양식 (Article = 원단명, 폭·GSM·g/YD 같이) — 견적 이력에는 남지 않아요.
       </p>
     </div>
   );

@@ -11,17 +11,16 @@ import {
   calcCustomQuotePrice, getCustomRowRate, getCustomRowAddRaw, getMarginAddCurrency, toQuoteCurrencyAdd, quoteMarket,
   normalizeRunning, formatColorSplit, getQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
   quoteUnit, formatUnitPrice, calcUnitAmount, toUnitQty, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit,
-  isMoqQuote, isWholesaleQuote, itemSurcharges, quoteTestFeePerColor, surchargeRangeLabel,
+  isMoqQuote, isWholesaleQuote, itemSurcharges, quoteTestFeePerColor,
   isSmallLotRow, smallLotRowPricing, smallLotMinWarning, getTierAddRaw,
 } from '../utils/quoteModel';
-import { formatSurcharge } from '../utils/surchargeModel';
 import { FabricPickerModal } from '../components/quote/FabricPickerModal';
 import { RunningGreigeModal } from '../components/quote/RunningGreigeModal';
 import { SmallLotModal } from '../components/quote/SmallLotModal';
 import { CostWarningBadge } from '../components/cost/CostWarnings';
 import {
   DraftNumberInput, QuoteSection, ExportButtons, ExcludeToggles, ArticleQuickAdd, PasteHint,
-  AddFromListButton, DevSourceBadge, RunningGreigeBadge, SmallLotBadge,
+  AddFromListButton, DevSourceBadge, RunningGreigeBadge, SmallLotBadge, SurchargeLine, SurchargeTableToggle,
 } from '../components/quote/QuoteParts';
 
 // ============================================================
@@ -400,24 +399,14 @@ export const QuotationPage = ({
               </p>
             </div>
 
-            {/* 소량 견적 방식 — 서차지 표 넣기 · 시험성적서 컬러당 (2026-12-13) */}
+            {/* 소량 견적 방식 — 서차지 표 넣기 · 시험성적서 컬러당 (2026-12-13 · 가설계서 판매가 표와 같은 부품) */}
             {isMoq && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 bg-teal-50/60 border border-teal-200 rounded-lg px-3 py-2 text-xs">
-                <label className="inline-flex items-center gap-1.5 font-bold text-teal-800 cursor-pointer select-none">
-                  <input type="checkbox" className="w-4 h-4 accent-teal-600" checked={quoteInput.showSurchargeTable === true}
-                    onChange={(e) => handleQuoteSettingChange('showSurchargeTable', e.target.checked)} />
-                  서차지 표 넣기
-                </label>
-                <span className="text-[11px] text-slate-500">
-                  {quoteInput.showSurchargeTable === true
-                    ? '바이어 견적서에 품목마다 MOQ·MCQ 서차지 표와 예시 줄이 나가요.'
-                    : "끄면 바이어 견적서에는 '소량은 요청 시 서차지로 견적' 한 줄만 — 바이어가 물어보면 켜고 다시 뽑아요."}
-                </span>
-                <span className="text-[11px] text-slate-600 sm:ml-auto">
-                  시험성적서: {testFee ? <b className="font-mono text-teal-800">컬러당 {testFee.currency === 'USD' ? `$${num(testFee.amount)}` : `₩${num(testFee.amount)}`}</b> : <span className="text-slate-400">품목을 넣으면 나와요</span>}
-                  {testFee && testFee.currency === 'USD' && <span className="text-slate-400"> (₩{num(testFee.krw)} ÷ 견적 환율, $1 올림)</span>} — 단가에서 빼고 견적서에 한 줄
-                </span>
-              </div>
+              <SurchargeTableToggle
+                checked={quoteInput.showSurchargeTable === true}
+                onChange={(v) => handleQuoteSettingChange('showSurchargeTable', v)}
+                testFee={testFee}
+                docLabel="바이어 견적서"
+              />
             )}
 
             {/* 기준 견적 전체 — 외관검사·시험성적서 제외 */}
@@ -885,34 +874,3 @@ export const QuotationPage = ({
   );
 };
 
-/**
- * 기준 견적 품목 아래 서차지 줄 (소량 견적 방식 — 내부 화면에는 늘 보임, 2026-12-13)
- *  'MOQ 서차지 300–499 +$1.85 · 500–699 +$0.70 · 700–999 –  |  MCQ 서차지 150–249 +$3.05 · 250–399 +$0.95' + 경고
- */
-const SurchargeLine = ({ sur, currency, unit, warnings = [] }) => {
-  if (!sur) {
-    return <div className="text-[11px] text-amber-700">원단 MOQ·MCQ가 없어요 — [현재 원가로 다시 계산]을 누르면 채워져요. (원단이 삭제된 품목은 안 채워져요)</div>;
-  }
-  const cell = (b) => (
-    <span key={b.from} className="whitespace-nowrap">
-      <span className="text-slate-500">{surchargeRangeLabel(b)}</span>{' '}
-      <b className={`font-mono ${b.price > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{b.price > 0 ? `+${formatSurcharge(b.price, currency)}` : '–'}</b>
-    </span>
-  );
-  return (
-    <div className="text-[11px] leading-relaxed">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="font-extrabold text-teal-800">서차지 ({unit}당)</span>
-        <span className="font-bold text-slate-500">MOQ</span>
-        {sur.moq.map((b, i) => <React.Fragment key={`m${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
-        <span className="text-slate-300 mx-1">|</span>
-        <span className="font-bold text-slate-500">MCQ</span>
-        {sur.mcq.map((b, i) => <React.Fragment key={`c${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
-        <span className="text-slate-400">/ 컬러</span>
-      </div>
-      {(warnings || []).map(w => (
-        <div key={w} className="flex items-start gap-1 font-bold text-amber-700"><AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" /> {w}</div>
-      ))}
-    </div>
-  );
-};

@@ -1,6 +1,8 @@
 import React, { useState, useRef } from 'react';
-import { Download, ClipboardPaste, FileSpreadsheet, Search, ChevronDown, ChevronRight, Square, CheckSquare } from 'lucide-react';
+import { Download, ClipboardPaste, FileSpreadsheet, Search, ChevronDown, ChevronRight, Square, CheckSquare, AlertTriangle } from 'lucide-react';
 import { num } from '../../utils/helpers';
+import { surchargeRangeLabel } from '../../utils/quoteModel';
+import { formatSurcharge } from '../../utils/surchargeModel';
 
 // ============================================================
 // 견적서 화면 공용 부품 — 기준 견적·별도 견적 칸이 같이 씀 (QuotationPage.jsx에서 옮김, 2026-10-06)
@@ -187,4 +189,59 @@ export const AddFromListButton = ({ onClick, tone = 'indigo' }) => (
   >
     <Search className="w-4 h-4" /> 원단 검색·추가 (목록에서 선택)
   </button>
+);
+
+/**
+ * 품목 아래 서차지 줄 (소량 견적 방식 — 내부 화면에는 늘 보임, 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
+ *  sur: quoteModel.itemSurcharges 결과 (없으면 안내 글자 — emptyText)
+ *  'MOQ 서차지 300–499 +$1.85 · 500–699 +$0.70 · 700–999 –  |  MCQ 서차지 150–249 +$3.05 · 250–399 +$0.95' + 경고
+ */
+export const SurchargeLine = ({ sur, currency, unit, warnings = [], emptyText = '원단 MOQ·MCQ가 없어요 — [현재 원가로 다시 계산]을 누르면 채워져요. (원단이 삭제된 품목은 안 채워져요)' }) => {
+  if (!sur) {
+    return <div className="text-[11px] text-amber-700">{emptyText}</div>;
+  }
+  const cell = (b) => (
+    <span key={b.from} className="whitespace-nowrap">
+      <span className="text-slate-500">{surchargeRangeLabel(b)}</span>{' '}
+      <b className={`font-mono ${b.price > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{b.price > 0 ? `+${formatSurcharge(b.price, currency)}` : '–'}</b>
+    </span>
+  );
+  return (
+    <div className="text-[11px] leading-relaxed">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="font-extrabold text-teal-800">서차지 ({unit}당)</span>
+        <span className="font-bold text-slate-500">MOQ</span>
+        {sur.moq.map((b, i) => <React.Fragment key={`m${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
+        <span className="text-slate-300 mx-1">|</span>
+        <span className="font-bold text-slate-500">MCQ</span>
+        {sur.mcq.map((b, i) => <React.Fragment key={`c${b.from}`}>{i > 0 && <span className="text-slate-300">·</span>}{cell(b)}</React.Fragment>)}
+        <span className="text-slate-400">/ 컬러</span>
+      </div>
+      {(warnings || []).map(w => (
+        <div key={w} className="flex items-start gap-1 font-bold text-amber-700"><AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" /> {w}</div>
+      ))}
+    </div>
+  );
+};
+
+/**
+ * [서차지 표 넣기] 띠 + 시험성적서 컬러당 금액 (소량 견적 방식 — 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
+ *  checked: 바이어 견적서(가견적서)에 서차지 표를 넣을지 · testFee: quoteModel.quoteTestFeePerColor 결과 (없으면 안내)
+ */
+export const SurchargeTableToggle = ({ checked, onChange, testFee, docLabel = '바이어 견적서' }) => (
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 bg-teal-50/60 border border-teal-200 rounded-lg px-3 py-2 text-xs">
+    <label className="inline-flex items-center gap-1.5 font-bold text-teal-800 cursor-pointer select-none">
+      <input type="checkbox" className="w-4 h-4 accent-teal-600" checked={checked === true} onChange={(e) => onChange(e.target.checked)} />
+      서차지 표 넣기
+    </label>
+    <span className="text-[11px] text-slate-500">
+      {checked === true
+        ? `${docLabel}에 품목마다 MOQ·MCQ 서차지 표와 예시 줄이 나가요.`
+        : `끄면 ${docLabel}에는 '소량은 요청 시 서차지로 견적' 한 줄만 — 바이어가 물어보면 켜고 다시 뽑아요.`}
+    </span>
+    <span className="text-[11px] text-slate-600 sm:ml-auto">
+      시험성적서: {testFee ? <b className="font-mono text-teal-800">컬러당 {testFee.currency === 'USD' ? `$${num(testFee.amount)}` : `₩${num(testFee.amount)}`}</b> : <span className="text-slate-400">품목을 넣으면 나와요</span>}
+      {testFee && testFee.currency === 'USD' && <span className="text-slate-400"> (₩{num(testFee.krw)} ÷ 견적 환율, $1 올림)</span>} — 단가에서 빼고 견적서에 한 줄
+    </span>
+  </div>
 );

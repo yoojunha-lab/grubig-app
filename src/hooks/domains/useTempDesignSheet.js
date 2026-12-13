@@ -21,9 +21,11 @@ export const makeBlankTempInput = () => ({
   // === 영업 견적 시뮬레이션 · 가견적서 (가설계서 전용 — 견적서와 같은 계산, 2026-11-24) ===
   // 판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액 (utils/tempQuoteModel.js)
   //  · marketType: 시장 구분 'domestic' 내수 ₩ / 'export' 수출 $ (그 시장의 공통 환율로 계산)
-  //  · excludeVisual · excludeChem: 외관검사 제외 · 시험성적서(이화학) 제외
-  //  · quoteMarginRate · quoteMarginAdd: 6구간(300·500·700·1k·3k·5k) 매출이익율(%) · YD당 정액(원화) — 견적서 기본값으로 시작
-  //  · quoteShownTiers: 가견적서에 나갈 구간 · quoteValidityOption: 유효기간 · quoteSpec: 가견적서 Spec 칸(선택)
+  //  · excludeVisual · excludeChem: 외관검사 제외 · 시험성적서(이화학) 제외 (수출 = 소량 견적 방식은 시험성적서를 늘 뺌)
+  //  · quoteMarginRate · quoteMarginAdd: 6구간(300·500·700·1k·3k·5k) + 2,000YD 매출이익율(%) · YD당 정액(원화) — 견적서 기본값으로 시작
+  //  · quoteShownTiers: 가견적서에 나갈 구간 (내수 6구간) · quoteShownTiersMoq: 수출(소량 견적 방식) 가견적서 구간
+  //  · quoteShowSurcharge: 가견적서에 서차지 표 (수출 · 기본 끔) · quoteSalesChannel: 거래 구분 brand / wholesale(정액 없음)
+  //  · quoteValidityOption: 유효기간 · quoteSpec: 가견적서 Spec 칸(선택)
   ...makeTempQuoteDefaults(),
 
   // (1) 원사 정보 (가설계서 전용: priceOverride 추가)

@@ -12,14 +12,27 @@
 //   · Article 칸 = 원단명, Spec 칸 = 가견적서 Spec(선택), Cut·Full·GSM·g/YD = 가설계서 폭·중량
 //   · 견적서에 나갈 구간 = '가견적서 표시' 체크 (quoteShownTiers, 기본 500·700·1,000·3,000YD) · 유효기간 (quoteValidityOption, 기본 2주)
 //   · 견적 이력에는 남기지 않음 (PDF·엑셀만) — 견적 모양은 내보낼 때마다 지금 원가로 새로 만듦
+// ■ 소량 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E, 견적서와 같은 구조):
+//   · 수출 가설계서 = 소량 견적 방식 — 단가 = 기본(1,000YD 원가 · MOQ~1,999YD)·2,000·3,000·5,000YD, 시험성적서는 단가에서 빼고 컬러당 따로,
+//     원단 MOQ·MCQ와 서차지(품목 smallLot) — 가견적서에 MOQ 칸 · [서차지 표 넣기](quoteShowSurcharge, 기본 끔)
+//     표시 구간은 따로 저장 (quoteShownTiersMoq — 기본 넷 다). 내수 가설계서는 지금처럼 6구간
+//   · 거래 구분 [브랜드 직거래 | 도매상] (quoteSalesChannel — 도매상은 YD당 정액 없음) — 두 방식 모두
 
 import { calculateMcqYd, rateForMarket, todayLocalISO, safeFilePart } from './helpers';
 import { isYarnRatioComplete, sumYarnRatio } from './costModel';
-import { QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, DEFAULT_SHOWN_TIERS } from '../constants/quote';
+import {
+  QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, DEFAULT_SHOWN_TIERS,
+  MOQ_QUOTE_TIERS, MOQ_EXTRA_TIERS, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND, SALES_CHANNEL_WHOLESALE,
+} from '../constants/quote';
 import {
   toQuoteTierRate, toQuoteTierAdd, defaultTierRate, defaultTierAdd, makeDefaultTierRates, makeDefaultTierAdds,
   partsFromCost, computeBaseFromParts, calcQuotePrice,
 } from './quoteModel';
+import { smallLotOf } from './surchargeModel';
+
+// 가설계서 판매가 칸의 구간 — 6구간 + 소량 견적 방식의 2,000YD (수출 가설계서) — 수량 순
+const TEMP_TIER_KEYS = [...QUOTE_TIERS, ...MOQ_EXTRA_TIERS].sort((a, b) => a.qty - b.qty).map(t => t.key);
+const MOQ_TIER_KEYS = MOQ_QUOTE_TIERS.map(t => t.key);
 
 /** 가설계서 시장 — 'export'(수출, $) / 'domestic'(내수, ₩). 값이 없는 예전 가설계서는 내수 */
 export const tempMarket = (sheet) => (sheet?.marketType === 'export' ? 'export' : 'domestic');
@@ -27,11 +40,23 @@ export const tempMarket = (sheet) => (sheet?.marketType === 'export' ? 'export' 
 /** 가설계서 통화 — 수출 'USD' / 내수 'KRW' */
 export const tempCurrency = (sheet) => (tempMarket(sheet) === 'export' ? 'USD' : 'KRW');
 
+/** 가설계서 견적 방식 — 수출 = 소량 견적 방식 'moq' / 내수 = 구간 방식 'tiers' (견적서 새 견적 기본과 같음) */
+export const tempPriceModel = (sheet) => (tempMarket(sheet) === 'export' ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS);
+
+/** 가설계서 판매가 표의 구간 — 소량 견적 방식이면 기본·2,000·3,000·5,000YD, 아니면 6구간 */
+export const tempTiers = (sheet) => (tempPriceModel(sheet) === PRICE_MODEL_MOQ ? MOQ_QUOTE_TIERS : QUOTE_TIERS);
+
+/** 거래 구분 — 'brand' 브랜드 직거래(기본) / 'wholesale' 도매상 (YD당 정액 없음) */
+export const tempSalesChannel = (sheet) => (sheet?.quoteSalesChannel === SALES_CHANNEL_WHOLESALE ? SALES_CHANNEL_WHOLESALE : SALES_CHANNEL_BRAND);
+
 /** 가견적서 유효기간 기본값 (견적서와 같음 — 2주) */
 export const TEMP_DEFAULT_VALIDITY = '2weeks';
 
-/** 외관검사 · 시험성적서(이화학) 제외 — 둘 다 켰을 때(true)만 뺌 */
-export const tempExclude = (sheet) => ({ excludeVisual: sheet?.excludeVisual === true, excludeChem: sheet?.excludeChem === true });
+/** 외관검사 · 시험성적서(이화학) 제외 — 켰을 때(true)만 뺌. 소량 견적 방식(수출)은 시험성적서를 늘 뺌 (컬러당 따로) */
+export const tempExclude = (sheet) => ({
+  excludeVisual: sheet?.excludeVisual === true,
+  excludeChem: tempPriceModel(sheet) === PRICE_MODEL_MOQ || sheet?.excludeChem === true,
+});
 
 /** 뺀 항목 이름 — '외관검사' / '시험성적서' / '외관검사·시험성적서' / '' (안 뺌) */
 export const tempExcludeLabel = (sheet) => {
@@ -43,27 +68,50 @@ export const tempExcludeLabel = (sheet) => {
 const tempRateFallback = (k) => (LEGACY_TIER_KEYS.includes(k) ? 0 : defaultTierRate(k));
 const tempAddFallback = (k) => (LEGACY_TIER_KEYS.includes(k) ? 0 : defaultTierAdd(k, 'KRW'));
 
-/** 매출이익율 { 구간: % } — 6구간 객체로 (아주 예전 단일 숫자는 1k/3k/5k에만) */
-export const toTempTierRate = (val) => toQuoteTierRate(val, tempRateFallback);
+/** 매출이익율 { 구간: % } — 6구간 + 2,000YD 객체로 (아주 예전 단일 숫자는 1k/3k/5k에만) */
+export const toTempTierRate = (val) => toQuoteTierRate(val, tempRateFallback, TEMP_TIER_KEYS);
 
-/** YD당 정액 { 구간: 원 } — 6구간 객체로 (원화) */
-export const toTempTierAdd = (val) => toQuoteTierAdd(val, tempAddFallback);
+/** YD당 정액 { 구간: 원 } — 6구간 + 2,000YD 객체로 (원화) */
+export const toTempTierAdd = (val) => toQuoteTierAdd(val, tempAddFallback, TEMP_TIER_KEYS);
 
-/** 가견적서에 나갈 구간 키 (수량 순). 저장값이 없으면 견적서 기본 표시 구간 */
+/** 그 방식의 기본 이익율 · 정액 (판매가 표 [기본값으로]) — 다른 방식 구간 값은 그대로 둠 */
+export const tempDefaultMargins = (sheet) => {
+  const keys = tempTiers(sheet).map(t => t.key);
+  return {
+    quoteMarginRate: { ...toTempTierRate(sheet?.quoteMarginRate), ...makeDefaultTierRates(keys) },
+    quoteMarginAdd: { ...toTempTierAdd(sheet?.quoteMarginAdd), ...makeDefaultTierAdds('KRW', undefined, keys) },
+  };
+};
+
+/**
+ * 가견적서에 나갈 구간 키 (수량 순). 저장값이 없으면 견적서 기본 표시 구간
+ *  소량 견적 방식(수출)은 따로 저장한 quoteShownTiersMoq (기본 — 넷 다)
+ */
 export const tempShownTiers = (sheet) => {
+  if (tempPriceModel(sheet) === PRICE_MODEL_MOQ) {
+    const saved = Array.isArray(sheet?.quoteShownTiersMoq) && sheet.quoteShownTiersMoq.length ? sheet.quoteShownTiersMoq : DEFAULT_MOQ_SHOWN_TIERS;
+    const keys = MOQ_TIER_KEYS.filter(k => saved.includes(k));
+    return keys.length ? keys : [...DEFAULT_MOQ_SHOWN_TIERS];
+  }
   const saved = Array.isArray(sheet?.quoteShownTiers) && sheet.quoteShownTiers.length ? sheet.quoteShownTiers : DEFAULT_SHOWN_TIERS;
   const keys = QUOTE_TIER_KEYS.filter(k => saved.includes(k));
   return keys.length ? keys : [...DEFAULT_SHOWN_TIERS];
 };
+
+/** 가견적서 표시 구간 저장 칸 이름 — 방식마다 따로 (수출 소량 견적 방식 quoteShownTiersMoq / 내수 quoteShownTiers) */
+export const tempShownTiersField = (sheet) => (tempPriceModel(sheet) === PRICE_MODEL_MOQ ? 'quoteShownTiersMoq' : 'quoteShownTiers');
 
 /** 새 가설계서의 판매가·가견적서 칸 기본값 (견적서 기본 이익율·정액) */
 export const makeTempQuoteDefaults = () => ({
   marketType: 'domestic',
   excludeVisual: false,
   excludeChem: false,
-  quoteMarginRate: makeDefaultTierRates(),
-  quoteMarginAdd: makeDefaultTierAdds('KRW'),
+  quoteMarginRate: makeDefaultTierRates(TEMP_TIER_KEYS),
+  quoteMarginAdd: makeDefaultTierAdds('KRW', undefined, TEMP_TIER_KEYS),
   quoteShownTiers: [...DEFAULT_SHOWN_TIERS],
+  quoteShownTiersMoq: [...DEFAULT_MOQ_SHOWN_TIERS],
+  quoteShowSurcharge: false,
+  quoteSalesChannel: SALES_CHANNEL_BRAND,
   quoteValidityOption: TEMP_DEFAULT_VALIDITY,
   quoteSpec: '',
 });
@@ -74,10 +122,14 @@ export const makeTempQuoteDefaults = () => ({
  */
 export const normalizeTempQuoteFields = (sheet) => ({
   marketType: tempMarket(sheet),
-  ...tempExclude(sheet),
+  excludeVisual: sheet?.excludeVisual === true,
+  excludeChem: sheet?.excludeChem === true,   // 저장값 그대로 (소량 견적 방식에서 늘 빼는 건 tempExclude가 — 내수로 돌리면 원래 값)
   quoteMarginRate: toTempTierRate(sheet?.quoteMarginRate),
   quoteMarginAdd: toTempTierAdd(sheet?.quoteMarginAdd),
-  quoteShownTiers: tempShownTiers(sheet),
+  quoteShownTiers: tempShownTiers({ ...sheet, marketType: 'domestic' }),
+  quoteShownTiersMoq: tempShownTiers({ ...sheet, marketType: 'export' }),
+  quoteShowSurcharge: sheet?.quoteShowSurcharge === true,
+  quoteSalesChannel: tempSalesChannel(sheet),
   quoteValidityOption: sheet?.quoteValidityOption || TEMP_DEFAULT_VALIDITY,
   quoteSpec: String(sheet?.quoteSpec ?? ''),
 });
@@ -92,6 +144,8 @@ export const buildTempQuoteItem = (sheet, calc) => {
   const currency = tempCurrency(sheet);
   const exclude = tempExclude(sheet);
   const ci = sheet?.costInput || {};
+  // 소량 견적 방식 — 원단 MOQ·MCQ · 서차지 원가 스냅샷 (견적서 품목과 같은 모양)
+  const lot = tempPriceModel(sheet) === PRICE_MODEL_MOQ ? smallLotOf(calc?.smallLot, market) : null;
   const item = {
     fabricId: sheet?.id || '',
     sourceType: 'tempSheet',
@@ -100,13 +154,16 @@ export const buildTempQuoteItem = (sheet, calc) => {
     widthCut: ci.widthCut ?? '', widthFull: ci.widthFull ?? '', gsm: ci.gsm ?? '',
     gYd: Number(calc?.theoreticalGYd) || 0,             // 견적서와 같은 이론 G/YD
     // MCQ = 100kg ÷ (G/YD × (1 + 가공 LOSS%)), 100YD 단위 올림, 최소 300YD (견적서 자동값과 같음)
-    mcqYd: Math.max(300, calculateMcqYd(Number(calc?.effectiveGYd) || 0, Number(calc?.processLossPct) || 0)),
+    //  소량 견적 방식은 원단 MCQ (서차지 기준과 같은 값) + 원단 MOQ
+    mcqYd: lot ? lot.mcqYd : Math.max(300, calculateMcqYd(Number(calc?.effectiveGYd) || 0, Number(calc?.processLossPct) || 0)),
+    ...(lot ? { moqYd: lot.moqYd, smallLot: lot } : {}),
     costParts: {},
     riskPct: 0,
     costWarnings: Array.isArray(calc?.costWarnings) ? calc.costWarnings : [],
   };
-  QUOTE_TIERS.forEach(t => {
-    const tc = calc?.[t.costKey];
+  tempTiers(sheet).forEach(t => {
+    // 원가 표 구간 결과 그대로 (2,000YD는 원가 표에 없어 원가 엔진이 같이 낸 소량 견적 값)
+    const tc = (t.costKey && calc?.[t.costKey]) || calc?.smallLot?.tiers?.[t.key];
     if (!tc) { item[`basePrice${t.key}`] = null; return; }
     const parts = partsFromCost(tc[market]);
     item.costParts[t.key] = parts;
@@ -137,14 +194,16 @@ export const buildTempQuote = (sheet, calc, exchangeRates) => {
     marketType: market,
     currency,
     exchangeRate: rate,
+    priceModel: tempPriceModel(sheet),            // 수출 = 소량 견적 방식 (견적서와 같은 PDF·엑셀 — MOQ 칸 · 서차지 표)
+    salesChannel: f.quoteSalesChannel,
+    showSurchargeTable: f.quoteShowSurcharge,
     date: todayLocalISO(),
     validityOption: f.quoteValidityOption,
     bulkMarginRate: f.quoteMarginRate,
     marginAdd: f.quoteMarginAdd,
     marginAddCurrency: 'KRW',
-    shownTiers: f.quoteShownTiers,
-    excludeVisual: f.excludeVisual,
-    excludeChem: f.excludeChem,
+    shownTiers: tempShownTiers(sheet),
+    ...tempExclude(sheet),
     priceUnit: 'YD',
     items: [item],
     customItems: [],
@@ -157,8 +216,9 @@ export const tempSellPrice = (built, tierKey) => calcQuotePrice(built?.item, tie
 
 /** 구간 영업 기준원가 — 제외 전 (원가 표의 영업 기준원가) */
 export const tempBaseBeforeExclude = (calc, sheet, tierKey) => {
-  const tier = QUOTE_TIERS.find(t => t.key === tierKey);
-  return Number(calc?.[tier?.costKey]?.[tempMarket(sheet)]?.finalCostYd) || 0;
+  const tier = tempTiers(sheet).find(t => t.key === tierKey);
+  const tc = (tier?.costKey && calc?.[tier.costKey]) || calc?.smallLot?.tiers?.[tierKey];
+  return Number(tc?.[tempMarket(sheet)]?.finalCostYd) || 0;
 };
 
 /** 가견적서를 만들 수 없는 사유 (바이어 이름은 견적서 확인 validateQuoteForExport가 봄) */
