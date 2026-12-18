@@ -77,6 +77,14 @@ export const DevStatsPanel = ({ devRequests = [], designSheets = [] }) => {
                 <Tile label="의뢰 → 아이템화" value={stats.leadAvg} unit="일 (평균)"
                   sub={stats.leadCount ? `가운데 값 ${stats.leadMedian}일 · ${stats.leadCount}건 기준` : '아이템화된 건이 아직 없어요'} />
               </div>
+              {/* 한 의뢰로 아이템 여럿 (2026-12-18) — 위 숫자는 의뢰 단위 (하나라도 아이템화되면 아이템화 · 걸린 날은 첫 아이템까지) */}
+              {stats.multiItem?.devs > 0 && (
+                <p className="text-[11px] text-slate-500 -mt-2"
+                  title="위 숫자는 의뢰 단위로 세요 — 아이템이 여럿인 의뢰는 하나라도 아이템화되면 '아이템화', 걸린 날은 첫 아이템이 아이템화된 날까지">
+                  <span className="font-bold text-teal-700">아이템 여럿인 의뢰 {stats.multiItem.devs}건</span>
+                  {` — 아이템 ${stats.multiItem.items}개 중 ${stats.multiItem.articled}개 아이템화 (위 숫자는 의뢰 단위)`}
+                </p>
+              )}
 
               <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4">
                 {/* Drop 사유별 */}

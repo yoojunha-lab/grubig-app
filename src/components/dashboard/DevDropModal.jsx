@@ -17,10 +17,12 @@ const BLANK_DROP = { reason: '', memo: '' };
  * @param {Object}   devReq    Drop할 의뢰
  * @param {Object}   sheet     이 의뢰로 쓰고 있는 설계서 (있으면 같이 Drop — 대표님 결정 2026-10-10, 안내 한 줄)
  * @param {string}   orderNo   그 설계서의 생산 현황 샘플 오더 order# (생산 현황에서 샘플을 Drop할 때 — 'Drop'으로 닫힘 안내)
- * @param {Function} onConfirm async (reason, memo) => 저장됐으면 true (그때 부르는 쪽이 창을 닫음)
+ * @param {Array}    items     이 의뢰의 아이템(설계서) 전부 — 둘 이상이면 '이 아이템만 · 의뢰 전체'를 고름 (2026-12-18 '1 개발넘버로 2아이템')
+ * @param {Function} onConfirm async (reason, memo, scope) => 저장됐으면 true (그때 부르는 쪽이 창을 닫음)
+ *                             scope 'item' = 이 아이템(설계서)만 · 'all' = 의뢰 + 아이템 전부 (아이템이 하나면 늘 'all' — 예전과 같음)
  */
 //  selfSheet: 의뢰 없는 자체개발 설계서를 Drop할 때 (개발 고도화 3단계 2026-11-24 — 예전엔 사유 없이 확인 창만) — devReq 대신
-export const DevDropModal = ({ devReq, sheet = null, orderNo = '', selfSheet = null, onClose, onConfirm }) => {
+export const DevDropModal = ({ devReq, sheet = null, items = [], orderNo = '', selfSheet = null, onClose, onConfirm }) => {
   const [draft, setDraft] = useState(BLANK_DROP);
   const [needReason, setNeedReason] = useState(false); // 사유 없이 Drop 처리를 누르면 빨갛게 안내
   const [leavePending, setLeavePending] = useState(false);
@@ -28,6 +30,15 @@ export const DevDropModal = ({ devReq, sheet = null, orderNo = '', selfSheet = n
   const submittingRef = useRef(false);                 // 처리 중 잠금 — 빠르게 두 번 눌러도 한 번만
   const guard = useUnsavedGuard(draft, true, { initial: BLANK_DROP });
   const targetPrice = String(devReq?.targetSpec?.targetPrice || '').trim();
+  // 아이템이 여럿인 의뢰 — 이 아이템만(기본) / 의뢰 전체. 아이템화된 아이템이 있으면 의뢰 전체 Drop은 못 함
+  //  (남은 아이템을 Drop하면 의뢰는 '아이템화 완료'로 닫힘 — 대표님 결정 2026-12-18)
+  const multi = !selfSheet && !!sheet && (items || []).length > 1;
+  const itemNo = multi ? items.findIndex(s => s.id === sheet.id) + 1 : 0;
+  const otherItems = multi ? items.filter(s => s.id !== sheet.id) : [];
+  const articledCount = multi ? items.filter(s => s.stage === 'articled').length : 0;
+  const canDropAll = articledCount === 0;
+  const [scope, setScope] = useState('item');
+  const effScope = multi ? (canDropAll ? scope : 'item') : 'all';
 
   const submit = async () => {
     if (!draft.reason) { setNeedReason(true); return; }
@@ -35,7 +46,7 @@ export const DevDropModal = ({ devReq, sheet = null, orderNo = '', selfSheet = n
     submittingRef.current = true;
     setBusy(true);
     try {
-      await onConfirm(draft.reason, draft.memo);
+      await onConfirm(draft.reason, draft.memo, effScope);
     } finally {
       submittingRef.current = false;
       setBusy(false);
@@ -64,7 +75,57 @@ export const DevDropModal = ({ devReq, sheet = null, orderNo = '', selfSheet = n
           </div>
 
           <div className="p-4 space-y-3 overflow-y-auto">
-            {sheet && (
+            {multi && (
+              <div>
+                <div className="text-[11px] font-bold text-slate-600 mb-1.5">
+                  무엇을 Drop할까요? <span className="font-normal text-slate-400">— 이 의뢰는 아이템 {items.length}개예요</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {[
+                    { key: 'item', label: `이 아이템만 (아이템 ${itemNo}/${items.length})`,
+                      desc: `${sheet.fabricName || '원단명 미입력'}${orderNo ? ` · 샘플 오더 ${orderNo}는 'Drop'으로 닫혀요` : ''} — 의뢰와 다른 아이템 ${otherItems.length}개는 그대로` },
+                    { key: 'all', label: '의뢰 전체',
+                      desc: canDropAll
+                        ? `의뢰와 아이템 ${items.length}개(${items.map(s => s.fabricName || '원단명 미입력').join(', ')})를 모두 Drop — 샘플 오더도 'Drop'으로 닫혀요`
+                        : `아이템 ${articledCount}개가 이미 아이템화돼서 의뢰 전체는 Drop할 수 없어요 — 남은 아이템을 Drop하면 의뢰는 '아이템화 완료'로 닫혀요`,
+                      disabled: !canDropAll },
+                  ].map(opt => {
+                    const on = effScope === opt.key;
+                    return (
+                      <button key={opt.key} type="button" disabled={opt.disabled} aria-pressed={on}
+                        onClick={() => setScope(opt.key)}
+                        className={`text-left px-3 py-2 rounded-lg border transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${on ? 'border-red-400 bg-red-50 ring-2 ring-red-200' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}>
+                        <div className="flex items-start gap-2">
+                          <span className={`mt-0.5 w-3.5 h-3.5 rounded-full border-2 shrink-0 ${on ? 'border-red-500 bg-red-500' : 'border-slate-300'}`} />
+                          <span className="min-w-0">
+                            <span className="block text-xs font-extrabold text-slate-800">{opt.label}</span>
+                            <span className="block text-[11px] text-slate-500 leading-snug">{opt.desc}</span>
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {multi && effScope === 'item' && (
+              <div className="px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] text-indigo-800 leading-snug">
+                <b>설계서({sheet.fabricName || '원단명 미입력'}){orderNo ? `와 생산 현황 샘플 오더(${orderNo})` : ''}만 Drop돼요.</b>
+                {' '}사유는 그 설계서에 남아요.
+                {/* 남은 아이템이 다 아이템화됐으면 이게 마지막 — Drop하면 의뢰가 '아이템화 완료'로 닫힘 (useDesignSheet.syncDevWithItems) */}
+                {otherItems.length > 0 && otherItems.every(s => s.stage === 'articled') && (
+                  <span className="block font-bold text-emerald-700">다른 아이템이 다 아이템화돼서, 이걸 Drop하면 의뢰는 '아이템화 완료'로 닫혀요.</span>
+                )}
+                <span className="block text-indigo-600/80">[개발 ▾ 원단 관리 → DROP 보관함]에서 [복원]하면 다시 이 의뢰의 아이템으로 돌아와요.</span>
+              </div>
+            )}
+            {multi && effScope === 'all' && (
+              <div className="px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] text-indigo-800 leading-snug">
+                <b>의뢰와 설계서 {items.length}개가 모두 Drop돼요.</b> 샘플 오더가 있으면 'Drop'으로 닫혀요.
+                <span className="block text-indigo-600/80">보관함에서 [복원]하면 의뢰('개발 확정')와 설계서 {items.length}개가 같이 돌아와요.</span>
+              </div>
+            )}
+            {sheet && !multi && (
               <div className="px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] text-indigo-800 leading-snug">
                 <b>설계서({sheet.fabricName || '원단명 미입력'}){orderNo ? `와 생산 현황 샘플 오더(${orderNo})` : ''}도 같이 Drop돼요.</b>
                 {orderNo ? ' 의뢰·설계서는 보관함으로, 샘플 오더는 \'Drop\'으로 닫혀요.' : ' 둘 다 보관함으로 가요.'}
@@ -108,7 +169,7 @@ export const DevDropModal = ({ devReq, sheet = null, orderNo = '', selfSheet = n
                 className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs outline-none focus:ring-2 ring-red-200 resize-none" />
             </div>
             <p className="text-[10px] text-slate-400 leading-relaxed">
-              {selfSheet
+              {selfSheet || (multi && effScope === 'item')
                 ? 'Drop한 설계서는 [개발 ▾ 원단 관리 → DROP 보관함]에서 사유와 같이 볼 수 있어요. [복원]하면 사유는 지워져요.'
                 : <>Drop한 의뢰는 목록에서 빠지고 [보관함 → Drop된 의뢰]에서 사유별로 볼 수 있어요.
                   {sheet ? ' [복원]하면 설계서와 같이 \'개발 확정\'으로 돌아가고 사유는 지워져요.' : ' [복원]하면 다시 \'의뢰 접수\'로 돌아가고 사유는 지워져요.'}</>}

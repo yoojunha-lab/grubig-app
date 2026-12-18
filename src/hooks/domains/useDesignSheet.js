@@ -8,7 +8,7 @@ import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtra
 import { specFieldChanges, isReasonField } from '../../utils/sheetFieldLog';
 import { fieldLabel } from '../../components/design-sheet/constants';
 import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
-import { devArticledPatch, devReopenDoc } from '../../utils/devFlowModel';
+import { devDocAfterItems, liveSheetsOfDev, devItemsProgressText } from '../../utils/devFlowModel';
 import { cleanTagInfo, isTagInfoEmpty } from '../../utils/tagInfo';
 
 // GRUBIG ERP - 원단 설계서 도메인 로직 훅
@@ -74,6 +74,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   const [editingSheetId, setEditingSheetId] = useState(null);
   // 편집 창을 열 때의 연결 칸 값 (LINK_KEYS) — 저장 때 '이 창에서 바꿨는지' 비교용
   const loadedLinksRef = useRef(null);
+  // 개발/설계 현황 [+ 아이템]으로 연 새 설계서의 의뢰 id — 저장할 때 '아이템 N으로 만들까요?'를 다시 묻지 않게 (2026-12-18)
+  const addItemDevRef = useRef(null);
   // 변경 이력용 — 원사 id → 이름 (없으면 '(빈 칸)') (2026-11-24)
   const yarnNameOfId = (yarnId) => yarnNameById(yarnLibrary, yarnId, (id) => `(지운 원사 ${id})`);
 
@@ -224,22 +226,47 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   //  설계서가 아이템화되면 그 의뢰도 '아이템화 완료'(articled)로 닫음 · 아이템화를 되돌리면 '개발 확정'으로
   //  articledInfo: { sheetId, articleNo, fabricId, at, prevStatus } — 통계(의뢰 → 아이템화 걸린 날)·보관함에 씀
   //  의뢰 저장이 실패해도 설계서·원단 쪽은 그대로 (알림에 결과만 붙임). Drop된 의뢰는 건드리지 않음
+  //  아이템이 여럿인 의뢰 (2026-12-18 '1 개발넘버로 2아이템'): 모든 아이템이 아이템화(또는 Drop)되면 닫힘, 안 끝난 아이템이 생기면 '개발 확정'
+  //   — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결 · 연결 해제가 같은 규칙 (devFlowModel.devDocAfterItems)
   const devOfSheet = (sheet) => (sheet?.devRequestId ? (devRequests || []).find(d => d.id === sheet.devRequestId) || null : null);
+  // 바뀐 뒤 이 의뢰의 아이템 — 목록(designSheets)은 아직 옛 값일 수 있어서, 방금 바뀐 설계서는 새 값으로 넣고 빠진 설계서는 뺌
+  //  changed: 바뀐 설계서 (새 값 — Drop 이면 빠짐) · removedId: 지우거나 연결을 푼 설계서 id
+  const devItemsAfter = (dev, { changed = null, removedId = null } = {}) => {
+    const list = liveSheetsOfDev(dev, designSheets).filter(s => s.id !== removedId && s.id !== changed?.id);
+    if (changed && changed.status !== 'dropped' && changed.id !== removedId && changed.devRequestId === dev.id) list.push(changed);
+    return list;
+  };
+  // 의뢰 문서를 아이템에 맞춰 저장 — 알림 뒤에 붙일 말 ('' = 바꾼 것 없음)
+  const syncDevWithItems = async (dev, items, opts = {}) => {
+    const next = devDocAfterItems(dev, items, opts);
+    if (!next) return '';
+    const ok = await saveDocToCloud('devRequests', next);
+    const no = dev.devOrderNo || '';
+    if (ok === false) return next.status !== dev.status ? ` (개발 의뢰 ${no} 상태는 저장하지 못했어요)` : '';
+    if (next.status === 'articled' && dev.status !== 'articled') {
+      const progress = devItemsProgressText(items);
+      return ` 개발 의뢰 ${no}도 '아이템화 완료'로 닫았어요${progress ? ` (${progress})` : ''}.`;
+    }
+    if (next.status === 'confirmed' && dev.status === 'articled') return ` 개발 의뢰 ${no}는 다시 '개발 확정'이에요.`;
+    return '';
+  };
   const markDevArticled = async (sheet, fabric) => {
     const dev = devOfSheet(sheet);
-    if (!dev || dev.status === 'rejected' || dev.status === 'articled') return '';
-    const ok = await saveDocToCloud('devRequests', { ...dev, ...devArticledPatch(dev, { sheet, fabric }) });
-    return ok === false
-      ? ` (개발 의뢰 ${dev.devOrderNo || ''} '아이템화 완료' 표시는 저장하지 못했어요)`
-      : ` 개발 의뢰 ${dev.devOrderNo || ''}도 '아이템화 완료'로 닫았어요.`;
+    if (!dev || dev.status === 'rejected') return '';
+    const items = devItemsAfter(dev, { changed: sheet });
+    const note = await syncDevWithItems(dev, items, { sheet, fabric });
+    // 아이템이 여럿이고 아직 안 끝난 아이템이 있으면 의뢰는 그대로 — 몇 개 남았는지 알려 줌
+    if (!note && dev.status !== 'articled' && items.length > 1) {
+      return ` 개발 의뢰 ${dev.devOrderNo || ''}는 ${devItemsProgressText(items)} — 남은 아이템이 끝나면 '아이템화 완료'로 닫혀요.`;
+    }
+    return note;
   };
+  // 아이템화를 되돌림 — 의뢰가 '아이템화 완료'면 다시 '개발 확정' (아이템이 여럿이면 어느 아이템을 되돌려도)
+  //  예전 자료: 같은 의뢰의 Drop된 옛 설계서는 아이템이 아니라서 의뢰를 건드리지 않음
   const reopenDevFromArticled = async (sheet) => {
     const dev = devOfSheet(sheet);
-    // 이 설계서로 아이템화된 의뢰일 때만 되돌림 (같은 의뢰의 다른 설계서가 아이템화된 경우는 그대로)
     if (!dev || dev.status !== 'articled') return '';
-    if (dev.linkedDesignSheetId !== sheet.id && dev.articledInfo?.sheetId !== sheet.id) return '';
-    const ok = await saveDocToCloud('devRequests', devReopenDoc(dev, { sheetId: sheet.id }));
-    return ok === false ? '' : ` 개발 의뢰 ${dev.devOrderNo || ''}는 다시 '개발 확정'이에요.`;
+    return syncDevWithItems(dev, devItemsAfter(dev, { changed: sheet }));
   };
 
   // --- 생산 현황 샘플 오더 연동 (sampleOrderLink — 맨 위 설명) ---
@@ -349,6 +376,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     setSheetInput(getInitialSheetInput());
     setEditingSheetId(null);
     loadedLinksRef.current = null;
+    addItemDevRef.current = null;
   };
 
   // --- 진행 단계 관리 ---
@@ -586,18 +614,16 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // --- 의뢰 ↔ 설계서 수동 연결 (설계서 쪽에서 진행) ---
 
   // 자체개발(또는 미연결) 설계서에 기존 개발 의뢰를 수동으로 연결
+  //  이미 설계서(아이템)가 있는 의뢰면 한 번 물어보고 아이템으로 더 붙임 (2026-12-18 — 예전엔 '이미 연결된 설계서가 있습니다'로 막음)
   const linkSheetToDevRequest = (sheetId, devReqId) => {
     const sheet = designSheets.find(s => s.id === sheetId);
     const dev = (devRequests || []).find(d => d.id === devReqId);
     if (!sheet || !dev) return;
 
-    // 이미 다른 진행중 설계서가 이 의뢰에 연결돼 있으면 차단 (1:1 매핑 보호)
-    const other = (designSheets || []).find(
-      s => s.id !== sheetId && s.devRequestId === devReqId && s.status !== 'dropped'
-    );
-    if (other) {
-      showToast('이 의뢰에는 이미 연결된 설계서가 있습니다. 먼저 해제 후 다시 시도해주세요.', 'error');
-      return;
+    const others = liveSheetsOfDev(dev, designSheets).filter(s => s.id !== sheetId);
+    if (others.length > 0) {
+      const names = others.map((s, i) => `· 아이템 ${i + 1}: ${s.fabricName || '원단명 미입력'}${s.eztexOrderNo ? ` (${s.eztexOrderNo})` : ''}`).join('\n');
+      if (!window.confirm(`개발 의뢰 ${dev.devOrderNo || ''}에는 설계서(아이템)가 ${others.length}개 있어요.\n${names}\n\n이 설계서(${sheet.fabricName || '원단명 미입력'})를 아이템 ${others.length + 1}로 같이 붙일까요?\n(아이템마다 EZ-TEX 번호 · 샘플 오더 · Article이 따로예요)`)) return;
     }
 
     const now = new Date().toISOString();
@@ -605,46 +631,48 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const linkPatch = { devRequestId: devReqId, devOrderNo: dev.devOrderNo || sheet.devOrderNo || '', updatedAt: now };
     saveDocToCloud('designSheets', { ...sheet, ...linkPatch });
     syncOpenSheet(sheetId, linkPatch);
-    // 의뢰 쪽: 설계서 ID 연결 + '개발투입확정' 승격 (confirmed 신규 진입 시에만 시점 기록)
-    //  이미 아이템화된 설계서에 잇는 거면 '아이템화 완료'로 (2026-11-24)
-    if (sheet.stage === 'articled') {
-      saveDocToCloud('devRequests', { ...dev, ...devArticledPatch(dev, { sheet, at: now }) });
-    } else {
-      const statusEnteredAt = dev.status === 'confirmed'
-        ? (dev.statusEnteredAt || {})
-        : { ...(dev.statusEnteredAt || {}), confirmed: now };
-      saveDocToCloud('devRequests', {
-        ...dev,
-        linkedDesignSheetId: sheetId,
-        status: 'confirmed',
-        statusEnteredAt,
-        updatedAt: now
-      });
+    // 의뢰 쪽: 아이템에 맞춰 (모두 아이템화된 설계서면 '아이템화 완료' — 2026-11-24) + 안 끝났으면 '개발투입확정' 승격
+    //  (confirmed 신규 진입 시에만 시점 기록 — 예전과 같음). Drop된 의뢰는 연결 후보에 없음
+    if (dev.status !== 'rejected') {
+      const linkedSheet = { ...sheet, ...linkPatch };
+      let next = devDocAfterItems(dev, [...others, linkedSheet], { at: now, sheet: linkedSheet, fillLink: true });
+      const base = next || dev;
+      if (base.status !== 'articled' && base.status !== 'confirmed') {
+        next = {
+          ...base,
+          linkedDesignSheetId: base.linkedDesignSheetId || sheetId,
+          status: 'confirmed',
+          statusEnteredAt: { ...(base.statusEnteredAt || {}), confirmed: now },
+          updatedAt: now,
+        };
+      }
+      if (next) saveDocToCloud('devRequests', next);
     }
-    showToast(`개발 의뢰 ${dev.devOrderNo || ''}와(과) 연결되었습니다.`, 'success');
+    showToast(`개발 의뢰 ${dev.devOrderNo || ''}와(과) 연결되었습니다.${others.length ? ` (아이템 ${others.length + 1}/${others.length + 1})` : ''}`, 'success');
   };
 
   // 설계서 ↔ 의뢰 연결 해제 (설계서는 자체개발로 전환, 의뢰는 유지)
   const unlinkSheetFromDevRequest = (sheetId) => {
     const sheet = designSheets.find(s => s.id === sheetId);
     if (!sheet || !sheet.devRequestId) return;
-    if (!window.confirm('이 설계서와 개발 의뢰의 연결을 해제할까요?\n(설계서는 자체개발로 전환되고, 개발 의뢰 자체는 유지됩니다)')) return;
+    const dev = (devRequests || []).find(d => d.id === sheet.devRequestId);
+    const otherItems = dev ? liveSheetsOfDev(dev, designSheets).filter(s => s.id !== sheetId) : [];
+    if (!window.confirm(otherItems.length
+      ? `이 설계서(아이템)만 개발 의뢰 ${dev?.devOrderNo || ''}에서 떼어 낼까요?\n(이 설계서는 자체개발로 전환되고, 의뢰와 다른 아이템 ${otherItems.length}개는 그대로예요)`
+      : '이 설계서와 개발 의뢰의 연결을 해제할까요?\n(설계서는 자체개발로 전환되고, 개발 의뢰 자체는 유지됩니다)')) return;
 
     const now = new Date().toISOString();
-    const dev = (devRequests || []).find(d => d.id === sheet.devRequestId);
     // 설계서 쪽: 의뢰 참조 제거 (자체개발화)
     const unlinkPatch = { devRequestId: null, devOrderNo: '', updatedAt: now };
     saveDocToCloud('designSheets', { ...sheet, ...unlinkPatch });
     syncOpenSheet(sheetId, unlinkPatch);
-    // 의뢰 쪽: soft-unlink — linkedDesignSheetId만 해제하고 status(confirmed)는 유지
-    //  '아이템화 완료' 의뢰는 '개발 확정'으로 (설계서가 없으니 다시 설계 대기 — 어디에도 안 보이게 남지 않게, 2026-11-24)
-    //  (확정 날짜도 새로 — 디버깅 2026-11-24, 예전엔 처음 확정한 날로 'N일째'가 이어져 보였음)
-    //  이 설계서로 아이템화된 의뢰일 때만 (디버깅 2026-11-24 — 예전엔 Drop된 옛 설계서의 연결을 풀어도 다른 설계서로 아이템화된 의뢰가 되돌아갔음)
-    const articledHere = dev?.status === 'articled' && (dev.linkedDesignSheetId === sheetId || dev.articledInfo?.sheetId === sheetId);
-    if (dev && (dev.linkedDesignSheetId === sheetId || articledHere)) {
-      saveDocToCloud('devRequests', articledHere
-        ? devReopenDoc(dev, { sheetId: null, at: now })
-        : { ...dev, linkedDesignSheetId: null, updatedAt: now });
+    // 의뢰 쪽: soft-unlink — linkedDesignSheetId만 해제(다른 아이템이 있으면 그 아이템으로)하고 status(confirmed)는 유지
+    //  '아이템화 완료' 의뢰는 아이템이 없어지면 '개발 확정'으로 (설계서가 없으니 다시 설계 대기 — 2026-11-24, 확정 날짜도 새로)
+    //  남은 아이템이 모두 아이템화돼 있으면 '아이템화 완료'로 닫힘 (2026-12-18 — devDocAfterItems)
+    //  같은 의뢰의 Drop된 옛 설계서의 연결을 풀면 의뢰는 그대로 (아이템이 아님 — 디버깅 2026-11-24)
+    if (dev && sheet.status !== 'dropped') {
+      const next = devDocAfterItems(dev, otherItems, { at: now });
+      if (next) saveDocToCloud('devRequests', next);
     }
     showToast('개발 의뢰 연결이 해제되었습니다.', 'success');
   };
@@ -738,15 +766,16 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const isNew = !editingSheetId;
     const existing = isNew ? null : designSheets.find(s => s.id === editingSheetId);
 
-    // [기획 #3 수정] 동일 의뢰에 대해 이미 active 설계서가 존재하는데 새로 저장하는 경우 차단
-    //   → 멀티탭 / 재연동 시 devRequestId 중복으로 양방향 참조가 꼬이는 현상 방지
+    // 같은 의뢰에 이미 설계서(아이템)가 있는데 새로 저장하는 경우 — 아이템으로 더 붙일지 한 번 물어봄
+    //  (예전 [기획 #3]은 막았음 — 2026-12-18 '1 개발넘버로 2아이템을 개발'부터 의뢰 하나에 아이템 여럿.
+    //   개발/설계 현황 [+ 아이템]으로 시작한 설계서는 이미 고른 거라 안 물어봄 — initFromDevRequest addItem)
     if (isNew && finalInput.devRequestId) {
-      const duplicate = (designSheets || []).find(
-        s => s.devRequestId === finalInput.devRequestId && s.status !== 'dropped'
-      );
-      if (duplicate) {
-        showToast('이 의뢰에는 이미 진행 중인 설계서가 존재합니다. 해당 설계서를 수정하거나 DROP 후 다시 시도하세요.', 'error');
-        return null;
+      const dev = (devRequests || []).find(d => d.id === finalInput.devRequestId);
+      const items = dev ? liveSheetsOfDev(dev, designSheets) : [];
+      const chosen = addItemDevRef.current === finalInput.devRequestId;
+      if (items.length > 0 && !chosen) {
+        const names = items.map((s, i) => `· 아이템 ${i + 1}: ${s.fabricName || '원단명 미입력'}${s.eztexOrderNo ? ` (${s.eztexOrderNo})` : ''}`).join('\n');
+        if (!window.confirm(`개발 의뢰 ${finalInput.devOrderNo || dev?.devOrderNo || ''}에는 설계서(아이템)가 이미 ${items.length}개 있어요.\n${names}\n\n이 설계서를 아이템 ${items.length + 1}로 새로 만들까요?\n(아이템마다 EZ-TEX 번호 · 샘플 오더 · Article이 따로예요. 있던 설계서를 고치려던 거면 [취소])`)) return null;
       }
     }
 
@@ -985,7 +1014,13 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     // 의뢰 연결: devRequestId가 있으면 의뢰에 설계서 ID를 기록
     //  Drop된 설계서는 연결·확정하지 않음 — 보관함의 설계서를 열어 고쳐 저장해도 의뢰가 되살아나지 않게 (복원은 [복원]으로)
     if (itemToSave.devRequestId && onLinkToDevRequest && itemToSave.status !== 'dropped') {
-      onLinkToDevRequest(itemToSave.devRequestId, itemToSave.id);
+      // '아이템화 완료'로 닫힌 의뢰에 아직 안 끝난 새 아이템이 생기면 의뢰를 다시 '개발 확정'으로 (2026-12-18 — linkAndConfirm 은 아이템화 완료 의뢰를 안 건드림)
+      const itemDev = devOfSheet(itemToSave);
+      if (isNew && itemDev?.status === 'articled' && itemToSave.stage !== 'articled') {
+        await syncDevWithItems(itemDev, devItemsAfter(itemDev, { changed: itemToSave }));
+      } else {
+        onLinkToDevRequest(itemToSave.devRequestId, itemToSave.id);
+      }
     }
 
     // [제거됨] draft → eztex 자동 전환 로직 제거
@@ -1060,6 +1095,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     });
     setEditingSheetId(null);
     loadedLinksRef.current = null;
+    addItemDevRef.current = null;
     return true;
   };
 
@@ -1128,16 +1164,21 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     }
 
     // 지우면 같이 정리되는 연결 — 확인 창에 미리 알려 줌 (목록에서 바로 지울 때도 어떤 설계서인지 알 수 있게 이름도)
-    const linkedDev = sheet?.devRequestId
-      ? (devRequests || []).find(d => d.id === sheet.devRequestId && d.linkedDesignSheetId === id)
-      : null;
+    //  아이템이 여럿인 의뢰면 남은 아이템으로 이어짐 (2026-12-18 — 남은 아이템이 모두 아이템화돼 있으면 의뢰가 '아이템화 완료'로 닫힘)
+    const sheetDev = sheet?.devRequestId ? (devRequests || []).find(d => d.id === sheet.devRequestId) || null : null;
+    const otherItems = sheetDev && sheet?.status !== 'dropped' ? liveSheetsOfDev(sheetDev, designSheets).filter(s => s.id !== id) : [];
+    const linkedDev = sheetDev && (sheetDev.linkedDesignSheetId === id || otherItems.length > 0) && sheet?.status !== 'dropped' ? sheetDev : null;
     // '기존 원단에서 연결'로 이어 둔 원단 — 원단은 남기고 연결만 풂 (대표님 결정 2026-10-06)
     //  (예전엔 원단 쪽 연결이 남아 그 원단을 다른 설계서에 다시 연결할 수 없었음)
     const linkedFabrics = (savedFabrics || []).filter(f => String(f.linkedSheetId) === String(id));
     const linkedOrderNo = sampleOrderLink?.getOrderNumber?.(id) || '';
     const label = [sheet?.eztexOrderNo, sheet?.devOrderNo, sheet?.fabricName].filter(Boolean).join(' · ');
     const notes = [];
-    if (linkedDev) notes.push(`연결된 개발 의뢰(${linkedDev.devOrderNo || '-'})는 남고 연결만 풀려요 — 개발 의뢰 현황에 '설계 대기'로 다시 보여요.`);
+    if (linkedDev) {
+      notes.push(otherItems.length > 0
+        ? `개발 의뢰(${linkedDev.devOrderNo || '-'})의 다른 아이템 ${otherItems.length}개는 그대로예요.`
+        : `연결된 개발 의뢰(${linkedDev.devOrderNo || '-'})는 남고 연결만 풀려요 — 개발 의뢰 현황에 '설계 대기'로 다시 보여요.`);
+    }
     if (linkedFabrics.length > 0) notes.push(`연결된 원단(${linkedFabrics.map(f => f.article || f.itemName || '-').join(', ')})은 원단 리스트에 남고, 설계서 연결만 풀려요.`);
     if (linkedOrderNo) notes.push(`생산 현황 샘플 오더(${linkedOrderNo})는 남고 설계서 연결만 풀려요.`);
 
@@ -1152,19 +1193,15 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const ok = await deleteDocFromCloud('designSheets', id);
     if (ok === false) return false; // deleteDocFromCloud가 '삭제 실패' 알림
 
-    // [A4 수정] 연결된 의뢰의 linkedDesignSheetId 해제 → 의뢰 영구잠김 방지
-    if (linkedDev) {
-      saveDocToCloud('devRequests', {
-        ...linkedDev,
-        linkedDesignSheetId: null,
-        updatedAt: new Date().toISOString()
-      });
-    }
+    // [A4 수정] 연결된 의뢰의 linkedDesignSheetId 해제(다른 아이템이 있으면 그 아이템으로) → 의뢰 영구잠김 방지
+    //  남은 아이템이 모두 아이템화돼 있으면 '아이템화 완료'로 닫힘 (devFlowModel.devDocAfterItems — 2026-12-18)
+    let devNote = '';
+    if (linkedDev) devNote = await syncDevWithItems(linkedDev, otherItems);
     // 연결된 원단의 linkedSheetId 해제 → 그 원단을 다른 설계서에 다시 연결할 수 있게
     linkedFabrics.forEach(f => saveDocToCloud('fabrics', { ...f, linkedSheetId: null }));
     // 생산 현황 샘플 오더는 남기고 설계서 연결만 풂
     await notifyOrder('onDeleted', id);
-    showToast('설계서가 삭제되었습니다.', 'success');
+    showToast(`설계서가 삭제되었습니다.${devNote}`, 'success');
     return true;
   };
 
@@ -1188,6 +1225,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
   // 개발 의뢰에서 설계서로 연동 시 초기값 세팅 (buyerName 제거 — 의뢰에서 참조)
   //  (2026-10-06 ~ 11-29 에는 개발 의뢰 원가 견적의 예상 스펙도 채웠음 — 원가 견적을 없애면서 뺌. 비슷한 원단은 [설계서 불러오기])
+  //  addItem: 개발/설계 현황 [+ 아이템]으로 시작 — 이미 설계서가 있는 의뢰에 아이템을 더 만드는 거라 저장할 때 다시 묻지 않음 (2026-12-18)
   const initFromDevRequest = (devData) => {
     const initial = getInitialSheetInput();
     setSheetInput({
@@ -1198,6 +1236,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     });
     setEditingSheetId(null);
     loadedLinksRef.current = null;
+    addItemDevRef.current = devData.addItem ? (devData.devRequestId || null) : null;
   };
 
   // 생산 현황 신제품 샘플 오더 → 새 설계서 (⋯ 메뉴 [새 설계서 작성] — 대표님 요청 2026-10-19
@@ -1216,6 +1255,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     });
     setEditingSheetId(null);
     loadedLinksRef.current = null;
+    addItemDevRef.current = null;
   };
 
   // [D3] generateSelfDevOrderNo 제거됨 — 자체 설계서는 빈칸 유지 정책 (데드코드 정리)
@@ -1416,57 +1456,49 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     if (ok === false) return false; // saveDocToCloud가 실패 알림
     syncOpenSheet(sheetId, dropPatch);
 
-    // [B3] DROP 시 연결된 의뢰의 linkedDesignSheetId만 해제 (status는 보존)
+    // [B3] DROP 시 연결된 의뢰의 linkedDesignSheetId만 해제 (status는 보존 — 다른 아이템이 있으면 그 아이템으로)
     // → 의뢰는 confirmed 상태 그대로 유지되어 다른 설계서로 재시도 가능
-    if (!keepDevLink && sheet.devRequestId && devRequests) {
-      const linkedDev = devRequests.find(d => d.id === sheet.devRequestId);
-      if (linkedDev?.linkedDesignSheetId === sheetId) {
-        saveDocToCloud('devRequests', {
-          ...linkedDev,
-          linkedDesignSheetId: null,
-          updatedAt: new Date().toISOString()
-        });
-      }
-    }
+    //  아이템이 여럿인 의뢰: 남은 아이템이 모두 아이템화돼 있으면 '아이템화 완료'로 닫힘 (대표님 결정 2026-12-18 — devDocAfterItems)
+    let devNote = '';
+    const linkedDev = !keepDevLink ? devOfSheet(sheet) : null;
+    if (linkedDev) devNote = await syncDevWithItems(linkedDev, devItemsAfter(linkedDev, { changed: { ...sheet, ...dropPatch } }), { at: droppedAt });
 
     const res = await notifyOrder('onDropped', { ...sheet, ...dropPatch });
-    if (!quiet) showToast(`DROP 처리되었습니다.${sheetOrderNote(res, "는 'Drop'으로 닫았어요.")}`, res && !res.ok ? 'error' : 'success');
-    return { order: res };
+    if (!quiet) showToast(`DROP 처리되었습니다.${sheetOrderNote(res, "는 'Drop'으로 닫았어요.")}${devNote}`, res && !res.ok ? 'error' : 'success');
+    return { order: res, devNote };
   };
 
   // DROP 복원 (실수로 Drop한 것 되돌리기) — 생산 현황 샘플 오더도 Drop 전 상태로 (Drop 때 닫았던 것)
   //  opts.lead: 확인 창 맨 앞에 붙일 말 (생산 현황에서 Drop된 샘플 오더를 '진행중'으로 바꾸려 할 때 — 왜 복원을 묻는지)
+  //  opts.alsoSheetIds: 같이 복원할 같은 의뢰의 Drop된 설계서 (보관함에서 '의뢰 전체' Drop을 되살릴 때 — 확인 창 한 번 · 의뢰 저장 한 번, 2026-12-18)
   //  반환: 복원했으면 true
-  const restoreFromDrop = async (sheetId, { lead = '' } = {}) => {
+  //  같은 의뢰가 다른 설계서(아이템)로 진행 중이어도 복원됨 — 아이템으로 다시 붙음 (2026-12-18 '1 개발넘버로 2아이템'.
+  //   예전 2026-10-10 엔 '한 의뢰에 설계서가 둘이 됨'이라 막았음)
+  const restoreFromDrop = async (sheetId, { lead = '', alsoSheetIds = [] } = {}) => {
     const sheet = designSheets.find(s => s.id === sheetId);
     if (!sheet) return false;
-    // 같은 개발 의뢰가 그사이 다른 설계서로 진행 중이면 막음 — 복원하면 한 의뢰에 설계서가 둘이 됨 (2026-10-10)
-    if (sheet.devRequestId) {
-      const dev = (devRequests || []).find(d => d.id === sheet.devRequestId) || null;
-      const otherLive = (designSheets || []).find(s => s.id !== sheetId && s.status !== 'dropped'
-        && (s.devRequestId === sheet.devRequestId || (!!dev?.linkedDesignSheetId && s.id === dev.linkedDesignSheetId)));
-      if (otherLive) {
-        showToast(
-          `이 설계서의 개발 의뢰(${dev?.devOrderNo || sheet.devOrderNo || '-'})는 지금 다른 설계서(${otherLive.fabricName || '원단명 미입력'})로 진행 중이에요. `
-          + '그 설계서를 Drop하거나 의뢰 연결을 푼 뒤 복원해 주세요.',
-          'error'
-        );
-        return false;
-      }
-    }
+    const also = (alsoSheetIds || [])
+      .map(id => designSheets.find(s => s.id === id))
+      .filter(s => s && s.id !== sheetId && s.status === 'dropped' && !!s.devRequestId && s.devRequestId === sheet.devRequestId);
+    const restoring = [sheet, ...also];
     // 다시 연결할 개발 의뢰 — 의뢰가 그사이 Drop(미진행)됐으면 같이 되살아나므로 확인 창에 미리 알려 줌 (2026-10-06)
     //  (예전엔 '가격' 사유로 Drop한 의뢰가 확인 없이 '개발 확정'으로 돌아가고 Drop 사유도 남았음)
-    const relinkDev = sheet.devRequestId && devRequests
-      ? devRequests.find(d => d.id === sheet.devRequestId && !d.linkedDesignSheetId) || null
-      : null;
-    const revivesDropped = relinkDev?.status === 'rejected';
-    const dropLabel = DEV_DROP_REASONS.find(r => r.key === relinkDev?.dropReason)?.label;
+    const dev = devOfSheet(sheet);
+    const otherLive = dev ? liveSheetsOfDev(dev, designSheets).filter(s => !restoring.some(r => r.id === s.id)) : [];
+    const revivesDropped = dev?.status === 'rejected';
+    const dropLabel = DEV_DROP_REASONS.find(r => r.key === dev?.dropReason)?.label;
     const reviveNote = revivesDropped
-      ? `\n\n연결된 개발 의뢰(${relinkDev.devOrderNo || '-'})는 Drop${dropLabel ? `(사유: ${dropLabel})` : ''} 상태예요.\n설계서를 복원하면 의뢰도 '개발 확정'으로 되살아나고 Drop 사유는 지워져요.`
+      ? `\n\n연결된 개발 의뢰(${dev.devOrderNo || '-'})는 Drop${dropLabel ? `(사유: ${dropLabel})` : ''} 상태예요.\n설계서를 복원하면 의뢰도 '개발 확정'으로 되살아나고 Drop 사유는 지워져요.`
       : '';
-    const orderNo = sampleOrderLink?.getOrderNumber?.(sheetId) || '';
-    const orderMsg = orderNo ? `\n\n생산 현황 샘플 오더(${orderNo})도 Drop 전 상태로 돌아가요.` : '';
-    if (!window.confirm(`${lead}이 설계서를 복원하시겠습니까?\n(Drop 전 단계로 복원됩니다)${reviveNote}${orderMsg}`)) return false;
+    const alsoNote = also.length
+      ? `\n\n같은 의뢰의 Drop된 아이템 ${also.length}개도 같이 복원해요: ${also.map(s => s.fabricName || '원단명 미입력').join(', ')}`
+      : '';
+    const itemNote = otherLive.length
+      ? `\n\n개발 의뢰(${dev?.devOrderNo || sheet.devOrderNo || '-'})는 다른 설계서(아이템) ${otherLive.length}개로 진행 중이에요 — 이 설계서는 아이템으로 다시 붙어요.`
+      : '';
+    const orderNos = restoring.map(s => sampleOrderLink?.getOrderNumber?.(s.id) || '').filter(Boolean);
+    const orderMsg = orderNos.length ? `\n\n생산 현황 샘플 오더(${orderNos.join(', ')})도 Drop 전 상태로 돌아가요.` : '';
+    if (!window.confirm(`${lead}이 설계서를 복원하시겠습니까?\n(Drop 전 단계로 복원됩니다)${alsoNote}${reviveNote}${itemNote}${orderMsg}`)) return false;
     const now = new Date().toISOString();
     // [기획오류 #3 수정] 복원 이력을 changeHistory에 기록
     const restoreHistory = {
@@ -1475,29 +1507,41 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       to: { status: 'active' },
       reason: 'DROP 복원'
     };
-    const restorePatch = { status: 'active', droppedAt: null, dropReason: null, dropMemo: null, changeHistory: [restoreHistory, ...(sheet.changeHistory || [])], updatedAt: now };
-    const saved = await saveDocToCloud('designSheets', { ...sheet, ...restorePatch });
+    const restorePatchOf = (s) => ({ status: 'active', droppedAt: null, dropReason: null, dropMemo: null, changeHistory: [restoreHistory, ...(s.changeHistory || [])], updatedAt: now });
+    const saved = await saveDocToCloud('designSheets', { ...sheet, ...restorePatchOf(sheet) });
     if (saved === false) return false; // saveDocToCloud가 실패 알림
-    syncOpenSheet(sheetId, restorePatch);
+    syncOpenSheet(sheetId, restorePatchOf(sheet));
+    const restored = [{ ...sheet, ...restorePatchOf(sheet) }];
+    for (const s of also) {
+      const ok = await saveDocToCloud('designSheets', { ...s, ...restorePatchOf(s) });
+      if (ok !== false) { syncOpenSheet(s.id, restorePatchOf(s)); restored.push({ ...s, ...restorePatchOf(s) }); }
+    }
 
-    // [Step 1] 복원 시 의뢰↔설계서 1:1 매핑 복구
-    // DROP 시 해제되었던 linkedDesignSheetId를 다시 이 설계서 ID로 연결
+    // [Step 1] 복원 시 의뢰 ↔ 설계서 연결 복구 — linkedDesignSheetId 가 비었거나 없는 설계서를 가리키면 첫 아이템으로
     // [기획 #4 수정] dev 상태는 rejected일 때만 confirmed로 복구 →
     //   DROP 후 사용자가 수동으로 바꾼 상태(pending/analyzing 등)를 덮어쓰지 않음
     //   rejected → confirmed 로 되살릴 때는 Drop 사유·메모를 지우고 확정 날짜를 기록 (보관함 복원과 같은 규칙)
-    if (relinkDev) {
-      const { dropReason: _dropReason, dropMemo: _dropMemo, droppedBy: _droppedBy, droppedSheetId: _droppedSheetId, ...withoutDrop } = relinkDev;
-      saveDocToCloud('devRequests', {
-        ...(revivesDropped ? withoutDrop : relinkDev),
-        linkedDesignSheetId: sheetId,
-        status: revivesDropped ? 'confirmed' : relinkDev.status,
-        ...(revivesDropped ? { statusEnteredAt: { ...(relinkDev.statusEnteredAt || {}), confirmed: now } } : {}),
-        updatedAt: now
-      });
+    //  '아이템화 완료'로 닫힌 의뢰(다른 아이템이 모두 아이템화)는 이 아이템이 안 끝났으니 다시 '개발 확정' (devDocAfterItems)
+    let devNote = '';
+    if (dev) {
+      const items = [...otherLive, ...restored];
+      if (revivesDropped) {
+        const { dropReason: _dropReason, dropMemo: _dropMemo, droppedBy: _droppedBy, droppedSheetId: _droppedSheetId, droppedSheetIds: _droppedSheetIds, ...withoutDrop } = dev;
+        const revived = { ...withoutDrop, status: 'confirmed', statusEnteredAt: { ...(dev.statusEnteredAt || {}), confirmed: now }, updatedAt: now };
+        saveDocToCloud('devRequests', devDocAfterItems(revived, items, { at: now, fillLink: true }) || revived);
+      } else {
+        devNote = await syncDevWithItems(dev, items, { at: now, fillLink: true });
+      }
     }
 
-    const res = await notifyOrder('onRestored', { ...sheet, ...restorePatch });
-    showToast(`복원되었습니다.${reopenedOrderNote(res)}`, res && !res.ok ? 'error' : 'success');
+    const results = [];
+    for (const s of restored) results.push(await notifyOrder('onRestored', s));
+    const orderNote = results.map(r => reopenedOrderNote(r)).join('');
+    const failed = also.length + 1 - restored.length;
+    showToast(
+      `복원되었습니다.${restored.length > 1 ? ` (설계서 ${restored.length}개)` : ''}${orderNote}${devNote}${failed ? ` 설계서 ${failed}개는 저장하지 못했어요 — 보관함에서 다시 복원해 주세요.` : ''}`,
+      results.some(r => r && !r.ok) || failed ? 'error' : 'success'
+    );
     return true;
   };
 

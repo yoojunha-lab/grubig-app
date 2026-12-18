@@ -10,8 +10,8 @@ import { DevSampleProgress } from '../components/dashboard/DevSampleProgress';
 import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
 import { DevStageBar } from '../components/dashboard/DevStageBar';
 import { DevExtendDueModal } from '../components/dashboard/DevExtendDueModal';
-import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, liveSheetOfDev, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extendTargetsOf, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
-import { RowBuyer, LabdipChip, ReplyWaitChip } from '../components/dashboard/DevRowParts';
+import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, devItemsMap, devItemNo, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extendTargetsOf, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
+import { RowBuyer, LabdipChip, ReplyWaitChip, ItemChip, AddItemButton } from '../components/dashboard/DevRowParts';
 import { DEV_TABLE_CLS, DEV_COL, DEV_T, DEV_CARD } from '../components/dashboard/devTableStyle';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
@@ -87,6 +87,8 @@ const rowUpdatedAt = (row) => [row.dev?.updatedAt || row.dev?.createdAt, row.she
   .filter(Boolean).sort().pop() || '';
 // [정렬] 칸 순서대로 줄 정렬 — 개발 의뢰 현황 표 · 샘플 진행 표가 같이 씀 (새 배열을 돌려줌)
 //  샘플 진행 표도 같은 정렬을 따름 (대표님 요청 2026-12-03 'F-26D045를 맨 위로' — 예전엔 급한 순(지연 → 임박 → 납기))
+// 같은 의뢰의 아이템 줄은 아이템 1 · 2 차례로 (아이템이 여럿인 의뢰 — 2026-12-18)
+const itemOrder = (a, b) => (a.dev && a.dev === b.dev ? (a.item?.no || 0) - (b.item?.no || 0) : 0);
 const sortDevRows = (rows, sortBy) => {
   const sorted = [...rows];
   if (sortBy === 'odno') {
@@ -96,7 +98,7 @@ const sortDevRows = (rows, sortBy) => {
       const na = rowOdNo(a);
       const nb = rowOdNo(b);
       if (!!na !== !!nb) return na ? -1 : 1;
-      if (na && nb) return compareArticle(nb, na);
+      if (na && nb) return compareArticle(nb, na) || itemOrder(a, b);
       return rowUpdatedAt(b).localeCompare(rowUpdatedAt(a));
     });
   } else if (sortBy === 'date') {
@@ -107,13 +109,22 @@ const sortDevRows = (rows, sortBy) => {
       const ba = rowBuyerName(a);
       const bb = rowBuyerName(b);
       if (!!ba !== !!bb) return ba ? -1 : 1;
-      return ba.localeCompare(bb, 'ko');
+      return ba.localeCompare(bb, 'ko') || itemOrder(a, b);
     });
   }
   return sorted;
 };
 // 설계서 줄의 [연결] / [해제]: 의뢰를 가리키지 않거나 그 의뢰가 없으면 연결, 아니면 해제
 const canLinkSheet = (row) => !row.sheet?.devRequestId || (!row.dev && !row.linkedDev);
+// 줄의 L/D — 의뢰 id 또는 설계서 id 로 이어진 것. 아이템 줄은 다른 아이템 설계서로 이은 L/D 를 뺌 (2026-12-18)
+//  개발 의뢰 현황 표 · 샘플 진행 표가 같이 씀
+const rowLabdips = (labdips, row) => labdipsOfDev(labdips, {
+  devRequestId: row.dev?.id || row.sheet?.devRequestId || null,
+  sheetId: row.sheet?.id || null,
+  otherSheetIds: (row.others || []).map(o => o.sheet?.id),
+});
+// [+ 아이템]을 보일 의뢰 — 설계서(아이템)가 이미 있고 아직 안 닫힌 의뢰 (Drop · 아이템화 완료는 안 보임)
+const canAddItem = (row) => !!row.dev && !!row.sheet && row.dev.status !== 'rejected' && row.dev.status !== 'articled';
 // 검색어 — 비었으면 모두 통과 (의뢰 + 설계서 칸)
 const rowMatchesSearch = (row, searchTerm) => {
   const q = searchTerm.trim().toLowerCase();
@@ -257,7 +268,7 @@ export const DevStatusPage = ({
   const knitCfg = knitConfig || resolveKnitConfig(null);
   const knitAlarmOf = (sheet) => (sheet ? sheetKnitAlarm(sheet.knitting, knitFactories, knitCfg) : '');
   const [showDevModal, setShowDevModal] = useState(false);
-  const [dropTargetId, setDropTargetId] = useState(null);     // Drop 사유 창을 연 의뢰 id
+  const [dropTarget, setDropTarget] = useState(null);         // Drop 사유 창을 연 줄 { devId, sheetId } (아이템 줄이면 그 설계서 — 2026-12-18)
   // 의뢰 등록/수정 창 — 닫기(X·취소·배경) 때 저장 안 한 변경이 있으면 '저장할까요?' (원단 편집과 같음)
   const [devLeavePending, setDevLeavePending] = useState(false);
   const devGuard = useUnsavedGuard(devInput, showDevModal, {
@@ -317,33 +328,49 @@ export const DevStatusPage = ({
     await handleDeleteDevRequest(devReq.id);
   };
 
-  // '의뢰 연결' 후보: 아직 진행중 설계서에 연결되지 않은 (Drop 제외) 의뢰
+  // 의뢰마다 아이템(설계서) 목록 — 한 의뢰로 아이템 여럿 (2026-12-18 '1 개발넘버로 2아이템'). 만든 차례 · Drop 제외 · 아이템화 포함
+  //  (devFlowModel.liveSheetsOfDev — 보관함 · 통계 · L/D 연결과 같은 규칙)
+  const itemsByDev = useMemo(() => devItemsMap(devRequests, designSheets), [devRequests, designSheets]);
+  const itemsOfDev = useMemo(() => (d) => (d ? itemsByDev.get(d.id) || [] : []), [itemsByDev]);
+  // 아이템 줄 덧붙임 — item: '아이템 2/2' · itemsArticled: 아이템화된 수 · others: 같은 의뢰의 다른 아이템 (납기 연장 창)
+  //  아이템이 하나면 {} (예전 줄 모양 그대로)
+  const itemPartsOf = useMemo(() => (d, s) => {
+    const items = itemsOfDev(d);
+    const item = devItemNo(s, items);
+    if (!item) return {};
+    return {
+      item,
+      itemsArticled: items.filter(x => x.stage === 'articled').length,
+      others: items.filter(x => x.id !== s.id).map(x => ({ sheet: x, order: sampleOrderBySheet.get(String(x.id)) || null, item: devItemNo(x, items) })),
+    };
+  }, [itemsOfDev, sampleOrderBySheet]);
+
+  // '의뢰 연결' 후보: Drop · 아이템화 완료가 아닌 의뢰 — 이미 설계서(아이템)가 있는 의뢰도 (아이템으로 더 붙음 — 2026-12-18.
+  //  예전엔 진행 중 설계서가 있는 의뢰는 뺐음)
   const linkCandidateDevs = useMemo(() =>
-    (devRequests || []).filter(d =>
-      d.status !== 'rejected' && d.status !== 'articled' &&
-      !(designSheets || []).some(s => s.devRequestId === d.id && s.status !== 'dropped')
-    ), [devRequests, designSheets]);
+    (devRequests || []).filter(d => d.status !== 'rejected' && d.status !== 'articled'), [devRequests]);
 
   // 데이터 분류 — 개발 건 한 줄씩 (위 row 설명, 대표님 요청 2026-10-10)
   const rejectedDevReqs = useMemo(() => (devRequests||[]).filter(d=>d.status==='rejected'), [devRequests]);
 
-  // 의뢰가 쓰고 있는 설계서 (Drop 제외 — 아이템화·생산 현황으로 간 것도 찾아서 그 의뢰를 표에서 빼는 데 씀)
-  //  (devFlowModel.liveSheetOfDev — 보관함 · 통계 · L/D 연결과 같은 규칙, 리팩토링 2026-11-24)
-  const sheetOfDev = useMemo(() => (d) => liveSheetOfDev(d, designSheets), [designSheets]);
   // 줄 만들기 — 끝났거나(아이템화) 생산 현황 샘플 오더로 넘어간 설계서는 이 표에서 빠짐
+  //  아이템이 여럿인 의뢰는 아이템마다 한 줄 (key d_<의뢰>_<설계서> — 하나면 예전처럼 d_<의뢰>)
   const workRows = useMemo(() => {
     const rows = [];
     const placed = new Set();
     (devRequests || []).forEach(d => {
       if (!['pending', 'analyzing', 'hold', 'confirmed'].includes(d.status)) return;
-      const s = sheetOfDev(d);
-      if (!s) {
+      const items = itemsOfDev(d);
+      if (!items.length) {
         rows.push({ key: `d_${d.id}`, kind: 'dev', dev: d, sheet: null, linkedDev: null });
         return;
       }
-      placed.add(s.id);
-      if (s.stage === 'articled' || sampleOrderBySheet.has(String(s.id))) return;
-      rows.push({ key: `d_${d.id}`, kind: 'both', dev: d, sheet: s, linkedDev: null });
+      items.forEach(s => {
+        placed.add(s.id);
+        if (s.stage === 'articled' || sampleOrderBySheet.has(String(s.id))) return;
+        const parts = itemPartsOf(d, s);
+        rows.push({ key: parts.item ? `d_${d.id}_${s.id}` : `d_${d.id}`, kind: 'both', dev: d, sheet: s, linkedDev: null, ...parts });
+      });
     });
     // 의뢰 줄에 붙지 않은 진행 중 설계서 = 자체개발 (또는 의뢰가 Drop·삭제된 설계서)
     (designSheets || []).forEach(s => {
@@ -353,15 +380,16 @@ export const DevStatusPage = ({
       rows.push({ key: `s_${s.id}`, kind: 'self', dev: null, sheet: s, linkedDev });
     });
     return rows;
-  }, [devRequests, designSheets, sheetOfDev, sampleOrderBySheet]);
+  }, [devRequests, designSheets, itemsOfDev, itemPartsOf, sampleOrderBySheet]);
 
   // 줄의 L/D 요약 (의뢰 id 또는 설계서 id 로 이어진 L/D) — 목록이 바뀔 때만 한 번 계산
   //  (리팩토링 2026-11-24: 예전엔 줄마다 · PC/모바일마다 그릴 때마다 L/D 전체를 몇 번씩 다시 훑었음)
+  //  아이템 줄은 다른 아이템 설계서로 이은 L/D 를 뺌 (2026-12-18 — rowLabdips)
   const labdipSummaryByRow = useMemo(() => {
     const map = new Map();
     if (!(labdips || []).length) return map;
     workRows.forEach(row => {
-      const list = labdipsOfDev(labdips, { devRequestId: row.dev?.id || row.sheet?.devRequestId || null, sheetId: row.sheet?.id || null });
+      const list = rowLabdips(labdips, row);
       if (list.length) map.set(row.key, labdipDevSummary(list));
     });
     return map;
@@ -384,22 +412,21 @@ export const DevStatusPage = ({
       const linkedDev = owner ? null : pointed;
       const done = isSampleOrderDone(order);
       const deadline = sampleRowDeadline({ order, sheet: s, dev: owner });
-      rows.push({
+      const row = {
         key: `p_${s.id}`, kind: 'prod', dev: owner, sheet: s, order, linkedDev,
+        ...(owner ? itemPartsOf(owner, s) : {}),   // 아이템이 여럿인 의뢰 — '아이템 2/2' (2026-12-18)
         state: productionStateOf(order, s),
         deadline, done,
         urgency: done ? 'normal' : getUrgency(deadline),
         // 끝난 샘플(아이템화 대기)은 'N일째'를 세지 않음 (디버깅 2026-11-24)
         sampleDays: done ? null : daysBetween(s.stageEnteredAt?.sampling || order.createdAt || s.updatedAt),
-        labdip: (() => {
-          const list = labdipsOfDev(labdips, { devRequestId: owner?.id || s.devRequestId || null, sheetId: s.id });
-          return list.length ? labdipDevSummary(list) : null;
-        })(),
-      });
+      };
+      const list = rowLabdips(labdips, row);
+      rows.push({ ...row, labdip: list.length ? labdipDevSummary(list) : null });
     });
     // 정렬은 아래 visibleSampleRows 에서 [정렬] 칸대로 (2026-12-03 — 예전엔 여기서 급한 순)
     return rows;
-  }, [devRequests, designSheets, sampleOrderBySheet, labdips]);
+  }, [devRequests, designSheets, sampleOrderBySheet, labdips, itemPartsOf]);
 
   // 담당자 목록 (거르기 칸) — 표 · 샘플 진행 줄의 의뢰 담당자
   const assigneeOptions = useMemo(() => {
@@ -412,11 +439,11 @@ export const DevStatusPage = ({
   // 보관함: 생산 현황으로 넘어간 의뢰 (샘플 진행) · 아이템화된 설계서 · Drop된 의뢰
   //  샘플 진행 = Drop 안 된 의뢰 중 설계서가 생산 현황 샘플 오더로 넘어간 것 — '개발 확정' 전 단계여도 (의뢰 단계를 되돌린 뒤
   //  EZ-TEX 를 등록하면 표에도 보관함에도 안 보이던 것, 2026-10-10)
+  //  아이템이 여럿이면 그중 하나라도 생산 현황 샘플로 넘어갔으면 (2026-12-18)
   const inProductionDevs = useMemo(() => (devRequests || []).filter(d => {
     if (d.status === 'rejected') return false;
-    const s = sheetOfDev(d);
-    return !!s && s.stage !== 'articled' && sampleOrderBySheet.has(String(s.id));
-  }), [devRequests, sheetOfDev, sampleOrderBySheet]);
+    return itemsOfDev(d).some(s => s.stage !== 'articled' && sampleOrderBySheet.has(String(s.id)));
+  }), [devRequests, itemsOfDev, sampleOrderBySheet]);
   const articledSheets = useMemo(
     () => (designSheets || []).filter(s => s.status !== 'dropped' && s.stage === 'articled'),
     [designSheets]
@@ -575,12 +602,14 @@ export const DevStatusPage = ({
   };
 
   // 핸들러
-  const handleGoToSheet = (devReq) => {
+  //  addItem: [+ 아이템] — 이미 설계서가 있는 의뢰에 아이템을 하나 더 (저장할 때 '아이템 N으로 만들까요?'를 다시 묻지 않음 — 2026-12-18)
+  const handleGoToSheet = (devReq, { addItem = false } = {}) => {
     const data = createDesignSheetFromDev(devReq);
-    initFromDevRequest(data);
+    initFromDevRequest({ ...data, addItem });
     if (setIsDesignSheetModalOpen) setIsDesignSheetModalOpen(true);
     else setActiveTab('list'); // 설계서 보관함은 원단 관리에 합침 (2026-12-13)
   };
+  const handleAddItem = (devReq) => handleGoToSheet(devReq, { addItem: true });
 
   const openNewModal = () => { resetDevForm(); setShowDevModal(true); };
   const openEditModal = (d) => { handleEditDevRequest(d); setShowDevModal(true); };
@@ -626,24 +655,28 @@ export const DevStatusPage = ({
   };
 
   // [Drop] — 사유 창을 띄움 (가격·납기·품질/스펙·바이어 사정·기타). 사유 창이 없으면 예전처럼 확인만
-  const handleDropDev = (devReq) => {
-    if (dropDevWithSheet) { setDropTargetId(devReq.id); return; }
+  //  sheet: 그 줄의 설계서 (아이템이 여럿인 의뢰는 어느 아이템 줄에서 눌렀는지 — 2026-12-18)
+  const handleDropDev = (devReq, sheet = null) => {
+    if (dropDevWithSheet) { setDropTarget({ devId: devReq.id, sheetId: sheet?.id || null }); return; }
     if (!updateDevStatus) return;
     if (window.confirm(`개발 의뢰 ${devReq.devOrderNo}를 Drop(미진행) 처리할까요?`)) {
       updateDevStatus(devReq.id, 'rejected');
     }
   };
-  const dropTargetDev = dropTargetId ? (devRequests || []).find(d => d.id === dropTargetId) : null;
-  // Drop 하려는 의뢰가 쓰고 있는 설계서 (이 표에 있는 것 — 생산 현황으로 간 것·아이템화는 아님)
-  const dropTargetSheet = dropTargetDev ? workRows.find(r => r.dev?.id === dropTargetDev.id)?.sheet || null : null;
+  const dropTargetDev = dropTarget ? (devRequests || []).find(d => d.id === dropTarget.devId) : null;
+  // Drop 하려는 줄의 설계서 (이 표에 있는 것 — 생산 현황으로 간 것·아이템화는 아님)
+  const dropTargetSheet = dropTargetDev && dropTarget.sheetId ? (designSheets || []).find(s => s.id === dropTarget.sheetId) || null : null;
+  // 이 의뢰의 아이템 전부 — 둘 이상이면 Drop 창에서 '이 아이템만 · 의뢰 전체'를 고름
+  const dropTargetItems = dropTargetDev ? itemsOfDev(dropTargetDev) : [];
 
   // 의뢰 Drop 사유 창의 [Drop 처리] — 설계서까지 쓴 개발 건은 설계서도 같이 Drop (대표님 결정 2026-10-10)
   //  App.dropDevWithSheet: 설계서 먼저 → 의뢰 (사유 저장 + 알림). 생산 현황 샘플 Drop 과 같은 함수
   //  설계서 Drop 이 안 되면 의뢰도 그대로 두고 창도 그대로
-  const confirmDrop = async (reason, memo) => {
-    if (!dropTargetId || !dropDevWithSheet) return;
-    const ok = await dropDevWithSheet(dropTargetId, dropTargetSheet?.id || null, reason, memo);
-    if (ok) setDropTargetId(null);
+  //  scope 'item' = 이 아이템(설계서)만 · 'all' = 의뢰와 아이템 전부 (아이템이 여럿일 때 — 2026-12-18)
+  const confirmDrop = async (reason, memo, scope = 'all') => {
+    if (!dropTarget || !dropDevWithSheet) return;
+    const ok = await dropDevWithSheet(dropTarget.devId, dropTargetSheet?.id || null, reason, memo, scope);
+    if (ok) setDropTarget(null);
   };
 
   // 자체개발 설계서 줄의 [Drop] — 설계서만, 사유와 같이 (개발 고도화 3단계 2026-11-24 — 예전엔 확인 창만이라 사유가 안 남았음)
@@ -917,6 +950,7 @@ export const DevStatusPage = ({
                         <tr key={row.key} className={`${DEV_T.row} ${rowBg(urgency)}`}>
                           <td className={`${DEV_T.td} ${DEV_T.odNo}`}>
                             {rowOdNo(row) || (d ? '-' : <span className="text-slate-500">자체</span>)}
+                            <ItemChip row={row} />
                           </td>
                           <td className={`${DEV_T.td} ${DEV_T.buyer} truncate`}>
                             <RowBuyer row={row} />
@@ -999,6 +1033,7 @@ export const DevStatusPage = ({
                                     title="설계서 열기 (보기·수정)">
                                     <FileText className="w-3 h-3"/> 설계서 열기
                                   </button>
+                                  {canAddItem(row) && <AddItemButton dev={d} onClick={handleAddItem} />}
                                 </>
                               ) : d.status === 'confirmed' ? (
                                 <button onClick={() => { markMove(row, 'draft'); handleGoToSheet(d); }}
@@ -1049,10 +1084,11 @@ export const DevStatusPage = ({
                                   <Unlink className="w-3 h-3"/>
                                 </button>
                               ))}
-                              <button onClick={() => (d ? handleDropDev(d) : handleDropSheet(s.id))}
+                              <button onClick={() => (d ? handleDropDev(d, s) : handleDropSheet(s.id))}
                                 className={`${DEV_T.btn} bg-red-50 text-red-600 hover:bg-red-100 border border-red-200`}
                                 title={d
-                                  ? (s ? '의뢰와 설계서를 같이 Drop (사유 선택 — 보관함에 남음)' : '의뢰 Drop (미진행 — 보관함에 남음)')
+                                  ? (row.item ? '이 아이템(설계서)만 또는 의뢰 전체를 Drop (사유 선택 — 보관함에 남음)'
+                                    : s ? '의뢰와 설계서를 같이 Drop (사유 선택 — 보관함에 남음)' : '의뢰 Drop (미진행 — 보관함에 남음)')
                                   : '설계서 Drop (보관함으로 — 복원 가능)'}>
                                 <XCircle className="w-3 h-3"/> Drop
                               </button>
@@ -1060,7 +1096,7 @@ export const DevStatusPage = ({
                                 handleDeleteSheet && (
                                   <RowDeleteButton onClick={() => handleDeleteSheet(s.id)}
                                     title={d
-                                      ? "설계서만 삭제 (영구 삭제 — 의뢰는 남아서 '개발 확정' 줄로 돌아가요)"
+                                      ? (row.item ? '이 아이템(설계서)만 삭제 (영구 삭제 — 의뢰와 다른 아이템은 남아요)' : "설계서만 삭제 (영구 삭제 — 의뢰는 남아서 '개발 확정' 줄로 돌아가요)")
                                       : '설계서 삭제 (영구 삭제 — 복구할 수 없어요. 보관만 하려면 Drop)'} />
                                 )
                               ) : (
@@ -1107,6 +1143,7 @@ export const DevStatusPage = ({
                           <span className={DEV_CARD.article} title="설계서의 Article 칸"><span className={DEV_CARD.articleLabel}>ARTICLE</span>{String(s.articleNo).trim()}</span>
                         )}
                       </p>
+                      <ItemChip row={row} />
                       <p className={DEV_CARD.title}>{rowTitle(row)}</p>
                       {showSheetName(row) && (
                         <p className={DEV_CARD.sheetName}>
@@ -1154,9 +1191,12 @@ export const DevStatusPage = ({
                       )}
                       <div className="flex flex-wrap gap-1.5">
                         {s ? (
-                          <button onClick={() => handleEditSheet?.(s)} className={`${DEV_CARD.btn} flex-1 bg-indigo-50 text-indigo-700 border border-indigo-200`}>
-                            <FileText className="w-3 h-3"/> 설계서 열기
-                          </button>
+                          <>
+                            <button onClick={() => handleEditSheet?.(s)} className={`${DEV_CARD.btn} flex-1 bg-indigo-50 text-indigo-700 border border-indigo-200`}>
+                              <FileText className="w-3 h-3"/> 설계서 열기
+                            </button>
+                            {canAddItem(row) && <AddItemButton dev={d} onClick={handleAddItem} size="md" />}
+                          </>
                         ) : d.status === 'confirmed' ? (
                           <button onClick={() => { markMove(row, 'draft'); handleGoToSheet(d); }} className={`${DEV_CARD.btn} flex-1 bg-indigo-600 text-white`}>
                             <ArrowRight className="w-3 h-3"/> 설계 시작
@@ -1196,14 +1236,14 @@ export const DevStatusPage = ({
                             <Unlink className="w-3 h-3"/> 해제
                           </button>
                         ))}
-                        <button onClick={() => (d ? handleDropDev(d) : handleDropSheet(s.id))}
+                        <button onClick={() => (d ? handleDropDev(d, s) : handleDropSheet(s.id))}
                           className={`${DEV_CARD.btn} bg-red-50 text-red-600 border border-red-200`}>
                           <XCircle className="w-3 h-3"/> Drop
                         </button>
                         {s ? (
                           handleDeleteSheet && (
                             <RowDeleteButton size="md" onClick={() => handleDeleteSheet(s.id)}
-                              title={d ? '설계서만 삭제 (의뢰는 남아요)' : '설계서 삭제 (영구 삭제 — 복구할 수 없어요)'} />
+                              title={d ? (row.item ? '이 아이템(설계서)만 삭제 (의뢰와 다른 아이템은 남아요)' : '설계서만 삭제 (의뢰는 남아요)') : '설계서 삭제 (영구 삭제 — 복구할 수 없어요)'} />
                           )
                         ) : (
                           <RowDeleteButton size="md" onClick={() => handleRowDelete(d)} title="의뢰 삭제 (영구 삭제 — 복구할 수 없어요)" />
@@ -1234,6 +1274,8 @@ export const DevStatusPage = ({
             overdueCount={stageCounts.sample?.overdue || 0}
             extendButton={(row) => extendButton(row, row.done ? '' : row.deadline, row.urgency)}
             extensionChip={extensionChip}
+            onAddItem={handleAddItem}
+            canAddItem={canAddItem}
           />
         ) : (
           <div id="dev-sample-progress" style={{ scrollMarginTop: 80 }} className="bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-3 flex items-center gap-2 flex-wrap text-slate-400">
@@ -1284,7 +1326,8 @@ export const DevStatusPage = ({
           <DevDropModal
             devReq={dropTargetDev}
             sheet={dropTargetSheet}
-            onClose={() => setDropTargetId(null)}
+            items={dropTargetItems}
+            onClose={() => setDropTarget(null)}
             onConfirm={confirmDrop}
           />
         )}
@@ -1352,6 +1395,7 @@ export const DevStatusPage = ({
                   <p className="text-[11px] text-slate-500 mb-2 leading-relaxed">
                     <span className="font-bold text-slate-700">{linkTargetSheet.fabricName || '이 설계서'}</span>에 연결할 개발 의뢰를 선택하세요.
                     선택 시 해당 의뢰가 <span className="font-bold text-emerald-700">개발투입확정</span> 상태로 연결됩니다.
+                    이미 설계서가 있는 의뢰를 고르면 <span className="font-bold text-teal-700">아이템</span>으로 더 붙어요.
                   </p>
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
@@ -1362,14 +1406,22 @@ export const DevStatusPage = ({
                   {list.length === 0 ? (
                     <div className="py-8 text-center text-xs text-slate-400">
                       연결 가능한 개발 의뢰가 없습니다.<br/>
-                      <span className="text-[10px]">(이미 다른 설계서에 연결됐거나 Drop된 의뢰는 제외됩니다)</span>
+                      <span className="text-[10px]">(Drop · 아이템화 완료된 의뢰는 제외됩니다)</span>
                     </div>
                   ) : list.map(d => (
                     <button key={d.id} onClick={() => { linkSheetToDevRequest?.(linkTargetSheet.id, d.id); setLinkTargetSheet(null); }}
                       className="w-full text-left p-3 border border-slate-200 rounded-xl hover:border-violet-400 hover:bg-violet-50/50 transition-colors">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-mono font-extrabold text-violet-700">{d.devOrderNo || '-'}</span>
-                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${statusCls[d.status] || ''}`}>{statusLabels[d.status] || d.status}</span>
+                        <span className="flex items-center gap-1">
+                          {itemsOfDev(d).length > 0 && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-teal-50 text-teal-700 border-teal-200"
+                              title={itemsOfDev(d).map((x, i) => `아이템 ${i + 1}: ${x.fabricName || '원단명 미입력'}`).join('\n')}>
+                              아이템 {itemsOfDev(d).length}개 있음
+                            </span>
+                          )}
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${statusCls[d.status] || ''}`}>{statusLabels[d.status] || d.status}</span>
+                        </span>
                       </div>
                       <div className="text-sm font-bold text-slate-800 mt-0.5 truncate">{d.devItem || d.targetSpec?.composition || '품목명 미입력'}</div>
                       <div className="text-[11px] text-slate-500">{d.buyerName || '-'}</div>

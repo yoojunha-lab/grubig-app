@@ -394,6 +394,52 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 - 머리줄 **[TAG ▾]** → SWATCH TAG 엑셀 / 헹거 스티커 엑셀 (이 원단 하나 — 지금 화면 값). 설계 없이 등록한 원단은 원가 계산기 같은 칸에서.
 - 칸 이력 · 사유는 안 받음 (스펙이 아니라 영업 글자 — 필요하면 말씀).
 
+## 한 개발 의뢰 → 아이템 여러 개 (대표님 요청 2026-12-18 "한 개발건으로 두 EZ-TEX — 1 개발넘버로 2아이템을 개발" → "OK, 추천대로")
+
+### 정한 것
+- **개발 의뢰 하나(F-26D 번호 하나)에 설계서(= 아이템) 여러 개.** 아이템마다 설계서 · EZ-TEX 번호 · 샘플 오더 · Article이 따로예요.
+- 어느 설계서가 그 의뢰 아이템인지는 **설계서 `devRequestId`가 기준** (여러 개 가능). 의뢰 `linkedDesignSheetId`는 예전 화면 · 예전 데이터용으로 **첫 아이템**을 가리킴 (아이템이 바뀌면 따라 고침).
+- 아이템 순서 = **만든 차례** (`createdAt` → id 안 시간 `ds_<ms>` → id). 1번이 처음 만든 설계서.
+- **예전 데이터는 그대로** — 의뢰 하나에 설계서 하나면 칩 · 글자 · 줄 열쇠 · 통계 모두 예전과 똑같음 (`devItemNo`가 null).
+
+### 화면
+- 개발/설계 현황 · 샘플 진행 표: **아이템마다 한 줄**. O/D No. 아래 청록 칩 **'아이템 1/2'** (하나라도 아이템화되면 초록 **'아이템화 1/2'** 도). 품목명 칸 = 그 설계서 원단명.
+- 줄 오른쪽 **[+ 아이템]** — 같은 개발번호로 새 설계서를 열어요 (Drop · 아이템화 완료된 의뢰 · 자체개발 줄에는 없음). 1번 스펙을 쓰려면 새 설계서 위 **[설계서 불러오기]**.
+- 설계서 '연결 의뢰' 띠에 **'아이템 2/2'** (새로 만드는 중이면 '아이템 3 (새로)').
+- 새 설계서를 아이템이 있는 의뢰에 그냥 연결 · 저장하면 "아이템 N+1로 새로 만들까요?" 확인 ([+ 아이템]으로 열었으면 묻지 않음). 예전 '이 의뢰엔 이미 설계서가 있어요' 막기는 없앰.
+
+### 의뢰가 닫히는 때 · Drop · 복원
+- 의뢰 **'아이템화 완료'는 아이템이 다 끝났을 때** (Drop 안 된 아이템이 모두 아이템화). 그 전엔 '개발 확정' 그대로 + 칩 '아이템화 1/2' · 아이템화 알림 "아이템 2개 중 1개 아이템화 — 남은 아이템이 끝나면 '아이템화 완료'로 닫혀요".
+- 닫힌 의뢰에 아이템을 더하거나(새 설계서) · Drop 아이템을 복원하거나 · 아이템화를 되돌리면 다시 '개발 확정'.
+- 이 규칙은 **한 곳** `devFlowModel.devDocAfterItems(dev, items)` — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결 · 연결 끊기가 모두 이걸로 (`useDesignSheet.syncDevWithItems`).
+- **아이템 줄 [Drop]** 창(`DevDropModal` — 개발/설계 현황 · 생산 현황 둘 다)에서 **'이 아이템만 (아이템 1/2)'**(기본) / **'의뢰 전체'** 고름.
+  - 이 아이템만 → 그 설계서(+ 샘플 오더)만 Drop. 다른 아이템이 다 아이템화돼 있으면 "이걸 Drop하면 의뢰는 '아이템화 완료'로 닫혀요" 안내.
+  - 의뢰 전체 → 의뢰 + 아이템 전부(+ 샘플 오더) Drop. 의뢰에 `droppedSheetIds`. **아이템이 하나라도 아이템화됐으면 못 고름** (남은 아이템을 Drop하면 닫힘).
+- 보관함 [복원] → 같이 Drop된 설계서 전부를 확인 창 한 번으로 (`restoreFromDrop(id, { alsoSheetIds })`).
+
+### 통계 · 연장 · 의뢰 수정 · L/D
+- 개발 통계는 **의뢰 단위 그대로** — 하나라도 아이템화되면 '아이템화', 걸린 날은 **첫 아이템이 아이템화된 날까지**. 숫자 칸 아래 한 줄 "아이템 여럿인 의뢰 N건 — 아이템 M개 중 K개 아이템화" (`buildDevStats().multiItem` — Drop된 아이템은 안 셈).
+- 보관함 '아이템화 완료' 카드: 아이템 칩 + 걸린 날은 그 아이템까지 (`devItemLeadDays`). '샘플 진행' 카드: 생산 현황으로 넘어간 아이템마다 한 줄.
+- **납기 연장**: 아이템 줄에서 열면 '같이 미뤄요'에 다른 아이템 샘플 오더 · 설계서도 (`order:<id>` · `sheet:<id>`, 납기가 같으면 기본 체크). 기록에 `itemSheetId` — '연장 N회'는 그 아이템 줄 + 같이 미룬 아이템 줄에.
+- **의뢰 수정**(샘플 납기 · 바이어) 확인 창: 아이템마다 '설계서 납기 (아이템 1/2 · 원단명)' · '샘플 오더 … 납기' 줄 (`devChangePlan({ items })`).
+- **L/D 요약 배지**: 아이템 줄은 그 설계서 L/D + 의뢰에만 이은 L/D. 다른 아이템 설계서로 이은 L/D는 뺌 (`labdipsOfDev(…, { otherSheetIds })`).
+
+### 파일
+- `utils/devFlowModel.js` — `liveSheetsOfDev` · `isDevItemOf` · `byItemOrder` · `devItemsMap` · `devItemNo` · `devItemLabel` · `devItemLeadDays` · `devDocAfterItems` · `devItemsProgressText` (+ `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `devArticledPatch` · `extendTargetsOf` · `extensionsOfRow` · `rowTitle`가 아이템 목록을 받음)
+- `hooks/domains/useDesignSheet.js` — `syncDevWithItems` · `addItemDevRef`([+ 아이템]으로 연 새 설계서) · 저장 · 연결 · 끊기 · 삭제 · Drop · 복원(`alsoSheetIds`)
+- `hooks/domains/useDevRequest.js` — `dropDevRequest({ sheetIds })` · `linkAndConfirm`(가리키는 아이템 안 바꿈)
+- `components/dashboard/DevRowParts.jsx` — `ItemChip` · `AddItemButton` / `DevDropModal.jsx`(범위 고르기) / `DevArchiveModal.jsx` / `DevStatsPanel.jsx` / `DevSampleProgress.jsx`
+- `pages/DevStatusPage.jsx`(아이템마다 줄 · `itemPartsOf` · `rowLabdips`) · `pages/OrderListPage.jsx`(샘플 Drop 범위) · `pages/DesignSheetPage.jsx`('아이템 2/2' 띠) · `apps/App.jsx`(`dropDevWithSheet(…, scope)` · `syncLinkedAfterDevEdit` · `extendDevDeadline`)
+- `utils/labdipModel.js` — `labdipsOfDev({ otherSheetIds })`
+
+### 확인한 것
+- node 시험 18가지 통과 (아이템 차례 · 예전 설계서 · 칩 null · 닫히는 때 · 첫 아이템 날짜 · Drop 아이템 남김 · 되열림 · 가리키는 칸 · 통계 multiItem · 변경 계획 · 연장 대상 · 연장 기록 · 품목명 · L/D 빼기). `eslint` · `vite build` 통과.
+- DEV 미리보기: F-26D011 [+ 아이템] → 설계서 띠 '아이템 2 (새로)' → 저장(확인 창 없음) → 표 두 줄 '아이템 1/2' · '아이템 2/2' → 아이템 2만 EZ-TEX 등록 → 샘플 진행 표로(아이템 1은 설계서 작성에 남음) → 의뢰 전체 Drop "설계서 2개 · 샘플 오더도 같이" → 보관함 카드 '설계서 2개도 같이 Drop' → [복원] 확인 한 번에 둘 다 · 샘플 오더도 다시 진행중 → 아이템 1에서 연장 → 아이템 2 샘플 오더 · 설계서도 같이 · 두 줄 '연장 1회' → 통계 '아이템 2개 중 0개' → 아이템 2 아이템화 "아이템 2개 중 1개 아이템화" · 아이템 1 칩 '아이템화 1/2' → 아이템 1 Drop(의뢰 전체는 막힘) → 의뢰 닫힘 · 보관함 아이템화 카드.
+
+### 남긴 것
+- 아이템화 완료된 의뢰에는 [+ 아이템]이 없음 (새 아이템은 새 의뢰로 — 필요하면 말씀).
+- 통계 '아이템 여럿인 의뢰'는 지금 살아 있는 아이템만 셈 (Drop된 아이템은 빠짐).
+
 ## 4단계 후보 (제안만)
 - **설계서 고도화 후보** (2026-11-29 — ②생지 규격 · ⑤혼용률 표기 자동은 위 '설계서 보강'으로 했음. ①목표 품질 기준은 대표님 결정으로 시험 의뢰서 → 성적서 → FDS 흐름(B)으로):
   ① 목표 품질 기준(수축률 폭·장 허용치 · 토킹 · 필링/견뢰도 등급 → QC 실측과 자동 비교 · 염색소용 인쇄) ·
@@ -409,7 +455,7 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 ## 파일
 | 역할 | 파일 |
 |---|---|
-| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` · 납기 연장 `dueKindOfRow` · `extendTargetsOf` · `extendDueError` · `extensionsOfRow` · `extensionLine` |
+| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · 아이템 여럿 `liveSheetsOfDev` · `devItemNo` · `devDocAfterItems` (2026-12-18 위 절) · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` · 납기 연장 `dueKindOfRow` · `extendTargetsOf` · `extendDueError` · `extensionsOfRow` · `extensionLine` |
 | 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계별 칸 `rowsBySection` · 칸 접기 `folded` · 옮긴 줄 `movedFrom`) · `components/dashboard/DevStageBar.jsx`(단계 바로 가기 줄) · `DevExtendDueModal.jsx`(납기 연장 창) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
 | 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 칸 사유(`specReasonAsk` · `fieldFirst` — 2026-11-30, 확인칸 대신) · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
 | 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `extendDevDeadline`(납기 연장), `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets)` |

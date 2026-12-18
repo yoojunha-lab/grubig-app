@@ -624,12 +624,17 @@ export const devRefreshFields = (ld, link) => {
 /**
  * (다른 화면용) 개발 건에 연결된 L/D — 개발 의뢰 id 또는 설계서 id 중 하나라도 맞으면
  *  labdips: 저장소 문서 그대로 (예전 L/D는 연결 칸이 없어서 안 나옴) / 반환: 같은 문서들 (순서 그대로)
+ *  otherSheetIds: 같은 의뢰의 다른 아이템(설계서) id — 그 설계서로 이은 L/D는 뺌 (아이템이 여럿인 의뢰 — 2026-12-18.
+ *   의뢰로만 이은 L/D는 아이템 줄 모두에 보임)
  */
-export const labdipsOfDev = (labdips, { devRequestId, sheetId } = {}) => {
+export const labdipsOfDev = (labdips, { devRequestId, sheetId, otherSheetIds = [] } = {}) => {
   const did = str(devRequestId);
   const sid = str(sheetId);
   if (!did && !sid) return [];
-  return (labdips || []).filter(d => d && ((did && sameId(d.devRequestId, did)) || (sid && sameId(d.designSheetId, sid))));
+  const others = (otherSheetIds || []).map(str).filter(Boolean);
+  return (labdips || []).filter(d => d
+    && ((did && sameId(d.devRequestId, did)) || (sid && sameId(d.designSheetId, sid)))
+    && !(str(d.designSheetId) && others.some(o => sameId(d.designSheetId, o))));
 };
 
 /**

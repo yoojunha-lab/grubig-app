@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { X, Archive, Search, RotateCcw, Link, Award, ArrowRight, Calendar, Target, FileText } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { DEV_DROP_REASONS } from '../../constants/common';
-import { productionStateOf, devLeadDays, liveSheetOfDev } from '../../utils/devFlowModel';
+import { productionStateOf, devLeadDays, devItemLeadDays, liveSheetsOfDev, devItemNo, devItemLabel } from '../../utils/devFlowModel';
 import { formatMonthDay } from '../../utils/helpers';
 
 // 진입 날짜 → "MM/DD" (공용 helpers.formatMonthDay — 비었으면 '')
@@ -33,7 +33,7 @@ export const DevArchiveModal = ({
   designSheets = [],
   devRequests = [],         // 개발 의뢰 전체 — '아이템화 완료' 카드의 바이어 · 의뢰 → 아이템화 걸린 날 (2026-11-24)
   updateDevStatus,
-  restoreSheet,             // (sheetId) => 설계서 복원 (useDesignSheet.restoreFromDrop — 의뢰도 '개발 확정'으로 같이 되살림)
+  restoreSheet,             // (sheetId, { alsoSheetIds }) => 설계서 복원 (useDesignSheet.restoreFromDrop — 의뢰도 '개발 확정'으로 같이 되살림 · 같이 Drop된 아이템도)
   handleEditSheet,
   sampleOrderOf,            // (sheetId) => 생산 현황 샘플 오더 (없으면 null) — '샘플 진행' 카드 (order#·생산 상황)
   onOpenProductionOrder,    // (order#) => 생산 현황으로 가서 그 오더 보기
@@ -83,23 +83,29 @@ export const DevArchiveModal = ({
   };
   const total = counts.rejected + counts.inProgress + counts.articled;
 
-  //  (devFlowModel.liveSheetOfDev — 개발/설계 현황 · 통계와 같은 규칙. 예전엔 linkedDesignSheetId 쪽은 Drop된 설계서도 찾았음)
-  const findSheet = (devReq) => liveSheetOfDev(devReq, designSheets);
+  //  의뢰의 아이템(설계서) 전부 (devFlowModel.liveSheetsOfDev — 개발/설계 현황 · 통계와 같은 규칙. 예전엔 linkedDesignSheetId 쪽은 Drop된 설계서도 찾았음)
+  //  아이템이 여럿인 의뢰 (2026-12-18 '1 개발넘버로 2아이템') — 생산 현황으로 넘어간 아이템마다 한 줄
+  const itemsOf = (devReq) => liveSheetsOfDev(devReq, designSheets);
 
   // 의뢰와 같이 Drop된 설계서 (의뢰 Drop 사유 창에서 설계서까지 같이 Drop한 경우 — droppedSheetId, 2026-10-10)
+  //  아이템이 여럿이면 droppedSheetIds 전부 (2026-12-18)
   //  지금도 Drop 상태이고 이 의뢰를 가리킬 때만 (그사이 지워졌거나 따로 복원된 설계서는 아님)
-  const droppedSheetOf = (devReq) => {
-    if (!devReq?.droppedSheetId) return null;
-    const s = designSheets.find(x => x.id === devReq.droppedSheetId);
-    return s && s.status === 'dropped' && s.devRequestId === devReq.id ? s : null;
+  const droppedSheetsOf = (devReq) => {
+    const ids = Array.isArray(devReq?.droppedSheetIds) && devReq.droppedSheetIds.length
+      ? devReq.droppedSheetIds
+      : (devReq?.droppedSheetId ? [devReq.droppedSheetId] : []);
+    return ids
+      .map(id => designSheets.find(x => x.id === id))
+      .filter(s => s && s.status === 'dropped' && s.devRequestId === devReq.id);
   };
 
   // [복원] — 설계서까지 같이 Drop된 의뢰는 설계서를 복원 (의뢰도 '개발 확정'으로 같이, 확인 창은 설계서 훅)
+  //  아이템이 여럿이면 같이 Drop된 설계서 전부를 한 번에 (확인 창 한 번 — useDesignSheet.restoreFromDrop alsoSheetIds)
   //  설계서 없이 Drop된 의뢰는 '의뢰 접수'로
   const handleRestore = (devReq) => {
-    const sheet = droppedSheetOf(devReq);
-    if (sheet && restoreSheet) {
-      restoreSheet(sheet.id);
+    const [first, ...rest] = droppedSheetsOf(devReq);
+    if (first && restoreSheet) {
+      restoreSheet(first.id, { alsoSheetIds: rest.map(s => s.id) });
       return;
     }
     if (!window.confirm(`'${devReq.devOrderNo}' 의뢰를 복원할까요?\n('의뢰접수' 단계로 되돌리고, Drop 사유는 지워요)`)) return;
@@ -202,7 +208,8 @@ export const DevArchiveModal = ({
                 {filteredRejected.map(d => {
                   const reason = findDropReason(d.dropReason);
                   const targetPrice = String(d.targetSpec?.targetPrice || '').trim();
-                  const droppedSheet = droppedSheetOf(d);
+                  const droppedSheets = droppedSheetsOf(d);
+                  const droppedSheet = droppedSheets[0] || null;
                   return (
                     <div key={d.id} className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
                       <div className="flex items-center justify-between mb-1.5 gap-2">
@@ -233,7 +240,10 @@ export const DevArchiveModal = ({
                       {droppedSheet && (
                         <p className="flex items-center gap-1 text-[10px] font-bold text-indigo-700 mt-1.5 min-w-0" title="이 의뢰와 같이 Drop된 설계서 — [복원]하면 같이 돌아와요">
                           <FileText className="w-3 h-3 shrink-0" />
-                          <span className="truncate">설계서도 같이 Drop · {droppedSheet.fabricName || '원단명 미입력'}</span>
+                          <span className="truncate">
+                            {droppedSheets.length > 1 ? `설계서 ${droppedSheets.length}개도 같이 Drop · ` : '설계서도 같이 Drop · '}
+                            {droppedSheets.map(s => s.fabricName || '원단명 미입력').join(', ')}
+                          </span>
                         </p>
                       )}
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
@@ -264,52 +274,71 @@ export const DevArchiveModal = ({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {filteredInProgress.map(d => {
-                  const sheet = findSheet(d);
-                  const stageLabel = {
-                    draft: '설계서 작성', sampling: '샘플 진행', articled: '아이템화'
-                  }[sheet?.stage] || '-';
-                  const order = sheet && sampleOrderOf ? sampleOrderOf(sheet.id) : null;
-                  const orderNo = order?.orderNumber || '';
-                  const prodState = productionStateOf(order, sheet);
+                  const items = itemsOf(d);
+                  // 생산 현황으로 넘어간 아이템 (아이템이 하나면 예전처럼 그 설계서 하나)
+                  const prodItems = items.filter(s => s.stage !== 'articled' && sampleOrderOf?.(s.id));
+                  const shown = prodItems.length ? prodItems : items.slice(0, 1);
+                  const sheet = shown[0] || null;
                   return (
                     <div key={d.id}
-                      onClick={() => sheet && handleEditSheet?.(sheet)}
-                      className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm hover:border-violet-300 cursor-pointer transition-all">
+                      onClick={() => shown.length === 1 && sheet && handleEditSheet?.(sheet)}
+                      className={`bg-white rounded-xl border border-slate-200 p-3 shadow-sm transition-all ${shown.length === 1 ? 'hover:border-violet-300 cursor-pointer' : ''}`}>
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-violet-50 text-violet-700 border-violet-200">샘플 진행 (생산 현황)</span>
                         <span className="text-xs font-mono font-extrabold text-violet-600">{d.devOrderNo}</span>
                       </div>
                       <p className="text-xs font-bold text-slate-800">{d.buyerName}</p>
-                      {sheet?.fabricName && (
-                        <p className="text-[11px] text-slate-600 font-semibold mt-0.5">{sheet.fabricName}</p>
-                      )}
-                      <div className="flex gap-1.5 text-[10px] mt-1.5 flex-wrap items-center">
-                        <span className="bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded font-bold">{stageLabel}</span>
-                        {sheet?.eztexOrderNo && <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">{sheet.eztexOrderNo}</span>}
-                        {prodState && (
-                          <span className={`px-1.5 py-0.5 rounded border font-bold ${prodState.cls}`} title="생산 현황 샘플 오더의 지금 상황">
-                            생산: {prodState.label}
-                          </span>
-                        )}
-                        {orderNo && onOpenProductionOrder && (
-                          <button
-                            type="button"
-                            onClick={e => { e.stopPropagation(); onClose?.(); onOpenProductionOrder(orderNo); }}
-                            className="ml-auto px-1.5 py-0.5 rounded border border-purple-200 bg-purple-50 text-purple-700 font-bold hover:bg-purple-100"
-                            title={`생산 현황에서 샘플 오더 ${orderNo} 보기`}
-                          >
-                            생산 현황 →
-                          </button>
-                        )}
-                      </div>
+                      {shown.map(s => {
+                        const stageLabel = {
+                          draft: '설계서 작성', sampling: '샘플 진행', articled: '아이템화'
+                        }[s.stage] || '-';
+                        const order = sampleOrderOf ? sampleOrderOf(s.id) : null;
+                        const orderNo = order?.orderNumber || '';
+                        const prodState = productionStateOf(order, s);
+                        const item = devItemNo(s, items);
+                        return (
+                          <div key={s.id}
+                            onClick={e => { if (shown.length > 1) { e.stopPropagation(); handleEditSheet?.(s); } }}
+                            className={shown.length > 1 ? 'mt-1.5 pt-1.5 border-t border-dashed border-slate-200 rounded hover:bg-violet-50/40 cursor-pointer' : ''}
+                            title={shown.length > 1 ? '눌러서 이 아이템의 설계서 열기' : undefined}>
+                            {(s.fabricName || item) && (
+                              <p className="text-[11px] text-slate-600 font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                {item && <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded border bg-teal-50 text-teal-700 border-teal-200">{devItemLabel(item)}</span>}
+                                {s.fabricName}
+                              </p>
+                            )}
+                            <div className="flex gap-1.5 text-[10px] mt-1.5 flex-wrap items-center">
+                              <span className="bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded font-bold">{stageLabel}</span>
+                              {s.eztexOrderNo && <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">{s.eztexOrderNo}</span>}
+                              {prodState && (
+                                <span className={`px-1.5 py-0.5 rounded border font-bold ${prodState.cls}`} title="생산 현황 샘플 오더의 지금 상황">
+                                  생산: {prodState.label}
+                                </span>
+                              )}
+                              {orderNo && onOpenProductionOrder && (
+                                <button
+                                  type="button"
+                                  onClick={e => { e.stopPropagation(); onClose?.(); onOpenProductionOrder(orderNo); }}
+                                  className="ml-auto px-1.5 py-0.5 rounded border border-purple-200 bg-purple-50 text-purple-700 font-bold hover:bg-purple-100"
+                                  title={`생산 현황에서 샘플 오더 ${orderNo} 보기`}
+                                >
+                                  생산 현황 →
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
                         <span className="flex items-center gap-1 text-[9px] text-slate-400">
                           <Calendar className="w-2.5 h-2.5" />
                           현재단계 진입: {formatDate(sheet?.stageEnteredAt?.[sheet?.stage] || sheet?.updatedAt) || '-'}
                         </span>
-                        <span className="flex items-center gap-0.5 text-[10px] text-violet-600 font-bold">
-                          설계서 열기 <ArrowRight className="w-3 h-3" />
-                        </span>
+                        {shown.length === 1 && (
+                          <span className="flex items-center gap-0.5 text-[10px] text-violet-600 font-bold">
+                            설계서 열기 <ArrowRight className="w-3 h-3" />
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
@@ -326,14 +355,20 @@ export const DevArchiveModal = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {filteredArticled.map(s => {
                   const dev = s.devRequestId ? devById.get(s.devRequestId) || null : null;
-                  const lead = dev ? devLeadDays(dev, s) : null;
+                  // 아이템이 여럿인 의뢰는 아이템마다 그 아이템이 아이템화된 날까지 (2026-12-18 — 의뢰 통계는 첫 아이템까지)
+                  const items = dev ? itemsOf(dev) : [];
+                  const item = devItemNo(s, items);
+                  const lead = dev ? (item ? devItemLeadDays(dev, s) : devLeadDays(dev, s)) : null;
                   return (
                   <div key={s.id}
                     onClick={() => handleEditSheet?.(s)}
                     className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm hover:border-emerald-300 cursor-pointer transition-all">
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200">아이템화</span>
-                      <span className="text-xs font-mono font-extrabold text-violet-600">{s.devOrderNo || '자체'}</span>
+                      <span className="flex items-center gap-1.5">
+                        {item && <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded border bg-teal-50 text-teal-700 border-teal-200">{devItemLabel(item)}</span>}
+                        <span className="text-xs font-mono font-extrabold text-violet-600">{s.devOrderNo || '자체'}</span>
+                      </span>
                     </div>
                     <p className="text-sm font-extrabold text-slate-800 uppercase">{s.fabricName || '원단명 미입력'}</p>
                     {dev?.buyerName && <p className="text-[11px] font-bold text-slate-600">{dev.buyerName}</p>}

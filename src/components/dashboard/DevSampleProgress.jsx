@@ -1,7 +1,7 @@
 import React from 'react';
 import { PackageCheck, FileText, Edit2, ExternalLink, Factory, ChevronDown, ChevronRight } from 'lucide-react';
 import { rowOdNo, rowTitle, showSheetName } from '../../utils/devFlowModel';
-import { RowBuyer, LabdipChip } from './DevRowParts';
+import { RowBuyer, LabdipChip, ItemChip, AddItemButton } from './DevRowParts';
 import { DEV_TABLE_CLS, DEV_COL, DEV_T, DEV_CARD } from './devTableStyle';
 
 // ============================================================
@@ -17,6 +17,7 @@ import { DEV_TABLE_CLS, DEV_COL, DEV_T, DEV_CARD } from './devTableStyle';
 //              표 안 글자 한 단계씩 키움 (대표님 '글자 크기도 조금 키워줘')
 //              품목명 왼쪽 ARTICLE 칸 — 설계서 Article 칸 값 (대표님 결정: 생산 현황 오더 article# 은 안 씀, 없으면 '-')
 //              위 '개발 의뢰 현황' 표와 글자 크기 · 칸 폭 · 칸 순서 · 버튼 모양을 맞춤 (devTableStyle — 대표님 '싱크로나이즈')
+//  2026-12-18: 한 의뢰로 아이템 여럿 — O/D No. 아래 '아이템 2/2' 칩 · [+ 아이템] (위 표와 같은 부품 DevRowParts)
 // ============================================================
 
 const ROW_BG = {
@@ -41,6 +42,8 @@ export const DevSampleProgress = ({
   overdueCount = 0,       // 머리의 빨간 '지연 N'
   extendButton,           // (줄) => [연장] 버튼 (지연 · 임박 줄만, 아니면 null)
   extensionChip,          // (줄) => '연장 N회' (없으면 null)
+  onAddItem,              // (의뢰) => [+ 아이템] — 같은 개발번호로 설계서(아이템) 하나 더 (2026-12-18)
+  canAddItem = () => false, // (줄) => [+ 아이템]을 보일지 (Drop · 아이템화 완료 의뢰는 안 보임)
 }) => {
   if (!rows.length) return null;
   const openOrder = (row) => row.order?.orderNumber && onOpenProductionOrder?.(row.order.orderNumber);
@@ -88,6 +91,7 @@ export const DevSampleProgress = ({
                   <td className={DEV_T.td}>
                     <div className={DEV_T.odNo}>{odNo(row) || <span className="text-slate-500">자체</span>}</div>
                     {row.order?.orderNumber && <div className={DEV_T.odSub}>{row.order.orderNumber}</div>}
+                    <ItemChip row={row} />
                   </td>
                   <td className={`${DEV_T.td} ${DEV_T.buyer} truncate`}><RowBuyer row={row} /></td>
                   <td className={`${DEV_T.td} ${DEV_T.article} truncate`} title="설계서의 Article 칸">
@@ -134,6 +138,7 @@ export const DevSampleProgress = ({
                           <FileText className="w-3 h-3" /> 설계서 열기
                         </button>
                       )}
+                      {canAddItem(row) && <AddItemButton dev={row.dev} onClick={onAddItem} />}
                       {row.dev && onEditDev && (
                         <button onClick={() => onEditDev(row.dev)}
                           className={`${DEV_T.btn} bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200`}
@@ -166,6 +171,7 @@ export const DevSampleProgress = ({
                 {odNo(row) || '자체'}
                 {articleOf(row) && <span className={DEV_CARD.article} title="설계서의 Article 칸"><span className={DEV_CARD.articleLabel}>ARTICLE</span>{articleOf(row)}</span>}
               </p>
+              <ItemChip row={row} />
               <p className={DEV_CARD.title}>{title(row)}</p>
               {sheetName(row) && <p className={DEV_CARD.sheetName}><FileText className="w-3 h-3 shrink-0" /> {sheetName(row)}</p>}
               <p className={DEV_CARD.buyer}><RowBuyer row={row} /></p>
@@ -188,6 +194,7 @@ export const DevSampleProgress = ({
                     <FileText className="w-3 h-3" /> 설계서 열기
                   </button>
                 )}
+                {canAddItem(row) && <AddItemButton dev={row.dev} onClick={onAddItem} size="md" />}
                 {row.dev && onEditDev && (
                   <button onClick={() => onEditDev(row.dev)} className={`${DEV_CARD.btn} bg-blue-50 text-blue-600 border border-blue-200`}>
                     <Edit2 className="w-3 h-3" /> 의뢰 수정

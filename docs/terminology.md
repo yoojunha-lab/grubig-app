@@ -529,6 +529,18 @@
 > ⚠️ 이름은 EZ-TEX와 같게 **'TAG 정보' · '부가 정보'** (원단 비고 · 스펙과 섞지 말 것). 헹거 스티커 **TYPE** = TAG 정보 **FABRICATION** (같은 값).
 > ⚠️ SWATCH TAG(바이어 스와치 카드)와 **헹거 스티커**(헹거에 붙이는 작은 스티커)는 다른 양식 — 값은 같은 TAG 정보에서.
 
+## 2-S. 개발 의뢰 아이템 — 한 의뢰 → 아이템 여러 개 (2026-12-18 — 상세는 `docs/dev-flow.md` '한 개발 의뢰 → 아이템 여러 개' 절)
+
+| 표준 용어 | 뜻 | 필드 / 위치 |
+|---|---|---|
+| **아이템** (개발 의뢰) | 한 개발 의뢰(F-26D 번호 하나)로 개발하는 원단 하나 = **설계서 하나** — 아이템마다 EZ-TEX 번호 · 샘플 오더 · Article이 따로 | 설계서 `devRequestId` (여러 개) |
+| **아이템 1/2** | 그 의뢰의 몇 번째 아이템인지 (만든 차례). 아이템이 하나면 안 보임 | `devItemNo` · `devItemLabel` · 칩 `DevRowParts.ItemChip` |
+| **아이템화 1/2** | 그 의뢰 아이템 중 아이템화된 수 (초록 칩) — 다 끝나야 의뢰 '아이템화 완료' | `ItemChip` `itemsArticled` |
+| **[+ 아이템]** | 같은 개발번호로 새 설계서(아이템) 만들기 — 개발/설계 현황 · 샘플 진행 표 | `DevRowParts.AddItemButton` |
+| **이 아이템만 / 의뢰 전체** (Drop) | 아이템이 여럿인 의뢰의 Drop 범위 — 그 설계서만 / 의뢰와 아이템 전부 (하나라도 아이템화됐으면 '의뢰 전체'는 못 고름) | `DevDropModal` `scope` · 의뢰 `droppedSheetIds` |
+
+> ⚠️ '아이템'은 원래 **아이템화(Article 붙은 원단)** 의 아이템과 같은 뜻 — 개발 중인 아이템 = 아직 Article이 없는 설계서. 이걸 '설계서 2'처럼 따로 부르지 말 것.
+
 ## 3. 저장 규약 (데이터 유실 방지)
 
 - 폼 저장 핸들러는 `saveDocToCloud(...)`(App.jsx)를 **`await`** 하고, **성공(`true`)했을 때만** 폼 리셋·성공 토스트·모달 닫기를 수행합니다. 실패 시 입력값을 보존하고 에러를 표면화합니다.
@@ -667,4 +679,5 @@
 - **생지 러닝 아이템은 원단 관리 [생지 러닝] 체크 한 곳에서만 켜고 끔** (원가 계산기 · 설계서 MOQ 칸은 글자만). 단가 칸 합치기는 `quoteModel.itemTierCells` · 가격 구간은 `quotePriceTierKey` 한 곳 — 견적서 화면 · PDF가 같이 씀. 글자(내수 한글 · 수출 영문)는 `greigeRunningLabels` · 칩은 `QuoteParts.GreigeRunningBadge` (원단 관리 · 견적서 기준 견적 · 별도 견적 줄 · 소량 견적 창) — 2026-12-13 (`docs/costing-model.md` §5-E 7차). 숫자(2,000 · 1,000)와 마우스 설명은 `constants/quote`의 `GREIGE_RUNNING_START_QTY` · `GREIGE_RUNNING_TEST_SEPARATE_MAX` · `GREIGE_RUNNING_HELP` 한 곳 — 화면 글자에 '2,000'을 따로 적지 말 것 (2026-12-14)
 - **성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄는 `components/testReport/useReportFdsActions` 한 곳** — 생산 ▾ 시험성적서 화면 · 설계서 '성적서 · FDS' 칸이 같이 씀 (2026-12-13). A4 종이 인쇄(body.printing-sheet)는 `hooks/useSheetPrint`.
   FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
+- **개발 의뢰 아이템(설계서) 목록은 `devFlowModel.liveSheetsOfDev` 한 곳** (만든 차례 · Drop 빼고 — 첫 아이템만 필요하면 `liveSheetOfDev`), 몇 번째는 `devItemNo`. 아이템이 바뀐 뒤 의뢰 상태(아이템화 완료 · 다시 개발 확정 · 가리키는 설계서)는 **`devDocAfterItems` 한 곳** (설계서 훅 `syncDevWithItems`) — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결이 같이 씀. 칩 · 버튼은 `DevRowParts.ItemChip` · `AddItemButton` (2026-12-18).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

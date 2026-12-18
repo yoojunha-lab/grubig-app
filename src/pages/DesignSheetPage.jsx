@@ -18,7 +18,7 @@ import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrd
 import { SheetTestFdsPanel } from '../components/design-sheet/SheetTestFdsPanel';
 import { HistoryFieldLine, HistoryWho } from '../components/design-sheet/HistoryFieldLine';
 import { historyReasonLabel } from '../components/design-sheet/constants';
-import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor } from '../utils/devFlowModel';
+import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor, liveSheetsOfDev, devItemNo, devItemLabel } from '../utils/devFlowModel';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo } from '../utils/sheetSpec';
 import { KnitMachinePickerModal } from '../components/knitFactory/KnitMachinePickerModal';
@@ -350,11 +350,18 @@ export const DesignSheetPage = ({
   // 이 설계서 Article과 연동된 메인 디테일 시트 목록
   // 이 설계서 · 의뢰로 의뢰한 L/D 요약 — 글자를 칠 때마다 다시 훑지 않게 L/D · 연결이 바뀔 때만 (리팩토링 2026-11-24)
   const sheetDevId = sheetInput.devRequestId || null;
+  // 이 의뢰의 아이템(설계서) — 한 의뢰로 아이템 여럿 (2026-12-18 '1 개발넘버로 2아이템'). 위 '연결 의뢰' 띠에 '아이템 2/2'
+  const devItems = React.useMemo(() => {
+    const dev = sheetDevId ? (devRequests || []).find(d => d.id === sheetDevId) : null;
+    return dev ? liveSheetsOfDev(dev, designSheets) : [];
+  }, [devRequests, designSheets, sheetDevId]);
   const labdipSummary = React.useMemo(() => {
     if (!editingSheetId) return null;
-    const list = labdipsOfDev(labdips, { devRequestId: sheetDevId, sheetId: editingSheetId });
+    //  다른 아이템 설계서로 이은 L/D 는 뺌 (개발/설계 현황 줄과 같은 규칙)
+    const others = devItems.filter(s => s.id !== editingSheetId).map(s => s.id);
+    const list = labdipsOfDev(labdips, { devRequestId: sheetDevId, sheetId: editingSheetId, otherSheetIds: others });
     return list.length ? labdipDevSummary(list) : null;
-  }, [labdips, sheetDevId, editingSheetId]);
+  }, [labdips, sheetDevId, editingSheetId, devItems]);
   //  샘플 QC는 Article 없이 Order No(EZ-TEX 번호)만 적는 경우가 많아서 그것도 같이 (2026-11-24)
   //  '생산 현황에서 고르기'로 샘플 오더를 이은 QC 는 그 오더 것만 (devFlowModel.qcDetailsFor — 생산 현황 상세창과 같은 규칙, 2026-11-24)
   const linkedMainDetails = React.useMemo(() => qcDetailsFor(mainDetails, {
@@ -634,6 +641,18 @@ export const DesignSheetPage = ({
             <span className="font-bold text-violet-700 bg-violet-100 px-1.5 rounded">연결 의뢰</span>
             <span className="font-mono text-violet-600 font-bold">{linkedDevReq.devOrderNo}</span>
             <span className="text-slate-600">({linkedDevReq.buyerName})</span>
+            {(() => {
+              // 아이템이 여럿인 의뢰 — 이 설계서가 몇 번째 아이템인지 (새로 만드는 중이면 '아이템 N+1 (새로)')
+              const item = editingSheetId ? devItemNo({ id: editingSheetId }, devItems) : null;
+              const adding = !editingSheetId && devItems.length > 0;
+              if (!item && !adding) return null;
+              return (
+                <span className="font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 rounded"
+                  title={`이 개발 의뢰로 개발하는 아이템(설계서): ${devItems.map((s, i) => `${i + 1}. ${s.fabricName || '원단명 미입력'}`).join(' · ')}`}>
+                  {item ? devItemLabel(item) : `아이템 ${devItems.length + 1} (새로)`}
+                </span>
+              );
+            })()}
             {linkedDevReq.targetSpec?.feeling && <span className="text-slate-500 ml-auto mr-2">목표 느낌: {linkedDevReq.targetSpec.feeling}</span>}
           </div>
         )}

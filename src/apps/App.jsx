@@ -38,7 +38,7 @@ import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle, editorNameOf } from '../utils/helpers';
 import { resolveCostSettings } from '../utils/costModel';
 import { getOpenWork, applyOrderField } from '../utils/orderModel';
-import { devChangePlan, liveSheetOfDev } from '../utils/devFlowModel';
+import { devChangePlan, liveSheetsOfDev, devItemLabel } from '../utils/devFlowModel';
 import { resolveStickerOptions } from '../utils/hangerSticker';
 
 // 🧩 공통 / 레이아웃 UI 컴포넌트
@@ -638,23 +638,26 @@ const App = () => {
     if (ok && before) setTimeout(() => { syncLinkedAfterDevEdit(before, after); }, 0);
     return ok;
   };
+  //  아이템이 여럿인 의뢰 (2026-12-18 '1 개발넘버로 2아이템'): 아이템마다 설계서 · 샘플 오더 줄을 한 창에 같이 물어봄
   const syncLinkedAfterDevEdit = async (before, after) => {
-    const sheet = liveSheetOfDev(before, designSheets);
-    const order = sheet ? sheetOrderOf(sheet.id) : null;
-    const plan = devChangePlan({ before, after, sheet, order });
+    const items = liveSheetsOfDev(before, designSheets).map(s => ({ sheet: s, order: sheetOrderOf(s.id) }));
+    const plan = devChangePlan({ before, after, items });
     if (!plan.length) return;
     const lines = plan.map(p => `· ${p.label}: ${p.from || '(빈 칸)'} → ${p.to}`).join('\n');
     if (!window.confirm(`의뢰를 고쳤어요. 연결된 곳도 같이 바꿀까요?\n\n${lines}\n\n[취소]를 누르면 의뢰만 바뀌어요.`)) return;
     const done = [];
     const failed = [];
-    const sheetDue = plan.find(p => p.target === 'sheet' && p.field === 'deadline');
-    if (sheetDue) {
-      if (await applyDevDeadlineToSheet(sheet.id, sheetDue.to)) done.push('설계서 납기'); else failed.push('설계서 납기');
+    for (const p of plan.filter(x => x.target === 'sheet' && x.field === 'deadline')) {
+      if (await applyDevDeadlineToSheet(p.sheetId, p.to)) done.push(p.label); else failed.push(p.label);
     }
-    const orderPlan = plan.filter(p => p.target === 'order');
-    if (order && orderPlan.length) {
+    //  샘플 오더는 오더마다 한 번에 (납기 · 바이어)
+    const orderIds = [...new Set(plan.filter(x => x.target === 'order').map(x => x.orderId))];
+    for (const oid of orderIds) {
+      const order = items.find(it => it.order?.id === oid)?.order;
+      const orderPlan = plan.filter(x => x.target === 'order' && x.orderId === oid);
+      if (!order || !orderPlan.length) continue;
       const saved = await orderActions.updateOrder(order.id, (o) => orderPlan.reduce((acc, p) => applyOrderField(acc, p.field, p.to), o), { note: '개발 의뢰 수정' });
-      if (saved === false) failed.push('샘플 오더'); else done.push(`샘플 오더(${order.orderNumber})`);
+      if (saved === false) failed.push(`샘플 오더(${order.orderNumber})`); else done.push(`샘플 오더(${order.orderNumber})`);
     }
     if (failed.length) showToast(`의뢰는 저장했지만 ${failed.join(' · ')}는 바꾸지 못했어요. 그 화면에서 직접 고쳐 주세요.`, 'error');
     else if (done.length) showToast(`의뢰와 같이 ${done.join(' · ')}도 바꿨어요.`, 'success');
@@ -674,7 +677,8 @@ const App = () => {
     if (!row || !to || !reason) return false;
     const at = new Date().toISOString();
     const by = user?.displayName || user?.email || '';
-    const entry = { kind, from: from || '', to, reason, by, at, targets };
+    //  itemSheetId: 아이템이 여럿인 의뢰의 줄에서 연장했으면 그 아이템 — 다른 아이템 줄에 '연장 N회'가 잘못 안 붙게 (2026-12-18)
+    const entry = { kind, from: from || '', to, reason, by, at, targets, ...(row.item && row.sheet?.id ? { itemSheetId: row.sheet.id } : {}) };
     const note = `납기 연장: ${reason}`;
     const dev = row.dev ? (devRequests || []).find(d => d.id === row.dev.id) || row.dev : null;
     const sheet = row.sheet ? (designSheets || []).find(s => s.id === row.sheet.id) || row.sheet : null;
@@ -746,6 +750,22 @@ const App = () => {
       if (order && await saveOrder()) done.push(`샘플 오더(${order.orderNumber}) 납기`);
       else failed.push(order ? `샘플 오더(${order.orderNumber})` : '샘플 오더');
     }
+    //  같은 의뢰의 다른 아이템 — 'sheet:<id>' · 'order:<id>' (아이템이 여럿인 의뢰, 2026-12-18 — devFlowModel.extendTargetsOf)
+    for (const t of targets) {
+      const m = /^(sheet|order):(.+)$/.exec(String(t));
+      if (!m) continue;
+      const other = (row.others || []).find(o => (m[1] === 'sheet' ? o.sheet?.id : o.order?.id) === m[2]);
+      const tag = other?.item ? `${devItemLabel(other.item)} ` : '';
+      if (m[1] === 'sheet') {
+        const label = `${tag}설계서 납기`;
+        if (await applyDevDeadlineToSheet(m[2], to, { reason: note, by })) done.push(label); else failed.push(label);
+      } else {
+        const o = (productionOrders || []).find(x => x.id === m[2]) || other?.order || null;
+        const label = `${tag}샘플 오더(${o?.orderNumber || '-'}) 납기`;
+        const ok = o && (await orderActions.updateOrder(o.id, (x) => applyOrderField(x, 'finalDueDate', to), { note })) !== false;
+        if (ok) done.push(label); else failed.push(label);
+      }
+    }
     //  (의뢰 날짜는 ① 이나 ② 에서 — 의뢰가 있으면 기록이 늘 의뢰라서)
 
     if (failed.length) showToast(`${done.join(' · ') || '납기'}는 바꿨지만 ${failed.join(' · ')}는 저장하지 못했어요. 그 화면에서 직접 고쳐 주세요.`, 'error');
@@ -782,19 +802,42 @@ const App = () => {
   //  개발/설계 현황의 의뢰 Drop · 생산 현황의 샘플 Drop(의뢰가 있는 설계서)이 같이 씀
   //  설계서를 먼저 (확인 창·알림 없이, 의뢰 연결은 바로 뒤 의뢰 저장이 풂) → 샘플 오더는 'Drop'으로 닫힘 → 의뢰 (사유 저장 + 알림)
   //  설계서 Drop 이 안 되면 의뢰도 그대로 (창도 그대로). 반환: 의뢰까지 Drop 했으면 true
-  const dropDevWithSheet = async (devReqId, sheetId, reason, memo) => {
+  //  scope (아이템이 여럿인 의뢰 — 2026-12-18 '1 개발넘버로 2아이템'):
+  //   'item' = 그 아이템(설계서)만 Drop — 사유는 설계서에, 의뢰와 다른 아이템은 그대로 (남은 아이템이 모두 아이템화면 의뢰는 '아이템화 완료')
+  //   'all'  = 의뢰 + 아직 안 끝난 아이템 전부 (아이템이 하나면 예전과 같음). 아이템화된 아이템이 있으면 Drop 창이 'all'을 못 고르게 함
+  const dropDevWithSheet = async (devReqId, sheetId, reason, memo, scope = 'all') => {
     if (!devReqId || !reason) return false;
-    let note = '';
-    if (sheetId) {
-      const orderNo = sheetOrderOf(sheetId)?.orderNumber || '';
-      const res = await dropDesignSheet(sheetId, { confirm: false, quiet: true, keepDevLink: true });
-      if (!res) return false;
-      const orderFailed = res.order && !res.order.ok;
-      note = orderFailed
-        ? `설계서도 같이 Drop했어요. (생산 현황 샘플 오더(${orderNo || '-'})는 바꾸지 못했어요 — 생산 현황에서 확인해 주세요)`
-        : `설계서${orderNo ? `·샘플 오더(${orderNo})` : ''}도 같이 Drop했어요.`;
+    if (scope === 'item' && sheetId) {
+      const res = await dropDesignSheet(sheetId, { confirm: false, reason, memo });
+      return !!res;
     }
-    return dropDevRequest(devReqId, { reason, memo, note, sheetId: sheetId || null }, user);
+    const dev = (devRequests || []).find(d => d.id === devReqId) || null;
+    const items = dev ? liveSheetsOfDev(dev, designSheets).filter(s => s.stage !== 'articled') : [];
+    const sheetIds = items.length ? items.map(s => s.id) : (sheetId ? [sheetId] : []);
+    if (sheetId && !sheetIds.includes(sheetId)) sheetIds.unshift(sheetId);
+    const dropped = [];
+    const orderNos = [];
+    let orderFailed = false;
+    for (const id of sheetIds) {
+      const orderNo = sheetOrderOf(id)?.orderNumber || '';
+      const res = await dropDesignSheet(id, { confirm: false, quiet: true, keepDevLink: true });
+      if (!res) {
+        if (!dropped.length) return false;   // 첫 설계서부터 안 되면 의뢰도 그대로
+        continue;
+      }
+      dropped.push(id);
+      if (orderNo) orderNos.push(orderNo);
+      if (res.order && !res.order.ok) orderFailed = true;
+    }
+    let note = '';
+    if (dropped.length) {
+      const what = dropped.length > 1 ? `설계서 ${dropped.length}개` : '설계서';
+      const failedNote = dropped.length < sheetIds.length ? ` (설계서 ${sheetIds.length - dropped.length}개는 Drop하지 못했어요 — 원단 관리에서 확인해 주세요)` : '';
+      note = orderFailed
+        ? `${what}도 같이 Drop했어요. (생산 현황 샘플 오더(${orderNos.join(', ') || '-'})는 바꾸지 못했어요 — 생산 현황에서 확인해 주세요)${failedNote}`
+        : `${what}${orderNos.length ? `·샘플 오더(${orderNos.join(', ')})` : ''}도 같이 Drop했어요.${failedNote}`;
+    }
+    return dropDevRequest(devReqId, { reason, memo, note, sheetId: dropped[0] || null, sheetIds: dropped }, user);
   };
 
   // ⚓️ 메인 디테일 훅

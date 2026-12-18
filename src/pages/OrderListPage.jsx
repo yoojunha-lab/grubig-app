@@ -22,6 +22,7 @@ import { todayYmd } from '../utils/orderCalculations';
 import { isYarnRatioComplete, sumYarnRatio } from '../utils/costModel';
 import { fabricYarnOptions } from '../utils/yarnDyeCalc';
 import { DESIGN_STAGES } from '../constants/common';
+import { liveSheetsOfDev } from '../utils/devFlowModel';
 
 // ============================================================
 // 생산 현황 (v8) — 엑셀형 현황표 / 오더별 간트
@@ -353,9 +354,11 @@ export const OrderListPage = ({
   const dropOrderNo = dropTarget
     ? (orders.find(o => String(o.linkedSheetId || '') === String(dropTarget.sheetId))?.orderNumber || '')
     : '';
-  const confirmSampleDrop = async (reason, memo) => {
+  // 같은 의뢰의 아이템(설계서) 전부 — 둘 이상이면 Drop 창에서 '이 아이템만 · 의뢰 전체'를 고름 (2026-12-18 '1 개발넘버로 2아이템')
+  const dropItems = useMemo(() => (dropDev ? liveSheetsOfDev(dropDev, designSheets) : []), [dropDev, designSheets]);
+  const confirmSampleDrop = async (reason, memo, scope = 'all') => {
     if (!dropTarget || !sheetActions?.dropWithDev) return;
-    const ok = await sheetActions.dropWithDev(dropTarget.devId, dropTarget.sheetId, reason, memo);
+    const ok = await sheetActions.dropWithDev(dropTarget.devId, dropTarget.sheetId, reason, memo, scope);
     if (ok) setDropTarget(null);
   };
 
@@ -993,6 +996,7 @@ export const OrderListPage = ({
         <DevDropModal
           devReq={dropDev}
           sheet={dropSheet}
+          items={dropItems}
           orderNo={dropOrderNo}
           onClose={() => setDropTarget(null)}
           onConfirm={confirmSampleDrop}

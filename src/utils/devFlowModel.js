@@ -94,22 +94,62 @@ export const REPLY_WAIT_CLS = {
   slate: 'bg-slate-50 text-slate-500 border-slate-200',
 };
 
-// ── 개발 의뢰가 쓰는 설계서 (Drop 제외) ──
-export const liveSheetOfDev = (dev, designSheets = []) => (designSheets || []).find(s => s && s.status !== 'dropped'
-  && (s.devRequestId === dev.id || (dev.linkedDesignSheetId && s.id === dev.linkedDesignSheetId))) || null;
+// ── 개발 의뢰 1건 → 아이템(설계서) 여러 개 (대표님 요청 2026-12-18 '1 개발넘버로 2아이템을 개발' → 추천대로 OK) ──
+//  아이템 = 이 의뢰의 Drop 안 된 설계서 (아이템화된 것도) — 아이템마다 EZ-TEX 번호 · 생산 현황 샘플 오더 · Article 이 따로
+//  기준(원본) = 설계서의 devRequestId. 의뢰의 linkedDesignSheetId 는 '첫 아이템'을 가리키는 예전 칸 (예전 자료 · 다른 화면 때문에 남김)
+//  아이템 번호 = 만든 차례 (createdAt — 없는 아주 예전 설계서는 id 'ds_<시각>' · 고친 때)
+//  예전엔 의뢰 하나에 설계서 하나만 (두 번째는 '이미 연결된 설계서가 있습니다'로 막힘)
+const asList = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
+const sheetMadeAt = (s) => {
+  if (str(s?.createdAt)) return str(s.createdAt);
+  const m = /(\d{12,})/.exec(str(s?.id));
+  return m ? new Date(Number(m[1])).toISOString() : str(s?.updatedAt);
+};
+/** 설계서 만든 차례 (아이템 1 · 2 …) — sort 에 넘기는 비교 함수 */
+export const byItemOrder = (a, b) => sheetMadeAt(a).localeCompare(sheetMadeAt(b)) || str(a?.id).localeCompare(str(b?.id));
+/** 이 설계서가 이 의뢰의 아이템인지 (Drop 빼고) — 설계서 devRequestId, 그 칸이 빈 아주 예전 설계서는 의뢰의 linkedDesignSheetId */
+export const isDevItemOf = (s, dev) => !!s && !!dev && s.status !== 'dropped'
+  && (s.devRequestId === dev.id || (!s.devRequestId && !!dev.linkedDesignSheetId && s.id === dev.linkedDesignSheetId));
+/** 의뢰의 아이템(설계서) 전부 — 만든 차례 */
+export const liveSheetsOfDev = (dev, designSheets = []) => (dev ? (designSheets || []).filter(s => isDevItemOf(s, dev)).sort(byItemOrder) : []);
+/** 의뢰가 쓰는 설계서 하나 (첫 아이템 — Drop 제외) — 아이템이 하나인 예전 화면 · 'L/D 개발 건에서 고르기' 등 */
+export const liveSheetOfDev = (dev, designSheets = []) => liveSheetsOfDev(dev, designSheets)[0] || null;
+/** 의뢰 id → 아이템 목록 (화면이 줄마다 설계서 전체를 다시 훑지 않게 한 번에) */
+export const devItemsMap = (devRequests = [], designSheets = []) => {
+  const map = new Map();
+  (devRequests || []).forEach(d => { if (d) map.set(d.id, liveSheetsOfDev(d, designSheets)); });
+  return map;
+};
+/** 줄의 아이템 번호 — 아이템이 둘 이상일 때만 { no, total } (하나면 null — 예전과 같은 모양) */
+export const devItemNo = (sheet, items) => {
+  if (!sheet || !items || items.length < 2) return null;
+  const i = items.findIndex(s => s.id === sheet.id);
+  return i < 0 ? null : { no: i + 1, total: items.length };
+};
+/** '아이템 2/2' */
+export const devItemLabel = (item) => (item ? `아이템 ${item.no}/${item.total}` : '');
 
-/** 의뢰 결과 — 'articled'(아이템화) · 'dropped' · 'open'(진행 중). 예전 의뢰(상태가 '개발 확정'에 남은 것)는 설계서 단계로 봄 */
-export const devOutcomeOf = (dev, sheet) => {
+/** 의뢰 결과 — 'articled'(아이템화) · 'dropped' · 'open'(진행 중). 예전 의뢰(상태가 '개발 확정'에 남은 것)는 설계서 단계로 봄
+ *  sheets: 설계서 하나 또는 아이템 목록 — 아이템이 여럿이면 하나라도 아이템화되면 아이템화로 셈 (대표님 결정 2026-12-18) */
+export const devOutcomeOf = (dev, sheets) => {
   if (dev?.status === 'rejected') return 'dropped';
-  if (dev?.status === 'articled' || sheet?.stage === 'articled') return 'articled';
+  if (dev?.status === 'articled' || asList(sheets).some(s => s?.stage === 'articled')) return 'articled';
   return 'open';
 };
 
-/** 의뢰 → 아이템화 날 — 의뢰 일자(없으면 등록 시각)부터 아이템화된 날까지 */
-export const devLeadDays = (dev, sheet) => {
+/** 의뢰 → 아이템화 날 — 의뢰 일자(없으면 등록 시각)부터 아이템화된 날까지
+ *  아이템이 여럿이면 첫 아이템이 아이템화된 날까지 (의뢰가 닫힐 때 articledInfo.at 도 그날 — devArticledPatch) */
+export const devLeadDays = (dev, sheets) => {
   const start = dev?.requestDate || dev?.createdAt;
-  const end = dev?.articledInfo?.at || dev?.statusEnteredAt?.articled || sheet?.stageEnteredAt?.articled;
+  const list = asList(sheets);
+  const firstItem = list.filter(s => s?.stage === 'articled').map(s => str(s.stageEnteredAt?.articled)).filter(Boolean).sort()[0];
+  const end = dev?.articledInfo?.at || dev?.statusEnteredAt?.articled || firstItem || (list.length === 1 ? list[0]?.stageEnteredAt?.articled : '');
   const d = daysBetween(start, end);
+  return d == null || d < 0 ? null : d;
+};
+/** 아이템 하나의 의뢰 → 아이템화 날 (보관함 '아이템화 완료' 카드 — 아이템이 여럿인 의뢰) */
+export const devItemLeadDays = (dev, sheet) => {
+  const d = daysBetween(dev?.requestDate || dev?.createdAt, sheet?.stageEnteredAt?.articled);
   return d == null || d < 0 ? null : d;
 };
 
@@ -130,6 +170,7 @@ const median = (list) => {
  *    drops: [{ key, label, cls, count, pct }], // Drop 사유별 (사유 없음 포함)
  *    buyers: [{ buyer, total, articled, dropped, open, leadAvg }], // 의뢰 많은 순
  *    selfArticled,                             // 같은 기간 아이템화된 자체개발 설계서
+ *    multiItem: { devs, items, articled },     // 아이템이 둘 이상인 의뢰 수 · 그 아이템 수 · 그중 아이템화 (2026-12-18)
  *  }
  */
 export const buildDevStats = ({ devRequests = [], designSheets = [], period = 'all', today = new Date() }) => {
@@ -144,11 +185,19 @@ export const buildDevStats = ({ devRequests = [], designSheets = [], period = 'a
   };
 
   const devs = (devRequests || []).filter(d => d && inPeriod(d.requestDate || d.createdAt));
+  // 의뢰 단위로 셈 — 아이템이 여럿이면 하나라도 아이템화되면 아이템화 · 걸린 날은 첫 아이템까지 (대표님 결정 2026-12-18)
   const rows = devs.map(d => {
-    const sheet = liveSheetOfDev(d, designSheets);
-    const outcome = devOutcomeOf(d, sheet);
-    return { dev: d, sheet, outcome, lead: outcome === 'articled' ? devLeadDays(d, sheet) : null };
+    const items = liveSheetsOfDev(d, designSheets);
+    const outcome = devOutcomeOf(d, items);
+    return { dev: d, items, outcome, lead: outcome === 'articled' ? devLeadDays(d, items) : null };
   });
+  // 아이템이 둘 이상인 의뢰 — 아이템 수 · 아이템화된 아이템 수 (통계 칸 아래 한 줄)
+  const multi = rows.filter(r => r.items.length > 1);
+  const multiItem = {
+    devs: multi.length,
+    items: multi.reduce((n, r) => n + r.items.length, 0),
+    articled: multi.reduce((n, r) => n + r.items.filter(s => s.stage === 'articled').length, 0),
+  };
   const total = rows.length;
   const count = (k) => rows.filter(r => r.outcome === k).length;
   const articled = count('articled');
@@ -190,30 +239,36 @@ export const buildDevStats = ({ devRequests = [], designSheets = [], period = 'a
     total, articled, dropped, open,
     articledPct: pct(articled), droppedPct: pct(dropped),
     leadAvg: avg(leads), leadMedian: median(leads), leadCount: leads.length,
-    drops, buyers, selfArticled,
+    drops, buyers, selfArticled, multiItem,
   };
 };
 
 // ── 의뢰를 고칠 때 연결된 곳 (설계서 · 생산 현황 샘플 오더) 에 넘길 값 ──
 //  before: 저장 전 의뢰 · after: 저장한 폼 값 · sheet: 그 의뢰의 설계서 · order: 그 설계서의 샘플 오더
-//  반환 [{ target: 'sheet'|'order', field, label, from, to }] — 바뀌는 칸만 (값이 이미 같으면 뺌)
-export const devChangePlan = ({ before, after, sheet, order }) => {
+//  items: [{ sheet, order }] — 아이템이 여럿인 의뢰 (2026-12-18 — 아이템마다 설계서 · 샘플 오더 줄. 주면 sheet · order 대신)
+//  반환 [{ target: 'sheet'|'order', sheetId | orderId, field, label, from, to }] — 바뀌는 칸만 (값이 이미 같으면 뺌)
+export const devChangePlan = ({ before, after, sheet = null, order = null, items = null }) => {
   if (!before || !after) return [];
+  const list = items || (sheet || order ? [{ sheet, order }] : []);
   const plan = [];
   const oldDue = str(before.targetSpec?.sampleDeadline);
   const newDue = str(after.targetSpec?.sampleDeadline);
-  //  샘플이 이미 끝났으면(완료 · Drop) 설계서 납기도 그대로 (디버깅 2026-11-24 — 예전엔 끝난 샘플의 설계서 납기만 바꾸자고 했음)
-  if (newDue && newDue !== oldDue && !isSampleOrderDone(order)) {
-    if (sheet && str(sheet.deadline) !== newDue) plan.push({ target: 'sheet', field: 'deadline', label: '설계서 납기', from: str(sheet.deadline), to: newDue });
-    if (order && str(order.finalDueDate) !== newDue) {
-      plan.push({ target: 'order', field: 'finalDueDate', label: `샘플 오더(${order.orderNumber || '-'}) 납기`, from: str(order.finalDueDate), to: newDue });
-    }
-  }
   const oldBuyer = str(before.buyerName);
   const newBuyer = str(after.buyerName);
-  if (newBuyer && newBuyer !== oldBuyer && order && str(order.customer) !== newBuyer) {
-    plan.push({ target: 'order', field: 'customer', label: `샘플 오더(${order.orderNumber || '-'}) 바이어`, from: str(order.customer), to: newBuyer });
-  }
+  list.forEach(({ sheet: s = null, order: o = null }, i) => {
+    // 아이템이 여럿이면 설계서 줄에 '(아이템 2/2 · 원단명)' — 샘플 오더는 order# 로 구분돼서 그대로
+    const tag = list.length > 1 ? ` (${[devItemLabel({ no: i + 1, total: list.length }), str(s?.fabricName)].filter(Boolean).join(' · ')})` : '';
+    //  샘플이 이미 끝났으면(완료 · Drop) 설계서 납기도 그대로 (디버깅 2026-11-24 — 예전엔 끝난 샘플의 설계서 납기만 바꾸자고 했음)
+    if (newDue && newDue !== oldDue && !isSampleOrderDone(o)) {
+      if (s && str(s.deadline) !== newDue) plan.push({ target: 'sheet', sheetId: s.id, field: 'deadline', label: `설계서 납기${tag}`, from: str(s.deadline), to: newDue });
+      if (o && str(o.finalDueDate) !== newDue) {
+        plan.push({ target: 'order', orderId: o.id, field: 'finalDueDate', label: `샘플 오더(${o.orderNumber || '-'}) 납기`, from: str(o.finalDueDate), to: newDue });
+      }
+    }
+    if (newBuyer && newBuyer !== oldBuyer && o && str(o.customer) !== newBuyer) {
+      plan.push({ target: 'order', orderId: o.id, field: 'customer', label: `샘플 오더(${o.orderNumber || '-'}) 바이어`, from: str(o.customer), to: newBuyer });
+    }
+  });
   return plan;
 };
 
@@ -228,23 +283,31 @@ export const sheetShortLabel = (s) => [s?.articleNo || s?.eztexOrderNo || s?.dev
 // ── 개발 의뢰 '아이템화 완료' ↔ '개발 확정' 바꾸는 값 (리팩토링 2026-11-24 — useDesignSheet 네 곳이 따로 만들던 것을 하나로) ──
 /** 아이템화 완료로 — { status, linkedDesignSheetId, articledInfo, statusEnteredAt, updatedAt }
  *  linkAndConfirm 이 바로 앞에서 '개발 확정'으로 바꾸고 아직 목록에 안 들어온 경우에도 확정 날짜가 비지 않게 confirmed 도 채움 */
-export const devArticledPatch = (dev, { sheet, fabric = null, at = new Date().toISOString() }) => ({
-  status: 'articled',
-  linkedDesignSheetId: sheet?.id || null,
-  articledInfo: dev?.articledInfo && dev.articledInfo.sheetId === sheet?.id ? dev.articledInfo : {
-    sheetId: sheet?.id || null,
-    articleNo: String(fabric?.article || sheet?.articleNo || ''),
-    fabricId: fabric?.id || sheet?.linkedFabricId || null,
-    at: sheet?.stageEnteredAt?.articled || at,
-    prevStatus: dev?.status || '',
-  },
-  statusEnteredAt: {
-    ...(dev?.statusEnteredAt || {}),
-    confirmed: dev?.statusEnteredAt?.confirmed || at,
-    articled: at,
-  },
-  updatedAt: at,
-});
+//  items: 이 의뢰의 아이템 전부 (아이템이 여럿일 때 — 2026-12-18): articledInfo.at = 첫 아이템이 아이템화된 날 (의뢰 → 아이템화 걸린 날) ·
+//         articledInfo.items = [{ sheetId, articleNo }] · linkedDesignSheetId = 첫 아이템
+export const devArticledPatch = (dev, { sheet, fabric = null, at = new Date().toISOString(), items = null }) => {
+  const list = (items || []).filter(Boolean);
+  const multi = list.length > 1;
+  const firstAt = multi ? list.map(s => str(s.stageEnteredAt?.articled)).filter(Boolean).sort()[0] : '';
+  return {
+    status: 'articled',
+    linkedDesignSheetId: (multi ? list[0]?.id : sheet?.id) || null,
+    articledInfo: !multi && dev?.articledInfo && dev.articledInfo.sheetId === sheet?.id ? dev.articledInfo : {
+      sheetId: sheet?.id || null,
+      articleNo: String(fabric?.article || sheet?.articleNo || ''),
+      fabricId: fabric?.id || sheet?.linkedFabricId || null,
+      at: firstAt || sheet?.stageEnteredAt?.articled || at,
+      prevStatus: dev?.status || '',
+      ...(multi ? { items: list.map(s => ({ sheetId: s.id, articleNo: str(s.id === sheet?.id ? (fabric?.article || s.articleNo) : s.articleNo) })) } : {}),
+    },
+    statusEnteredAt: {
+      ...(dev?.statusEnteredAt || {}),
+      confirmed: dev?.statusEnteredAt?.confirmed || at,
+      articled: at,
+    },
+    updatedAt: at,
+  };
+};
 /** '개발 확정'으로 되돌리기 (아이템화를 되돌림 · 설계서 연결 해제) — articledInfo 는 빼고 확정 날짜를 새로 */
 export const devReopenDoc = (dev, { sheetId = null, at = new Date().toISOString() } = {}) => {
   const { articledInfo: _articledInfo, ...rest } = dev || {};
@@ -257,11 +320,50 @@ export const devReopenDoc = (dev, { sheetId = null, at = new Date().toISOString(
   };
 };
 
+/**
+ * 아이템(설계서)이 바뀐 뒤 의뢰 문서 — 저장할 문서 (바꿀 게 없으면 null) (2026-12-18 — 설계서 훅 다섯 곳이 같이 씀:
+ *  아이템화 · 아이템화 되돌리기 · Drop · 복원 · 삭제 · 연결 · 연결 해제)
+ *  items: 바뀐 뒤 이 의뢰의 살아 있는 설계서 (Drop · 삭제 · 연결 해제한 것은 빼고, 방금 바뀐 것은 새 값으로)
+ *  · Drop(rejected)된 의뢰는 안 건드림 (되살리는 건 [복원]으로만)
+ *  · 아이템이 하나 이상이고 모두 아이템화 → '아이템화 완료' (대표님 결정 — 모든 아이템이 아이템화 또는 Drop되면 닫힘)
+ *  · '아이템화 완료'인데 안 끝난 아이템이 생겼거나 아이템이 없음 → '개발 확정' (devReopenDoc)
+ *  · 그 밖: linkedDesignSheetId(첫 아이템을 가리키는 예전 칸)가 살아 있는 아이템이 아니면 첫 아이템(없으면 null)으로.
+ *    빈 칸은 그대로 (단계를 되돌려 일부러 비운 의뢰 — useDevRequest.updateDevStatus), fillLink 면 빈 칸도 채움 (복원 · 연결)
+ *  sheet · fabric: 방금 아이템화된 설계서 · 원단 (articledInfo 에 남김)
+ */
+export const devDocAfterItems = (dev, items = [], { at = new Date().toISOString(), sheet = null, fabric = null, fillLink = false } = {}) => {
+  if (!dev || dev.status === 'rejected') return null;
+  const list = (items || []).filter(s => s && s.status !== 'dropped').sort(byItemOrder);
+  const mainId = list[0]?.id || null;
+  const allArticled = list.length > 0 && list.every(s => s.stage === 'articled');
+  if (allArticled) {
+    if (dev.status === 'articled') {
+      // 이미 닫힌 의뢰 — 가리키는 설계서만 맞춤 (날짜는 그대로: 'N일째' · 걸린 날이 바뀌지 않게)
+      return list.some(s => s.id === dev.linkedDesignSheetId) ? null : { ...dev, linkedDesignSheetId: mainId };
+    }
+    const last = (sheet && list.find(s => s.id === sheet.id)) || list[list.length - 1];
+    return { ...dev, ...devArticledPatch(dev, { sheet: last, fabric, at, items: list }) };
+  }
+  if (dev.status === 'articled') return devReopenDoc(dev, { sheetId: mainId, at });
+  const link = dev.linkedDesignSheetId || null;
+  if ((link && list.some(s => s.id === link)) || (!link && !fillLink) || link === mainId) return null;
+  return { ...dev, linkedDesignSheetId: mainId, updatedAt: at };
+};
+
+/** 아이템 진행 글자 — '아이템 2개 중 1개 아이템화' (아이템이 하나 이하면 '') — 알림 · 의뢰 줄 */
+export const devItemsProgressText = (items = []) => {
+  const list = (items || []).filter(s => s && s.status !== 'dropped');
+  if (list.length < 2) return '';
+  return `아이템 ${list.length}개 중 ${list.filter(s => s.stage === 'articled').length}개 아이템화`;
+};
+
 // ── 개발 건 한 줄 (개발/설계 현황 표 · 샘플 진행 표 공용 — 리팩토링 2026-11-24) ──
-//  row = { dev, sheet, linkedDev, ... }
+//  row = { dev, sheet, linkedDev, item, others, ... }
+//   item: { no, total } — 아이템이 여럿인 의뢰의 줄 (2026-12-18, devItemNo) · others: 같은 의뢰의 다른 아이템 [{ sheet, order, item }] (납기 연장)
 export const rowOdNo = (row) => str(row?.dev?.devOrderNo || row?.sheet?.devOrderNo);
+//  아이템이 여럿인 의뢰의 줄은 설계서 원단명 (의뢰 품목명은 같아서 줄끼리 구분이 안 됨)
 export const rowTitle = (row) => (row?.dev
-  ? (row.dev.devItem || row.dev.targetSpec?.composition || '품목명 미입력')
+  ? ((row.item && str(row.sheet?.fabricName)) || row.dev.devItem || row.dev.targetSpec?.composition || '품목명 미입력')
   : (row?.sheet?.fabricName || '원단명 미입력'));
 /** 의뢰 + 설계서 줄: 설계서 원단명을 둘째 줄에 (품목명과 같으면 한 번만) */
 export const showSheetName = (row) => !!(row?.dev && row?.sheet) && str(row.sheet.fabricName) !== str(rowTitle(row));
@@ -315,6 +417,7 @@ export const DUE_KIND_LABEL = { analysis: '분석 마감', sample: '샘플 납�
  * 연장할 곳 — [{ key: 'dev'|'sheet'|'order', label, from, main, checked }]
  *  · 분석 마감 = 의뢰 한 곳
  *  · 샘플 납기 = 같은 개발 건의 샘플 오더 · 설계서 · 의뢰 (줄에 보이는 납기와 같은 순서: 오더 → 설계서 → 의뢰)
+ *    + 아이템이 여럿인 의뢰면 다른 아이템의 샘플 오더 · 설계서 (row.others — 2026-12-18)
  *    main = 줄에 보이는 납기를 가진 곳 (늘 바뀜). 나머지는 날짜가 같으면 기본 체크, 다르면 '따로 정한 날짜'(체크 꺼짐), 빈 칸은 뺌
  *    (의뢰를 고칠 때 '연결된 곳은 묻고 바꾼다'와 같은 뜻 — 대표님 결정 2026-11-24)
  */
@@ -324,9 +427,17 @@ export const extendTargetsOf = (row) => {
     return [{ key: 'dev', label: '의뢰 분석 마감', from: str(row.dev?.targetSpec?.analysisDeadline), main: true, checked: true }];
   }
   const list = [];
+  const tag = row.item ? `${devItemLabel(row.item)} ` : '';
   if (row.kind === 'prod' && row.order) list.push({ key: 'order', label: row.order.orderNumber ? `샘플 오더 ${row.order.orderNumber} 납기` : '샘플 오더 납기', from: str(row.order.finalDueDate) });
-  if (row.sheet) list.push({ key: 'sheet', label: '설계서 납기', from: str(row.sheet.deadline) });
+  if (row.sheet) list.push({ key: 'sheet', label: `${tag}설계서 납기`, from: str(row.sheet.deadline) });
   if (row.dev) list.push({ key: 'dev', label: '의뢰 샘플 납기', from: str(row.dev.targetSpec?.sampleDeadline) });
+  // 같은 의뢰의 다른 아이템 (2026-12-18) — 끝난 샘플 · 아이템화된 설계서는 뺌. key 'order:<id>' · 'sheet:<id>' (App.extendDevDeadline)
+  (row.others || []).forEach(({ sheet: s = null, order: o = null, item = null }) => {
+    if (isSampleOrderDone(o) || s?.stage === 'articled') return;
+    const otag = item ? `${devItemLabel(item)} ` : '다른 아이템 ';
+    if (o) list.push({ key: `order:${o.id}`, label: `${otag}샘플 오더 ${o.orderNumber || ''} 납기`.replace(/\s+/g, ' '), from: str(o.finalDueDate) });
+    if (s) list.push({ key: `sheet:${s.id}`, label: `${otag}설계서 납기`, from: str(s.deadline) });
+  });
   const filled = list.filter(t => t.from);
   const main = filled[0];
   return filled.map(t => ({ ...t, main: t === main, checked: t === main || t.from === main.from }));
@@ -343,10 +454,17 @@ export const extendDueError = ({ from, to, reason, today }) => {
 };
 
 /** 이 개발 건의 연장 기록 (의뢰 · 설계서 둘 다 — 자체개발 설계서에 의뢰를 나중에 이어도 보이게), 오래된 순. kind 를 주면 그 납기만 */
+//  아이템 줄에서 연장한 기록(itemSheetId — 2026-12-18)은 그 아이템 줄과 같이 미룬 아이템 줄에만
+const extensionForRow = (e, row) => {
+  if (!e?.itemSheetId || !row?.sheet) return true;
+  const sid = row.sheet.id;
+  const oid = row.order?.id;
+  return e.itemSheetId === sid || (e.targets || []).includes(`sheet:${sid}`) || (!!oid && (e.targets || []).includes(`order:${oid}`));
+};
 export const extensionsOfRow = (row, kind = null) => [
   ...(row?.dev?.deadlineExtensions || []),
   ...(row?.sheet?.deadlineExtensions || []),
-].filter(e => e && (!kind || e.kind === kind))
+].filter(e => e && (!kind || e.kind === kind) && extensionForRow(e, row))
   .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
 
 /** 연장 기록 한 줄 글자 — '07-01 → 12-10 · 원사 입고 지연 · 11/28 김영업' */
