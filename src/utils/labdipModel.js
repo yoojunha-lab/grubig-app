@@ -2,7 +2,7 @@ import { todayLocalISO, fabricYarnEntries } from './helpers';
 import { diffDaysYmd, isYmd } from './orderCalculations';
 import { DONE_TONE } from '../constants/production';
 import { DEV_REQUEST_STATUS_LABELS } from '../constants/common';
-import { liveSheetOfDev } from './devFlowModel';
+import { liveSheetOfDev, liveSheetsOfDev } from './devFlowModel';
 
 // ============================================================
 // GRUBIG ERP - LAB-DIP (생산 ▾ LAB-DIP) 계산 모음 — 대표님 요청 2026-10-27
@@ -563,6 +563,7 @@ export const fieldsFromDev = ({ dev = null, sheet = null } = {}) => {
  *    buyer, stageLabel,        // 의뢰 바이어 · '샘플 진행' | '설계서 전 (분석 중)' | '아이템화' | 'Drop' | '찾을 수 없음'
  *    articled, articledArticle, // 설계서가 그 뒤 아이템화됐는지 (sheet.linkedFabricId) · 그 Article ('PW1060')
  *    dropped, missing,         // 의뢰 · 설계서 Drop / 둘 다 못 찾음 (지워짐)
+ *    manyItems,                // 의뢰로만 이었는데 의뢰에 아이템(설계서)이 여럿 — sheet 는 안 끝난 아이템 (2026-12-18)
  *  }
  */
 export const labdipDevLink = (ld, { devRequests = [], designSheets = [], savedFabrics = [] } = {}) => {
@@ -575,7 +576,15 @@ export const labdipDevLink = (ld, { devRequests = [], designSheets = [], savedFa
   let sheet = sid ? sheets.find(s => sameId(s.id, sid)) || null : null;
   //  설계서 id 로 이었는데 그 설계서가 지워졌으면 연결이 끊긴 것 (designSheetId 가 남아 있어도)
   //  의뢰로만 이었고 살아 있는 설계서가 없으면 — Drop된 설계서라도 보여 줌 (예전엔 '설계서 전'으로 보였음, 디버깅 2026-11-24)
-  if (!sheet && dev) sheet = liveSheetOfDev(dev, sheets) || sheets.find(s => sameId(s.devRequestId, dev.id) && s.status === 'dropped') || null;
+  //  아이템이 여럿인 의뢰는 아직 안 끝난 아이템 (첫 아이템만 아이템화됐는데 L/D가 '아이템화'로 보이지 않게 — 디버깅 2026-12-18)
+  //   이때는 어느 아이템 L/D인지 모르니 [설계서 값 다시 가져오기]는 안 함 (manyItems — [개발 건에서 고르기]로 아이템을 고름)
+  let manyItems = false;
+  if (!sheet && dev) {
+    const items = liveSheetsOfDev(dev, sheets);
+    manyItems = items.length > 1;
+    sheet = items.find(s => s.stage !== 'articled') || items[0]
+      || sheets.find(s => sameId(s.devRequestId, dev.id) && s.status === 'dropped') || null;
+  }
   if (!dev && sheet) dev = devOfSheet(sheet, devs);
 
   const devNo = str(dev?.devOrderNo || sheet?.devOrderNo || ld?.devOrderNo).trim();
@@ -595,7 +604,7 @@ export const labdipDevLink = (ld, { devRequests = [], designSheets = [], savedFa
     [label, buyer, item].filter(Boolean).join(' · '),
     missing ? '연결된 개발 의뢰 · 설계서를 찾을 수 없어요 (지워졌어요)' : `지금: ${stageLabel}${articledArticle ? ` → Article ${articledArticle}` : ''}`,
   ].join('\n');
-  return { dev, sheet, fabric, devNo, label, title, buyer, stageLabel, articled, articledArticle, dropped, missing };
+  return { dev, sheet, fabric, devNo, label, title, buyer, stageLabel, articled, articledArticle, dropped, missing, manyItems };
 };
 
 /**
@@ -604,7 +613,8 @@ export const labdipDevLink = (ld, { devRequests = [], designSheets = [], savedFa
  */
 export const devRefreshFields = (ld, link) => {
   // Drop된 설계서 · 찾을 수 없는 연결에서는 다시 가져오지 않음 (디버깅 2026-11-24)
-  if (!link?.sheet || link.dropped || link.missing || link.sheet.status === 'dropped') return null;
+  //  의뢰로만 이은 L/D인데 의뢰에 아이템이 여럿이면 어느 아이템 값인지 몰라서 안 가져옴 (디버깅 2026-12-18 — link.manyItems)
+  if (!link?.sheet || link.dropped || link.missing || link.manyItems || link.sheet.status === 'dropped') return null;
   const fresh = fieldsFromDev({ dev: link.dev, sheet: link.sheet });
   const KEYS = [['article', 'ARTICLE'], ['itemName', 'ITEM NAME'], ['gsm', 'GSM'], ['widthCut', '내폭'], ['widthFull', '외폭']];
   const same = (k) => {

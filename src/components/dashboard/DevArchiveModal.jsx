@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { X, Archive, Search, RotateCcw, Link, Award, ArrowRight, Calendar, Target, FileText } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { DEV_DROP_REASONS } from '../../constants/common';
-import { productionStateOf, devLeadDays, devItemLeadDays, liveSheetsOfDev, devItemNo, devItemLabel } from '../../utils/devFlowModel';
+import { productionStateOf, devLeadDays, devItemLeadDays, liveSheetsOfDev, devItemNo, devItemLabel, droppedSheetsOfDev } from '../../utils/devFlowModel';
 import { formatMonthDay } from '../../utils/helpers';
 
 // 진입 날짜 → "MM/DD" (공용 helpers.formatMonthDay — 비었으면 '')
@@ -33,7 +33,7 @@ export const DevArchiveModal = ({
   designSheets = [],
   devRequests = [],         // 개발 의뢰 전체 — '아이템화 완료' 카드의 바이어 · 의뢰 → 아이템화 걸린 날 (2026-11-24)
   updateDevStatus,
-  restoreSheet,             // (sheetId, { alsoSheetIds }) => 설계서 복원 (useDesignSheet.restoreFromDrop — 의뢰도 '개발 확정'으로 같이 되살림 · 같이 Drop된 아이템도)
+  restoreSheet,             // (sheetId) => 설계서 복원 (useDesignSheet.restoreFromDrop — 의뢰도 '개발 확정'으로 같이 되살림 · 같이 Drop된 아이템도 그 함수가 같이)
   handleEditSheet,
   sampleOrderOf,            // (sheetId) => 생산 현황 샘플 오더 (없으면 null) — '샘플 진행' 카드 (order#·생산 상황)
   onOpenProductionOrder,    // (order#) => 생산 현황으로 가서 그 오더 보기
@@ -88,24 +88,16 @@ export const DevArchiveModal = ({
   const itemsOf = (devReq) => liveSheetsOfDev(devReq, designSheets);
 
   // 의뢰와 같이 Drop된 설계서 (의뢰 Drop 사유 창에서 설계서까지 같이 Drop한 경우 — droppedSheetId, 2026-10-10)
-  //  아이템이 여럿이면 droppedSheetIds 전부 (2026-12-18)
-  //  지금도 Drop 상태이고 이 의뢰를 가리킬 때만 (그사이 지워졌거나 따로 복원된 설계서는 아님)
-  const droppedSheetsOf = (devReq) => {
-    const ids = Array.isArray(devReq?.droppedSheetIds) && devReq.droppedSheetIds.length
-      ? devReq.droppedSheetIds
-      : (devReq?.droppedSheetId ? [devReq.droppedSheetId] : []);
-    return ids
-      .map(id => designSheets.find(x => x.id === id))
-      .filter(s => s && s.status === 'dropped' && s.devRequestId === devReq.id);
-  };
+  //  아이템이 여럿이면 droppedSheetIds 전부 (2026-12-18) — devFlowModel.droppedSheetsOfDev (복원도 같은 함수)
+  const droppedSheetsOf = (devReq) => droppedSheetsOfDev(devReq, designSheets);
 
   // [복원] — 설계서까지 같이 Drop된 의뢰는 설계서를 복원 (의뢰도 '개발 확정'으로 같이, 확인 창은 설계서 훅)
-  //  아이템이 여럿이면 같이 Drop된 설계서 전부를 한 번에 (확인 창 한 번 — useDesignSheet.restoreFromDrop alsoSheetIds)
+  //  아이템이 여럿이면 같이 Drop된 설계서 전부가 한 번에 돌아옴 (useDesignSheet.restoreFromDrop — 어느 화면에서 복원해도 같음)
   //  설계서 없이 Drop된 의뢰는 '의뢰 접수'로
   const handleRestore = (devReq) => {
-    const [first, ...rest] = droppedSheetsOf(devReq);
+    const [first] = droppedSheetsOf(devReq);
     if (first && restoreSheet) {
-      restoreSheet(first.id, { alsoSheetIds: rest.map(s => s.id) });
+      restoreSheet(first.id);
       return;
     }
     if (!window.confirm(`'${devReq.devOrderNo}' 의뢰를 복원할까요?\n('의뢰접수' 단계로 되돌리고, Drop 사유는 지워요)`)) return;

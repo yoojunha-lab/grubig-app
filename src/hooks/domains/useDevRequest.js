@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { todayLocalISO } from '../../utils/helpers';
 import { DEV_DROP_REASONS } from '../../constants/common';
-import { isDevItemOf, liveSheetOfDev } from '../../utils/devFlowModel';
+import { isDevItemOf, liveSheetOfDev, devWithoutDrop } from '../../utils/devFlowModel';
 
 // GRUBIG ERP - 바이어 R&D 개발 의뢰 관리 훅
 // 상태: pending(대기) → analyzing(분석) → confirmed(개발투입확정, 설계서 저장 시 자동) / rejected(미진행)
@@ -226,9 +226,9 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
 
     // Drop(rejected)에서 다른 단계로 되돌리면(복원) Drop 사유·메모·같이 Drop된 설계서 표시는 지움
     //  '아이템화 완료'에서 손으로 다른 단계로 옮기면 아이템화 기록(articledInfo)도 지움 (디버깅 2026-11-24)
-    const { dropReason: _dropReason, dropMemo: _dropMemo, droppedBy: _droppedBy, droppedSheetId: _droppedSheetId, droppedSheetIds: _droppedSheetIds, ...withoutDrop } = devReq;
+    //  (Drop 기록 빼기는 설계서 복원과 같은 함수 — devFlowModel.devWithoutDrop)
     const { articledInfo: _articledInfo, ...withoutArticled } = devReq;
-    const base = devReq.status === 'rejected' && newStatus !== 'rejected' ? withoutDrop
+    const base = devReq.status === 'rejected' && newStatus !== 'rejected' ? devWithoutDrop(devReq)
       : devReq.status === 'articled' && newStatus !== 'articled' ? withoutArticled
       : devReq;
 
@@ -297,13 +297,18 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
       : null;
     if (devReq.status === 'confirmed' && (devReq.linkedDesignSheetId === designSheetId || pointedItem)) return;
     const now = new Date().toISOString();
+    //  가리키는 칸이 비었으면 첫 아이템 (저장한 설계서가 아이템 2여도 — 디버깅 2026-12-18. 새 설계서는 아직 목록에 없어서 지금 만든 걸로 넣고 셈)
+    const sheetsNow = (designSheets || []).some(s => s.id === designSheetId)
+      ? designSheets
+      : [...(designSheets || []), { id: designSheetId, devRequestId: devReqId, status: 'active', createdAt: now }];
+    const linkId = pointedItem ? pointedItem.id : (liveSheetOfDev(devReq, sheetsNow)?.id || designSheetId);
     // [신규] confirmed 신규 진입인 경우에만 시점 기록 (이미 confirmed였으면 보존)
     const statusEnteredAt = devReq.status === 'confirmed'
       ? (devReq.statusEnteredAt || {})
       : { ...(devReq.statusEnteredAt || {}), confirmed: now };
     saveDocToCloud('devRequests', {
       ...devReq,
-      linkedDesignSheetId: pointedItem ? pointedItem.id : designSheetId,
+      linkedDesignSheetId: linkId,
       status: 'confirmed',
       statusEnteredAt,
       updatedAt: now

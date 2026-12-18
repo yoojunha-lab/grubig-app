@@ -415,7 +415,7 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 - **아이템 줄 [Drop]** 창(`DevDropModal` — 개발/설계 현황 · 생산 현황 둘 다)에서 **'이 아이템만 (아이템 1/2)'**(기본) / **'의뢰 전체'** 고름.
   - 이 아이템만 → 그 설계서(+ 샘플 오더)만 Drop. 다른 아이템이 다 아이템화돼 있으면 "이걸 Drop하면 의뢰는 '아이템화 완료'로 닫혀요" 안내.
   - 의뢰 전체 → 의뢰 + 아이템 전부(+ 샘플 오더) Drop. 의뢰에 `droppedSheetIds`. **아이템이 하나라도 아이템화됐으면 못 고름** (남은 아이템을 Drop하면 닫힘).
-- 보관함 [복원] → 같이 Drop된 설계서 전부를 확인 창 한 번으로 (`restoreFromDrop(id, { alsoSheetIds })`).
+- [복원] → '의뢰 전체'로 같이 Drop된 설계서 하나를 복원하면 나머지도 같이, 확인 창 한 번으로 (`restoreFromDrop` 안에서 의뢰 `droppedSheetIds` — 개발/설계 현황 보관함 · 원단 관리 DROP 보관함 · 설계서 창 · 생산 현황 어디서 복원해도 같음).
 
 ### 통계 · 연장 · 의뢰 수정 · L/D
 - 개발 통계는 **의뢰 단위 그대로** — 하나라도 아이템화되면 '아이템화', 걸린 날은 **첫 아이템이 아이템화된 날까지**. 숫자 칸 아래 한 줄 "아이템 여럿인 의뢰 N건 — 아이템 M개 중 K개 아이템화" (`buildDevStats().multiItem` — Drop된 아이템은 안 셈).
@@ -425,20 +425,39 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 - **L/D 요약 배지**: 아이템 줄은 그 설계서 L/D + 의뢰에만 이은 L/D. 다른 아이템 설계서로 이은 L/D는 뺌 (`labdipsOfDev(…, { otherSheetIds })`).
 
 ### 파일
-- `utils/devFlowModel.js` — `liveSheetsOfDev` · `isDevItemOf` · `byItemOrder` · `devItemsMap` · `devItemNo` · `devItemLabel` · `devItemLeadDays` · `devDocAfterItems` · `devItemsProgressText` (+ `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `devArticledPatch` · `extendTargetsOf` · `extensionsOfRow` · `rowTitle`가 아이템 목록을 받음)
-- `hooks/domains/useDesignSheet.js` — `syncDevWithItems` · `addItemDevRef`([+ 아이템]으로 연 새 설계서) · 저장 · 연결 · 끊기 · 삭제 · Drop · 복원(`alsoSheetIds`)
+- `utils/devFlowModel.js` — `liveSheetsOfDev` · `isDevItemOf` · `byItemOrder` · `devItemsMap` · `devItemNo` · `devItemLabel` · `devItemLeadDays` · `devDocAfterItems` · `devItemsProgressText` · `allItemsArticled` · `devClosesWith` · `devItemListText` · `droppedSheetsOfDev` · `devWithoutDrop` · `devUnpointDoc` · `sheetMadeAt` (+ `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `devArticledPatch` · `extendTargetsOf` · `extensionsOfRow` · `rowTitle`가 아이템 목록을 받음)
+- `hooks/domains/useDesignSheet.js` — `syncDevWithItems` · `addItemDevRef`([+ 아이템]으로 연 새 설계서) · 저장 · 연결 · 끊기 · 삭제 · Drop · 복원(같이 Drop된 설계서도)
 - `hooks/domains/useDevRequest.js` — `dropDevRequest({ sheetIds })` · `linkAndConfirm`(가리키는 아이템 안 바꿈)
 - `components/dashboard/DevRowParts.jsx` — `ItemChip` · `AddItemButton` / `DevDropModal.jsx`(범위 고르기) / `DevArchiveModal.jsx` / `DevStatsPanel.jsx` / `DevSampleProgress.jsx`
 - `pages/DevStatusPage.jsx`(아이템마다 줄 · `itemPartsOf` · `rowLabdips`) · `pages/OrderListPage.jsx`(샘플 Drop 범위) · `pages/DesignSheetPage.jsx`('아이템 2/2' 띠) · `apps/App.jsx`(`dropDevWithSheet(…, scope)` · `syncLinkedAfterDevEdit` · `extendDevDeadline`)
-- `utils/labdipModel.js` — `labdipsOfDev({ otherSheetIds })`
+- `utils/labdipModel.js` — `labdipsOfDev({ otherSheetIds })` · `labdipDevLink().manyItems`
+
+### 리팩토링 · 디버깅 (대표님 요청 2026-12-18 "논리에 문제 없는지 검토해주고 리팩토링 및 디버깅해줘")
+고친 것:
+- **복원이 화면마다 달랐음** — '의뢰 전체'로 같이 Drop된 아이템은 개발/설계 현황 보관함에서 복원할 때만 같이 돌아오고, 원단 관리 DROP 보관함 · 설계서 창 · 생산 현황에서 아이템 하나를 복원하면 나머지는 Drop에 남았음 → 규칙을 `restoreFromDrop` 안으로 (의뢰 `droppedSheetIds` · `droppedSheetsOfDev`). 보관함 쪽 `alsoSheetIds`는 없앰.
+- **통계 걸린 날** — 닫혔다 다시 열린 의뢰(아이템 하나만 아이템화)는 `statusEnteredAt.articled`에 옛 닫힌 날이 남아 그 날로 셈 → 의뢰 쪽 날짜는 의뢰가 '아이템화 완료'일 때만, 아니면 첫 아이템 날 (`devLeadDays`).
+- **아이템 차례가 저장할 때마다 바뀔 수 있었음** — `createdAt`도 시각 id도 없는 아주 예전 설계서는 고친 때(updatedAt)로 줄 세움 → 고친 때는 안 씀 (`sheetMadeAt`).
+- **[연결] 확인 창 번호** — 있던 설계서를 아이템으로 붙일 때 늘 'N+1'이라 했지만 번호는 만든 차례라 앞 번호가 될 수 있음 → 붙인 뒤 목록을 보여 주고 '← 이 설계서' 표시 · 알림도 진짜 번호 (`devItemListText`).
+- **L/D 의뢰로만 이은 것** — 아이템이 여럿이면 첫 아이템을 보고 '아이템화'로 보였음 → 아직 안 끝난 아이템을 보고, 어느 아이템 값인지 모르니 [설계서 값 다시 가져오기]는 안 함 (`labdipDevLink().manyItems`).
+- 삭제 · 연결 해제 확인 창 — 남은 아이템이 다 아이템화돼 있으면 "의뢰는 '아이템화 완료'로 닫혀요" (Drop 창과 같은 `devClosesWith`).
+- 의뢰를 되살리는 복원에서 의뢰 저장이 실패하면 알림에 한 줄 (예전엔 결과를 안 봤음).
+- (독립 검토) **예전 설계서를 고쳐 저장하면 아이템 차례가 뒤바뀜** — `createdAt` 없는 설계서는 저장할 때 지금 시각이 들어가 아이템 1이 2가 됐음 → id 안 시각으로 채움 (`sheetMadeAt`).
+- (독립 검토) **'의뢰 전체' Drop 중 저장 실패** — 설계서 하나가 안 돼도 의뢰는 Drop돼 그 설계서가 '자체개발'처럼 남았고, 의뢰 저장이 안 돼 다시 누르면 먼저 Drop된 설계서가 `droppedSheetIds`에서 빠졌음 → 설계서가 모두 Drop됐을 때만 의뢰를 Drop, 안 되면 창 그대로 + 다시 누르면 남은 것만 하고 먼저 Drop한 것도 기록 (`App.dropDevWithSheet` · `allDropRef`).
+- (독립 검토) **Drop된 설계서를 지우거나 연결을 풀 때** — 의뢰가 아직 그 설계서를 가리키면 예전엔 비웠는데 아이템 규칙으로 바꾸며 빠졌음(의뢰 삭제가 영영 막히던 [A4]) → 그 칸만 첫 아이템(없으면 비움)으로 (`devUnpointDoc`).
+- (독립 검토) 의뢰가 가리키는 칸이 빈 채로 아이템 2를 저장하면 아이템 2를 가리켰음 → 첫 아이템 (`linkAndConfirm`).
+
+한 곳으로 모은 것: 닫히는지 `allItemsArticled` · `devClosesWith`(devDocAfterItems · Drop 창 · 삭제/연결 해제 확인 창) · 확인 창 아이템 목록 `devItemListText`(저장 · 연결) · Drop 기록 빼기 `devWithoutDrop`(단계 바꾸기 · 복원) · 같이 Drop된 설계서 `droppedSheetsOfDev`(보관함 카드 · 복원).
 
 ### 확인한 것
-- node 시험 18가지 통과 (아이템 차례 · 예전 설계서 · 칩 null · 닫히는 때 · 첫 아이템 날짜 · Drop 아이템 남김 · 되열림 · 가리키는 칸 · 통계 multiItem · 변경 계획 · 연장 대상 · 연장 기록 · 품목명 · L/D 빼기). `eslint` · `vite build` 통과.
+- 리팩토링 · 디버깅 뒤: node 시험 26가지 통과 (8가지 더 — 다시 열린 의뢰 걸린 날 · 고친 때로 안 바뀌는 차례 · 닫히는지 · 확인 창 목록 · 같이 Drop된 설계서 · L/D 의뢰로만 이은 것 · id 안 시각 · Drop된 설계서 가리키는 칸). `eslint` · `vite build` 통과.
+  DEV 미리보기: [+ 아이템] → 의뢰 전체 Drop → **원단 관리 DROP 보관함**에서 아이템 1만 [복원] → 확인 창 "의뢰와 같이 Drop된 아이템 1개도 같이 복원해요: 두번째 아이템" · "복원되었습니다. (설계서 2개)" · 표에 두 줄 다시 → 다시 의뢰 전체 Drop → 개발/설계 현황 보관함 [복원]도 둘 다 → 자체개발 설계서(먼저 만든 것)를 [연결] → 확인 창 "아이템 2/3로 … ← 이 설계서" · 알림 '(아이템 2/3)' · 표 1/3 · 2/3 · 3/3.
+- (처음) node 시험 18가지 통과 (아이템 차례 · 예전 설계서 · 칩 null · 닫히는 때 · 첫 아이템 날짜 · Drop 아이템 남김 · 되열림 · 가리키는 칸 · 통계 multiItem · 변경 계획 · 연장 대상 · 연장 기록 · 품목명 · L/D 빼기). `eslint` · `vite build` 통과.
 - DEV 미리보기: F-26D011 [+ 아이템] → 설계서 띠 '아이템 2 (새로)' → 저장(확인 창 없음) → 표 두 줄 '아이템 1/2' · '아이템 2/2' → 아이템 2만 EZ-TEX 등록 → 샘플 진행 표로(아이템 1은 설계서 작성에 남음) → 의뢰 전체 Drop "설계서 2개 · 샘플 오더도 같이" → 보관함 카드 '설계서 2개도 같이 Drop' → [복원] 확인 한 번에 둘 다 · 샘플 오더도 다시 진행중 → 아이템 1에서 연장 → 아이템 2 샘플 오더 · 설계서도 같이 · 두 줄 '연장 1회' → 통계 '아이템 2개 중 0개' → 아이템 2 아이템화 "아이템 2개 중 1개 아이템화" · 아이템 1 칩 '아이템화 1/2' → 아이템 1 Drop(의뢰 전체는 막힘) → 의뢰 닫힘 · 보관함 아이템화 카드.
 
 ### 남긴 것
 - 아이템화 완료된 의뢰에는 [+ 아이템]이 없음 (새 아이템은 새 의뢰로 — 필요하면 말씀).
 - 통계 '아이템 여럿인 의뢰'는 지금 살아 있는 아이템만 셈 (Drop된 아이템은 빠짐).
+- 아이템 1 줄에서 **의뢰 납기만** 연장하면 '연장 1회' 칩은 아이템 1 줄에만 (아이템 2 납기가 의뢰 납기를 따라가도). 필요하면 말씀.
 
 ## 4단계 후보 (제안만)
 - **설계서 고도화 후보** (2026-11-29 — ②생지 규격 · ⑤혼용률 표기 자동은 위 '설계서 보강'으로 했음. ①목표 품질 기준은 대표님 결정으로 시험 의뢰서 → 성적서 → FDS 흐름(B)으로):

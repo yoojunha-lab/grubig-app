@@ -97,13 +97,15 @@ export const REPLY_WAIT_CLS = {
 // ── 개발 의뢰 1건 → 아이템(설계서) 여러 개 (대표님 요청 2026-12-18 '1 개발넘버로 2아이템을 개발' → 추천대로 OK) ──
 //  아이템 = 이 의뢰의 Drop 안 된 설계서 (아이템화된 것도) — 아이템마다 EZ-TEX 번호 · 생산 현황 샘플 오더 · Article 이 따로
 //  기준(원본) = 설계서의 devRequestId. 의뢰의 linkedDesignSheetId 는 '첫 아이템'을 가리키는 예전 칸 (예전 자료 · 다른 화면 때문에 남김)
-//  아이템 번호 = 만든 차례 (createdAt — 없는 아주 예전 설계서는 id 'ds_<시각>' · 고친 때)
+//  아이템 번호 = 만든 차례 (createdAt — 없는 아주 예전 설계서는 id 'ds_<시각>', 그것도 없으면 맨 앞 · id 차례)
 //  예전엔 의뢰 하나에 설계서 하나만 (두 번째는 '이미 연결된 설계서가 있습니다'로 막힘)
 const asList = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
-const sheetMadeAt = (s) => {
+//  고친 때(updatedAt)는 안 씀 — 저장할 때마다 바뀌어서 아이템 1 · 2 가 뒤바뀜 (리팩토링 · 디버깅 2026-12-18)
+/** 설계서 만든 때 — createdAt, 없으면 id 'ds_<시각>' 안 시각 (없으면 '') — 아이템 차례 · 예전 설계서를 고쳐 저장할 때 createdAt 채우기 */
+export const sheetMadeAt = (s) => {
   if (str(s?.createdAt)) return str(s.createdAt);
   const m = /(\d{12,})/.exec(str(s?.id));
-  return m ? new Date(Number(m[1])).toISOString() : str(s?.updatedAt);
+  return m ? new Date(Number(m[1])).toISOString() : '';
 };
 /** 설계서 만든 차례 (아이템 1 · 2 …) — sort 에 넘기는 비교 함수 */
 export const byItemOrder = (a, b) => sheetMadeAt(a).localeCompare(sheetMadeAt(b)) || str(a?.id).localeCompare(str(b?.id));
@@ -128,6 +130,35 @@ export const devItemNo = (sheet, items) => {
 };
 /** '아이템 2/2' */
 export const devItemLabel = (item) => (item ? `아이템 ${item.no}/${item.total}` : '');
+/** 아이템이 모두 아이템화됐는지 (아이템이 하나 이상일 때) — 의뢰가 '아이템화 완료'로 닫히는 때 (devDocAfterItems · Drop 창 · 삭제/연결 해제 확인 창) */
+export const allItemsArticled = (items = []) => {
+  const list = (items || []).filter(s => s && s.status !== 'dropped');
+  return list.length > 0 && list.every(s => s.stage === 'articled');
+};
+/** 남은 아이템이 이것뿐일 때 열린 의뢰가 '아이템화 완료'로 닫히는지 — 아이템 하나를 Drop · 삭제 · 연결 해제하기 전에 확인 창 · Drop 창에 알려 줌
+ *  (devDocAfterItems 와 같은 규칙 — Drop된 의뢰 · 이미 닫힌 의뢰는 false) */
+export const devClosesWith = (dev, remainingItems = []) => !!dev && dev.status !== 'rejected' && dev.status !== 'articled' && allItemsArticled(remainingItems);
+/** 확인 창에 넣을 아이템 목록 — '· 아이템 1: 코튼 저지 (EZ-2612-077)' 줄들 (만든 차례로 다시 줄 세움)
+ *  markId: 이 설계서 줄 끝에 '← 이 설계서' (이미 있는 설계서를 아이템으로 붙일 때 — 만든 차례라 맨 뒤가 아닐 수 있음) */
+export const devItemListText = (items = [], { markId = null } = {}) => [...(items || [])].filter(Boolean).sort(byItemOrder)
+  .map((s, i) => `· 아이템 ${i + 1}: ${str(s.fabricName).trim() || '원단명 미입력'}${str(s.eztexOrderNo).trim() ? ` (${str(s.eztexOrderNo).trim()})` : ''}${markId && s.id === markId ? ' ← 이 설계서' : ''}`)
+  .join('\n');
+/** 의뢰와 같이 Drop된 설계서 — 의뢰 Drop 때 남긴 droppedSheetIds(예전 의뢰는 droppedSheetId 하나) 중 지금도 Drop이고 이 의뢰를 가리키는 것
+ *  (그사이 지워졌거나 따로 복원된 설계서는 뺌 — 보관함 'Drop된 의뢰' 카드 · 복원이 같이 씀, 2026-12-18) */
+export const droppedSheetsOfDev = (dev, designSheets = []) => {
+  if (!dev) return [];
+  const ids = Array.isArray(dev.droppedSheetIds) && dev.droppedSheetIds.length
+    ? dev.droppedSheetIds
+    : (dev.droppedSheetId ? [dev.droppedSheetId] : []);
+  return ids
+    .map(id => (designSheets || []).find(s => s && s.id === id))
+    .filter(s => s && s.status === 'dropped' && s.devRequestId === dev.id);
+};
+/** Drop 기록(사유 · 메모 · 누가 · 같이 Drop된 설계서)을 뺀 의뢰 — Drop된 의뢰를 되살릴 때 (단계 바꾸기 · 설계서 복원이 같이 씀) */
+export const devWithoutDrop = (dev) => {
+  const { dropReason: _r, dropMemo: _m, droppedBy: _b, droppedSheetId: _s, droppedSheetIds: _ss, ...rest } = dev || {};
+  return rest;
+};
 
 /** 의뢰 결과 — 'articled'(아이템화) · 'dropped' · 'open'(진행 중). 예전 의뢰(상태가 '개발 확정'에 남은 것)는 설계서 단계로 봄
  *  sheets: 설계서 하나 또는 아이템 목록 — 아이템이 여럿이면 하나라도 아이템화되면 아이템화로 셈 (대표님 결정 2026-12-18) */
@@ -138,13 +169,13 @@ export const devOutcomeOf = (dev, sheets) => {
 };
 
 /** 의뢰 → 아이템화 날 — 의뢰 일자(없으면 등록 시각)부터 아이템화된 날까지
- *  아이템이 여럿이면 첫 아이템이 아이템화된 날까지 (의뢰가 닫힐 때 articledInfo.at 도 그날 — devArticledPatch) */
+ *  아이템이 여럿이면 첫 아이템이 아이템화된 날까지 (의뢰가 닫힐 때 articledInfo.at 도 그날 — devArticledPatch)
+ *  의뢰 쪽 날짜는 의뢰가 '아이템화 완료'일 때만 씀 — 닫혔다 다시 열린 의뢰는 statusEnteredAt.articled 가 옛 날짜로 남아 있음 (디버깅 2026-12-18) */
 export const devLeadDays = (dev, sheets) => {
   const start = dev?.requestDate || dev?.createdAt;
-  const list = asList(sheets);
-  const firstItem = list.filter(s => s?.stage === 'articled').map(s => str(s.stageEnteredAt?.articled)).filter(Boolean).sort()[0];
-  const end = dev?.articledInfo?.at || dev?.statusEnteredAt?.articled || firstItem || (list.length === 1 ? list[0]?.stageEnteredAt?.articled : '');
-  const d = daysBetween(start, end);
+  const firstItem = asList(sheets).filter(s => s?.stage === 'articled').map(s => str(s.stageEnteredAt?.articled)).filter(Boolean).sort()[0];
+  const closedAt = dev?.status === 'articled' ? (dev.articledInfo?.at || dev.statusEnteredAt?.articled) : '';
+  const d = daysBetween(start, closedAt || firstItem || '');
   return d == null || d < 0 ? null : d;
 };
 /** 아이템 하나의 의뢰 → 아이템화 날 (보관함 '아이템화 완료' 카드 — 아이템이 여럿인 의뢰) */
@@ -335,8 +366,7 @@ export const devDocAfterItems = (dev, items = [], { at = new Date().toISOString(
   if (!dev || dev.status === 'rejected') return null;
   const list = (items || []).filter(s => s && s.status !== 'dropped').sort(byItemOrder);
   const mainId = list[0]?.id || null;
-  const allArticled = list.length > 0 && list.every(s => s.stage === 'articled');
-  if (allArticled) {
+  if (allItemsArticled(list)) {
     if (dev.status === 'articled') {
       // 이미 닫힌 의뢰 — 가리키는 설계서만 맞춤 (날짜는 그대로: 'N일째' · 걸린 날이 바뀌지 않게)
       return list.some(s => s.id === dev.linkedDesignSheetId) ? null : { ...dev, linkedDesignSheetId: mainId };
@@ -348,6 +378,15 @@ export const devDocAfterItems = (dev, items = [], { at = new Date().toISOString(
   const link = dev.linkedDesignSheetId || null;
   if ((link && list.some(s => s.id === link)) || (!link && !fillLink) || link === mainId) return null;
   return { ...dev, linkedDesignSheetId: mainId, updatedAt: at };
+};
+
+/** 아이템이 아닌 설계서(Drop된 것)를 지우거나 연결을 풀 때 — 의뢰가 그 설계서를 가리키고 있으면 그 칸만 고친 문서 (아니면 null)
+ *  첫 아이템(그 설계서 빼고)을 가리키고, 없거나 Drop된 의뢰면 비움. 상태는 그대로
+ *  (예전 [A4]처럼 지운 설계서를 계속 가리키면 의뢰 삭제가 영영 막힘 — 디버깅 2026-12-18. 아이템이면 devDocAfterItems 가 함) */
+export const devUnpointDoc = (dev, sheetId, designSheets = [], at = new Date().toISOString()) => {
+  if (!dev || !sheetId || dev.linkedDesignSheetId !== sheetId) return null;
+  const first = dev.status === 'rejected' ? null : liveSheetsOfDev(dev, (designSheets || []).filter(s => s && s.id !== sheetId))[0] || null;
+  return { ...dev, linkedDesignSheetId: first?.id || null, updatedAt: at };
 };
 
 /** 아이템 진행 글자 — '아이템 2개 중 1개 아이템화' (아이템이 하나 이하면 '') — 알림 · 의뢰 줄 */

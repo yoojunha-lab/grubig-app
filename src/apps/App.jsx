@@ -38,7 +38,7 @@ import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle, editorNameOf } from '../utils/helpers';
 import { resolveCostSettings } from '../utils/costModel';
 import { getOpenWork, applyOrderField } from '../utils/orderModel';
-import { devChangePlan, liveSheetsOfDev, devItemLabel } from '../utils/devFlowModel';
+import { devChangePlan, liveSheetsOfDev, devItemLabel, devDocAfterItems } from '../utils/devFlowModel';
 import { resolveStickerOptions } from '../utils/hangerSticker';
 
 // 🧩 공통 / 레이아웃 UI 컴포넌트
@@ -220,6 +220,8 @@ const App = () => {
 
   const printRef = useRef(null);
   const fileInputRef = useRef(null);
+  // '의뢰 전체' Drop 중 설계서는 Drop했는데 의뢰까지 못 간 것 (의뢰 id → { ids, orderNos, orderFailed }) — [Drop 처리]를 다시 누를 때 같이 (dropDevWithSheet)
+  const allDropRef = useRef(new Map());
   const yarnFileInputRef = useRef(null);
   const isXlsxReady = useXLSX();
 
@@ -805,6 +807,8 @@ const App = () => {
   //  scope (아이템이 여럿인 의뢰 — 2026-12-18 '1 개발넘버로 2아이템'):
   //   'item' = 그 아이템(설계서)만 Drop — 사유는 설계서에, 의뢰와 다른 아이템은 그대로 (남은 아이템이 모두 아이템화면 의뢰는 '아이템화 완료')
   //   'all'  = 의뢰 + 아직 안 끝난 아이템 전부 (아이템이 하나면 예전과 같음). 아이템화된 아이템이 있으면 Drop 창이 'all'을 못 고르게 함
+  //  '의뢰 전체'는 설계서가 모두 Drop됐을 때만 의뢰를 Drop (디버깅 2026-12-18 — 예전엔 하나가 안 돼도 의뢰는 Drop돼 그 설계서가 '자체개발'처럼 남았고,
+  //   의뢰 저장이 안 돼 다시 누르면 먼저 Drop된 설계서가 droppedSheetIds 에서 빠져 복원 때 안 돌아왔음) → 안 되면 창 그대로 · 다시 누르면 남은 것만 + 먼저 Drop한 것도 기록
   const dropDevWithSheet = async (devReqId, sheetId, reason, memo, scope = 'all') => {
     if (!devReqId || !reason) return false;
     if (scope === 'item' && sheetId) {
@@ -812,32 +816,43 @@ const App = () => {
       return !!res;
     }
     const dev = (devRequests || []).find(d => d.id === devReqId) || null;
-    const items = dev ? liveSheetsOfDev(dev, designSheets).filter(s => s.stage !== 'articled') : [];
-    const sheetIds = items.length ? items.map(s => s.id) : (sheetId ? [sheetId] : []);
-    if (sheetId && !sheetIds.includes(sheetId)) sheetIds.unshift(sheetId);
-    const dropped = [];
-    const orderNos = [];
-    let orderFailed = false;
+    const sheetOf = (id) => (designSheets || []).find(s => s.id === id) || null;
+    // 지난번 [Drop 처리]에서 Drop까지 된 설계서 (그사이 복원된 건 빼고)
+    const before = allDropRef.current.get(devReqId) || { ids: [], orderNos: [], orderFailed: false };
+    const dropped = before.ids.filter(id => sheetOf(id)?.status === 'dropped');
+    const orderNos = [...before.orderNos];
+    let orderFailed = before.orderFailed;
+    const sheetIds = (dev ? liveSheetsOfDev(dev, designSheets) : []).filter(s => s.stage !== 'articled').map(s => s.id);
+    const target = sheetId ? sheetOf(sheetId) : null;
+    if (target && target.status !== 'dropped' && target.stage !== 'articled' && !sheetIds.includes(sheetId)) sheetIds.unshift(sheetId);
+    let failed = 0;
     for (const id of sheetIds) {
       const orderNo = sheetOrderOf(id)?.orderNumber || '';
       const res = await dropDesignSheet(id, { confirm: false, quiet: true, keepDevLink: true });
-      if (!res) {
-        if (!dropped.length) return false;   // 첫 설계서부터 안 되면 의뢰도 그대로
-        continue;
-      }
-      dropped.push(id);
-      if (orderNo) orderNos.push(orderNo);
+      if (!res) { failed += 1; continue; }
+      if (!dropped.includes(id)) dropped.push(id);
+      if (orderNo && !orderNos.includes(orderNo)) orderNos.push(orderNo);
       if (res.order && !res.order.ok) orderFailed = true;
+    }
+    if (failed) {
+      allDropRef.current.set(devReqId, { ids: dropped, orderNos, orderFailed });
+      //  의뢰가 Drop된 설계서를 가리키고 있으면 남은 아이템으로 (창을 닫아도 의뢰가 없는 설계서에 묶이지 않게)
+      const fixed = dev ? devDocAfterItems(dev, liveSheetsOfDev(dev, designSheets).filter(s => !dropped.includes(s.id))) : null;
+      if (fixed) await saveDocToCloud('devRequests', fixed);
+      showToast(`설계서 ${failed}개를 Drop하지 못해서 의뢰는 아직 Drop하지 않았어요.${dropped.length ? ` (설계서 ${dropped.length}개는 Drop했어요)` : ''} 인터넷 연결을 확인하고 [Drop 처리]를 다시 눌러 주세요.`, 'error');
+      return false;
     }
     let note = '';
     if (dropped.length) {
       const what = dropped.length > 1 ? `설계서 ${dropped.length}개` : '설계서';
-      const failedNote = dropped.length < sheetIds.length ? ` (설계서 ${sheetIds.length - dropped.length}개는 Drop하지 못했어요 — 원단 관리에서 확인해 주세요)` : '';
       note = orderFailed
-        ? `${what}도 같이 Drop했어요. (생산 현황 샘플 오더(${orderNos.join(', ') || '-'})는 바꾸지 못했어요 — 생산 현황에서 확인해 주세요)${failedNote}`
-        : `${what}${orderNos.length ? `·샘플 오더(${orderNos.join(', ')})` : ''}도 같이 Drop했어요.${failedNote}`;
+        ? `${what}도 같이 Drop했어요. (생산 현황 샘플 오더(${orderNos.join(', ') || '-'})는 바꾸지 못했어요 — 생산 현황에서 확인해 주세요)`
+        : `${what}${orderNos.length ? `·샘플 오더(${orderNos.join(', ')})` : ''}도 같이 Drop했어요.`;
     }
-    return dropDevRequest(devReqId, { reason, memo, note, sheetId: dropped[0] || null, sheetIds: dropped }, user);
+    const ok = await dropDevRequest(devReqId, { reason, memo, note, sheetId: dropped[0] || null, sheetIds: dropped }, user);
+    if (ok) allDropRef.current.delete(devReqId);
+    else allDropRef.current.set(devReqId, { ids: dropped, orderNos, orderFailed });
+    return ok;
   };
 
   // ⚓️ 메인 디테일 훅

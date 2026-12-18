@@ -4,6 +4,7 @@ import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 import { DEV_DROP_REASONS } from '../../constants/common';
+import { devClosesWith } from '../../utils/devFlowModel';
 
 const BLANK_DROP = { reason: '', memo: '' };
 
@@ -112,8 +113,8 @@ export const DevDropModal = ({ devReq, sheet = null, items = [], orderNo = '', s
               <div className="px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 text-[11px] text-indigo-800 leading-snug">
                 <b>설계서({sheet.fabricName || '원단명 미입력'}){orderNo ? `와 생산 현황 샘플 오더(${orderNo})` : ''}만 Drop돼요.</b>
                 {' '}사유는 그 설계서에 남아요.
-                {/* 남은 아이템이 다 아이템화됐으면 이게 마지막 — Drop하면 의뢰가 '아이템화 완료'로 닫힘 (useDesignSheet.syncDevWithItems) */}
-                {otherItems.length > 0 && otherItems.every(s => s.stage === 'articled') && (
+                {/* 남은 아이템이 다 아이템화됐으면 이게 마지막 — Drop하면 의뢰가 '아이템화 완료'로 닫힘 (devFlowModel.devClosesWith — 삭제 · 연결 해제 확인 창과 같은 규칙) */}
+                {devClosesWith(devReq, otherItems) && (
                   <span className="block font-bold text-emerald-700">다른 아이템이 다 아이템화돼서, 이걸 Drop하면 의뢰는 '아이템화 완료'로 닫혀요.</span>
                 )}
                 <span className="block text-indigo-600/80">[개발 ▾ 원단 관리 → DROP 보관함]에서 [복원]하면 다시 이 의뢰의 아이템으로 돌아와요.</span>
