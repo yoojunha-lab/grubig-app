@@ -7,7 +7,7 @@ import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARI
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 import { specFieldChanges, isReasonField } from '../../utils/sheetFieldLog';
 import { fieldLabel } from '../../components/design-sheet/constants';
-import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
+import { findLinkedSheet, fabricCreatedAt } from '../../components/fabric/fabricRowModel';
 import { devDocAfterItems, liveSheetsOfDev, devItemsProgressText, devItemNo, devItemLabel, devItemListText, devClosesWith, byItemOrder, sheetMadeAt, droppedSheetsOfDev, devWithoutDrop, devUnpointDoc } from '../../utils/devFlowModel';
 import { cleanTagInfo, isTagInfoEmpty } from '../../utils/tagInfo';
 
@@ -187,7 +187,9 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // 최상위 필드 변경
   const handleSheetChange = (e) => {
     const { name, value } = e.target;
-    setSheetInput(prev => ({ ...prev, [name]: value }));
+    //  Article 은 대문자로 (원단 Article 과 같은 규칙 — 원가 계산기를 설계서로 합치면서 2026-12-18, 원단 관리 ✎ 도 이 칸)
+    const v = name === 'articleNo' ? String(value || '').toUpperCase() : value;
+    setSheetInput(prev => ({ ...prev, [name]: v }));
   };
 
   // 중첩 섹션 필드 변경 (knitting.factory 등)
@@ -815,8 +817,10 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     }
 
     // [신규] stageEnteredAt: 신규는 현재 stage로 초기화, 기존은 보존
+    //  원단 관리에서 원단으로 만든 설계서(✎ · [설계서 만들기])는 아이템화 날짜 = 원단 처음 등록한 날 (startSheetFromFabric — 2026-12-18)
+    const fabricArticledAt = finalInput.stage === 'articled' && finalInput.linkedFabricId ? finalInput.stageEnteredAt?.articled : '';
     const stageEnteredAt = isNew
-      ? { [finalInput.stage || 'draft']: now }
+      ? { [finalInput.stage || 'draft']: fabricArticledAt || now }
       : (existing?.stageEnteredAt || {});
 
     const itemToSave = {
@@ -951,7 +955,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       //  번호 칸(EZ-TEX · Article · 개발번호) · 납기는 등록 · 연장 같은 일의 순서라 묻지 않음 (적었으면 같이 남음)
       const costKeys = Object.keys(changedFields).filter(k => k.startsWith('costInput.'));
       if (costKeys.length > 0 && !String(finalInput.changeReason || '').trim()) {
-        if (!window.confirm(`원가 칸이 바뀌었어요 (${costKeys.map(fieldLabel).join(', ')}).\n아래 '원가 · 번호 칸 변경 사유'가 비어 있어요.\n\n사유 없이 저장할까요?`)) {
+        if (!window.confirm(`원가 칸이 바뀌었어요 (${costKeys.map(fieldLabel).join(', ')}).\n'단가' 탭 맨 아래 '원가 · 번호 칸 변경 사유'가 비어 있어요.\n\n사유 없이 저장할까요?`)) {
           return null;
         }
       }
@@ -1095,15 +1099,27 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       return false;
     }
     const initial = getInitialSheetInput();
+    //  아이템화 날짜 = 원단을 처음 등록한 날 (원단 관리 '아이템화 · 등록 날짜 순'이 설계서를 만든 날로 튀지 않게 — 2026-12-18)
+    //  예전 원단(id 에 만든 때가 없는 것)은 저장한 때
+    const fabAt = fabricCreatedAt(fab);
     setSheetInput({
       ...initial,
       ...sheetPatchFromFabric(initial, fab),
-      stage: 'articled',   // 저장할 때 stageEnteredAt.articled = 저장한 때
+      stage: 'articled',
+      ...(fabAt ? { stageEnteredAt: { articled: fabAt } } : {}),
     });
     setEditingSheetId(null);
     loadedLinksRef.current = null;
     addItemDevRef.current = null;
     return true;
+  };
+
+  // [아이템으로 바로 등록 — 원단 관리 [+ 새 원단 ▾] 2026-12-18 원가 계산기를 설계서로 합침]
+  //  빈 설계서를 '아이템화' 단계로 — 저장하면 설계서 저장 + 원단 등록을 한 번에 (saveSheetAndRegisterFabric)
+  //  예전 '설계 없이 등록'(원가 계산기) 대신. 개발 흐름(의뢰 · 샘플)을 거치지 않는 아이템
+  const startItemSheet = () => {
+    resetSheetForm();
+    setSheetInput(prev => ({ ...prev, stage: 'articled' }));
   };
 
   // [기존 설계서 불러오기 — 대표님 요청 2026-11-11] 새 설계서(저장 전)에 다른 설계서의 스펙을 복사해서 시작
@@ -1357,6 +1373,9 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       devSource: srcDev ? { devRequestId: srcDev.id, devOrderNo: srcDev.devOrderNo || sheet.devOrderNo || '', buyerName: srcDev.buyerName || '' } : null,
       //  설계서 '원단 비고' 칸에 적었으면 그 글 (2026-12-13), 아니면 예전처럼 어디서 왔는지
       remarks: String(sheet.fabricRemarks || '').trim() || (() => {
+        //  [+ 새 원단 ▾] '아이템으로 바로 등록' — 설계서 작성 · 샘플 진행 없이 아이템화 단계로 시작한 설계서 (2026-12-18)
+        const at = sheet.stageEnteredAt || {};
+        if (!sheet.devRequestId && !at.draft && !at.sampling) return '원단 관리에서 아이템으로 바로 등록';
         const src = [sheet.devOrderNo || srcDev?.devOrderNo, srcDev?.buyerName].filter(Boolean).join(' · ');
         return `설계서 아이템화 자동 등록${src ? ` (${src})` : ''}`;
       })()
@@ -1397,8 +1416,9 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // [원단 리스트에 등록] 버튼 — 설계서를 먼저 저장(검증·변경 이력 포함)하고, 저장에 성공했을 때만 그 저장본으로 원단 등록
   //  (예전: 저장이 실패·취소돼도 원단이 등록되고, 저장 직후 이력을 옛 내용으로 덮어쓰던 문제)
   //  반환: 등록까지 끝났으면 true (편집 창 닫기), 아니면 false (폼 그대로)
+  //  새 설계서도 됨 — 원단 관리 [+ 새 원단 ▾] '아이템으로 바로 등록' (startItemSheet — 2026-12-18).
+  //   설계서 저장 전에 원단 등록 조건(Article · 스펙 · 같은 Article · 원단명 · 혼용률)을 다 봄 → 원단 없는 '아이템화' 설계서가 남지 않게
   const saveSheetAndRegisterFabric = async (user, onLinkToDevRequest) => {
-    if (!editingSheetId) return false;
     if (sheetInput.status === 'dropped') {
       showToast('Drop된 설계서예요. 먼저 복원한 뒤 원단으로 등록해 주세요.', 'error');
       return false;
@@ -1423,10 +1443,24 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       showToast(`이미 같은 Article의 원단이 있습니다: ${art}. 다른 Article로 변경 후 등록하세요.`, 'error');
       return false;
     }
+    if (!editingSheetId) {
+      // 새 설계서 — 설계서만 저장되고 원단 등록에서 막히지 않게 먼저 봄 (원단명은 설계서 저장 · 혼용률은 원단 등록 규칙)
+      if (!String(sheetInput.fabricName || '').trim()) {
+        showToast('원단명(Name)을 입력해 주세요.', 'error');
+        return false;
+      }
+      if (!isYarnRatioComplete(sheetInput.yarns)) {
+        showToast(`원사 혼용률 합계를 100%로 맞춘 뒤 등록해 주세요. (현재 ${sumYarnRatio(sheetInput.yarns)}%)`, 'error');
+        return false;
+      }
+    }
+    const wasNew = !editingSheetId;
     const savedDoc = await handleSaveSheet(user, onLinkToDevRequest, { keepForm: true });
     if (!savedDoc) return false;
     const ok = await registerFabricFromSheet(savedDoc);
     if (ok) resetSheetForm();
+    //  새 설계서는 저장됐는데 원단 등록이 안 됐으면 — 창을 그 저장본으로 (다시 [저장]을 눌러 설계서가 하나 더 생기지 않게)
+    else if (wasNew) handleEditSheet(savedDoc);
     return ok;
   };
 
@@ -1569,7 +1603,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
     loadSheetAsTemplate,
-    startSheetFromFabric,      // 원단 관리 [설계서 만들기] (2026-12-13)
+    startSheetFromFabric,      // 원단 관리 [설계서 만들기] · 설계서 없는 원단 ✎ (2026-12-13 · 12-18)
+    startItemSheet,            // 원단 관리 [+ 새 원단 ▾] '아이템으로 바로 등록' (2026-12-18)
     saveSheetAndRegisterFabric,
     applyDevDeadlineToSheet,
     getBlankSheetInput: getInitialSheetInput, // 저장 안 한 변경 확인용 빈 양식 (새 설계서 기준)

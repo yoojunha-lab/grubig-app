@@ -15,8 +15,8 @@ import { sheetKnitAlarm, resolveKnitConfig } from '../utils/knitFactoryModel';
 // ============================================================
 // 원단 관리 — 원단 + 설계서 보관함 합침 (대표님 요청 2026-12-13 '설계서랑 원단관리랑 겹쳐서 합치자')
 //  · 원단 하나에 한 줄. 설계서가 있으면 '설계서 (개발번호 · 바이어)' 칩, 없으면 회색 '설계서 없음' + [설계서 만들기]
-//  · 고치기: 설계서 있는 원단 → 설계서 창 (저장하면 원단에도 같이), 설계서 없이 등록한 원단 → 원가 계산기
-//  · [+ 새 원단 ▾]: 설계서로 시작(개발 흐름 — 아이템화하면 여기 들어옴) / 설계 없이 등록(원가만)
+//  · 고치기(✎): 늘 설계서 창 (저장하면 원단에도 같이) — 설계서 없는 원단은 그 원단 값으로 채운 새 설계서 (2026-12-18 원가 계산기를 설계서로 합침)
+//  · [+ 새 원단 ▾]: 설계서로 시작(개발 흐름 — 아이템화하면 여기 들어옴) / 아이템으로 바로 등록(빈 설계서 · 아이템화 — 저장하면 바로 여기)
 //  · 검색 · 편직처 · 기종 · 게이지 · 정렬은 예전 설계서 보관함 것 그대로, DROP 보관함(Drop된 설계서)도 여기
 //  · 아이템화됐는데 원단이 없는 설계서(예전 자료)는 위에 알림 — 목록에서 사라지지 않게
 // ============================================================
@@ -52,9 +52,7 @@ export const FabricListPage = ({
   expandedFabricId,
   setExpandedFabricId,
   calculateCost,
-  handleEditFabric,
   handleDeleteFabric,
-  setActiveTab,
   yarnLibrary,
   designSheets,
   devRequests,
@@ -64,12 +62,10 @@ export const FabricListPage = ({
   setIsDesignSheetModalOpen,
   resetSheetForm,
   startSheetFromFabric,
+  startItemSheet,    // [+ 새 원단 ▾] '아이템으로 바로 등록' (useDesignSheet — 2026-12-18)
   restoreFromDrop,
   handleDeleteSheet,
   exchangeRates,
-  page = 0,
-  setPage,
-  onNewFabric,
   costSettings,
   onOpenCostSettings,
   onOpenTagImport,   // [EZ-TEX TAG 가져오기] — TAG · 부가 정보 + QR (2026-12-13)
@@ -86,8 +82,11 @@ export const FabricListPage = ({
   // [글자 크기] — 칸이 많은 표라 (생산 현황 · 개발/설계 현황과 같은 버튼 · 이 컴퓨터에 기억)
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.fabricList.zoom', 'normal');
 
-  // 거르기 · 정렬을 바꾸면 첫 페이지로
-  const withFirstPage = (setter) => (v) => { setter(v); setPage?.(0); };
+  // 페이지 (20개씩) — 예전 FabricWorkspacePage(원가 계산기 창을 감싸던 화면)에 있던 것을 여기로 (2026-12-18 원가 계산기 없앰)
+  const [page, setPage] = useState(0);
+  // 거르기 · 정렬 · 검색어를 바꾸면 첫 페이지로
+  const withFirstPage = (setter) => (v) => { setter(v); setPage(0); };
+  const setSearch = withFirstPage((v) => setFabricSearchTerm?.(v));
 
   // 원사 이름 · 의뢰 바이어 (검색 · 칩) — 글자를 칠 때마다 전체를 다시 훑지 않게 이름표를 한 번 만들어 둠
   const yarnNameMap = useMemo(() => new Map((yarnLibrary || []).map(y => [String(y.id), y.name || ''])), [yarnLibrary]);
@@ -156,15 +155,18 @@ export const FabricListPage = ({
   const getCompositionText = (yarns) => (yarns || []).filter(y => y?.yarnId && Number(y.ratio) > 0)
     .map(y => `${yarnNameMap.get(String(y.yarnId).split('::')[0]) || ''} ${y.ratio}%`).join(' / ') || '-';
 
-  // 창 열기 — 설계서 있으면 설계서 창, 없으면 원가 계산기
+  // 창 열기 — 늘 설계서 창 (대표님 요청 2026-12-18 '아이템 수정이랑 설계서를 설계서 기능으로 합쳐줘 · 단가도 거기서')
   //  f: 그 줄의 원단 — 원단 쪽만 이어진 예전 설계서면 설계서 창에서 원단을 이어 줌 (useDesignSheet.handleEditSheet — 디버깅 2026-12-13)
   const openSheet = (sheet, f = null) => {
     handleEditSheet(sheet, f ? { fabric: f } : undefined);
     setIsDesignSheetModalOpen(true);
   };
-  const editRow = (row) => (row.sheet ? openSheet(row.sheet, row.f) : handleEditFabric(row.f, setActiveTab));
+  //  설계서 없는 원단 → 그 원단 값으로 채운 새 설계서 창 ([설계서 만들기]와 같음 — 저장하면 그때 설계서가 생겨 연결, 안 고치고 닫으면 아무것도 안 생김)
   const makeSheet = (f) => { if (startSheetFromFabric?.(f)) setIsDesignSheetModalOpen(true); };
+  const editRow = (row) => (row.sheet ? openSheet(row.sheet, row.f) : makeSheet(row.f));
   const startNewSheet = () => { resetSheetForm?.(); setIsDesignSheetModalOpen(true); };
+  //  [+ 새 원단 ▾] '아이템으로 바로 등록' — 빈 설계서(아이템화 단계), 저장하면 원단 목록에 바로 (예전 '설계 없이 등록' 원가 계산기 대신)
+  const startItem = () => { startItemSheet?.(); setIsDesignSheetModalOpen(true); };
 
   // 페이지네이션
   const total = visibleRows.length;
@@ -173,7 +175,7 @@ export const FabricListPage = ({
   const pageRows = visibleRows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
   const rangeStart = total === 0 ? 0 : safePage * PAGE_SIZE + 1;
   const rangeEnd = Math.min(total, safePage * PAGE_SIZE + PAGE_SIZE);
-  const goPage = (p) => setPage && setPage(Math.min(Math.max(0, p), totalPages - 1));
+  const goPage = (p) => setPage(Math.min(Math.max(0, p), totalPages - 1));
   const pageNums = () => {
     const nums = [];
     let s = Math.max(0, safePage - 3);
@@ -198,7 +200,7 @@ export const FabricListPage = ({
   const filtersOn = linkFilter !== 'all' || runningOnly || specFilterOn || !!String(fabricSearchTerm || '').trim();
   const clearFilters = () => {
     setLinkFilter('all'); setRunningOnly(false); setKnitFactoryFilter(ALL); setMachineTypeFilter(ALL); setGaugeFilter(ALL);
-    setFabricSearchTerm?.(''); setPage?.(0);
+    setSearch('');
   };
   const rowProps = (row) => ({
     row,
@@ -230,7 +232,7 @@ export const FabricListPage = ({
               {viewMode === 'domestic' ? '기준: 내수(관세포함)' : '기준: 수출(관세제외)'}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">아이템 원단 · 설계서를 한곳에서 — 설계서 있는 원단은 설계서 창, 설계 없이 등록한 원단은 원가 계산기에서 고쳐요. 진행 중인 의뢰 · 설계서는 개발/설계 현황에.</p>
+          <p className="text-xs text-slate-500 mt-1">아이템 원단 · 설계서를 한곳에서 — ✎ 누르면 설계서 창(설계서 · 단가 · 정보 탭)에서 고쳐요. 설계서 없는 원단은 저장할 때 설계서가 생겨요. 진행 중인 의뢰 · 설계서는 개발/설계 현황에.</p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           <button onClick={() => setIsDropModalOpen(true)} title="Drop된 설계서 — 복원 · 삭제"
@@ -253,7 +255,7 @@ export const FabricListPage = ({
               <Settings className="w-4 h-4 text-slate-500" /> 원가 설정
             </button>
           )}
-          <NewFabricMenu onStartSheet={startNewSheet} onNoSheet={onNewFabric} />
+          <NewFabricMenu onStartSheet={startNewSheet} onStartItem={startItem} />
         </div>
       </div>
 
@@ -261,10 +263,10 @@ export const FabricListPage = ({
       <div className="flex flex-wrap items-center gap-2 mb-3 bg-white border border-slate-200 rounded-xl p-2 shadow-sm">
         <div className="relative flex-1 min-w-[220px]">
           <input type="text" placeholder="Article · 원단명 · 개발번호 · 바이어 · 원사 · GSM(예: 300g) · 편직처 · 염색처"
-            value={fabricSearchTerm} onChange={(e) => setFabricSearchTerm(e.target.value)}
+            value={fabricSearchTerm} onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-8 py-2 border border-slate-200 rounded-lg outline-none text-sm bg-white focus:ring-2 focus:ring-blue-500 transition-shadow" />
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-          {fabricSearchTerm && <button onClick={() => setFabricSearchTerm('')} title="검색어 지우기" className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>}
+          {fabricSearchTerm && <button onClick={() => setSearch('')} title="검색어 지우기" className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>}
         </div>
         <div className="flex bg-slate-100 rounded-lg p-0.5 shrink-0" role="group" aria-label="설계서 있음 · 없음">
           {LINK_FILTERS.map(o => (
@@ -348,7 +350,7 @@ export const FabricListPage = ({
                 <th className="font-bold p-2 text-left border-r border-slate-200 min-w-[200px]">사용 원사</th>
                 <th className="font-bold p-2 text-center border-r border-slate-200">편직 <span className="font-normal">(편직처 · 난이도 · kg단가)</span></th>
                 <th className="font-bold p-2 text-center border-r border-slate-200">가공 <span className="font-normal">(염색처 · 유형 · 염가공료 · 외관검사)</span></th>
-                <th className="font-bold p-2 text-center border-r border-slate-200 whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 원가 계산기 · 설계서에서 고침 (비우면 자동)">MOQ · MCQ (YD)</th>
+                <th className="font-bold p-2 text-center border-r border-slate-200 whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 설계서 '단가' 탭에서 고침 (비우면 자동)">MOQ · MCQ (YD)</th>
                 <th colSpan={COST_TABLE_TIERS.length} className="font-bold p-2 text-center border-r border-slate-200 text-emerald-700 bg-emerald-50/50" title="견적서 단가 구간과 같음 — 기본 단가 = 1,000YD 원가 (견적서 MOQ~1,999YD). 그보다 적은 수량은 MOQ·MCQ 서차지">영업 기준원가</th>
                 <th className="font-bold p-2 text-center w-12"></th>
               </tr>

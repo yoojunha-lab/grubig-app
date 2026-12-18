@@ -19,7 +19,7 @@ const COST_PART_ROWS = [
 
 // 원단 관리 목록 PC 한 줄 (2026-12-13 원단 관리 · 설계서 보관함 합침 — 원단 하나에 한 줄)
 //  row: fabricRowModel.buildFabricRows 한 줄 (원단 + 연결된 설계서 · 개발번호 · 바이어)
-//  onEdit(row): 설계서 있으면 설계서 창, 없으면 원가 계산기 · onOpenSheet(sheet) · onMakeSheet(f): [설계서 만들기]
+//  onEdit(row): 늘 설계서 창 (설계서 없으면 원단 값으로 새 설계서 — 2026-12-18) · onOpenSheet(sheet) · onMakeSheet(f): [설계서 만들기]
 export const DesktopFabricRow = React.memo(({
   row,
   knitAlarm = '',
@@ -159,7 +159,7 @@ export const DesktopFabricRow = React.memo(({
 
         <td className="p-3 text-center border-l border-slate-50 relative">
           <div className="flex justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-            <button onClick={(e) => { e.stopPropagation(); onEdit(row); }} title={sheet ? '고치기 — 설계서 창 (저장하면 원단에도 같이)' : '고치기 — 원가 계산기'} className="p-1.5 hover:bg-blue-100 text-blue-500 rounded transition-colors"><Edit2 className="w-4 h-4" /></button>
+            <button onClick={(e) => { e.stopPropagation(); onEdit(row); }} title={sheet ? '고치기 — 설계서 창 (저장하면 원단에도 같이)' : '고치기 — 이 원단 값으로 설계서 창 (저장하면 설계서가 생겨 연결)'} className="p-1.5 hover:bg-blue-100 text-blue-500 rounded transition-colors"><Edit2 className="w-4 h-4" /></button>
             <button onClick={(e) => { e.stopPropagation(); handleDeleteFabric(f.id); }} title="원단 삭제" className="p-1.5 hover:bg-red-100 text-red-500 rounded transition-colors"><Trash2 className="w-4 h-4" /></button>
           </div>
         </td>

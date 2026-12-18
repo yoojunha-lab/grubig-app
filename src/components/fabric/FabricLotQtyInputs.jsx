@@ -5,7 +5,7 @@ import { GREIGE_RUNNING_HELP } from '../../constants/quote';
 
 // ============================================================
 // 원단 MOQ(총수량) · MCQ(컬러당) 직접 넣는 칸 — 비우면 자동 (원가 엔진 calc.smallLot · calc.mcq)
-//  원가 계산기(설계 없이 등록한 원단) · 설계서 · 가설계서가 같이 씀 (2026-12-13 — 예전엔 원가 계산기에만 있었음.
+//  설계서 '단가' 탭 · 가설계서가 같이 씀 (2026-12-13 — 예전엔 원가 계산기에만 있었음, 원가 계산기는 2026-12-18 설계서로 합침.
 //  원단 관리 · 설계서 보관함을 합치면서 설계서 있는 원단은 설계서 창 하나로 고침 → 설계서에도 같은 칸)
 //  견적서(내수·수출) · 가견적서 · 원단 목록 · 원가 표 소량 견적 칸이 같은 값
 //
@@ -75,7 +75,7 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, compact = fal
     );
   }
 
-  // 원가 계산기 — 두 칸 + 설명 (예전 원가 계산기 모양 그대로)
+  // 넓은 모양 — 두 칸 + 설명 (예전 원가 계산기 모양 — 지금은 안 씀, compact 만 씀)
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div className="col-span-1">

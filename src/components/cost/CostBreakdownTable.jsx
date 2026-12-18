@@ -43,11 +43,13 @@ export const CostBreakdownTable = ({
   cost, yarns, calc, viewMode = 'domestic',
   yarnSelectOptions = [], yarnLibrary = [], exchangeRates = null,
   setCost, setYarns,
-  showMaterial = true, // 설계서처럼 원사 배합이 별도로 있으면 false (표에선 재료비/yd만 읽기 표시)
-  compact = false,     // 설계서 A4 2장 압축용 — 패딩·폰트 축소 (계산기는 기본 off)
+  //  ① 재료비 칸: true = 원사 고르기 · 비율 고치기 (예전 원가 계산기) / 'view' = 보기만 (설계서 '단가' 탭 — 원사 · 비율은 '설계서' 탭
+  //  원사 배합, 원사 단가는 원사 라이브러리 한 곳 — 2026-12-18 대표님 "그 원사 단가를 바꾸면 그 원사를 쓰는 모든 아이템이 바뀌어") / false = 숨김
+  showMaterial = true,
+  compact = false,     // 설계서 압축 — 패딩·폰트 축소
   costSettings = null, onOpenCostSettings,
 }) => {
-  // ③ 구간별 산출 접기 — 처음엔 접힘, 이 컴퓨터에 기억 (원가 계산기 · 설계서 · 가설계서 같은 기억 — 2026-12-13)
+  // ③ 구간별 산출 접기 — 처음엔 접힘, 이 컴퓨터에 기억 (설계서 · 가설계서 같은 기억 — 2026-12-13)
   const tierFold = useFoldPref('grubig.cost.tiers.open', false);
   const isExport = viewMode === 'export';
   const sym = isExport ? '$' : '₩';
@@ -255,8 +257,55 @@ export const CostBreakdownTable = ({
         </div>
       )}
 
-      {/* ① 재료비 (원사 — 자동 단가). 설계서는 원사 배합이 별도라 숨김 */}
-      {showMaterial && (
+      {/* ① 재료비 — 보기만 (설계서 '단가' 탭: 원사 · 비율은 '설계서' 탭 원사 배합, 단가는 원사 라이브러리 — 2026-12-18) */}
+      {showMaterial === 'view' && (() => {
+        const used = (yarns || []).map((slot, i) => ({ slot, i })).filter(({ slot }) => String(slot?.yarnId || '').trim() || Number(slot?.ratio) > 0);
+        const nameOf = (slot) => {
+          const id = String(slot?.yarnId || '').split('::')[0];
+          if (!id) return '';
+          return (yarnSelectOptions || []).find(o => String(o.id) === id)?.name
+            || (yarnLibrary || []).find(y => String(y.id) === id)?.name
+            || `(지운 원사 ${id})`;
+        };
+        const gridCls = 'grid grid-cols-[0.5fr_2.4fr_0.7fr_1.1fr_1.1fr] gap-2';
+        return (
+          <div className={`${secP} border-b border-slate-200`}>
+            <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700 mb-1`}>① 재료비 (원사)</div>
+            {used.length === 0 ? (
+              <p className="text-[11px] text-slate-500 py-1">원사가 없어요 — '설계서' 탭 원사 배합에서 골라 주세요.</p>
+            ) : (
+              <>
+                <div className={`${gridCls} text-[11px] font-bold text-slate-500 px-1 mb-0.5`}>
+                  <div>No.</div><div>원사 (공급처)</div><div className="text-center">혼용%</div><div className="text-right">단가/kg</div><div className="text-right">혼용 금액/kg</div>
+                </div>
+                {used.map(({ slot, i }) => (
+                  <div key={i} className={`${gridCls} items-center px-1 py-0.5 border-t border-slate-100 ${valF}`}>
+                    <div className="font-mono text-[11px] font-bold text-slate-400">Yarn #{i + 1}</div>
+                    <div className="font-bold text-slate-800 truncate" title={nameOf(slot)}>{nameOf(slot) || <span className="text-slate-400 font-normal">원사 안 고름</span>}</div>
+                    <div className="text-center font-mono text-slate-700">{(Number(slot?.ratio) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}%</div>
+                    <div className="text-right font-mono text-slate-600">
+                      {sym}{fmt(toView(unitLandedKRW(slot)))}
+                      {hasOverride(slot) && <span className="ml-1 text-[10px] font-sans font-bold text-amber-700">직접</span>}
+                      {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-600 leading-tight">+ {slotImportCountry(slot)} 운반비 (kg 구간)</div>}
+                    </div>
+                    <div className="text-right font-mono font-bold text-slate-800">{sym}{fmt(rowAmt(slot))}</div>
+                  </div>
+                ))}
+                <div className={`flex justify-end items-baseline gap-2 ${valF} font-bold text-slate-600 mt-1 px-1`}>
+                  원사 단가 (혼용 가중): <span className="font-mono text-slate-900">{sym}{fmt(perKgYarn)} / kg</span>
+                </div>
+              </>
+            )}
+            <p className="text-[11px] text-slate-500 mt-0.5 px-1">
+              원사 · 비율은 '설계서' 탭 원사 배합에서, 원사 단가는 개발 ▾ 원사 라이브러리에서 고쳐요 (그 원사를 쓰는 모든 아이템 원가가 같이 바뀌어요).
+              {hasImportSlot ? ' LOSS · 수입 원사 운반비는 아래 표에서 수량별로.' : ' LOSS는 아래 표에서 수량별로.'}
+            </p>
+          </div>
+        );
+      })()}
+
+      {/* ① 재료비 (원사 — 자동 단가) — 원사 고르기 · 비율 고치기 (예전 원가 계산기 모양) */}
+      {showMaterial === true && (
       <div className="px-4 py-3 border-b border-slate-200">
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm font-extrabold text-slate-700">① 재료비 (원사 · 단가 자동)</span>
@@ -553,9 +602,9 @@ export const CostBreakdownTable = ({
  *  시험성적서는 새 견적 기본(단가 포함 — 2026-12-13 2차)으로: MOQ 서차지에 이화학 차이 포함
  *  ([시험성적서 제외] 견적은 MOQ 서차지가 그 차이만큼 작아요)
  */
-// 원단 MOQ·MCQ 값 옆 표시 — 직접 넣은 값이면 '직접 (자동 N)', 아니면 '자동' (원가 계산기 MOQ·MCQ 칸 — 2026-12-13)
+// 원단 MOQ·MCQ 값 옆 표시 — 직접 넣은 값이면 '직접 (자동 N)', 아니면 '자동' (설계서 '단가' 탭 MOQ·MCQ 칸 — 2026-12-13)
 const QtySourceTag = ({ manual, autoYd }) => (manual
-  ? <span className="text-[10px] font-bold text-indigo-600 ml-1" title="원가 계산기 MOQ·MCQ 칸에 직접 넣은 값">직접 <span className="font-normal text-slate-500">(자동 {num(autoYd)})</span></span>
+  ? <span className="text-[10px] font-bold text-indigo-600 ml-1" title="설계서 '단가' 탭 MOQ·MCQ 칸에 직접 넣은 값">직접 <span className="font-normal text-slate-500">(자동 {num(autoYd)})</span></span>
   : <span className="text-[10px] font-bold text-slate-400 ml-1">자동</span>);
 
 const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
@@ -600,7 +649,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
       <div className={`grid sm:grid-cols-2 gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
-            <span className="text-[11px] font-bold text-slate-500" title="자동: 편직 쪽(원사·편직 정액·편직 LOSS·수입 운반비) 서차지가 올림 단위보다 작아지는 첫 경계 — 생지 로트가 차는 수량 (내수 원가로 한 번 — 내수·수출 같은 값). 원가 계산기 MOQ 칸에 넣으면 그 값">원단 MOQ (총수량)</span>
+            <span className="text-[11px] font-bold text-slate-500" title="자동: 편직 쪽(원사·편직 정액·편직 LOSS·수입 운반비) 서차지가 올림 단위보다 작아지는 첫 경계 — 생지 로트가 차는 수량 (내수 원가로 한 번 — 내수·수출 같은 값). 설계서 '단가' 탭 MOQ 칸에 넣으면 그 값">원단 MOQ (총수량)</span>
             {running
               ? <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold text-teal-700`} title="원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크">없음 <span className="text-[10px] font-bold">생지 러닝</span></span>
               : <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.moqYd)} YD<QtySourceTag manual={snap.moqManual} autoYd={snap.moqAutoYd} /></span>}
@@ -622,7 +671,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
         </div>
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
-            <span className="text-[11px] font-bold text-slate-500" title={`자동: 한 컬러 완성 ${num(dyeMinKg)}kg(염색 최소 청구 — 원가 설정 ④)가 되는 YD → 100YD 단위 올림 · 최소 300YD (내수·수출 같은 값). 원가 계산기 MCQ 칸에 넣으면 그 값`}>원단 MCQ (컬러당)</span>
+            <span className="text-[11px] font-bold text-slate-500" title={`자동: 한 컬러 완성 ${num(dyeMinKg)}kg(염색 최소 청구 — 원가 설정 ④)가 되는 YD → 100YD 단위 올림 · 최소 300YD (내수·수출 같은 값). 설계서 '단가' 탭 MCQ 칸에 넣으면 그 값`}>원단 MCQ (컬러당)</span>
             <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.mcqYd)} YD<QtySourceTag manual={snap.mcqManual} autoYd={snap.mcqAutoYd} /></span>
           </div>
           {br.mcq.map(b => (

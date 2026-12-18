@@ -2,14 +2,14 @@
 // 원단 목록 — 원단 MOQ · MCQ 표시 (PC 행 칸 · 모바일 카드 한 줄 공용, 2026-12-13)
 //  값은 원가 엔진(fabricRowModel.fabricLotQty) — 견적서·가견적서와 같음. 직접 넣은 값에는 '직접'
 //  [생지 러닝] 체크 (2026-12-13 7차): 켜면 MOQ 없음 · 견적서는 수량 상관없이 2,000YD 단가부터 (useFabric.handleToggleGreigeRunning
-//   — 확인 뒤 바로 저장). 체크하는 곳은 여기 한 곳 (원가 계산기 · 설계서 MOQ 칸에는 표시만)
+//   — 확인 뒤 바로 저장). 체크하는 곳은 여기 한 곳 (설계서 '단가' 탭 MOQ 칸에는 표시만)
 // ============================================================
 import React from 'react';
 import { num, todayLocalISO } from '../../utils/helpers';
 import { GREIGE_RUNNING_HELP } from '../../constants/quote';
 
 const ManualTag = ({ autoYd }) => (
-  <span className="text-[10px] font-bold text-indigo-600 ml-0.5" title={`원가 계산기 · 설계서에 직접 넣은 값 (자동 ${num(autoYd)} YD)`}>직접</span>
+  <span className="text-[10px] font-bold text-indigo-600 ml-0.5" title={`설계서 '단가' 탭에 직접 넣은 값 (자동 ${num(autoYd)} YD)`}>직접</span>
 );
 
 const valueText = (v) => (v > 0 ? num(v) : '—');
@@ -36,7 +36,7 @@ const GreigeRunningCheck = ({ on, log, onToggle, className = '' }) => (
 
 /** PC 표 칸 — 두 줄 (MOQ / MCQ) + [생지 러닝] 체크 */
 export const FabricLotQtyCell = ({ q, log, onToggleGreigeRunning }) => (
-  <div className="flex flex-col items-end gap-0.5 font-mono text-[12px] whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 원가 계산기 · 설계서에서 고침 (비우면 자동)">
+  <div className="flex flex-col items-end gap-0.5 font-mono text-[12px] whitespace-nowrap" title="원단 MOQ(원단 총수량) · MCQ(컬러당) — 이보다 적으면 견적서 서차지. 설계서 '단가' 탭에서 고침 (비우면 자동)">
     <div>
       <span className="font-sans text-[10px] font-bold text-slate-500 mr-1">MOQ</span>
       {q.greigeRunning

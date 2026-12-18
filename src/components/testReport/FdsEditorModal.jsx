@@ -161,7 +161,7 @@ export const FdsEditorModal = ({
           </section>
 
           <section className="bg-white border border-slate-200 rounded-xl p-3">
-            <h4 className="text-xs font-extrabold text-slate-700 mb-2">2. ORDER INFORMATION <span className="font-normal text-slate-500">— MOQ · MCQ 는 원가 계산기 · 설계서 값 (견적서와 같아요)</span></h4>
+            <h4 className="text-xs font-extrabold text-slate-700 mb-2">2. ORDER INFORMATION <span className="font-normal text-slate-500">— MOQ · MCQ 는 설계서 '단가' 탭 값 (견적서와 같아요)</span></h4>
             <div className="space-y-1.5">
               {FDS_ORDER_FIELDS.filter(f => !f.legacy || doc.order?.[f.key]).map(f => fieldRow('order', f))}
               {!st.leadTime && !doc.order?.leadTime && <p className="text-[10px] text-slate-500">LEAD TIME 기본 문구는 [⚙ FDS 설정]에서 한 번 적어 두면 새 FDS에 들어가요.</p>}
@@ -243,7 +243,7 @@ export const FdsEditorModal = ({
             </div>
             <p className="text-[10px] text-slate-500 mt-1">
               {(source?.care || []).length === 0
-                ? "아이템에 CARE가 없어요 — 설계서(설계서 없는 원단은 원가 계산기) 'TAG · 부가 정보'에서 CARE를 체크하면 여기 들어가요."
+                ? "아이템에 CARE가 없어요 — 설계서 '정보' 탭 'TAG · 부가 정보'에서 CARE를 체크하면 여기 들어가요."
                 : "아이템 CARE는 설계서 'TAG · 부가 정보'에서 고쳐요 (헹거 스티커 · SWATCH TAG도 같이 바뀌어요)."}
             </p>
             <label className="block text-[11px] font-bold text-slate-500 mt-2 mb-0.5">FDS에만 더 적는 줄 <span className="font-normal">(한 줄에 하나 — 예: DO NOT BLEACH · IRON ON LOW TEMPERATURE)</span></label>

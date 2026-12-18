@@ -914,7 +914,7 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     );
     // 서차지 원가를 못 만들었으면(원가 계산 실패) 넣지 않음 — 나중에 출력 전 확인에서야 막히지 않게 (2026-12-13 검토)
     if (!isSmallLotRow(built) || !built.smallCalc || !built.smallLot) {
-      showToast(`${fabric.article} — 원단 MOQ·MCQ 서차지를 계산하지 못했어요. 원가 계산기에서 원사·원가 칸을 확인해 주세요.`, 'error');
+      showToast(`${fabric.article} — 원단 MOQ·MCQ 서차지를 계산하지 못했어요. 원단 관리 ✎(설계서 '설계서' · '단가' 탭)에서 원사·원가 칸을 확인해 주세요.`, 'error');
       return false;
     }
     setQuoteInput(prev => {

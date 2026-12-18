@@ -19,6 +19,14 @@ export const finalSpecError = (ci, what = '아이템화 전에') => {
   return '';
 };
 
+/**
+ * 원단 관리 [+ 새 원단 ▾] '아이템으로 바로 등록'으로 연 새 설계서인지 (2026-12-18 — 원가 계산기를 설계서로 합침)
+ *  = 아직 저장 안 한 새 설계서 · 단계 '아이템화' · 원단 연결 없음 → 저장 = 설계서 저장 + 원단 등록 (useDesignSheet.saveSheetAndRegisterFabric)
+ *  설계서 창 [저장] · 닫을 때 '저장하고 나가기'가 같은 규칙 (원단 없는 아이템화 설계서가 남지 않게)
+ */
+export const isNewItemSheet = (sheet, editingSheetId) =>
+  !editingSheetId && sheet?.stage === 'articled' && !sheet?.linkedFabricId && sheet?.status !== 'dropped';
+
 /** 내폭 > 외폭인지 (둘 다 적혀 있을 때만 — 저장 중인 초안은 빈 칸 허용) */
 export const widthOrderError = (ci) => {
   const cut = Number(ci?.widthCut);

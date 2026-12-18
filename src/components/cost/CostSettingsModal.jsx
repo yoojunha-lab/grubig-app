@@ -359,7 +359,7 @@ export const CostSettingsModal = ({
           </div>
 
           {/* 9. 소량 견적 (MOQ·MCQ 서차지 — 2026-12-13) */}
-          <Section no={9} title="소량 견적 (MOQ·MCQ 서차지)" hint={`새 견적서(내수·수출)는 기본 단가(${num(SMALL_LOT_BASE_QTY)}YD 원가 — 원단 MOQ ~ 1,999YD)에 소량이면 서차지를 더해요. MOQ 서차지 = 총수량이 적어 YD당 더 드는 편직 정액·편직 LOSS·운임, MCQ 서차지 = 컬러당 수량이 적어 더 내는 염색 최소 청구(④). 원단 MOQ는 아래 MOQ 경계 중 편직 쪽 서차지가 올림 단위보다 작아지는 첫 경계(생지 로트), 원단 MCQ는 한 컬러 완성 kg가 ④ 염색 최소 청구 kg가 되는 YD(100YD 올림 · 최소 300YD)로 자동으로 정해져요 — 원가 계산기에서 원단마다 직접 넣을 수도 있어요. 경계는 서차지 구간이 시작하는 곳 (구간은 원단 MOQ·MCQ에서 끝나요). 서차지에도 원단 위험마진이 들어가고, 견적서에서 시험성적서를 단가에 포함하면(기본) MOQ 서차지에 ⑤ 이화학 차이도 들어가요.`}>
+          <Section no={9} title="소량 견적 (MOQ·MCQ 서차지)" hint={`새 견적서(내수·수출)는 기본 단가(${num(SMALL_LOT_BASE_QTY)}YD 원가 — 원단 MOQ ~ 1,999YD)에 소량이면 서차지를 더해요. MOQ 서차지 = 총수량이 적어 YD당 더 드는 편직 정액·편직 LOSS·운임, MCQ 서차지 = 컬러당 수량이 적어 더 내는 염색 최소 청구(④). 원단 MOQ는 아래 MOQ 경계 중 편직 쪽 서차지가 올림 단위보다 작아지는 첫 경계(생지 로트), 원단 MCQ는 한 컬러 완성 kg가 ④ 염색 최소 청구 kg가 되는 YD(100YD 올림 · 최소 300YD)로 자동으로 정해져요 — 설계서 '단가' 탭에서 원단마다 직접 넣을 수도 있어요. 경계는 서차지 구간이 시작하는 곳 (구간은 원단 MOQ·MCQ에서 끝나요). 서차지에도 원단 위험마진이 들어가고, 견적서에서 시험성적서를 단가에 포함하면(기본) MOQ 서차지에 ⑤ 이화학 차이도 들어가요.`}>
             <div className="grid sm:grid-cols-[120px_1fr] gap-x-3 gap-y-2.5 items-center">
               <div className="text-sm font-bold text-slate-600">MOQ 경계</div>
               <BreakListEditor values={local.smallLot.moqBreaks} unit="YD" suffix={` · ${num(SMALL_LOT_BASE_QTY)}YD는 기본 단가 (고정)`} onChange={v => setSmall('moqBreaks', v)} />

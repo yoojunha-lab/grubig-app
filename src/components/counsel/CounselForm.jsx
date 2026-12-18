@@ -205,7 +205,7 @@ export const CounselForm = ({
               {c.swatch.fabrics.length > 0 && <button type="button" onClick={() => clearAll('swatch')} className={`${subBtn} bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:bg-red-50`}>모두 빼기</button>}
               {onDownloadSwatchTags && (
                 <button type="button" onClick={downloadSwatchTags} disabled={swatchTagFabrics.length === 0 || tagBusy}
-                  title="스와치 발송 원단 SWATCH TAG를 엑셀 하나로 (원단 하나 = 시트 하나 · EZ-TEX TAG 양식) — TAG 정보는 원단 관리(설계서 · 원가 계산기)에서"
+                  title="스와치 발송 원단 SWATCH TAG를 엑셀 하나로 (원단 하나 = 시트 하나 · EZ-TEX TAG 양식) — TAG 정보는 원단 관리 → 설계서 '정보' 탭에서"
                   className={`${subBtn} bg-white text-teal-800 border-teal-300 hover:bg-teal-50`}><Tag className="w-3.5 h-3.5" /> TAG 뽑기{swatchTagFabrics.length > 0 ? ` (${swatchTagFabrics.length}장)` : ''}</button>
               )}
             </div>

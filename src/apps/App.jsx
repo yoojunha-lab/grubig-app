@@ -40,6 +40,7 @@ import { resolveCostSettings } from '../utils/costModel';
 import { getOpenWork, applyOrderField } from '../utils/orderModel';
 import { devChangePlan, liveSheetsOfDev, devItemLabel, devDocAfterItems } from '../utils/devFlowModel';
 import { resolveStickerOptions } from '../utils/hangerSticker';
+import { isNewItemSheet } from '../utils/sheetSpec';
 
 // 🧩 공통 / 레이아웃 UI 컴포넌트
 import { Toast } from '../components/common/Toast';
@@ -50,7 +51,7 @@ import { MasterDataModal } from '../components/common/MasterDataModal';
 import { CategoryModal } from '../components/common/CategoryModal';
 
 // 📄 도메인 뷰 (페이지) 컴포넌트
-import { FabricWorkspacePage } from '../pages/FabricWorkspacePage';
+import { FabricListPage } from '../pages/FabricListPage';
 import { YarnLibraryPage } from '../pages/YarnLibraryPage';
 import { QuotationWorkspacePage } from '../pages/QuotationWorkspacePage';
 import { PDFRenderer } from '../components/quote/PDFRenderer';
@@ -530,7 +531,6 @@ const App = () => {
 
   // ⚓️ 생산 오더(스케줄) 훅 — v8 엑셀형 현황표 (칸 단위 즉시 저장, 레거시 오더 자동 변환)
   //  설계서 훅보다 먼저: 설계서 EZ-TEX 등록·아이템화·Drop 이 생산 현황 샘플 오더를 같이 바꾸도록 (sampleOrderLink)
-  //  원단 훅보다도 먼저 (2026-12-03): 원단 관리에서 고쳐 설계서로 넘어가면 샘플 오더 article# · detail · 폭 · GSM 도 따라오게
   const {
     orders: productionOrders,
     drafts: productionDrafts,
@@ -539,13 +539,12 @@ const App = () => {
   } = useOrder(orders, saveDocToCloud, deleteDocFromCloud, showToast, user, productionStepDefs);
 
   // ⚓️ 커스텀 도메인 훅 사용
+  //  (원단 고치기는 설계서 창 하나 — 2026-12-18 원가 계산기 · 원단 → 설계서 역동기화 없앰. 설계서 저장이 원단 · 샘플 오더로 넘김)
   const {
-    fabricInput, setFabricInput, editingFabricId, expandedFabricId, setExpandedFabricId,
-    handleFabricChange, handleYarnSlotChange,
-    handleSaveFabric, handleEditFabric, handleDeleteFabric, resetFabricForm, handleToggleGreigeRunning, calculateCost, calculateCostAtQty
+    expandedFabricId, setExpandedFabricId,
+    handleDeleteFabric, handleToggleGreigeRunning, calculateCost, calculateCostAtQty
   } = useFabric(
-    yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user,
-    (sheet) => sheetOrderLink.syncFromSheet(sheet, { note: '원단 관리 수정 → 설계서 따라옴' })
+    yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user
   );
 
   const {
@@ -622,7 +621,7 @@ const App = () => {
     resetSheetForm, setStage, registerEztexOrderNo, syncEztexFromOrder,
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
-    loadSheetAsTemplate, applyDevDeadlineToSheet, startSheetFromFabric,
+    loadSheetAsTemplate, applyDevDeadlineToSheet, startSheetFromFabric, startItemSheet,
     saveSheetAndRegisterFabric, getBlankSheetInput,
     specReasonAsk, answerSpecReasons
   } = useDesignSheet(designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink, costSettings);
@@ -877,8 +876,9 @@ const App = () => {
   //  단계·연결·상태·이력은 누르는 즉시 저장되면서 열린 화면도 바뀌는 칸이라 비교에서 뺌
   const SHEET_INSTANT_SAVE_KEYS = ['stage', 'stageEnteredAt', 'samplingSub', 'samplingSubEnteredAt', 'devRequestId', 'devOrderNo', 'linkedFabricId', 'status', 'changeHistory', 'fieldMeta', 'createdBy'];
   const [sheetLeavePending, setSheetLeavePending] = useState(false);
+  //  원단 관리 ✎ · [설계서 만들기]로 원단 값을 채워 연 새 설계서(원단 연결됨)는 연 때 값이 기준 — 안 고치고 닫으면 묻지 않음 (2026-12-18)
   const sheetGuard = useUnsavedGuard(sheetInput, isDesignSheetModalOpen, {
-    initial: !editingSheetId && getBlankSheetInput ? getBlankSheetInput() : null,
+    initial: !editingSheetId && !sheetInput.linkedFabricId && getBlankSheetInput ? getBlankSheetInput() : null,
     ignoreKeys: SHEET_INSTANT_SAVE_KEYS,
   });
   const closeSheetEditor = () => { setSheetLeavePending(false); resetSheetForm(); setIsDesignSheetModalOpen(false); };
@@ -892,7 +892,10 @@ const App = () => {
   const saveSheetAndClose = async () => {
     setSheetLeavePending(false);
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
-    const savedId = await handleSaveSheet(user, onLink); // 설계서 화면의 저장 버튼과 같은 저장 (검증·변경 이력 포함)
+    // 설계서 화면의 저장 버튼과 같은 저장 (검증·변경 이력 포함) — '아이템으로 바로 등록' 새 설계서는 원단 등록까지 (utils/sheetSpec.isNewItemSheet)
+    const savedId = isNewItemSheet(sheetInput, editingSheetId)
+      ? await saveSheetAndRegisterFabric(user, onLink)
+      : await handleSaveSheet(user, onLink);
     if (savedId) setIsDesignSheetModalOpen(false);
   };
 
@@ -1461,8 +1464,6 @@ const App = () => {
   // [R1] 견적 판매가·표기(calcQuotePrice / formatQuotePrice 등)는 utils/quoteModel.js 에 있음.
   //   각 자식 컴포넌트(PDFRenderer/QuotationPage/QuoteHistoryPage)가 직접 import해서 사용
 
-  // 원가 계산기(편집 중인 원단) 원가 — 원단 입력이나 원가 기준이 바뀔 때만 다시 계산
-  const currentCalcFull = useMemo(() => calculateCost(fabricInput), [calculateCost, fabricInput]);
   const uniqueSuppliers = ['All', ...new Set(yarnLibrary.flatMap(y => (y.suppliers || []).map(s => String(s.name).toUpperCase())).filter(Boolean))];
   const dynamicCategories = [...new Set([...(categories || [])])].filter(Boolean);
 
@@ -1512,12 +1513,10 @@ const App = () => {
 
       <div className="flex-1 p-4 md:p-8 print:p-0 print:overflow-visible relative w-full overflow-x-hidden">
 
-        {/* TAB 1: CALCULATOR */}
-        {/* TAB: 원단 관리 (새 원단 등록 + 원단 리스트 병합 워크스페이스) */}
+        {/* TAB: 원단 관리 — 원단 + 설계서 보관함 합침 (2026-12-13), 고치기 · 새 원단은 늘 설계서 창 (2026-12-18 원가 계산기 없앰)
+            예전 'calculator' 탭 이름으로 와도 원단 관리 */}
         {(activeTab === 'calculator' || activeTab === 'list') && (
-          <FabricWorkspacePage
-            navGuardRef={navGuardRef}
-            // ── 리스트(FabricListPage)용 — 원단 + 설계서 보관함 합침 (2026-12-13): 찾기 · 거르기 · 정렬은 FabricListPage 안에서 ──
+          <FabricListPage
             fabrics={savedFabrics}
             viewMode={viewMode}
             fabricSearchTerm={fabricSearchTerm}
@@ -1527,10 +1526,8 @@ const App = () => {
             expandedFabricId={expandedFabricId}
             setExpandedFabricId={setExpandedFabricId}
             calculateCost={calculateCost}
-            handleEditFabric={handleEditFabric}
             handleDeleteFabric={handleDeleteFabric}
             handleToggleGreigeRunning={handleToggleGreigeRunning}
-            setActiveTab={setActiveTab}
             designSheets={designSheets}
             devRequests={devRequests}
             knitFactories={knitFactories}
@@ -1539,28 +1536,13 @@ const App = () => {
             setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
             resetSheetForm={resetSheetForm}
             startSheetFromFabric={startSheetFromFabric}
+            startItemSheet={startItemSheet}
             restoreFromDrop={restoreFromDrop}
             handleDeleteSheet={handleDeleteSheet}
-            // ── 등록/편집 폼(CalculatorPage)용 ──
-            editingFabricId={editingFabricId}
-            resetFabricForm={resetFabricForm}
-            fabricInput={fabricInput}
-            handleFabricChange={handleFabricChange}
-            currentCalcFull={currentCalcFull}
-            yarnSelectOptions={yarnSelectOptions}
-            handleYarnSlotChange={handleYarnSlotChange}
-            setFabricInput={setFabricInput}
-            handleSaveFabric={handleSaveFabric}
             exchangeRates={exchangeRates}
             yarnLibrary={yarnLibrary}
-            // ── 원가 설정 (편직 정액·LOSS·가공 유형 등) ──
             costSettings={costSettings}
             onOpenCostSettings={openCostSettings}
-            // ── TAG · 부가 정보 (원가 계산기 칸 · [EZ-TEX TAG 가져오기] — 2026-12-13) ──
-            tagOptions={hangerStickerOptions}
-            onOpenTagSettings={() => setTagSettingsOpen(true)}
-            onDownloadSwatch={downloadSwatchOne}
-            onDownloadHanger={tagHook.downloadHangerForItem}
             onOpenTagImport={() => setTagImportOpen(true)}
           />
         )}

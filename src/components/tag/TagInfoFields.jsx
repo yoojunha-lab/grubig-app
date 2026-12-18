@@ -5,9 +5,9 @@ import { normalizeQrInput, eztexQrNumber, orderCare, STICKER_TYPE_SUGGESTIONS, S
 import { readQrFromImage } from '../../utils/hangerStickerQr';
 
 // ============================================================
-// 'TAG · 부가 정보' 칸 — 설계서 · 원가 계산기(설계서 없이 등록한 원단) 공용 (대표님 요청 2026-12-13)
+// 'TAG · 부가 정보' 칸 — 설계서 '정보' 탭 (대표님 요청 2026-12-13 · 원가 계산기는 2026-12-18 설계서로 합침)
 //  · EZ-TEX '원단 정보 관리'의 TAG 정보(CONTENT · FABRICATION · REMARK) + 부가 정보(CATEGORY · WEIGHT 구분 · CARE · FUNCTION) + QR
-//  · 원단 하나에 한 값 — 설계서에서 고치면 저장할 때 원단에도, 원가 계산기에서 고치면 설계서에도 (원단 비고와 같은 방식)
+//  · 원단 하나에 한 값 — 설계서에서 고치면 저장할 때 원단에도 (원단 비고와 같은 방식)
 //  · 목록(CATEGORY · WEIGHT 구분 · CARE · FUNCTION)은 TAG 목록 설정 [⚙ 목록 고치기] (헹거 스티커 설정과 같은 목록)
 //  · QR: EZ-TEX QR 그림을 올리면(파일 · 끌어 놓기 · 붙여 넣기) 안의 주소를 읽음. 번호만 넣어도 주소로 (헹거 스티커와 같음)
 //  · [SWATCH TAG 엑셀] [헹거 스티커 엑셀] — 지금 화면 값으로 이 원단 하나

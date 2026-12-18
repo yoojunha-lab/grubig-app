@@ -62,7 +62,7 @@ export const MobileFabricCard = React.memo(({
         </div>
         <div className="flex flex-col items-end gap-2">
           <div className="flex gap-1.5">
-            <button onClick={(e) => { e.stopPropagation(); onEdit(row); }} title={sheet ? '고치기 — 설계서 창' : '고치기 — 원가 계산기'} className="p-1.5 text-blue-600 bg-blue-50 border border-blue-100 rounded-lg shadow-sm active:scale-95 transition-all"><Edit2 className="w-4 h-4" /></button>
+            <button onClick={(e) => { e.stopPropagation(); onEdit(row); }} title={sheet ? '고치기 — 설계서 창' : '고치기 — 이 원단 값으로 설계서 창'} className="p-1.5 text-blue-600 bg-blue-50 border border-blue-100 rounded-lg shadow-sm active:scale-95 transition-all"><Edit2 className="w-4 h-4" /></button>
             <button onClick={(e) => { e.stopPropagation(); handleDeleteFabric(f.id); }} className="p-1.5 text-red-600 bg-red-50 border border-red-100 rounded-lg shadow-sm active:scale-95 transition-all"><Trash2 className="w-4 h-4" /></button>
           </div>
           {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400 mr-2 mt-1" /> : <ChevronDown className="w-4 h-4 text-slate-400 mr-2 mt-1" />}

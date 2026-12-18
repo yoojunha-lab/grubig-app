@@ -6,7 +6,7 @@ import { compareArticle } from './helpers';
 // ============================================================
 // GRUBIG ERP - TAG · 부가 정보 (EZ-TEX '원단 정보 관리'의 TAG 정보 + 원단 부가 정보를 GRP로 — 대표님 요청 2026-12-13)
 //  · 아이템(원단)마다 하나: 원단 문서 tagInfo = 연결된 설계서 tagInfo (같은 값 — 저장할 때 서로 옮김, '원단 비고'와 같은 방식)
-//    고치는 곳: 설계서 'TAG · 부가 정보' 칸 · 원가 계산기(설계서 없이 등록한 원단) — 원단 관리에서 그 원단을 열면 나오는 창
+//    고치는 곳: 설계서 '정보' 탭 'TAG · 부가 정보' 칸 — 원단 관리 ✎ 로 여는 창 (2026-12-18 원가 계산기는 설계서로 합침)
 //  · TAG 정보 = CONTENT(혼용률) · FABRICATION · REMARK(한·영 설명)
 //    부가 정보 = CATEGORY · WEIGHT 구분 · CARE(EZ-TEX 'WASH') · FUNCTION — 목록은 TAG 목록 설정 (hangerSticker.resolveStickerOptions)
 //    WEIGHT 구분은 사람이 고름 (gsm으로 자동 아님 — 대표님 결정 2026-12-13)
