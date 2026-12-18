@@ -8,7 +8,8 @@
 //  화면 · 훅 공용 — 순수 함수 (node 로도 시험)
 // ============================================================
 
-import { sameHistoryValue } from './sheetHistory';
+import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange, inspectorHistoryText } from './sheetHistory';
+import { ITEM_LOT_KEYS, greigeRunningOf } from './costFields';
 
 const readPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 const str = (v) => String(v ?? '').trim();
@@ -190,3 +191,81 @@ export const fieldTimeline = (sheet, keys, { yarnName } = {}) => {
 export const SPEC_REASON_PRESETS = ['바이어 요청', '샘플 결과 반영', '편직처 사정', '염색소 사정', '원사 바꿈', '오타 고침'];
 /** 사유 확인 — 2글자 이상 (납기 연장 사유와 같은 규칙) */
 export const specReasonOk = (text) => str(text).length >= 2;
+
+// ------------------------------------------------------------
+// 스펙 칸 말고 그 밖의 칸 — 번호 · 납기 · 원가 · 원단 비고 · 예전 실측 (설계서 저장 변경 이력 ②)
+//  원가 칸은 칸마다가 아니라 한 줄 사유 (대표님 결정 2026-11-30 '원가 칸은 빼기') — 그 한 줄도 저장할 때 사유 창에서 받음
+//  (2026-12-18 대표님 '변경하고 나가면서 사유 쓰니까' — 예전엔 '단가' 탭 맨 아래 '원가 · 번호 칸 변경 사유' 칸 + 비었으면 확인 창)
+// ------------------------------------------------------------
+
+/** 사유 창의 원가 칸 한 줄 이름 (reasons 의 키) */
+export const COST_REASON_KEY = '__cost';
+
+/**
+ * 바뀐 그 밖의 칸 → { fields: { 칸: 옛 값 }, to: { 칸: 새 값 } }
+ *  before: 저장돼 있던 설계서 · after: 저장할 설계서
+ *  costSettings: 외관검사 검사소 이름 · linkedFabric: 연결된 원단 (MOQ · MCQ · 원단 비고 · 생지 러닝 칸이 없던 예전 설계서는 원단 값과 비교 — 헛 이력 방지)
+ *  원가 칸 중 새 원가 필드가 없던 예전 설계서는 기본값(A · 옛 편직료 · 일반)으로 계산돼 왔으므로 그 값과 비교
+ */
+export const otherFieldChanges = (before, after, { costSettings = null, linkedFabric = null } = {}) => {
+  const fields = {};
+  const to = {};
+  const put = (key, from, next) => { fields[key] = from; to[key] = next; };
+  // 번호 · 납기 (원단명은 스펙 칸)
+  ['eztexOrderNo', 'articleNo', 'deadline', 'devOrderNo'].forEach(key => {
+    const next = String(after?.[key] || '');
+    if (next !== String(before?.[key] || '')) put(key, before?.[key] || '', next);
+  });
+  // 편직 · 염가공 · 후가공 · 예전 실측 — 스펙 칸 · 조직도 피더 줄은 칸마다 사유라 뺌
+  ['knitting', 'dyeing', 'finishing', 'actualData'].forEach(section => {
+    Object.keys(after?.[section] || {}).forEach(field => {
+      if (field === 'feeders' || isReasonField(`${section}.${field}`)) return;
+      const next = String(after[section]?.[field] || '');
+      const prev = String(before?.[section]?.[field] || '');
+      if (next !== prev) put(`${section}.${field}`, prev, next);
+    });
+  });
+  // 원가 칸 (폭 · GSM · 생산 G/YD 는 스펙 칸) — 숫자 칸은 '58' 과 58, '' 와 0 을 같게. 글자 칸(난이도 · 가공 유형)은 그대로
+  const bc = before?.costInput || {};
+  const ac = after?.costInput || {};
+  ['knitGrade', 'knitKgRate', 'processType', 'dyeingFee', 'marginTier'].forEach(key => {
+    const prev = defaultedCostValue(bc, key);
+    const next = String(ac[key] ?? '');
+    if (!sameHistoryValue(String(prev ?? ''), next, { numeric: !TEXT_COST_KEYS.has(key) })) put(`costInput.${key}`, prev ?? '', next);
+  });
+  // 외관검사 검사소 — id 대신 검사소 이름 (원단 관리 동기화 이력과 같은 함수, 2026-12-09)
+  const prevInspector = inspectorHistoryText(costSettings, bc);
+  const nextInspector = inspectorHistoryText(costSettings, ac);
+  if (prevInspector !== nextInspector) put('costInput.visualInspector', prevInspector, nextInspector);
+  // 위험마진(%)
+  if (!sameHistoryValue(bc.riskMarginPct ?? '', ac.riskMarginPct ?? '', { numeric: true })) {
+    put('costInput.riskMarginPct', bc.riskMarginPct ?? '', String(ac.riskMarginPct ?? ''));
+  }
+  // 원단 MOQ · MCQ (2026-12-13 설계서에 칸)
+  ITEM_LOT_KEYS.forEach(key => {
+    const prev = bc[key] ?? linkedFabric?.[key] ?? '';
+    if (!sameHistoryValue(prev, ac[key] ?? '', { numeric: true })) put(`costInput.${key}`, String(prev), String(ac[key] ?? ''));
+  });
+  // 생지 러닝 (2026-12-18 설계서 '단가' 탭 체크) — '켬' · '끔'
+  const prevRunning = greigeRunningOf(bc, linkedFabric);
+  const nextRunning = greigeRunningOf(ac, linkedFabric);
+  if (prevRunning !== nextRunning) put('costInput.greigeRunning', prevRunning ? '켬' : '끔', nextRunning ? '켬' : '끔');
+  // 원단 비고
+  const prevRemarks = String(before?.fabricRemarks ?? linkedFabric?.remarks ?? '');
+  if (prevRemarks.trim() !== String(after?.fabricRemarks ?? '').trim()) put('fabricRemarks', prevRemarks, String(after?.fabricRemarks ?? ''));
+  // 원가 표 목록 칸 — 위험마진 · kg단가 구간 · 후가공 · 추가비용 (바뀌기 전 내용을 짧은 글자로)
+  Object.keys(COST_LIST_SUMMARIES).forEach(key => {
+    const c = costListChange(key, bc[key], ac[key]);
+    if (c) put(`costInput.${key}`, c.from, c.to);
+  });
+  return { fields, to };
+};
+
+/**
+ * 사유를 받을 원가 칸 — 원가 칸 중 적혀 있던 값이 바뀐 것만 [{ key, from, to }] (빈 칸에 처음 쓴 건 사유 없이 — 스펙 칸과 같은 규칙)
+ *  번호 칸(EZ-TEX · Article · 개발번호) · 납기는 등록 · 연장 같은 일의 순서라 묻지 않음 (원가 칸과 같이 바뀌면 같은 사유로 남음)
+ */
+export const costReasonChanges = ({ fields, to }) => Object.keys(fields)
+  .filter(key => key.startsWith('costInput.'))
+  .filter(key => { const s = str(fields[key]); return s !== '' && s !== '(없음)'; })
+  .map(key => ({ key, from: fields[key], to: to[key] }));

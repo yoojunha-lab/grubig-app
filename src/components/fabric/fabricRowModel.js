@@ -1,7 +1,7 @@
 // ============================================================
 // 원단 목록 — PC 행(DesktopFabricRow)·모바일 카드(MobileFabricCard) 공통 계산 (2026-10-06 모음)
 // ============================================================
-import { fabricYarnEntries } from '../../utils/helpers';
+import { fabricYarnEntries, todayLocalISO } from '../../utils/helpers';
 import { fabricFiberBlend } from '../../utils/fiberContent';
 
 /** 사용 원사 목록 (혼용률 있는 칸만) — [{ name, ratio }]. 라이브러리에 없으면 '미등록 원사' */
@@ -120,8 +120,8 @@ export const articledSheetsWithoutFabric = (designSheets, fabrics) => {
 /**
  * 원단 MOQ(총수량) · MCQ(컬러당) — 원가 엔진 값 그대로 (견적서·가견적서·원가 표와 같은 값, 내수·수출 같음 — 2026-12-13)
  *  c: calculateCost(원단) 결과. 원가 계산기 MOQ·MCQ 칸에 직접 넣은 값이면 manual (자동값은 autoYd)
- *  greigeRunning: 생지 러닝 아이템 (원단 관리 [생지 러닝] 체크 — MOQ 없음 · moqYd 0, 2026-12-13 7차)
- *   f(원단)를 주면 저장된 원단 값 그대로 — 체크칸이 원가 계산 결과와 상관없이 바꾼 값을 보이게 (2026-12-14 검토)
+ *  greigeRunning: 생지 러닝 아이템 (MOQ 없음 · moqYd 0, 2026-12-13 7차 — 켜고 끄는 곳은 2026-12-18부터 설계서 '단가' 탭)
+ *   f(원단)를 주면 저장된 원단 값 그대로
  */
 export const fabricLotQty = (c, f) => ({
   greigeRunning: f ? f.greigeRunning === true : c?.smallLot?.greigeRunning === true,
@@ -132,3 +132,15 @@ export const fabricLotQty = (c, f) => ({
   mcqAutoYd: Number(c?.mcq?.autoYd) || 0,
   mcqManual: Number(c?.mcq?.manualYd) > 0,
 });
+
+/**
+ * 생지 러닝 켜고 끈 기록 글자 — '켬 — 하유준 · 2026-12-13' (없으면 '')
+ *  log: 원단 greigeRunningLog { on, by, at } — 설계서 저장 때 바뀌면 남김 (2026-12-18 — 예전엔 원단 관리 체크)
+ *  원단 관리 MOQ 칸 · 설계서 '단가' 탭 [생지 러닝] 체크가 같이 씀
+ */
+export const greigeRunningLogText = (log) => {
+  if (!log?.at) return '';
+  const d = new Date(log.at);
+  const day = Number.isNaN(d.getTime()) ? String(log.at).slice(0, 10) : todayLocalISO(d);
+  return `${log.on ? '켬' : '끔'} — ${[log.by, day].filter(Boolean).join(' · ')}`;
+};

@@ -11,6 +11,8 @@ import { historyValueText } from '../../utils/sheetHistory';
 //  · 창은 body 에 띄움 (칸 밖으로 나가도 잘리지 않게) — 바깥을 누르거나 스크롤하면 닫힘
 //  items: utils/sheetFieldLog.fieldTimeline · pending: [{ key, from, to, first }] (저장 전 바뀐 값)
 //  keys: 이 칸의 값 이름들 (칸 하나에 값 둘이면 줄마다 이름을 붙여 보여 줌)
+//  hoverEmpty: 기록이 없는 빈 칸도 마우스를 올리면 흐린 🕘 (누르면 '아직 기록 없음') — 칸(부모)에 'group/spec' 이 있어야 함
+//   (대표님 요청 2026-12-18 '생지 폭 · 중량 · 롤 무게도 볼 수 있는 버튼' — 빈 칸이라 안 보였던 것. 늘 떠 있으면 지저분해서 마우스를 올릴 때만)
 // ============================================================
 
 const when = (iso) => {
@@ -29,7 +31,7 @@ const KIND_CHIP = {
   pending: { text: '저장 전', cls: 'bg-amber-50 text-amber-700 border-amber-300' },
 };
 
-export const FieldHistoryButton = ({ items = [], pending = [], keys = [], title = '', className = '' }) => {
+export const FieldHistoryButton = ({ items = [], pending = [], keys = [], title = '', className = '', hoverEmpty = false }) => {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const btnRef = useRef(null);
@@ -66,7 +68,8 @@ export const FieldHistoryButton = ({ items = [], pending = [], keys = [], title 
     };
   }, [open]);
 
-  if (!items.length && !pending.length) return null;
+  const empty = !items.length && !pending.length;
+  if (empty && !hoverEmpty) return null;
   const many = keys.length > 1;
   // 노란 버튼 = 저장할 때 사유를 물을 칸 (빈 칸에 처음 쓴 값만 있으면 초록 테두리)
   const hasPending = pending.some(p => !p.first);
@@ -77,8 +80,8 @@ export const FieldHistoryButton = ({ items = [], pending = [], keys = [], title 
   return (
     <>
       <button ref={btnRef} type="button" onClick={(e) => { e.stopPropagation(); setOpen(v => !v); }}
-        title={`${label} 이력 보기${changes ? ` — ${changes}번 바뀜` : ''}${hasPending ? ' · 저장 전 바뀐 값 있음 (저장할 때 사유)' : firstPending ? ' · 저장 전 처음 쓴 값' : ''}`}
-        className={`print:hidden w-4 h-4 rounded-full flex items-center justify-center border shadow-sm transition-colors ${hasPending
+        title={`${label} 이력 보기${empty ? ' — 아직 기록 없음' : ''}${changes ? ` — ${changes}번 바뀜` : ''}${hasPending ? ' · 저장 전 바뀐 값 있음 (저장할 때 사유)' : firstPending ? ' · 저장 전 처음 쓴 값' : ''}`}
+        className={`print:hidden w-4 h-4 rounded-full flex items-center justify-center border shadow-sm transition-[color,background-color,border-color,opacity] ${empty && !open ? 'opacity-0 group-hover/spec:opacity-100 focus:opacity-100' : ''} ${hasPending
           ? 'bg-amber-400 border-amber-500 text-white'
           : firstPending ? 'bg-white border-emerald-400 text-emerald-500 hover:bg-emerald-50'
             : changes ? 'bg-white border-blue-300 text-blue-500 hover:bg-blue-50' : 'bg-white border-slate-200 text-slate-300 hover:text-slate-500 hover:border-slate-300'} ${className}`}>
@@ -93,6 +96,7 @@ export const FieldHistoryButton = ({ items = [], pending = [], keys = [], title 
             <button type="button" onClick={() => setOpen(false)} className="p-0.5 text-slate-400 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
           </div>
           <ol className="px-3 py-2 space-y-2">
+            {empty && <li className="text-[11px] text-slate-500">아직 기록 없음 — 이 칸에 값을 써서 저장하면 누가 · 언제 썼는지 남아요</li>}
             {items.map((it, i) => <Row key={`h${i}`} it={it} many={many} />)}
             {pending.map((p, i) => <Row key={`p${i}`} it={{ ...p, kind: 'pending' }} many={many} />)}
           </ol>

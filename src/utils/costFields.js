@@ -55,10 +55,22 @@ export const pickItemCostFields = (src) => {
  *  원단마다 정하는 값이라 pickItemCostFields(다른 설계서 · 가설계서 불러오기에도 씀)에는 안 넣음 — 원단 ↔ 설계서 연결 때만 옮김
  */
 export const ITEM_LOT_KEYS = ['moqYd', 'mcqYd'];
-export const pickItemLotFields = (src) => Object.fromEntries(ITEM_LOT_KEYS.map(k => [k, src?.[k] ?? '']));
 
-/** 원단 ↔ 설계서 저장 동기화로 같이 옮기는 원가 모델 칸 (위 칸 + 위험마진 + 원단 MOQ · MCQ) */
-export const ITEM_COST_SYNC_KEYS = ['knitGrade', 'knitKgRate', 'knitKgRateTiers', 'processType', 'visualInspector', 'finishing', 'etcCosts', 'riskMarginPct', ...ITEM_LOT_KEYS];
+/**
+ * 생지 러닝 아이템 (원단 `greigeRunning` = 설계서 `costInput.greigeRunning`, 켬/끔)
+ *  켜고 끄는 곳은 설계서 '단가' 탭 한 곳 — 설계서 저장 때 원단으로 (2026-12-18, 예전엔 원단 관리 목록 체크로 원단에만 바로 저장)
+ *  설계서에 값이 없으면(그때 만든 설계서) 연결된 원단 값
+ */
+export const greigeRunningOf = (ci, fabric) => (ci?.greigeRunning == null ? fabric?.greigeRunning === true : ci.greigeRunning === true);
+
+/** 원단마다 정하는 값 (MOQ · MCQ · 생지 러닝) — 원단 ↔ 설계서 연결 · 원단 등록 · 다른 설계서 불러오기(지금 값 지킴)에 같이 옮김 */
+export const pickItemLotFields = (src) => ({
+  ...Object.fromEntries(ITEM_LOT_KEYS.map(k => [k, src?.[k] ?? ''])),
+  greigeRunning: src?.greigeRunning === true,
+});
+
+/** 원단 ↔ 설계서 저장 동기화로 같이 옮기는 원가 모델 칸 (위 칸 + 위험마진 + 원단 MOQ · MCQ + 생지 러닝) */
+export const ITEM_COST_SYNC_KEYS = ['knitGrade', 'knitKgRate', 'knitKgRateTiers', 'processType', 'visualInspector', 'finishing', 'etcCosts', 'riskMarginPct', ...ITEM_LOT_KEYS, 'greigeRunning'];
 /** 저장 동기화 — 고친 쪽(from) 값, 없으면 상대 쪽(fallback)에 있던 값 그대로 */
 export const syncItemCostFields = (from, fallback) =>
   Object.fromEntries(ITEM_COST_SYNC_KEYS.map(k => [k, from?.[k] ?? fallback?.[k]]));

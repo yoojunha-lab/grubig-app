@@ -652,7 +652,8 @@
 - **다른 곳이 기준인 칸은 잠금** — 칸을 누르면 기준 화면이 열리고, 잠금 표시 글자는 따로 쓰지 않음 (마우스를 올리면 설명. 예: 생산 현황 샘플 article# · detail → 설계서).
 - **긴 칸은 접어 둠** (2026-12-13 대표님 '긴 건 눌러야 보이게') — 머리는 `components/common/FoldHead` (▸ 접힘 · ▾ 펼침 · 접히면 요약 한 줄 · '눌러서 펼치기'),
   열고 닫은 건 `hooks/useFoldPref(localStorage 키, 처음 값)`로 이 컴퓨터에 기억 (키 `grubig.<화면>.<칸>.open`). **인쇄는 늘 펼친 내용** (내용은 `hidden print:block`, 머리는 `print:hidden`).
-  경고 · 결과처럼 꼭 봐야 하는 건 접는 칸 밖에 둠 (예: 원가 표 — ③ 구간별 산출 · 소량 견적 칸은 접힘, 원가 확인 경고 · ④ 납품 단위는 늘 보임).
+  경고 · 결과처럼 꼭 봐야 하는 건 접는 칸 밖에 둠 (예: 원가 표 — ③ 구간별 산출 · 소량 견적 칸은 접힘, 원가 확인 경고 · 맨 위 영업 기준원가 카드는 늘 보임).
+- **결과는 위, 바꾸는 칸은 왼쪽, 자동 계산은 오른쪽** (2026-12-18 설계서 '단가' 탭 — `CostBreakdownTable`): 맨 위 결과 카드(구간마다 큰 글자 한 값 + 작은 보조 값) / 가운데 왼쪽 입력 · 오른쪽 보기만 하는 계산(넓은 화면만 나란히 `lg:grid-cols-2`, 좁으면 위아래) / 아래 긴 표는 접힘.
 
 - **창 머리판** (2026-12-18 대표님 "ui ux 좀 예쁘게" — 설계서 창 · 가설계서 창): 흰 판 하나에 윗줄 = 아이콘 · 제목 · 지금 고치는 것(Article · 원단명) · 연결 칩 / 버튼,
   아랫줄(옅은 회색) = 탭 · 단계. PC는 스크롤해도 위에 붙어 있음(`md:sticky`), 휴대폰은 판이 높아 안 붙임. 알림(Drop · 잠금)은 판 아래.
@@ -660,6 +661,9 @@
   설계서 창 `HEAD_BTN` · 원단 관리 머리 줄이 같은 모양.
 - **칸 묶음 제목**: 왼쪽 색 막대(`w-1 h-4 rounded-full` — 정식 남색 · 가설계서 호박색) + 13px 한국어 제목 + 11px 회색 영어 (설계서 · 단가 탭 `SECTION_TITLE` · `SectionBar` · `SectionEn`).
 - 입력 서식 칸(설계서 표): 이름 칸 11px · `bg-slate-50`, 선은 `border-slate-200` 1px (예전 검정 굵은 선 · 종이 위 검정 띠 없앰 — 인쇄 양식은 따로 `DesignSheetPrintSheet`라 그대로).
+  **칸 배치 (2026-12-18 대표님 '칸 배정 · 가시성')**: 한 줄에 **'이름 | 값' 4쌍** (PC `grid-cols-8`) · 휴대폰은 2쌍 (`grid-cols-4`) — 칸 폭은 `.sheet-cell` + `--span`(PC) · `--span-sm`(휴대폰, 없으면 PC 값) (`index.css`, 설계서 `Th` · `Td` · `SpecCell`의 `span` · `sm`). 긴 값은 3칸(한 줄 반) · 7칸(한 줄 끝까지),
+  묶음 안 작은 머리 줄 `GroupRow`(`bg-slate-100/70` 11px 굵게 — 예: 규격 · 기계 · 조직 · 스판 · 생지 목표 · 염색 · 후가공), 남는 칸은 회색 안내 `NoteCell`. 넓은 표(원사 배합 · 조직도)는 따로 12칸.
+- **칸 이력 🕘** (설계서 스펙 칸 — `FieldHistoryButton`): 값 · 이력 있는 칸은 늘, **빈 칸은 마우스를 올리면 흐리게** (`hoverEmpty` + 칸 `group/spec`) — 누르면 '아직 기록 없음'. 칸 이력이 있는 칸은 모두 같은 규칙 (2026-12-18).
 - 목록 줄마다 같은 보조 버튼이 반복되면 PC는 그 줄에 마우스를 올릴 때만 보이게(`md:opacity-0 md:group-hover:opacity-100`), 휴대폰 카드는 늘 보임 (예: 원단 관리 '설계서 없음' 옆 [설계서 만들기]).
 - 표 안 값 글자색은 보통 글자색 — 색은 경고 · 주 값(영업 기준원가)에만 (예: 원단 관리 가공 '유형'은 주황 → 보통 글자색).
 
@@ -677,7 +681,7 @@
   예: 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (`docs/production-schedule-plan.md` '설계서 → 샘플 오더' 절).
 - 견적서 · 가설계서 가견적서는 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기 · 가설계서 판매가 칸 같이), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 가견적서 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
-  직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 원가 계산기(두 칸 + 설명) · 설계서 · 가설계서(`compact` 한 줄)가 같이 씀.
+  직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 설계서 · 가설계서 '단가' 탭 바꾸는 칸 아래 (원가 계산기는 2026-12-18 없앰 · `compact` 모양도 그때 하나로 합침). [생지 러닝 아이템] 체크도 여기 (설계서만).
 - 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` 한 곳 (원단 관리 목록 · 원단 없음 알림 · 원단 저장 · 삭제 · [설계서 만들기] · 설계서 '기존 원단에서 연결' — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 보되, 설계서가 다른 원단을 가리키면 원단 쪽 연결은 예전 것이라 안 씀 — 2026-12-13).
   원단 값 → 설계서 칸은 `costFields.sheetPatchFromFabric` 한 곳 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기]).
 - **TAG · 부가 정보는 원단 하나에 한 값** — 칸은 `components/tag/TagInfoFields` 하나(설계서 · 원가 계산기), 정리 · 비교는 `utils/tagInfo`, 헹거 스티커 값은 `hangerSticker.stickerTagOf` (2026-12-13).
@@ -686,7 +690,7 @@
 - **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).
   원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).
   값은 원가 엔진 `calc.tier1k`·`tier2k`·`tier3k`·`tier5k` (= 견적서 `calc.smallLot.tiers` 같은 값). 그보다 적은 수량은 서차지 (`surchargeModel`) — 2026-12-13 (`docs/costing-model.md` §5-E 6차)
-- **생지 러닝 아이템은 원단 관리 [생지 러닝] 체크 한 곳에서만 켜고 끔** (원가 계산기 · 설계서 MOQ 칸은 글자만). 단가 칸 합치기는 `quoteModel.itemTierCells` · 가격 구간은 `quotePriceTierKey` 한 곳 — 견적서 화면 · PDF가 같이 씀. 글자(내수 한글 · 수출 영문)는 `greigeRunningLabels` · 칩은 `QuoteParts.GreigeRunningBadge` (원단 관리 · 견적서 기준 견적 · 별도 견적 줄 · 소량 견적 창) — 2026-12-13 (`docs/costing-model.md` §5-E 7차). 숫자(2,000 · 1,000)와 마우스 설명은 `constants/quote`의 `GREIGE_RUNNING_START_QTY` · `GREIGE_RUNNING_TEST_SEPARATE_MAX` · `GREIGE_RUNNING_HELP` 한 곳 — 화면 글자에 '2,000'을 따로 적지 말 것 (2026-12-14)
+- **생지 러닝 아이템은 설계서 '단가' 탭 [생지 러닝 아이템] 체크 한 곳에서만 켜고 끔** (2026-12-18 — 설계서 저장 때 원단으로, `costFields.greigeRunningOf`. 원단 관리 목록은 칩 · MOQ '없음'만, 예전엔 목록 체크). 단가 칸 합치기는 `quoteModel.itemTierCells` · 가격 구간은 `quotePriceTierKey` 한 곳 — 견적서 화면 · PDF가 같이 씀. 글자(내수 한글 · 수출 영문)는 `greigeRunningLabels` · 칩은 `QuoteParts.GreigeRunningBadge` (원단 관리 · 견적서 기준 견적 · 별도 견적 줄 · 소량 견적 창) — 2026-12-13 (`docs/costing-model.md` §5-E 7차). 숫자(2,000 · 1,000)와 마우스 설명은 `constants/quote`의 `GREIGE_RUNNING_START_QTY` · `GREIGE_RUNNING_TEST_SEPARATE_MAX` · `GREIGE_RUNNING_HELP` 한 곳 — 화면 글자에 '2,000'을 따로 적지 말 것 (2026-12-14)
 - **성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄는 `components/testReport/useReportFdsActions` 한 곳** — 생산 ▾ 시험성적서 화면 · 설계서 '성적서 · FDS' 칸이 같이 씀 (2026-12-13). A4 종이 인쇄(body.printing-sheet)는 `hooks/useSheetPrint`.
   FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
 - **개발 의뢰 아이템(설계서) 목록은 `devFlowModel.liveSheetsOfDev` 한 곳** (만든 차례 · Drop 빼고 — 첫 아이템만 필요하면 `liveSheetOfDev`), 몇 번째는 `devItemNo`. 아이템이 바뀐 뒤 의뢰 상태(아이템화 완료 · 다시 개발 확정 · 가리키는 설계서)는 **`devDocAfterItems` 한 곳** (설계서 훅 `syncDevWithItems`) — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결이 같이 씀. 칩 · 버튼은 `DevRowParts.ItemChip` · `AddItemButton` (2026-12-18). 확인 창에 "의뢰는 '아이템화 완료'로 닫혀요"를 붙일지는 `devClosesWith`, 아이템 목록 글자는 `devItemListText`, '의뢰 전체'로 같이 Drop된 설계서는 `droppedSheetsOfDev` (복원은 어느 화면에서든 같이 — `restoreFromDrop`).

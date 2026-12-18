@@ -29,7 +29,6 @@ export const DesktopFabricRow = React.memo(({
   onEdit,
   onOpenSheet,
   onMakeSheet,
-  onToggleGreigeRunning,   // [생지 러닝] 체크 (f, on) — useFabric.handleToggleGreigeRunning (최신 원단으로 저장)
   handleDeleteFabric,
   calculateCost,
   yarnLibrary,
@@ -144,7 +143,7 @@ export const DesktopFabricRow = React.memo(({
 
         {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준, 원가 엔진 값) */}
         <td className="p-2 border-r border-slate-50 text-right align-middle">
-          <FabricLotQtyCell q={fabricLotQty(c, f)} log={f.greigeRunningLog} onToggleGreigeRunning={onToggleGreigeRunning ? (on) => onToggleGreigeRunning(f, on) : null} />
+          <FabricLotQtyCell q={fabricLotQty(c, f)} log={f.greigeRunningLog} />
         </td>
 
         {/* 영업 기준원가 — 견적서 단가 구간과 같은 4칸 (기본 단가 = 1,000YD 원가 · 2,000 · 3,000 · 5,000YD — 2026-12-13) */}

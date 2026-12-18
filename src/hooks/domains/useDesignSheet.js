@@ -1,12 +1,10 @@
 import { useRef, useState } from 'react';
 import { DESIGN_STAGES, DEV_DROP_REASONS } from '../../constants/common';
-import { makeInitialCostFields, pickItemCostFields, syncItemCostFields, pickItemLotFields, sheetPatchFromFabric, ITEM_LOT_KEYS } from '../../utils/costFields';
+import { makeInitialCostFields, pickItemCostFields, syncItemCostFields, pickItemLotFields, sheetPatchFromFabric, ITEM_LOT_KEYS, greigeRunningOf } from '../../utils/costFields';
 import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
-import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange, inspectorHistoryText } from '../../utils/sheetHistory';
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
-import { specFieldChanges, isReasonField } from '../../utils/sheetFieldLog';
-import { fieldLabel } from '../../components/design-sheet/constants';
+import { specFieldChanges, otherFieldChanges, costReasonChanges, COST_REASON_KEY } from '../../utils/sheetFieldLog';
 import { findLinkedSheet, fabricCreatedAt } from '../../components/fabric/fabricRowModel';
 import { devDocAfterItems, liveSheetsOfDev, devItemsProgressText, devItemNo, devItemLabel, devItemListText, devClosesWith, byItemOrder, sheetMadeAt, droppedSheetsOfDev, devWithoutDrop, devUnpointDoc } from '../../utils/devFlowModel';
 import { cleanTagInfo, isTagInfoEmpty } from '../../utils/tagInfo';
@@ -81,17 +79,18 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
   // 저장할 때 '바꾼 칸 사유' 창 (대표님 요청 2026-11-30 — 저장돼 있던 스펙 칸을 바꾸면 칸마다 사유를 받아야 저장)
   //  handleSaveSheet 가 창을 띄우고 답을 기다림 (App 이 SpecReasonDialog 로 그림)
-  //  specReasonAsk: { changes: [{ key, from, to }], firsts: [{ key, to }], drafts: { 칸: 사유 } } | null
+  //  specReasonAsk: { changes: [{ key, from, to }], firsts: [{ key, to }], cost: [{ key, from, to }], drafts: { 칸: 사유 } } | null
+  //   cost: 바뀐 원가 칸 — 창에 '원가 칸' 한 줄 (사유 키 sheetFieldLog.COST_REASON_KEY, 2026-12-18 — 예전엔 '단가' 탭 맨 아래 사유 칸)
   const [specReasonAsk, setSpecReasonAsk] = useState(null);
   const reasonResolveRef = useRef(null);
   //  적다가 [취소]한 사유 — 다시 저장할 때 그대로 채워 둠 (설계서가 바뀌면 버림, 저장되면 지움)
   const reasonDraftRef = useRef({ sheetId: null, reasons: {} });
-  const askSpecReasons = (sheetId, changes, firsts) => new Promise(resolve => {
+  const askSpecReasons = (sheetId, changes, firsts, cost = []) => new Promise(resolve => {
     // 앞서 띄운 창이 답 없이 남아 있으면 그 저장은 취소로 끝냄 (저장 두 번 누름 — 예전 창을 기다리다 저장이 영영 막히지 않게)
     if (reasonResolveRef.current) reasonResolveRef.current(null);
     reasonResolveRef.current = resolve;
     const drafts = reasonDraftRef.current.sheetId === sheetId ? reasonDraftRef.current.reasons : {};
-    setSpecReasonAsk({ id: Date.now(), changes, firsts, drafts });
+    setSpecReasonAsk({ id: Date.now(), changes, firsts, cost, drafts });
   });
   // 창의 답 — reasons: { 칸: 사유 } (저장) | null (취소). typed: 창에 적혀 있던 사유 (취소해도 남겨 둠)
   const answerSpecReasons = (reasons, typed) => {
@@ -111,7 +110,6 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     orderNumbers: [],
     stage: 'draft',
     changeHistory: [],       // 변경 이력 [{date, fields:{필드: 이전값}, to:{필드: 새 값}, by, reason, reasons:{스펙 칸: 사유}}]
-    changeReason: '',        // 원가·번호 칸 변경 사유 (저장 시 이력에 기록 후 제거) — 스펙 칸 사유는 저장할 때 칸마다 (2026-11-30)
     //  담당자 확인칸(fieldConfirm · fieldConfirmValue · fieldMeta)은 2026-11-30 없앰 — 예전 설계서에 남은 값은 안 씀
     //  fieldFirst: 새 설계서를 처음 저장할 때 쓴 칸 { 칸: { at, by, value } } (칸 이력 '처음 씀') — 저장할 때 만듦
     status: 'active',        // active | dropped
@@ -809,9 +807,15 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const editorName = editorNameOf(user);
     const specChanges = (!isNew && existing) ? specFieldChanges(existing, finalInput, { yarnName: yarnNameOfId }) : [];
     const reasonChanges = specChanges.filter(c => !c.first);
+    //  그 밖의 칸 (번호 · 납기 · 원가 · 원단 비고) — 원가 칸은 같은 창에서 한 줄 사유 (2026-12-18 — 예전엔 '단가' 탭 맨 아래 사유 칸 + 비었으면 확인 창)
+    const existingFabric = (!isNew && existing?.linkedFabricId) ? (savedFabrics || []).find(f => String(f.id) === String(existing.linkedFabricId)) : null;
+    const otherChanges = (!isNew && existing)
+      ? otherFieldChanges(existing, finalInput, { costSettings, linkedFabric: existingFabric })
+      : { fields: {}, to: {} };
+    const costChanges = costReasonChanges(otherChanges);
     let specReasons = {};
-    if (reasonChanges.length) {
-      const answer = await askSpecReasons(editingSheetId, reasonChanges, specChanges.filter(c => c.first));
+    if (reasonChanges.length || costChanges.length) {
+      const answer = await askSpecReasons(editingSheetId, reasonChanges, specChanges.filter(c => c.first), costChanges);
       if (!answer) return null;
       specReasons = answer; // (적은 사유는 answerSpecReasons 가 저장될 때까지 남겨 둠 — 아래 확인에서 멈춰도 다시 채움)
     }
@@ -861,7 +865,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
     // === 변경 이력 감지 (수정 모드에서만) ===
     //  ① 스펙 칸 (원단명 · 폭 · GSM · 원사 · 편직 · 조직도 · 염가공 · 후가공) — 위 specChanges, 칸마다 사유 (reasons)
-    //  ② 그 밖의 칸 (번호 · 납기 · 원가 · 예전 실측) — 아래 '원가 · 번호 칸 변경 사유' 한 줄 (reason)
+    //  ② 그 밖의 칸 (번호 · 납기 · 원가 · 원단 비고 · 예전 실측) — 위 otherChanges (utils/sheetFieldLog.otherFieldChanges)
+    //     원가 칸 사유는 저장할 때 사유 창의 '원가 칸' 한 줄 → reason (2026-12-18 — 예전엔 '단가' 탭 맨 아래 사유 칸)
     if (!isNew && existing) {
       // ① 스펙 칸 — 처음 쓴 칸은 사유 없이 (칸 이력 '처음 씀')
       const specFields = {};
@@ -872,102 +877,15 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         specTo[c.key] = c.to;
         if (!c.first) reasons[c.key] = String(specReasons[c.key] || '').trim();
       });
-      // ② 그 밖의 칸
-      const changedFields = {};
-      // 바뀐 뒤 값도 같이 남김 (개발 고도화 3단계 2026-11-24 — 예전엔 '옛 값 ▶ 변경됨'만 보였음)
-      const changedTo = {};
-      // 최상위 필드 비교 (원단명은 ① 스펙 칸)
-      ['eztexOrderNo', 'articleNo', 'deadline', 'devOrderNo'].forEach(key => {
-        const newVal = String(finalInput[key] || '');
-        const oldVal = String(existing[key] || '');
-        if (newVal !== oldVal) {
-          changedFields[key] = existing[key] || '';
-          changedTo[key] = newVal;
-        }
-      });
-      // 중첩 섹션 비교 (knitting, dyeing, finishing, actualData) — 스펙 칸은 ①에서, 조직도 피더 줄도 ①에서 칸마다
-      ['knitting', 'dyeing', 'finishing', 'actualData'].forEach(section => {
-        Object.keys(finalInput[section] || {}).forEach(field => {
-          if (field === 'feeders') return;
-          if (isReasonField(`${section}.${field}`)) return;
-          const newVal = String(finalInput[section]?.[field] || '');
-          const oldVal = String(existing[section]?.[field] || '');
-          if (newVal !== oldVal) {
-            changedFields[`${section}.${field}`] = oldVal;
-            changedTo[`${section}.${field}`] = newVal;
-          }
-        });
-      });
-      // costInput 주요 필드 비교 (폭 · GSM · 생산 G/YD 는 ① 스펙 칸)
-      //  [원가 개편] 새 원가 필드가 없던 기존 설계서는 기본값(A · 옛 편직료 · 일반)으로 계산돼 왔으므로
-      //  그 값과 비교 → 원가를 안 건드리고 저장해도 헛 변경 이력이 남지 않음
-      const prevCostValue = (key) => defaultedCostValue(existing.costInput, key);
-      ['knitGrade', 'knitKgRate', 'processType', 'dyeingFee', 'marginTier'].forEach(key => {
-        const newVal = String(finalInput.costInput?.[key] ?? '');
-        const oldVal = String(prevCostValue(key) ?? '');
-        //  숫자 칸은 '58' 과 58, '' 와 0 을 같게 (리팩토링 2026-11-24 — 헛 이력 방지). 글자 칸(난이도 · 가공 유형)은 그대로 비교
-        const numeric = !TEXT_COST_KEYS.has(key);
-        if (!sameHistoryValue(oldVal, newVal, { numeric })) {
-          changedFields[`costInput.${key}`] = prevCostValue(key) ?? '';
-          changedTo[`costInput.${key}`] = newVal;
-        }
-      });
-      // 외관검사 검사소 — id 대신 검사소 이름으로 비교 · 기록 (원단 관리 동기화 이력과 같은 함수 — utils/sheetHistory, 2026-12-09)
-      const prevInspector = inspectorHistoryText(costSettings, existing.costInput);
-      const nextInspector = inspectorHistoryText(costSettings, finalInput.costInput);
-      if (prevInspector !== nextInspector) {
-        changedFields['costInput.visualInspector'] = prevInspector;
-        changedTo['costInput.visualInspector'] = nextInspector;
-      }
-      // 원가 표의 나머지 항목 — 위험마진(%)·kg단가 구간·후가공·추가비용 (예전엔 바꿔도 이력에 안 남았음)
-      //  목록은 내용을 통째로 비교하고(줄 id 제외), 이력에는 바뀌기 전 내용을 짧은 글자로
-      const prevRisk = existing.costInput?.riskMarginPct ?? '';
-      if (!sameHistoryValue(prevRisk, finalInput.costInput?.riskMarginPct ?? '', { numeric: true })) {
-        changedFields['costInput.riskMarginPct'] = prevRisk;
-        changedTo['costInput.riskMarginPct'] = String(finalInput.costInput?.riskMarginPct ?? '');
-      }
-      // 원단 MOQ · MCQ · 원단 비고 (2026-12-13 설계서에 칸 — 칸이 없던 예전 설계서는 연결된 원단 값과 비교해 헛 이력을 안 남김)
-      {
-        const lf = existing.linkedFabricId ? (savedFabrics || []).find(f => String(f.id) === String(existing.linkedFabricId)) : null;
-        ITEM_LOT_KEYS.forEach(key => {
-          const prev = existing.costInput?.[key] ?? lf?.[key] ?? '';
-          if (!sameHistoryValue(prev, finalInput.costInput?.[key] ?? '', { numeric: true })) {
-            changedFields[`costInput.${key}`] = String(prev);
-            changedTo[`costInput.${key}`] = String(finalInput.costInput?.[key] ?? '');
-          }
-        });
-        const prevRemarks = String(existing.fabricRemarks ?? lf?.remarks ?? '');
-        if (prevRemarks.trim() !== String(finalInput.fabricRemarks ?? '').trim()) {
-          changedFields.fabricRemarks = prevRemarks;
-          changedTo.fabricRemarks = String(finalInput.fabricRemarks ?? '');
-        }
-      }
-      //  (요약 글자 · 비교는 원단 관리 동기화 이력과 같은 함수 — utils/sheetHistory, 리팩토링 2026-11-24)
-      Object.keys(COST_LIST_SUMMARIES).forEach(key => {
-        const c = costListChange(key, existing.costInput?.[key], finalInput.costInput?.[key]);
-        if (c) {
-          changedFields[`costInput.${key}`] = c.from;
-          changedTo[`costInput.${key}`] = c.to;
-        }
-      });
-      // (원사 · 비율 · 조직도 피더 줄은 2026-11-30부터 ① 스펙 칸 — 칸마다 사유. 예전 이력의 'knitting.feeders' 요약 줄은 그대로 보임)
-      // 원가 칸이 바뀌었는데 아래 사유 칸이 비었으면 한 번 물음 (예전엔 아무것도 안 바꿔도 물었음)
-      //  번호 칸(EZ-TEX · Article · 개발번호) · 납기는 등록 · 연장 같은 일의 순서라 묻지 않음 (적었으면 같이 남음)
-      const costKeys = Object.keys(changedFields).filter(k => k.startsWith('costInput.'));
-      if (costKeys.length > 0 && !String(finalInput.changeReason || '').trim()) {
-        if (!window.confirm(`원가 칸이 바뀌었어요 (${costKeys.map(fieldLabel).join(', ')}).\n'단가' 탭 맨 아래 '원가 · 번호 칸 변경 사유'가 비어 있어요.\n\n사유 없이 저장할까요?`)) {
-          return null;
-        }
-      }
       // 변경사항이 있으면 이력에 추가 (누가 · 바뀐 뒤 값도 — 2026-11-24 / 스펙 칸 사유 reasons — 2026-11-30)
       //  reasons 가 있는 이력 = 새 이력 (칸 이력은 칸마다 reasons[칸], reason 은 원가 · 번호 칸 것)
-      if (specChanges.length > 0 || Object.keys(changedFields).length > 0) {
+      if (specChanges.length > 0 || Object.keys(otherChanges.fields).length > 0) {
         const historyEntry = {
           date: now,
-          fields: { ...specFields, ...changedFields },
-          to: { ...specTo, ...changedTo },
+          fields: { ...specFields, ...otherChanges.fields },
+          to: { ...specTo, ...otherChanges.to },
           by: editorName,
-          reason: String(finalInput.changeReason || '').trim(),
+          reason: String(specReasons[COST_REASON_KEY] || '').trim(),
           reasons,
         };
         itemToSave.changeHistory = [
@@ -976,7 +894,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         ];
       }
     }
-    // changeReason은 임시 필드이므로 Firebase에 저장하지 않음
+    // changeReason: 예전 '원가 · 번호 칸 변경 사유' 칸 값 (2026-12-18 없앰) — 예전 폼에 남아 있어도 저장하지 않음
     delete itemToSave.changeReason;
 
     const saved = await saveDocToCloud('designSheets', itemToSave);
@@ -1012,6 +930,11 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           // [원가 개편] 편직 난이도·kg단가·구간 단가·가공 유형·외관검사 검사소·후가공·추가비용·위험마진 (원단은 맨 위 칸에 보관)
           //  (원단 → 설계서 동기화와 같은 칸 목록 — utils/costFields.ITEM_COST_SYNC_KEYS)
           ...syncItemCostFields(ci, linkedFabric),
+          // 생지 러닝 — 설계서 '단가' 탭 체크 (2026-12-18). 바뀌었으면 누가 · 언제 (원단 관리 MOQ '없음'에 마우스를 올리면 보임)
+          greigeRunning: greigeRunningOf(ci, linkedFabric),
+          ...(greigeRunningOf(ci, linkedFabric) !== (linkedFabric.greigeRunning === true)
+            ? { greigeRunningLog: { on: greigeRunningOf(ci, linkedFabric), by: editorName, at: now } }
+            : {}),
           // 원단 비고 — 설계서 '원단 비고' 칸 (원단 관리 목록 · 원가 계산기 '원단 비고'와 같은 값 — 2026-12-13)
           remarks: itemToSave.fabricRemarks ?? linkedFabric.remarks ?? '',
           // TAG · 부가 정보 — 설계서 칸 값 그대로 원단에 (원단 비고와 같은 방식 — 2026-12-13)
@@ -1072,7 +995,12 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       ...(sheet.fabricRemarks == null ? { fabricRemarks: String(fab.remarks || '') } : {}),
       // TAG · 부가 정보도 — 설계서에 아직 없으면 원단 값 (EZ-TEX TAG 가져오기 · 원가 계산기에서 넣은 값 — 2026-12-13)
       ...(sheet.tagInfo == null && fab.tagInfo ? { tagInfo: fab.tagInfo } : {}),
-      costInput: { ...spec.costInput, ...Object.fromEntries(ITEM_LOT_KEYS.filter(k => sheet.costInput?.[k] == null).map(k => [k, fab[k] ?? ''])) },
+      costInput: {
+        ...spec.costInput,
+        ...Object.fromEntries(ITEM_LOT_KEYS.filter(k => sheet.costInput?.[k] == null).map(k => [k, fab[k] ?? ''])),
+        // 생지 러닝 — 원단 관리 목록 체크로 켜던 때(~2026-12-18) 설계서에는 칸이 없었음 → 원단 값 (지금은 설계서 '단가' 탭에서)
+        ...(sheet.costInput?.greigeRunning == null ? { greigeRunning: fab.greigeRunning === true } : {}),
+      },
     } : {};
     setSheetInput({
       ...initial,
@@ -1157,7 +1085,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
         ...prev,
         fabricName: (!prevName || nameFromPrevLoad) ? String(source.fabricName || '') : prev.fabricName,
         ...spec,
-        // 원단 MOQ · MCQ 직접 값은 원단마다 정하는 값이라 불러오지 않음 — 이 설계서 칸 그대로 (2026-12-13)
+        // 원단 MOQ · MCQ 직접 값 · 생지 러닝은 원단마다 정하는 값이라 불러오지 않음 — 이 설계서 칸 그대로 (2026-12-13 · 12-18)
         costInput: { ...spec.costInput, ...pickItemLotFields(prev.costInput) },
         knitting: {
           ...spec.knitting,
@@ -1239,7 +1167,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
   // --- Cost 연동 ---
   // 설계서의 costInput + yarns 데이터를 기존 calculateCost에 전달
-  //  생지 러닝 아이템은 원단에만 있는 값 (원단 관리 [생지 러닝] 체크) — 연결된 원단 값을 같이 넘김 (설계서 MOQ 칸 · 원가 표 'MOQ 없음', 2026-12-13 7차)
+  //  생지 러닝 아이템 — 설계서 '단가' 탭 [생지 러닝] 체크 값 (칸이 없던 예전 설계서는 연결된 원단 값 — costFields.greigeRunningOf, 2026-12-18)
+  //   (설계서 MOQ 칸 'MOQ 없음' · 원가 표 소량 견적 칸이 바로 바뀜. 원단 · 견적서는 설계서 저장 뒤)
   const getDesignCost = (sheet) => {
     if (!sheet || !calculateCost) return null;
     const linked = (savedFabrics || []).find(f => (sheet.linkedFabricId && String(f.id) === String(sheet.linkedFabricId))
@@ -1247,7 +1176,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const fabricData = {
       ...(sheet.costInput || {}),
       yarns: sheet.yarns || [],
-      ...(linked?.greigeRunning === true ? { greigeRunning: true } : {}),
+      greigeRunning: greigeRunningOf(sheet.costInput, linked),
     };
     return calculateCost(fabricData);
   };
@@ -1366,7 +1295,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       // [원가 개편] 원가 모델 칸 (없으면 A · 옛 편직료 · 일반 · 기본 검사소) + 위험마진 보존
       //  (원단 수정 열기 · 설계서에 원단 불러오기와 같은 함수 — utils/costFields)
       ...pickItemCostFields(ci),
-      ...pickItemLotFields(ci),   // 원단 MOQ · MCQ 직접 값 (설계서 칸 — 2026-12-13)
+      ...pickItemLotFields(ci),   // 원단 MOQ · MCQ 직접 값 (설계서 칸 — 2026-12-13) · 생지 러닝 (설계서 '단가' 탭 — 2026-12-18)
+      ...(ci.greigeRunning === true ? { greigeRunningLog: { on: true, by: '설계서 아이템화', at: new Date().toISOString() } } : {}),
       riskMarginPct: Number(ci.riskMarginPct || 0),
       yarns: normalizeYarnSlots(sheet.yarns),
       // 어느 개발 건에서 왔는지 — 개발번호 · 바이어 (2026-11-24 — 예전엔 개발번호만 메모에)

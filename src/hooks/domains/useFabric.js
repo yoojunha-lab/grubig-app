@@ -1,12 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { editorNameOf } from '../../utils/helpers';
 import { calculateCostTiers, computeCostAtQty } from '../../utils/costModel';
 import { findLinkedSheet } from '../../components/fabric/fabricRowModel';
-import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 
 // GRUBIG ERP - 원단(Fabric) 도메인 로직 및 비용 계산 훅
 //  원단 고치기 · 새 원단은 설계서 창 하나 (2026-12-18 원가 계산기 폼 · 원단 → 설계서 역동기화 없앰 — 설계서 저장이 원단으로 넘김)
-//  여기엔 원단 삭제 · [생지 러닝] 체크 · 원가 계산 · 목록 펼침만
+//  여기엔 원단 삭제 · 원가 계산 · 목록 펼침만 ([생지 러닝] 체크도 2026-12-18 설계서 '단가' 탭으로)
 
 // 원가 엔진에 넘기는 값 (원사 라이브러리 · 환율 · 원가 설정)
 //  환율: 평소엔 화면 위 공통 환율 두 칸 { domestic, export } → 내수 원가는 내수 환율, 수출 원가는 수출 환율
@@ -22,7 +20,7 @@ const makeCostCtx = (yarnLibrary, exchangeRates, costSettings, overrideExchangeR
 
 // costSettings: 원가 설정 (resolveCostSettings 결과 — 편직 정액·LOSS 구간·가공 유형·이화학·운임·외관검사)
 // exchangeRates: 화면 위 공통 환율 두 칸 { domestic: 내수 환율, export: 수출 환율 } (App에서 같은 값이면 같은 객체)
-export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes = [], costSettings = null, user = null) => {
+export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes = [], costSettings = null) => {
   const [expandedFabricId, setExpandedFabricId] = useState(null);
   // 삭제 확인·연결 정리에 쓰는 최신 목록 — 원단 행(memo)은 견적 목록이 바뀌어도 다시 그려지지 않아 옛 함수가 불릴 수 있음
   //  → 누른 순간의 최신 목록으로 판단 (옛 설계서 내용으로 덮어쓰는 일 방지). 그리기가 끝난 뒤 갱신
@@ -73,32 +71,8 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
     showToast("삭제되었습니다.", "success");
   };
 
-  // 생지 러닝 아이템 켜고 끄기 — 원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크 (대표님 결정 2026-12-13 7차, docs/costing-model.md §5-E)
-  //  켜면 견적서: MOQ 없음 · 수량 상관없이 2,000YD 단가부터 · 컬러당 MCQ보다 적을 때만 MCQ 서차지 · 1,000YD 이하 시험성적서 별도
-  //  누르면 확인 뒤 바로 저장 (원단에만 — 설계서를 저장해도 원단의 이 값은 그대로 남음). 누가 · 언제 바꿨는지 greigeRunningLog
-  //  누른 순간의 최신 원단으로 (목록 줄은 memo라 옛 값이 올 수 있음 — latestRef)
-  const handleToggleGreigeRunning = async (fabric, on) => {
-    const cur = (latestRef.current.savedFabrics || []).find(f => String(f.id) === String(fabric?.id)) || fabric;
-    if (!cur?.id) return false;
-    const name = cur.article || '이 원단';
-    // 이미 그 값이면 저장 안 함 (다른 창에서 먼저 바꾼 뒤 옛 줄을 누른 경우 — 기록만 새로 쌓이지 않게)
-    if ((cur.greigeRunning === true) === (on === true)) return true;
-    const startQty = GREIGE_RUNNING_START_QTY.toLocaleString('en-US');
-    const msg = on
-      ? `${name}을(를) 생지 러닝 아이템으로 바꿀까요?\n\n· 견적서: MOQ 없음 · 수량 상관없이 ${startQty}YD 단가부터 (컬러당 MCQ보다 적을 때만 MCQ 서차지)\n· 시험성적서를 단가에 넣는 견적이면 '${GREIGE_RUNNING_TEST_SEPARATE_MAX.toLocaleString('en-US')}YD 이하 오더는 시험성적서 비용 별도' 한 줄\n· 이미 만든 견적은 [현재 원가로 다시 계산]을 눌러야 바뀌어요`
-      : `${name}의 생지 러닝을 풀까요?\n\n· 견적서에 원단 MOQ와 MOQ 서차지가 다시 붙어요\n· 이미 만든 견적은 [현재 원가로 다시 계산]을 눌러야 바뀌어요`;
-    if (!window.confirm(msg)) return false;
-    const now = new Date().toISOString();
-    const ok = await saveDocToCloud('fabrics', {
-      ...cur,
-      greigeRunning: on === true,
-      greigeRunningLog: { on: on === true, by: editorNameOf(user), at: now },
-      updatedAt: now,
-    });
-    if (ok === false) return false;
-    showToast(on ? `${name} — 생지 러닝 아이템으로 바꿨어요 (MOQ 없음 · ${startQty}YD 단가부터)` : `${name} — 생지 러닝을 풀었어요`, 'success');
-    return true;
-  };
+  // (생지 러닝 아이템 켜고 끄기는 2026-12-18부터 설계서 '단가' 탭 한 곳 — 설계서 저장 때 원단으로 (useDesignSheet.handleSaveSheet).
+  //  예전엔 여기 handleToggleGreigeRunning 이 원단 관리 목록 체크로 바로 저장했음)
 
   // ----------------------------------------------------------------------
   // 원가 계산 (Cost Calculation) — 계산식은 utils/costModel.js (docs/costing-model.md)
@@ -122,7 +96,7 @@ export const useFabric = (yarnLibrary, savedFabrics, designSheets, saveDocToClou
 
   return {
     expandedFabricId, setExpandedFabricId,
-    handleDeleteFabric, handleToggleGreigeRunning,
+    handleDeleteFabric,
     calculateCost, calculateCostAtQty
   };
 };

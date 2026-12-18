@@ -542,9 +542,9 @@ const App = () => {
   //  (원단 고치기는 설계서 창 하나 — 2026-12-18 원가 계산기 · 원단 → 설계서 역동기화 없앰. 설계서 저장이 원단 · 샘플 오더로 넘김)
   const {
     expandedFabricId, setExpandedFabricId,
-    handleDeleteFabric, handleToggleGreigeRunning, calculateCost, calculateCostAtQty
+    handleDeleteFabric, calculateCost, calculateCostAtQty
   } = useFabric(
-    yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings, user
+    yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings
   );
 
   const {
@@ -1527,7 +1527,6 @@ const App = () => {
             setExpandedFabricId={setExpandedFabricId}
             calculateCost={calculateCost}
             handleDeleteFabric={handleDeleteFabric}
-            handleToggleGreigeRunning={handleToggleGreigeRunning}
             designSheets={designSheets}
             devRequests={devRequests}
             knitFactories={knitFactories}

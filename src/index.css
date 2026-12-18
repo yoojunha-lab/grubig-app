@@ -11,6 +11,13 @@
   }
 }
 
+/* 설계서 서식 칸 폭 — 폰(4칸)과 PC(8칸 · 12칸)에서 따로 (DesignSheetPage Th · Td · SpecCell, 2026-12-18)
+   --span: PC 칸 수 · --span-sm: 폰 칸 수 (안 주면 PC와 같음) */
+.sheet-cell { grid-column: span var(--span-sm, var(--span, 1)) / span var(--span-sm, var(--span, 1)); }
+@media (min-width: 768px) {
+  .sheet-cell { grid-column: span var(--span, 1) / span var(--span, 1); }
+}
+
 /* Custom Scrollbar for a premium feel */
 ::-webkit-scrollbar {
   width: 6px;

@@ -24,7 +24,12 @@ import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../.
  * · 소량 견적 칸 (2026-12-13): 원단 MOQ · MCQ와 견적서 서차지 (이익율 20% 기준 — calc.smallLot, utils/surchargeModel.js)
  *
  * props: cost, yarns, calc, viewMode, yarnSelectOptions, yarnLibrary, exchangeRates({ domestic, export }), setCost(fn), setYarns(fn),
- *        costSettings(원가 설정), onOpenCostSettings(⚙ 원가 설정 열기)
+ *        costSettings(원가 설정), onOpenCostSettings(⚙ 원가 설정 열기), inputsExtra(왼쪽 '바꾸는 칸' 아래에 더 넣을 것 — 설계서: MOQ · MCQ · 생지 러닝)
+ *
+ * 칸 배치 (2026-12-18 대표님 '단가쪽도 칸 배정 · 가시성'):
+ *  맨 위 = 영업 기준원가 카드 4칸 (/yd 큰 글자 · /m · /kg) — 예전 맨 아래 '④ 납품 단위' 표
+ *  가운데 = 왼쪽 '바꾸는 칸'(② 편직 · 가공 조건 · 위험 마진 · inputsExtra) | 오른쪽 ① 재료비 (보기 — 넓은 화면만 나란히, 좁으면 위아래)
+ *  아래 = ③ 구간별 산출 (접힘) · 소량 견적 (접힘)
  */
 const TIERS = COST_TABLE_TIERS;
 
@@ -48,6 +53,7 @@ export const CostBreakdownTable = ({
   showMaterial = true,
   compact = false,     // 설계서 압축 — 패딩·폰트 축소
   costSettings = null, onOpenCostSettings,
+  inputsExtra = null,
 }) => {
   // ③ 구간별 산출 접기 — 처음엔 접힘, 이 컴퓨터에 기억 (설계서 · 가설계서 같은 기억 — 2026-12-13)
   const tierFold = useFoldPref('grubig.cost.tiers.open', false);
@@ -231,17 +237,97 @@ export const CostBreakdownTable = ({
   const extraSum = (tk) => lineSum(tk, 'etc', 'custom');
   const lossLabel = `생지 kg (가공 LOSS ${calc?.processLossPct ?? ptype.lossPct}%${calc?.finishingLossPct ? ` + 후가공 ${calc.finishingLossPct}%` : ''})`;
 
+  // ① 재료비 칸 — 보기만('view') / 고치기(true) / 없음(false)
+  const materialBlock = showMaterial === 'view' ? (() => {
+    // ① 재료비 — 보기만 (설계서 '단가' 탭: 원사 · 비율은 '설계서' 탭 원사 배합, 단가는 원사 라이브러리 — 2026-12-18)
+    const used = (yarns || []).map((slot, i) => ({ slot, i })).filter(({ slot }) => String(slot?.yarnId || '').trim() || Number(slot?.ratio) > 0);
+    const nameOf = (slot) => {
+      const id = String(slot?.yarnId || '').split('::')[0];
+      if (!id) return '';
+      return (yarnSelectOptions || []).find(o => String(o.id) === id)?.name
+        || (yarnLibrary || []).find(y => String(y.id) === id)?.name
+        || `(지운 원사 ${id})`;
+    };
+    const gridCls = 'grid grid-cols-[0.6fr_2.4fr_0.7fr_1.1fr_1.1fr] gap-2';
+    return (
+      <div className={secP}>
+        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700 mb-1`}>① 재료비 (원사) <span className="font-semibold text-slate-500">— 보기만</span></div>
+        {used.length === 0 ? (
+          <p className="text-[11px] text-slate-500 py-1">원사가 없어요 — '설계서' 탭 원사 배합에서 골라 주세요.</p>
+        ) : (
+          <>
+            <div className={`${gridCls} text-[11px] font-bold text-slate-500 px-1 mb-0.5`}>
+              <div>No.</div><div>원사 (공급처)</div><div className="text-center">혼용%</div><div className="text-right">단가/kg</div><div className="text-right">혼용 금액/kg</div>
+            </div>
+            {used.map(({ slot, i }) => (
+              <div key={i} className={`${gridCls} items-center px-1 py-0.5 border-t border-slate-100 ${valF}`}>
+                <div className="font-mono text-[11px] font-bold text-slate-500">Yarn #{i + 1}</div>
+                <div className="font-bold text-slate-800 truncate" title={nameOf(slot)}>{nameOf(slot) || <span className="text-slate-400 font-normal">원사 안 고름</span>}</div>
+                <div className="text-center font-mono text-slate-700">{(Number(slot?.ratio) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}%</div>
+                <div className="text-right font-mono text-slate-600">
+                  {sym}{fmt(toView(unitLandedKRW(slot)))}
+                  {hasOverride(slot) && <span className="ml-1 text-[10px] font-sans font-bold text-amber-700">직접</span>}
+                  {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-600 leading-tight">+ {slotImportCountry(slot)} 운반비 (kg 구간)</div>}
+                </div>
+                <div className="text-right font-mono font-bold text-slate-800">{sym}{fmt(rowAmt(slot))}</div>
+              </div>
+            ))}
+            <div className={`flex justify-end items-baseline gap-2 ${valF} font-bold text-slate-600 mt-1 px-1 border-t border-slate-200 pt-1`}>
+              원사 단가 (혼용 가중): <span className="font-mono text-slate-900">{sym}{fmt(perKgYarn)} / kg</span>
+            </div>
+          </>
+        )}
+        <p className="text-[11px] text-slate-500 mt-1 px-1 leading-snug">
+          원사 · 비율은 '설계서' 탭 원사 배합에서, 원사 단가는 개발 ▾ 원사 라이브러리에서 고쳐요 (그 원사를 쓰는 모든 아이템 원가가 같이 바뀌어요).
+          {hasImportSlot ? ' LOSS · 수입 원사 운반비는 아래 ③ 표에서 수량별로.' : ' LOSS는 아래 ③ 표에서 수량별로.'}
+        </p>
+      </div>
+    );
+  })() : showMaterial === true ? (
+    // ① 재료비 (원사 — 자동 단가) — 원사 고르기 · 비율 고치기 (예전 원가 계산기 모양)
+    <div className="px-4 py-3">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-sm font-extrabold text-slate-700">① 재료비 (원사 · 단가 자동)</span>
+        <button type="button" onClick={addYarn} className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100"><Plus className="w-3.5 h-3.5" /> 원사추가</button>
+      </div>
+      <div className="grid grid-cols-[2.4fr_0.8fr_1.1fr_1.1fr_0.3fr] gap-2 text-xs font-bold text-slate-400 px-1 mb-1.5">
+        <div>원사 (공급내역)</div><div className="text-center">혼용%</div><div className="text-right">단가/kg</div><div className="text-right">혼용 금액/kg</div><div></div>
+      </div>
+      {(yarns || []).map((slot, i) => (
+        <div key={i} className="grid grid-cols-[2.4fr_0.8fr_1.1fr_1.1fr_0.3fr] gap-2 items-center mb-1.5">
+          <SearchableSelect value={slot?.yarnId || ''} options={yarnSelectOptions} onChange={(id) => setYarn(i, 'yarnId', id)} placeholder="원사 검색..." />
+          <input type="number" value={slot?.ratio || ''} onChange={(e) => setYarn(i, 'ratio', e.target.value)} className={inCls} placeholder="0" />
+          <div className="text-right text-sm font-mono text-slate-500">
+            {sym}{fmt(toView(unitLandedKRW(slot)))}
+            {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-600 leading-tight">+ {slotImportCountry(slot)} 운반비 (kg 구간)</div>}
+          </div>
+          <div className="text-right text-sm font-mono font-bold text-slate-800">{sym}{fmt(rowAmt(slot))}</div>
+          <div className="text-center">{(yarns || []).length > 1 && <button type="button" onClick={() => removeYarn(i)} className="text-slate-300 hover:text-red-500"><Trash2 className="w-4 h-4" /></button>}</div>
+        </div>
+      ))}
+      <div className="flex justify-end items-baseline gap-2 text-sm font-bold text-slate-600 mt-1.5 pr-9">
+        원사 단가 (혼용 가중): <span className="font-mono text-slate-900 text-base">{sym}{fmt(perKgYarn)} / kg</span>
+      </div>
+      <div className="text-right text-[11px] text-slate-400 pr-9">
+        {hasImportSlot
+          ? 'LOSS와 수입 원사 운반비(원사 kg 구간)는 아래 표에서 수량별로 반영돼요'
+          : 'LOSS는 아래 표에서 수량별 원사 투입 kg로 반영돼요'}
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-hidden">
-      <div className={`bg-blue-600 text-white ${secP} flex items-center justify-between gap-2`}>
-        <h3 className={`${compact ? 'text-sm' : 'text-base'} font-extrabold`}>₩ 가격정보 (원가 분해 · {TIERS.length}구간)</h3>
+    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      {/* 머리 줄 (2026-12-18 — 파란 띠 → 흰 머리판, 설계서 창 머리판과 같은 모양) */}
+      <div className={`bg-slate-50 border-b border-slate-200 ${secP} flex items-center justify-between gap-2 flex-wrap`}>
+        <h3 className={`${compact ? 'text-sm' : 'text-base'} font-extrabold text-slate-800`}>원가 분해 <span className="text-[11px] font-semibold text-slate-500">· 견적서 단가 구간 {TIERS.length}칸</span></h3>
         <div className="flex items-center gap-2">
+          <span className="text-[11px] font-bold text-slate-600 bg-white border border-slate-200 rounded px-1.5 py-0.5">{isExport ? '수출($) · 관세제외' : '내수(₩) · 관세포함'}</span>
           {onOpenCostSettings && (
-            <button type="button" onClick={onOpenCostSettings} className="print:hidden flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-white/15 hover:bg-white/25 border border-white/30 rounded">
+            <button type="button" onClick={onOpenCostSettings} className="print:hidden flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded shadow-sm">
               <Settings className="w-3.5 h-3.5" /> 원가 설정
             </button>
           )}
-          <span className="text-xs opacity-90">{isExport ? '수출($) · 관세제외' : '내수(₩) · 관세포함'}</span>
         </div>
       </div>
 
@@ -257,90 +343,35 @@ export const CostBreakdownTable = ({
         </div>
       )}
 
-      {/* ① 재료비 — 보기만 (설계서 '단가' 탭: 원사 · 비율은 '설계서' 탭 원사 배합, 단가는 원사 라이브러리 — 2026-12-18) */}
-      {showMaterial === 'view' && (() => {
-        const used = (yarns || []).map((slot, i) => ({ slot, i })).filter(({ slot }) => String(slot?.yarnId || '').trim() || Number(slot?.ratio) > 0);
-        const nameOf = (slot) => {
-          const id = String(slot?.yarnId || '').split('::')[0];
-          if (!id) return '';
-          return (yarnSelectOptions || []).find(o => String(o.id) === id)?.name
-            || (yarnLibrary || []).find(y => String(y.id) === id)?.name
-            || `(지운 원사 ${id})`;
-        };
-        const gridCls = 'grid grid-cols-[0.5fr_2.4fr_0.7fr_1.1fr_1.1fr] gap-2';
-        return (
-          <div className={`${secP} border-b border-slate-200`}>
-            <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700 mb-1`}>① 재료비 (원사)</div>
-            {used.length === 0 ? (
-              <p className="text-[11px] text-slate-500 py-1">원사가 없어요 — '설계서' 탭 원사 배합에서 골라 주세요.</p>
-            ) : (
-              <>
-                <div className={`${gridCls} text-[11px] font-bold text-slate-500 px-1 mb-0.5`}>
-                  <div>No.</div><div>원사 (공급처)</div><div className="text-center">혼용%</div><div className="text-right">단가/kg</div><div className="text-right">혼용 금액/kg</div>
-                </div>
-                {used.map(({ slot, i }) => (
-                  <div key={i} className={`${gridCls} items-center px-1 py-0.5 border-t border-slate-100 ${valF}`}>
-                    <div className="font-mono text-[11px] font-bold text-slate-400">Yarn #{i + 1}</div>
-                    <div className="font-bold text-slate-800 truncate" title={nameOf(slot)}>{nameOf(slot) || <span className="text-slate-400 font-normal">원사 안 고름</span>}</div>
-                    <div className="text-center font-mono text-slate-700">{(Number(slot?.ratio) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}%</div>
-                    <div className="text-right font-mono text-slate-600">
-                      {sym}{fmt(toView(unitLandedKRW(slot)))}
-                      {hasOverride(slot) && <span className="ml-1 text-[10px] font-sans font-bold text-amber-700">직접</span>}
-                      {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-600 leading-tight">+ {slotImportCountry(slot)} 운반비 (kg 구간)</div>}
-                    </div>
-                    <div className="text-right font-mono font-bold text-slate-800">{sym}{fmt(rowAmt(slot))}</div>
-                  </div>
-                ))}
-                <div className={`flex justify-end items-baseline gap-2 ${valF} font-bold text-slate-600 mt-1 px-1`}>
-                  원사 단가 (혼용 가중): <span className="font-mono text-slate-900">{sym}{fmt(perKgYarn)} / kg</span>
-                </div>
-              </>
-            )}
-            <p className="text-[11px] text-slate-500 mt-0.5 px-1">
-              원사 · 비율은 '설계서' 탭 원사 배합에서, 원사 단가는 개발 ▾ 원사 라이브러리에서 고쳐요 (그 원사를 쓰는 모든 아이템 원가가 같이 바뀌어요).
-              {hasImportSlot ? ' LOSS · 수입 원사 운반비는 아래 표에서 수량별로.' : ' LOSS는 아래 표에서 수량별로.'}
-            </p>
-          </div>
-        );
-      })()}
-
-      {/* ① 재료비 (원사 — 자동 단가) — 원사 고르기 · 비율 고치기 (예전 원가 계산기 모양) */}
-      {showMaterial === true && (
-      <div className="px-4 py-3 border-b border-slate-200">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-extrabold text-slate-700">① 재료비 (원사 · 단가 자동)</span>
-          <button type="button" onClick={addYarn} className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100"><Plus className="w-3.5 h-3.5" /> 원사추가</button>
+      {/* 결과 — 견적서 단가 구간 칸마다 영업 기준원가 /yd (큰 글자) · /m · /kg (2026-12-18 맨 위로 — 예전엔 맨 아래 '④ 납품 단위' 표) */}
+      <div className={`${compact ? 'px-3 py-2' : 'px-4 py-3'} border-b border-slate-200`}>
+        <div className="flex items-baseline justify-between gap-x-3 gap-y-0.5 flex-wrap mb-1.5">
+          <span className="text-xs font-extrabold text-slate-700">영업 기준원가 <span className="font-semibold text-slate-500">— 순원가 + 위험 마진 {Number(cost.riskMarginPct || 0)}% (판매 마진은 견적서에서)</span></span>
+          <span className="text-[11px] text-slate-500">
+            가공폭 <b className="font-mono text-slate-700">{cost.widthCut || '-'}/{cost.widthFull || '-'}"</b>
+            {' · '}가공중량 <b className="font-mono text-slate-700">{num(gYd)}</b> g/yd
+            {' · '}길이 <b className="font-mono text-slate-700">{weightYd > 0 ? (1 / weightYd).toFixed(2) : '-'}</b> yd/kg
+          </span>
         </div>
-        <div className="grid grid-cols-[2.4fr_0.8fr_1.1fr_1.1fr_0.3fr] gap-2 text-xs font-bold text-slate-400 px-1 mb-1.5">
-          <div>원사 (공급내역)</div><div className="text-center">혼용%</div><div className="text-right">단가/kg</div><div className="text-right">혼용 금액/kg</div><div></div>
-        </div>
-        {(yarns || []).map((slot, i) => (
-          <div key={i} className="grid grid-cols-[2.4fr_0.8fr_1.1fr_1.1fr_0.3fr] gap-2 items-center mb-1.5">
-            <SearchableSelect value={slot?.yarnId || ''} options={yarnSelectOptions} onChange={(id) => setYarn(i, 'yarnId', id)} placeholder="원사 검색..." />
-            <input type="number" value={slot?.ratio || ''} onChange={(e) => setYarn(i, 'ratio', e.target.value)} className={inCls} placeholder="0" />
-            <div className="text-right text-sm font-mono text-slate-500">
-              {sym}{fmt(toView(unitLandedKRW(slot)))}
-              {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-600 leading-tight">+ {slotImportCountry(slot)} 운반비 (kg 구간)</div>}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          {TIERS.map(t => (
+            <div key={t.key} className={`rounded-lg border px-3 py-2 ${t.main ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
+              <div className={`text-[11px] font-bold ${t.main ? 'text-emerald-800' : 'text-slate-600'}`}><TierName t={t} /></div>
+              <div className={`font-mono font-extrabold ${compact ? 'text-base' : 'text-lg'} ${t.main ? 'text-emerald-700' : 'text-slate-800'}`}>
+                {sym}{fmt(tv(t.key).finalCostYd)}<span className="text-[10px] font-sans font-bold text-slate-500 ml-0.5">/yd</span>
+              </div>
+              <div className="text-[10px] font-mono text-slate-600">m {sym}{fmt(tv(t.key).pricePerM)} · kg {sym}{fmt(tv(t.key).pricePerKg)}</div>
+              <div className="text-[10px] text-slate-500">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
             </div>
-            <div className="text-right text-sm font-mono font-bold text-slate-800">{sym}{fmt(rowAmt(slot))}</div>
-            <div className="text-center">{(yarns || []).length > 1 && <button type="button" onClick={() => removeYarn(i)} className="text-slate-300 hover:text-red-500"><Trash2 className="w-4 h-4" /></button>}</div>
-          </div>
-        ))}
-        <div className="flex justify-end items-baseline gap-2 text-sm font-bold text-slate-600 mt-1.5 pr-9">
-          원사 단가 (혼용 가중): <span className="font-mono text-slate-900 text-base">{sym}{fmt(perKgYarn)} / kg</span>
-        </div>
-        <div className="text-right text-[11px] text-slate-400 pr-9">
-          {hasImportSlot
-            ? 'LOSS와 수입 원사 운반비(원사 kg 구간)는 아래 표에서 수량별로 반영돼요'
-            : 'LOSS는 아래 표에서 수량별 원사 투입 kg로 반영돼요'}
+          ))}
         </div>
       </div>
-      )}
 
-      {/* ② 편직 · 가공 조건 (품목 속성) */}
-      <div className={`${secP} border-b border-slate-200 space-y-2`}>
-        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}>② 편직 · 가공 조건</div>
-        <div className={`grid grid-cols-2 ${compact ? 'md:grid-cols-5 gap-2' : 'md:grid-cols-5 gap-3'}`}>
+      {/* 왼쪽: 바꾸는 칸 (② 편직 · 가공 조건 · 위험 마진 + 아래 칸 — 설계서는 원단 MOQ · MCQ · 생지 러닝) / 오른쪽: ① 재료비 (보기) — 2026-12-18 칸 배치 */}
+      <div className={`grid ${materialBlock ? 'lg:grid-cols-2 lg:divide-x divide-slate-200' : ''} border-b border-slate-200`}>
+      <div className={`${secP} ${compact ? 'py-2' : 'py-3'} space-y-2 min-w-0`}>
+        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}>② 편직 · 가공 조건 <span className="font-semibold text-slate-500">— 바꾸는 칸</span></div>
+        <div className={`grid grid-cols-2 ${compact ? 'gap-2' : 'gap-3'}`}>
           <div>
             <div className={subLbl}>편직 난이도</div>
             <select value={gradeId} onChange={(e) => setChoice('knitGrade', e.target.value)} className={selCls}>
@@ -351,7 +382,8 @@ export const CostBreakdownTable = ({
           </div>
           <div>
             <div className={subLbl}>편직 kg단가 (원/kg)</div>
-            <input type="number" value={baseKgRate} onChange={(e) => setField('knitKgRate', e.target.value)} className={inCls} placeholder={String(effKgRate || 2000)} />
+            <input type="number" value={baseKgRate} onChange={(e) => setField('knitKgRate', e.target.value)} className={inCls} placeholder={String(effKgRate || 2000)}
+              title={crossKg > 0 ? `${kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 ${num(crossKg)}kg 넘으면 kg 계산 (그 아래는 정액)` : undefined} />
             {!compact && crossKg > 0 && <div className="text-[10px] text-slate-400 mt-0.5">{kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 {num(crossKg)}kg 넘으면 kg 계산 (아래는 정액)</div>}
           </div>
           <div>
@@ -371,6 +403,11 @@ export const CostBreakdownTable = ({
               {!inspectorKnown && <option value={inspectorId}>{missingPickText(cost.visualInspector, DEFAULT_VISUAL_INSPECTOR_ID, '검사소', inspector.name)}</option>}
               {inspectors.map(v => <option key={v.id} value={v.id}>{v.name} · {num(v.perYd)}원/yd</option>)}
             </select>
+          </div>
+          {/* 위험 마진 — 예전 맨 아래 붉은 띠 (2026-12-18 바꾸는 칸으로) */}
+          <div title="메인 전 · 위험 원단 추가 마진 → 순원가에 가산 (판매 마진은 견적서에서)">
+            <div className={`${subLbl} !text-rose-700`}>위험 마진 (%)</div>
+            <input type="number" value={cost.riskMarginPct ?? ''} onChange={(e) => setField('riskMarginPct', e.target.value)} className={`${inCls} !border-rose-300 text-rose-700 font-bold`} placeholder="0" />
           </div>
         </div>
 
@@ -397,7 +434,7 @@ export const CostBreakdownTable = ({
             {finishing.length === 0 && <span className="text-[11px] text-slate-400">후가공 없음</span>}
           </div>
           {finishing.map((f, i) => (
-            <div key={f.id || i} className="grid grid-cols-[1.2fr_2fr_1.1fr_0.3fr] sm:grid-cols-[2fr_1.6fr_1.1fr_0.3fr] gap-1.5 items-center mb-1 max-w-2xl">
+            <div key={f.id || i} className="grid grid-cols-[1.2fr_2fr_1.1fr_0.3fr] sm:grid-cols-[2fr_1.6fr_1.1fr_0.3fr] gap-1.5 items-center mb-1">
               <input type="text" value={f.name} onChange={(e) => setFinishing(i, 'name', e.target.value)} className={`w-full bg-white border border-amber-200 rounded px-2 ${compact ? 'py-0.5 text-[11px]' : 'py-1.5 text-sm'} outline-none`} placeholder="후가공명" />
               {/* 단가 + 단위 — 원/kg = 가공지 kg × 단가, 원/yd = 수량 × 단가 (단위 없는 예전 줄은 원/kg) */}
               <div className="flex items-center gap-1">
@@ -427,9 +464,14 @@ export const CostBreakdownTable = ({
             </div>
           ))}
         </div>
+
+        {/* 바꾸는 칸 더 — 설계서: 원단 MOQ · MCQ · [생지 러닝] (DesignSheetPage 가 넘김) */}
+        {inputsExtra && <div className="pt-2 border-t border-slate-200">{inputsExtra}</div>}
+      </div>
+      {materialBlock && <div className="min-w-0 border-t lg:border-t-0 border-slate-200">{materialBlock}</div>}
       </div>
 
-      {/* ③ 구간별 산출 (모두 자동 계산) — 처음엔 접힘 (대표님 2026-12-13 '긴 건 눌러야 보이게'). 결과는 아래 ④ 납품 단위에 늘 보임
+      {/* ③ 구간별 산출 (모두 자동 계산) — 처음엔 접힘 (대표님 2026-12-13 '긴 건 눌러야 보이게'). 결과는 맨 위 영업 기준원가 칸에 늘 보임
           접힘 · 펼침은 이 컴퓨터에 기억 (useFoldPref). 인쇄는 늘 펼친 내용 */}
       <div className={secP}>
         <div className={`hidden print:block ${compact ? 'text-xs mb-1' : 'text-sm mb-2'} font-extrabold text-slate-700`}>③ 구간별 산출 (자동 계산)</div>
@@ -555,42 +597,6 @@ export const CostBreakdownTable = ({
 
       {/* 소량 견적 — 원단 MOQ · MCQ와 견적서 서차지 (대표님 결정 2026-12-13, utils/surchargeModel.js) — 화면에만 */}
       <SmallLotBox calc={calc} viewMode={viewMode} compact={compact} secP={secP} />
-
-      {/* ④ 위험마진 + 납품단위 */}
-      <div className={`${secP} bg-slate-50 border-t border-slate-200 ${compact ? 'space-y-1.5' : 'space-y-3'}`}>
-        <div className={`flex items-center gap-3 bg-rose-50 border border-rose-200 rounded-lg px-3 ${compact ? 'py-1' : 'py-2.5'} flex-wrap`}>
-          <span className="text-sm font-extrabold text-rose-700 whitespace-nowrap">⚠ 위험 마진 (%)</span>
-          <input type="number" value={cost.riskMarginPct ?? ''} onChange={(e) => setField('riskMarginPct', e.target.value)} className="w-24 text-center bg-white border border-rose-300 rounded px-2 py-1.5 text-sm font-bold text-rose-700 outline-none" placeholder="0" />
-          <span className="text-xs text-rose-500">메인 전·위험 원단 추가 마진 → 순원가에 가산 (판매마진은 견적에서)</span>
-        </div>
-        <div>
-          <div className={`text-xs font-bold text-slate-400 ${compact ? 'mb-1' : 'mb-1.5'}`}>납품 단위 (영업 기준원가)</div>
-          <div className="overflow-x-auto rounded-lg border border-slate-300">
-            <div className={minTableW}>
-            <div className="grid bg-slate-200 text-xs font-bold text-slate-600" style={colStyle('1.2fr')}>
-              <div className={compact ? 'p-1' : 'p-2'}>단위</div>
-              {TIERS.map((t, i) => (
-                <div key={t.key} className={`${compact ? 'p-1' : 'p-2'} text-center ${groupEdge(i)} ${t.main ? 'text-blue-700' : ''}`}>
-                  <TierName t={t} />
-                  <div className="text-[10px] font-normal text-slate-400">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
-                </div>
-              ))}
-            </div>
-            {[{ k: 'finalCostYd', l: '원가 / yd' }, { k: 'pricePerM', l: '원가 / m' }, { k: 'pricePerKg', l: '원가 / kg' }].map(row => (
-              <div key={row.k} className="grid border-t border-slate-100 bg-white" style={colStyle('1.2fr')}>
-                <div className={`${compact ? 'px-2 py-0.5 text-[11px]' : 'p-2 text-[13px]'} font-semibold text-slate-500`}>{row.l}</div>
-                {TIERS.map((t, i) => <div key={t.key} className={`${compact ? 'px-2 py-0.5 text-[11px]' : 'p-2 text-sm'} text-center font-mono ${groupEdge(i)} ${t.main ? 'bg-emerald-50 font-extrabold text-emerald-700' : 'text-slate-600'}`}>{sym}{fmt(tv(t.key)[row.k])}</div>)}
-              </div>
-            ))}
-            </div>
-          </div>
-          <div className={`grid grid-cols-3 gap-2 ${compact ? 'mt-1' : 'mt-2'} text-center text-xs`}>
-            <div className={`bg-white rounded ${compact ? 'p-1' : 'p-2'} border border-slate-200`}><div className="text-slate-400 font-bold">가공폭</div><div className={`font-bold text-slate-700 ${compact ? 'text-xs' : 'text-sm'}`}>{cost.widthCut || '-'}/{cost.widthFull || '-'}"</div></div>
-            <div className={`bg-white rounded ${compact ? 'p-1' : 'p-2'} border border-slate-200`}><div className="text-slate-400 font-bold">가공중량(g/yd)</div><div className={`font-bold text-slate-700 ${compact ? 'text-xs' : 'text-sm'}`}>{num(gYd)}</div></div>
-            <div className={`bg-white rounded ${compact ? 'p-1' : 'p-2'} border border-slate-200`}><div className="text-slate-400 font-bold">길이(yd/kg)</div><div className={`font-bold text-slate-700 ${compact ? 'text-xs' : 'text-sm'}`}>{weightYd > 0 ? (1 / weightYd).toFixed(2) : '-'}</div></div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 };
@@ -620,7 +626,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
   const range = (b, unit = 'YD') => `${num(b.from)}–${num(b.to)} ${unit}`;
   const cell = compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs';
   const sumLine = (list, unit) => list.filter(b => b.price > 0).map(b => `${num(b.from)}–${num(b.to)}${unit} +${formatSurcharge(b.price, cur)}`).join(' · ');
-  // 생지 러닝 아이템 (원단 관리 [생지 러닝] 체크 — 2026-12-13 7차): MOQ 없음 · 수량 상관없이 2,000YD 단가 · MCQ 서차지만
+  // 생지 러닝 아이템 (설계서 '단가' 탭 [생지 러닝] 체크 — 2026-12-13 7차, 체크 자리 2026-12-18): MOQ 없음 · 수량 상관없이 2,000YD 단가 · MCQ 서차지만
   const running = snap.greigeRunning === true;
   const moqText = running ? 'MOQ 없음 (생지 러닝)' : `MOQ ${num(snap.moqYd)} YD`;
   const runningPrice = `수량 상관없이 ${num(GREIGE_RUNNING_START_QTY)}YD 단가`;
@@ -651,7 +657,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
             <span className="text-[11px] font-bold text-slate-500" title="자동: 편직 쪽(원사·편직 정액·편직 LOSS·수입 운반비) 서차지가 올림 단위보다 작아지는 첫 경계 — 생지 로트가 차는 수량 (내수 원가로 한 번 — 내수·수출 같은 값). 설계서 '단가' 탭 MOQ 칸에 넣으면 그 값">원단 MOQ (총수량)</span>
             {running
-              ? <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold text-teal-700`} title="원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크">없음 <span className="text-[10px] font-bold">생지 러닝</span></span>
+              ? <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold text-teal-700`} title="설계서 '단가' 탭 MOQ · MCQ 옆 [생지 러닝 아이템] 체크">없음 <span className="text-[10px] font-bold">생지 러닝</span></span>
               : <span className={`${compact ? 'text-sm' : 'text-base'} font-extrabold font-mono text-slate-800`}>{num(snap.moqYd)} YD<QtySourceTag manual={snap.moqManual} autoYd={snap.moqAutoYd} /></span>}
           </div>
           {running && (

@@ -18,7 +18,6 @@ export const MobileFabricCard = React.memo(({
   onEdit,
   onOpenSheet,
   onMakeSheet,
-  onToggleGreigeRunning,   // [생지 러닝] 체크 (f, on) — PC 줄과 같음
   handleDeleteFabric,
   calculateCost,
   yarnLibrary,
@@ -107,7 +106,7 @@ export const MobileFabricCard = React.memo(({
           ))}
         </div>
         {/* 원단 MOQ · MCQ (2026-12-13 — 견적서 서차지 기준) */}
-        <div className="mt-2"><FabricLotQtyLine q={fabricLotQty(c, f)} log={f.greigeRunningLog} onToggleGreigeRunning={onToggleGreigeRunning ? (on) => onToggleGreigeRunning(f, on) : null} /></div>
+        <div className="mt-2"><FabricLotQtyLine q={fabricLotQty(c, f)} log={f.greigeRunningLog} /></div>
       </div>
 
       {isExpanded && (

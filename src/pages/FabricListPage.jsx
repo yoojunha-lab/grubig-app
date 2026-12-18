@@ -69,7 +69,6 @@ export const FabricListPage = ({
   costSettings,
   onOpenCostSettings,
   onOpenTagImport,   // [EZ-TEX TAG 가져오기] — TAG · 부가 정보 + QR (2026-12-13)
-  handleToggleGreigeRunning,   // [생지 러닝] 체크 (MOQ · MCQ 칸 — useFabric, 2026-12-13 7차)
 }) => {
   const [linkFilter, setLinkFilter] = useState('all');
   const [runningOnly, setRunningOnly] = useState(false);   // [생지 러닝 N] — 생지 러닝 아이템만
@@ -211,7 +210,6 @@ export const FabricListPage = ({
     onEdit: editRow,
     onOpenSheet: (sheet) => openSheet(sheet, row.f),
     onMakeSheet: makeSheet,
-    onToggleGreigeRunning: handleToggleGreigeRunning,
     handleDeleteFabric,
     calculateCost,
     yarnLibrary,
@@ -278,7 +276,7 @@ export const FabricListPage = ({
         </div>
         {(counts.running > 0 || runningOnly) && (
           <button type="button" onClick={() => withFirstPage(setRunningOnly)(!runningOnly)} aria-pressed={runningOnly}
-            title="생지 러닝 아이템만 — MOQ 없음 · 견적서는 수량 상관없이 2,000YD 단가부터 (MOQ · MCQ 칸에서 체크)"
+            title="생지 러닝 아이템만 — MOQ 없음 · 견적서는 수량 상관없이 2,000YD 단가부터 (설계서 '단가' 탭에서 체크)"
             className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${runningOnly ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-teal-200 text-teal-800 hover:bg-teal-50'}`}>
             생지 러닝 <span className="font-mono">{counts.running}</span>
           </button>

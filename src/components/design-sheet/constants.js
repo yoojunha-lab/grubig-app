@@ -27,6 +27,8 @@ export const FIELD_LABELS = {
   'costInput.finishing': '후가공(원가)', 'costInput.etcCosts': '품목별 추가비용',
   // 원단 관리 · 설계서 보관함 합침 (2026-12-13) — 설계서에도 원단 MOQ · MCQ · 원단 비고 칸
   'costInput.moqYd': '원단 MOQ(YD)', 'costInput.mcqYd': 'MCQ(YD/컬러)', fabricRemarks: '원단 비고',
+  // 생지 러닝 아이템 (2026-12-18 — 설계서 '단가' 탭 체크, 값은 '켬' · '끔')
+  'costInput.greigeRunning': '생지 러닝',
   // 2026-11-24부터 이력에 남김 (개발 고도화 3단계)
   'knitting.hasOpenWidth': '개폭선', 'knitting.isOpenWidth': '오픈개폭', 'knitting.feeders': '조직도(피더 줄)',
   'knitting.structureDiagram': '조직도 메모',
@@ -48,10 +50,11 @@ export const fieldLabel = (key) => {
 };
 
 /**
- * 이력 한 건의 사유 한 줄 이름 — 칸마다 사유가 있는 새 이력(2026-11-30~)이면 그 한 줄은 원가 · 번호 칸 것
- *  (스펙 칸 사유는 줄마다 HistoryFieldLine 이 보여 줌)
+ * 이력 한 건의 사유 한 줄 이름 — 칸마다 사유가 있는 새 이력(2026-11-30~)이면 그 한 줄은 원가 칸 것
+ *  (스펙 칸 사유는 줄마다 HistoryFieldLine 이 보여 줌. 2026-12-18부터 원가 칸 사유는 저장할 때 '바꾼 칸의 사유' 창 '원가 칸' 줄 —
+ *   번호 · 납기 칸은 사유를 안 물음. 그 전 이력은 '원가 · 번호 칸 변경 사유' 칸 값)
  */
-export const historyReasonLabel = (entry) => (entry?.reasons ? '원가 · 번호 칸 사유' : '사유');
+export const historyReasonLabel = (entry) => (entry?.reasons ? '원가 칸 사유' : '사유');
 
 // 저장할 때 사유 창 · 칸 이력 창의 칸 이름 — 설계서 화면에 보이는 이름 그대로 (2026-11-30)
 //  (변경 이력 목록은 실측 칸과 헷갈리지 않게 '내폭(Cost)'처럼 적지만, 설계서 칸 옆에서는 화면 이름이 알아보기 쉬움)

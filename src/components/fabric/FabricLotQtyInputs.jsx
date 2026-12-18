@@ -1,23 +1,23 @@
 import React from 'react';
 import { num } from '../../utils/helpers';
 import { SMALL_LOT_BASE_QTY } from '../../constants/costing';
-import { GREIGE_RUNNING_HELP } from '../../constants/quote';
+import { GREIGE_RUNNING_HELP, GREIGE_RUNNING_START_QTY } from '../../constants/quote';
+import { greigeRunningLogText } from './fabricRowModel';
 
 // ============================================================
 // 원단 MOQ(총수량) · MCQ(컬러당) 직접 넣는 칸 — 비우면 자동 (원가 엔진 calc.smallLot · calc.mcq)
-//  설계서 '단가' 탭 · 가설계서가 같이 씀 (2026-12-13 — 예전엔 원가 계산기에만 있었음, 원가 계산기는 2026-12-18 설계서로 합침.
-//  원단 관리 · 설계서 보관함을 합치면서 설계서 있는 원단은 설계서 창 하나로 고침 → 설계서에도 같은 칸)
+//  설계서 '단가' 탭 · 가설계서가 같이 씀 (2026-12-13 — 원가 계산기는 2026-12-18 설계서로 합침)
 //  견적서(내수·수출) · 가견적서 · 원단 목록 · 원가 표 소량 견적 칸이 같은 값
 //
-//  moqYd · mcqYd: 칸 값 ('' = 자동) · onChange(name, value) · calc: 원가 엔진 결과 · compact: 설계서 A4 (한 줄)
-//  생지 러닝 아이템(calc.smallLot.greigeRunning — 원단 관리 [생지 러닝] 체크, 2026-12-13 7차): MOQ 칸 대신 'MOQ 없음' 글자
-//   (여기서는 못 바꿈 — 원단 관리 목록 MOQ · MCQ 칸에서. 적어 둔 MOQ 값은 남지만 안 씀)
+//  moqYd · mcqYd: 칸 값 ('' = 자동) · onChange(name, value) · calc: 원가 엔진 결과
+//  생지 러닝 아이템 (2026-12-13 7차): MOQ 칸 대신 'MOQ 없음' 글자 (적어 둔 MOQ 값은 남지만 안 씀)
+//   [생지 러닝 아이템] 체크는 여기 한 곳 — 설계서 '단가' 탭 (2026-12-18 대표님 '설계서 안에서만 선택').
+//   greigeRunning: 체크 값 · onToggleGreigeRunning(켬/끔): 없으면 체크 칸 없음 (가설계서) · runningLog: 원단의 마지막 켬/끔 기록
+//   설계서를 저장하면 원단으로 같이 넘어가요 (costFields.ITEM_COST_SYNC_KEYS) — 원단 관리 목록은 배지만
+//  모양 (2026-12-18): CostBreakdownTable 왼쪽 '바꾸는 칸' 아래 — 칸 이름 위 · 값 아래 (위 ② 칸과 같은 모양)
 // ============================================================
 
-const RUNNING_MOQ_TEXT = '생지 러닝 — MOQ 없음 (원단 관리에서 바꿔요)';
-const RUNNING_MOQ_HINT = `${GREIGE_RUNNING_HELP}. 원단 관리 목록 MOQ · MCQ 칸의 [생지 러닝] 체크로 켜고 꺼요`;
-
-/** 자동값 · 경고 — 두 모양이 같이 씀 */
+/** 자동값 · 경고 */
 const lotInfoOf = (calc, moqYd, mcqYd) => {
   const mcqInfo = calc?.mcq || null;
   const mcqGYd = Number(calc?.effectiveGYd) || 0;
@@ -36,92 +36,51 @@ const lotInfoOf = (calc, moqYd, mcqYd) => {
   };
 };
 
-export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, compact = false }) => {
-  const running = calc?.smallLot?.greigeRunning === true;
+export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning, onToggleGreigeRunning, runningLog = null }) => {
+  const running = greigeRunning ?? (calc?.smallLot?.greigeRunning === true);
   const info = lotInfoOf(calc, running ? '' : moqYd, mcqYd);
   const moqHint = `비우면 자동 ${info.moqAutoYd > 0 ? `${num(info.moqAutoYd)} YD` : '—'} — 생지 로트 기준 (편직 정액·편직 LOSS가 차는 수량, 300·500·700·1,000YD 중). 이보다 적으면 MOQ 서차지`;
   const mcqHint = `비우면 자동 ${info.mcqInfo ? `${num(info.mcqInfo.autoYd)} YD` : '—'} — ${num(info.dyeMinKg || 100)}kg 기준`
     + (info.mcqRawYd > 0 ? ` (한 컬러 완성 ${num(info.dyeMinKg)}kg ≈ ${num(Math.round(info.mcqRawYd))} YD · G/YD ${num(info.mcqGYd)})` : '')
     + ', 100YD 단위 올림 · 최소 300YD. 이보다 적으면 MCQ 서차지';
   const set = (name) => (e) => onChange?.(name, e.target.value);
+  const logText = greigeRunningLogText(runningLog);
 
-  // 설계서 (A4 촘촘한 모양) — 한 줄. 설명은 마우스를 올리면
-  if (compact) {
-    const inCls = 'w-20 text-right bg-white border border-slate-300 rounded px-1 py-0.5 text-[11px] font-mono font-bold outline-none focus:ring-1 ring-blue-400';
-    return (
-      <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px]">
-        {running ? (
-          <span className="flex items-center gap-1" title={RUNNING_MOQ_HINT}>
-            <span className="font-extrabold text-teal-700">원단 MOQ</span>
-            <span className="font-bold text-teal-800 bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5">{RUNNING_MOQ_TEXT}</span>
-          </span>
-        ) : (
-          <label className="flex items-center gap-1" title={moqHint}>
-            <span className="font-extrabold text-teal-700">원단 MOQ</span>
-            <input type="number" min="0" max={SMALL_LOT_BASE_QTY} value={moqYd || ''} onChange={set('moqYd')}
-              placeholder={info.moqAutoYd > 0 ? `자동 ${num(info.moqAutoYd)}` : '자동'} className={`${inCls} text-teal-700`} />
-            <span className="text-slate-500">YD</span>
-          </label>
-        )}
-        <label className="flex items-center gap-1" title={mcqHint}>
-          <span className="font-extrabold text-orange-600">MCQ</span>
-          <input type="number" min="0" value={mcqYd || ''} onChange={set('mcqYd')}
-            placeholder={info.mcqInfo ? `자동 ${num(info.mcqInfo.autoYd)}` : '자동'} className={`${inCls} text-orange-700`} />
-          <span className="text-slate-500">YD/컬러</span>
-        </label>
-        <span className="text-[10px] text-slate-500">비우면 자동 — 견적서 서차지 기준</span>
-        {info.warnings.map(w => <span key={w} className="basis-full text-[10px] font-bold text-amber-700">{w}</span>)}
-      </div>
-    );
-  }
-
-  // 넓은 모양 — 두 칸 + 설명 (예전 원가 계산기 모양 — 지금은 안 씀, compact 만 씀)
+  const lbl = 'block text-[10px] font-bold mb-0.5';
+  const inCls = 'w-full text-right bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-mono font-bold outline-none focus:ring-1 ring-blue-400';
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <div className="col-span-1">
-        <label className="block text-xs font-bold text-teal-700 mb-1">
-          MOQ <span className="text-[10px] text-teal-500 font-normal">(원단 총수량 · YD)</span>
-        </label>
-        {running ? (
-          <>
-            <div className="w-full bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 text-right font-bold text-teal-800">{RUNNING_MOQ_TEXT}</div>
-            <p className="text-[11px] text-slate-500 mt-1 leading-snug">{RUNNING_MOQ_HINT}</p>
-          </>
-        ) : (
-          <>
-            <input
-              type="number"
-              name="moqYd"
-              min="0"
-              max={SMALL_LOT_BASE_QTY}
-              value={moqYd || ''}
-              onChange={set('moqYd')}
-              placeholder={info.moqAutoYd > 0 ? `자동: ${num(info.moqAutoYd)} YD` : '비워두면 자동'}
-              className="w-full bg-teal-50 border border-teal-100 rounded-lg px-3 py-2 text-right font-bold text-teal-700 focus:ring-2 focus:ring-teal-500 outline-none transition-shadow"
-            />
-            <p className="text-[11px] text-slate-500 mt-1 leading-snug">{moqHint}</p>
-          </>
-        )}
-      </div>
-      <div className="col-span-1">
-        <label className="block text-xs font-bold text-orange-600 mb-1">
-          MCQ <span className="text-[10px] text-orange-400 font-normal">(컬러당 · YD)</span>
-        </label>
-        <input
-          type="number"
-          name="mcqYd"
-          value={mcqYd || ''}
-          onChange={set('mcqYd')}
-          placeholder={info.mcqInfo ? `자동: ${num(info.mcqInfo.autoYd)} YD` : '비워두면 자동'}
-          className="w-full bg-orange-50 border border-orange-100 rounded-lg px-3 py-2 text-right font-bold text-orange-700 focus:ring-2 focus:ring-orange-500 outline-none transition-shadow"
-        />
-        <p className="text-[11px] text-slate-500 mt-1 leading-snug">{mcqHint}</p>
-      </div>
-      {info.warnings.length > 0 && (
-        <div className="sm:col-span-2 space-y-0.5">
-          {info.warnings.map(w => <p key={w} className="text-[11px] font-bold text-amber-700">{w}</p>)}
+    <div className="space-y-1.5">
+      <div className="text-[11px] font-extrabold text-slate-600">원단 MOQ · MCQ <span className="font-semibold text-slate-500">— 비우면 자동 · 견적서 서차지 기준</span></div>
+      <div className="grid grid-cols-2 gap-2">
+        <div title={running ? GREIGE_RUNNING_HELP : moqHint}>
+          <span className={`${lbl} text-teal-700`}>원단 MOQ (총수량 · YD)</span>
+          {running ? (
+            <div className="w-full text-center bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 text-[11px] font-bold text-teal-800">없음 — 생지 러닝</div>
+          ) : (
+            <input type="number" min="0" max={SMALL_LOT_BASE_QTY} value={moqYd || ''} onChange={set('moqYd')}
+              placeholder={info.moqAutoYd > 0 ? `자동 ${num(info.moqAutoYd)}` : '자동'} className={`${inCls} text-teal-700 placeholder:font-normal`} />
+          )}
         </div>
+        <div title={mcqHint}>
+          <span className={`${lbl} text-orange-600`}>MCQ (컬러당 · YD)</span>
+          <input type="number" min="0" value={mcqYd || ''} onChange={set('mcqYd')}
+            placeholder={info.mcqInfo ? `자동 ${num(info.mcqInfo.autoYd)}` : '자동'} className={`${inCls} text-orange-700 placeholder:font-normal`} />
+        </div>
+      </div>
+
+      {/* [생지 러닝 아이템] 체크 — 이 칸 한 곳에서만 (가설계서는 없음) */}
+      {onToggleGreigeRunning && (
+        <label className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer select-none ${running ? 'bg-teal-50 border-teal-300' : 'bg-white border-slate-200 hover:bg-slate-50'}`}
+          title={`${GREIGE_RUNNING_HELP}${logText ? `\n마지막: ${logText}` : ''}`}>
+          <input type="checkbox" checked={running} onChange={e => onToggleGreigeRunning(e.target.checked)} className="mt-0.5 accent-teal-600" />
+          <span className="text-[11px] leading-snug">
+            <b className={running ? 'text-teal-800' : 'text-slate-700'}>생지 러닝 아이템</b>
+            <span className="text-slate-500"> — MOQ 없음 · 수량 상관없이 {num(GREIGE_RUNNING_START_QTY)}YD 단가 · MCQ 서차지만</span>
+            {logText && <span className="block text-[10px] text-slate-500">원단 마지막: {logText}</span>}
+          </span>
+        </label>
       )}
+      {info.warnings.map(w => <p key={w} className="text-[10px] font-bold text-amber-700">{w}</p>)}
     </div>
   );
 };

@@ -1,26 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PenLine, Save, X } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
-import { specFieldLabel } from './constants';
+import { specFieldLabel, fieldLabel } from './constants';
 import { historyValueText } from '../../utils/sheetHistory';
-import { SPEC_REASON_PRESETS, specReasonOk } from '../../utils/sheetFieldLog';
+import { SPEC_REASON_PRESETS, specReasonOk, COST_REASON_KEY } from '../../utils/sheetFieldLog';
 
 // ============================================================
 // 저장할 때 '바꾼 칸 사유' 창 (대표님 요청 2026-11-30 — 사유는 저장할 때 한 번에)
 //  · 저장돼 있던 값이 바뀐 스펙 칸마다: 칸 이름 · 옛 값 → 새 값 · 사유 (2글자 이상)
 //  · 위 '모두 같은 사유' 칸 + 빠른 사유 — 따로 안 적은 칸은 이 사유로
 //  · 빈 칸에 처음 쓴 칸은 아래에 이름만 (사유 없이 '처음 씀')
+//  · 원가 칸 (염가공료 · 위험 마진 · MOQ · 생지 러닝 …)은 칸마다가 아니라 '원가 칸' 한 줄 (2026-12-18 — 예전엔 '단가' 탭 맨 아래 사유 칸)
 //  · [취소] = 저장하지 않고 설계서로 (적던 사유는 다음 저장 때 다시 채워 둠). 배경을 눌러도 닫히지 않음 — 적던 사유가 날아가지 않게
-//  ask: { changes: [{ key, from, to }], firsts: [{ key, to }], drafts: { 칸: 사유 } }
-//  onAnswer(reasons | null, typed) — reasons: { 칸: 사유 } (저장), null (취소). typed: 창에 적혀 있던 칸별 사유
+//  ask: { changes: [{ key, from, to }], firsts: [{ key, to }], cost: [{ key, from, to }], drafts: { 칸: 사유 } }
+//  onAnswer(reasons | null, typed) — reasons: { 칸: 사유, [COST_REASON_KEY]: 원가 칸 사유 } (저장), null (취소). typed: 창에 적혀 있던 칸별 사유
 // ============================================================
 
 const ALL = '__all';
 
 // 앞서 적다가 취소한 사유 → 처음 칸 값 (칸마다 같은 사유였으면 '모두 같은 사유'로)
+const reasonKeysOf = (ask) => [...ask.changes.map(c => c.key), ...(ask.cost?.length ? [COST_REASON_KEY] : [])];
 const initialTyped = (ask) => {
   const drafts = ask.drafts || {};
-  const keys = ask.changes.map(c => c.key);
+  const keys = reasonKeysOf(ask);
   const vals = keys.map(k => String(drafts[k] || '').trim());
   const same = vals.length > 1 && vals[0] && vals.every(v => v === vals[0]);
   return same ? { [ALL]: vals[0] } : Object.fromEntries(keys.filter(k => drafts[k]).map(k => [k, drafts[k]]));
@@ -37,10 +39,12 @@ const ReasonBox = ({ ask, onAnswer }) => {
 
   const all = String(typed[ALL] || '').trim();
   const reasonOf = (key) => String(typed[key] || '').trim() || all;
-  const missing = ask.changes.filter(c => !specReasonOk(reasonOf(c.key)));
+  const keys = reasonKeysOf(ask);
+  const missing = keys.filter(k => !specReasonOk(reasonOf(k)));
   const set = (key, value) => setTyped(prev => ({ ...prev, [key]: value }));
   // 창에 적힌 칸별 사유 ('모두 같은 사유' 포함 — 취소해도 남겨 둠)
-  const typedByKey = () => Object.fromEntries(ask.changes.map(c => [c.key, reasonOf(c.key)]).filter(([, v]) => v));
+  const typedByKey = () => Object.fromEntries(keys.map(k => [k, reasonOf(k)]).filter(([, v]) => v));
+  const cost = ask.cost || [];
 
   const save = () => {
     if (answeredRef.current || missing.length) return;
@@ -62,7 +66,7 @@ const ReasonBox = ({ ask, onAnswer }) => {
         <div className="px-5 pt-5 pb-3 border-b border-slate-100">
           <h3 className="text-base font-extrabold text-slate-800 flex items-center gap-2"><PenLine className="w-4 h-4 text-amber-600" /> 바꾼 칸의 사유를 적어 주세요</h3>
           <p className="text-xs text-slate-500 mt-1">
-            이미 적혀 있던 칸 <b className="text-amber-700">{ask.changes.length}개</b>가 바뀌었어요. 칸마다 사유가 있어야 저장돼요 — 칸 옆 🕘 버튼에서 누가 · 왜 바꿨는지 볼 수 있어요.
+            이미 적혀 있던 칸 <b className="text-amber-700">{ask.changes.length + cost.length}개</b>가 바뀌었어요. 줄마다 사유가 있어야 저장돼요 — 스펙 칸은 칸 옆 🕘, 원가 칸은 '정보' 탭 변경 이력에서 누가 · 왜 바꿨는지 볼 수 있어요.
           </p>
         </div>
 
@@ -113,6 +117,30 @@ const ReasonBox = ({ ask, onAnswer }) => {
                   </tr>
                 );
               })}
+              {cost.length > 0 && (() => {
+                const bad = !specReasonOk(reasonOf(COST_REASON_KEY));
+                return (
+                  <tr className="border-t border-slate-100 align-top">
+                    <td className="py-1.5 pr-2 font-bold text-slate-700">원가 칸 <span className="font-normal text-slate-500">({cost.length})</span></td>
+                    <td className="py-1.5 pr-2 break-all space-y-0.5">
+                      {cost.map(c => (
+                        <div key={c.key}>
+                          <span className="text-slate-600">{fieldLabel(c.key)}</span>{' '}
+                          <span className="text-red-400 line-through">{historyValueText(c.key, c.from)}</span>
+                          <span className="text-slate-300 mx-1">→</span>
+                          <span className="text-emerald-700 font-bold">{historyValueText(c.key, c.to)}</span>
+                        </div>
+                      ))}
+                    </td>
+                    <td className="py-1">
+                      <input value={typed[COST_REASON_KEY] || ''} onChange={e => set(COST_REASON_KEY, e.target.value)}
+                        onKeyDown={onEnter}
+                        placeholder={all ? `모두: ${all}` : '원가 칸 사유 (2글자 이상)'}
+                        className={`w-full border rounded px-2 py-1 text-[11px] outline-none focus:ring-2 ring-blue-200 ${bad ? 'border-red-300 bg-red-50/40 placeholder:text-red-300' : 'border-slate-300 placeholder:text-slate-400'}`} />
+                    </td>
+                  </tr>
+                );
+              })()}
             </tbody>
           </table>
 
