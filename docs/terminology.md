@@ -660,7 +660,10 @@
 - **머리 버튼**: 높이 `h-9` · `rounded-lg` · 보조 버튼은 모두 흰 버튼(`bg-white border-slate-200 text-slate-700` — 아이콘만 색), 색 버튼은 그 화면의 주 동작 하나(저장 · [+ 새 원단]), 삭제는 흰 바탕 빨간 글자.
   설계서 창 `HEAD_BTN` · 원단 관리 머리 줄이 같은 모양.
 - **칸 묶음 제목**: 왼쪽 색 막대(`w-1 h-4 rounded-full` — 정식 남색 · 가설계서 호박색) + 13px 한국어 제목 + 11px 회색 영어 (설계서 · 단가 탭 `SECTION_TITLE` · `SectionBar` · `SectionEn`).
-- 입력 서식 칸(설계서 표): 이름 칸 11px · `bg-slate-50`, 선은 `border-slate-200` 1px (예전 검정 굵은 선 · 종이 위 검정 띠 없앰 — 인쇄 양식은 따로 `DesignSheetPrintSheet`라 그대로).
+- 입력 서식 칸(설계서 표): 이름 칸 11px 굵게 `text-slate-700` · `bg-slate-50`, 선은 `border-slate-200` 1px (예전 검정 굵은 선 · 종이 위 검정 띠 없앰 — 인쇄 양식은 따로 `DesignSheetPrintSheet`라 그대로).
+  **가독성 (2026-12-18 대표님 '가독성만 올려줘')**: 값 칸 12px 조금 굵게(`font-semibold`) · 칸 높이 32px · 빈 칸 안내(placeholder) `slate-400` · 칸 묶음 제목 14px · 묶음 사이 `mt-4`.
+  칸마다 글자 크기 · 굵기를 따로 주면(원단명 `text-sm` · 숫자 `font-black` …) 기본값은 빠짐 (설계서 `valueText` — Tailwind 같은 속성 클래스 둘은 어느 쪽이 이길지 못 믿어서).
+  (A4 종이 모양은 해 보고 대표님 '별로' — 되돌림, 2026-12-18. 공장에 가는 A4 종이는 [인쇄 ▾] 편직처용 · 염색소용)
   **칸 배치 (2026-12-18 대표님 '칸 배정 · 가시성')**: 한 줄에 **'이름 | 값' 4쌍** (PC `grid-cols-8`) · 휴대폰은 2쌍 (`grid-cols-4`) — 칸 폭은 `.sheet-cell` + `--span`(PC) · `--span-sm`(휴대폰, 없으면 PC 값) (`index.css`, 설계서 `Th` · `Td` · `SpecCell`의 `span` · `sm`). 긴 값은 3칸(한 줄 반) · 7칸(한 줄 끝까지),
   묶음 안 작은 머리 줄 `GroupRow`(`bg-slate-100/70` 11px 굵게 — 예: 규격 · 기계 · 조직 · 스판 · 생지 목표 · 염색 · 후가공), 남는 칸은 회색 안내 `NoteCell`. 넓은 표(원사 배합 · 조직도)는 따로 12칸.
 - **칸 이력 🕘** (설계서 스펙 칸 — `FieldHistoryButton`): 값 · 이력 있는 칸은 늘, **빈 칸은 마우스를 올리면 흐리게** (`hoverEmpty` + 칸 `group/spec`) — 누르면 '아직 기록 없음'. 칸 이력이 있는 칸은 모두 같은 규칙 (2026-12-18).
@@ -670,7 +673,8 @@
 ### 5-D. [글자 크기] (보통 · 크게 · 아주 크게)
 
 - 넓은 표 · 간트 화면은 머리 · 툴바에 **'가 가 가'** 버튼 — `components/common/ZoomToggle` + `hooks/useZoomPref(localStorage 키, 처음 값)`.
-  키는 화면마다 `grubig.<화면>.zoom` (생산 현황 `grubig.production.zoom` 처음 '크게' · 개발/설계 현황 `grubig.devStatus.zoom` · 원단 관리 `grubig.fabricList.zoom` 처음 '보통').
+  키는 화면마다 `grubig.<화면>.zoom` (생산 현황 `grubig.production.zoom` 처음 '크게' · 개발/설계 현황 `grubig.devStatus.zoom` · 원단 관리 `grubig.fabricList.zoom` · 설계서 창 `grubig.designSheet.zoom` 처음 '보통').
+  설계서 창은 머리판 탭 줄(단계 바 옆)에 버튼 — **설계서 · 단가 탭만** 커짐 (정보 탭은 성적서 · FDS 창이 탭 안에 떠서 — 정보 탭에선 버튼도 안 보임, 2026-12-18).
 - CSS `zoom` 1 · 1.15 · 1.3 — 글자 · 칸 폭이 같이 커짐. **PC만** (`md:` — 모바일 카드는 그대로), 팝업 창은 확대하는 칸 밖에 둠 (§4).
 - 화면 px로 계산하는 코드(스크롤 위치 · 누른 위치 → 날짜 · 고정 칸 폭)는 zoom을 곱하거나 나눔 (간트 · 현황표 `keepFocusVisible` 참고).
 

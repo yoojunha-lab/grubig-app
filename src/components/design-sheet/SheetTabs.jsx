@@ -27,8 +27,8 @@ export const SheetTabs = ({ tab, onChange, badges = {}, temp = false }) => {
   const active = temp ? 'bg-amber-600 text-white' : 'bg-indigo-600 text-white';
   const cur = tabs.find(t => t.key === tab) || tabs[0];
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 print:hidden">
-      <div className="flex rounded-xl border border-slate-200 bg-white p-1 gap-1 shadow-sm" role="tablist" aria-label="설계서 탭">
+    <div className="flex flex-wrap md:flex-nowrap items-center gap-x-3 gap-y-1 min-w-0 flex-1 print:hidden">
+      <div className="flex shrink-0 rounded-xl border border-slate-200 bg-white p-1 gap-1 shadow-sm" role="tablist" aria-label="설계서 탭">
         {tabs.map(t => {
           const on = t.key === cur.key;
           const b = badges[t.key];
@@ -43,7 +43,8 @@ export const SheetTabs = ({ tab, onChange, badges = {}, temp = false }) => {
           );
         })}
       </div>
-      <span className="text-[11px] text-slate-500">{(temp && cur.tempHint) || cur.hint}</span>
+      {/* 안내 한 줄 — PC는 넘치면 '…' (옆 [글자 크기] · 단계 바가 다음 줄로 안 밀리게 — 2026-12-18), 마우스를 올리면 전체 */}
+      <span title={(temp && cur.tempHint) || cur.hint} className="text-[11px] text-slate-500 min-w-0 md:truncate">{(temp && cur.tempHint) || cur.hint}</span>
     </div>
   );
 };

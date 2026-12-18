@@ -22,6 +22,8 @@ import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor, liveSheetsOfDev, d
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo, isNewItemSheet } from '../utils/sheetSpec';
 import { SheetTabs } from '../components/design-sheet/SheetTabs';
+import { ZoomToggle } from '../components/common/ZoomToggle';
+import { useZoomPref } from '../hooks/useZoomPref';
 import { KnitMachinePickerModal } from '../components/knitFactory/KnitMachinePickerModal';
 import { matchSheetKnitting, sheetKnitAlarm, resolveKnitConfig, sheetSpandexMachineState } from '../utils/knitFactoryModel';
 import { fabricFiberBlend, spandexSlotsOf, spandexKindOfYarn } from '../utils/fiberContent';
@@ -35,9 +37,10 @@ const KNIT_SYMBOLS = ['︹', '︺', '︿', '﹀', '━', '┃', '╋', '○', '�
 
 // 서식용 컴포넌트
 //  span: PC 칸 수 · sm: 폰 칸 수 (안 주면 PC와 같음 — 설계서 탭 칸 묶음은 폰 4칸 · PC 8칸, index.css .sheet-cell, 2026-12-18)
+//  가독성 (2026-12-18 대표님 '가독성만 올려줘'): 값 12px 조금 굵게 · 이름 칸 진하게 · 빈 칸 안내 slate-400 · 칸 높이 32px
 const cellSpan = (span, sm) => ({ '--span': span, ...(sm ? { '--span-sm': sm } : {}) });
 const Th = ({ children, className = "", span = 1, sm, title }) => (
-  <div title={title} className={`sheet-cell bg-slate-50 border-r border-b border-slate-200 px-2 py-1.5 font-bold text-slate-600 text-[11px] tracking-tight flex items-center ${className}`} style={cellSpan(span, sm)}>
+  <div title={title} className={`sheet-cell bg-slate-50 border-r border-b border-slate-200 px-2 py-2 font-bold text-slate-700 text-[11px] tracking-tight flex items-center ${className}`} style={cellSpan(span, sm)}>
     {children}
   </div>
 );
@@ -48,7 +51,7 @@ const Td = ({ children, className = "", span = 1, sm }) => (
 );
 // 칸 묶음 안 작은 머리 줄 ('기계 · 조직' · '스판 · 생지 목표' …) — 한 줄 다 (PC 8칸 · 폰 4칸)
 const GroupRow = ({ children }) => (
-  <div className="sheet-cell bg-slate-100/70 border-r border-b border-slate-200 px-2 py-1 text-[11px] font-extrabold text-slate-500 tracking-tight" style={cellSpan(8, 4)}>
+  <div className="sheet-cell bg-slate-100/70 border-r border-b border-slate-200 px-2 py-1.5 text-[11px] font-extrabold text-slate-600 tracking-tight" style={cellSpan(8, 4)}>
     {children}
   </div>
 );
@@ -58,14 +61,19 @@ const NoteCell = ({ children, span = 2, sm = 4 }) => (
     {children}
   </div>
 );
+// 값 칸 기본 글자 (12px · 조금 굵게) — 칸마다 크기 · 굵기를 따로 주면 (원단명 text-sm · 숫자 font-black …) 기본값은 빼요
+//  (Tailwind 는 같은 속성 클래스 둘이면 어느 쪽이 이길지 순서를 못 믿어서 — 2026-12-18)
+const TEXT_SIZE_CLS = /(^|\s)text-(xs|sm|base|lg|xl|\[\d+px\])(?=\s|$)/;
+const FONT_WEIGHT_CLS = /(^|\s)font-(normal|medium|semibold|bold|extrabold|black)(?=\s|$)/;
+const valueText = (cls = '') => `${TEXT_SIZE_CLS.test(cls) ? '' : 'text-xs'} ${FONT_WEIGHT_CLS.test(cls) ? '' : 'font-semibold'}`;
 const TInput = ({ ...props }) => (
-  <input {...props} className={`w-full h-full min-h-[28px] bg-transparent border-none px-2 py-1 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-300 text-[11px] font-medium transition-colors ${props.className || ''}`} />
+  <input {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} transition-colors ${props.className || ''}`} />
 );
 const TTextarea = ({ ...props }) => (
-  <textarea {...props} className={`w-full h-full min-h-[40px] resize-none bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-300 text-[11px] font-medium transition-colors ${props.className || ''}`} />
+  <textarea {...props} className={`w-full h-full min-h-[44px] resize-none bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} leading-relaxed transition-colors ${props.className || ''}`} />
 );
 const TSelect = ({ children, ...props }) => (
-  <select {...props} className={`w-full h-full min-h-[28px] bg-transparent border-none px-1.5 py-1 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 text-[11px] font-medium cursor-pointer ${props.className || ''}`}>
+  <select {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-1.5 py-1 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${valueText(props.className)} cursor-pointer ${props.className || ''}`}>
     {children}
   </select>
 );
@@ -106,13 +114,14 @@ const HEAD_BTN_PLAIN = 'bg-white border-slate-200 text-slate-700 hover:bg-slate-
 const HEAD_BTN_DANGER = 'bg-white border-red-200 text-red-600 hover:bg-red-50 shadow-sm';
 
 // 칸 묶음 제목 — 왼쪽 색 막대 + 한국어 제목 + 회색 영어 (설계서 · 단가 탭 같은 모양)
-const SECTION_TITLE = 'text-[13px] font-extrabold text-slate-800 mb-2 flex items-center gap-2 flex-wrap';
+//  묶음 사이를 조금 띄움 (mt-4 — 맨 처음 제목은 0, 2026-12-18 가독성)
+const SECTION_TITLE = 'text-sm font-extrabold text-slate-800 mt-4 first:mt-0 mb-2 flex items-center gap-2 flex-wrap';
 const SectionBar = ({ temp }) => <span className={`w-1 h-4 rounded-full shrink-0 ${temp ? 'bg-amber-500' : 'bg-indigo-500'}`} />;
 const SectionEn = ({ children }) => <span className="text-[11px] font-semibold text-slate-400">{children}</span>;
 
 // 편직/염색 섹션 제목 옆 '칸 이력' 안내 배지 (편직·염색 공용 — 2026-11-30 담당자 확인칸 대신)
 const SpecHint = () => (
-  <span className="ml-1 inline-flex items-center gap-1 text-[9px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5">
+  <span className="ml-1 inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5">
     칸 오른쪽 위 <span className="inline-flex w-3 h-3 items-center justify-center rounded-full bg-white border border-slate-300 text-slate-400"><History className="w-2 h-2" strokeWidth={2.5} /></span> 이력 · 적혀 있던 칸을 바꾸면 저장할 때 사유
   </span>
 );
@@ -215,6 +224,10 @@ export const DesignSheetPage = ({
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
   };
   const tabCls = (key) => (sheetTab === key ? '' : 'hidden');
+  // [글자 크기] 보통 · 크게 · 아주 크게 (2026-12-18 대표님 '가독성만 올려줘' — docs/terminology.md §5-D, 생산 현황 · 원단 관리와 같은 버튼)
+  //  설계서 · 단가 탭만 커짐 — 정보 탭은 성적서 · FDS 창이 탭 안에 떠서 (팝업은 확대하는 칸 밖 — §4). PC만
+  const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.designSheet.zoom', 'normal');
+  const zoomStyle = { '--sheet-zoom': zoom };
 
   // 단계 바 — 저장 안 한 변경이 있으면 먼저 저장하고 그 저장본으로 단계 이동
   //  (예전엔 저장된 값으로 검사해서, 방금 적은 Article 이 있어도 'Article 번호를 먼저 입력' 이 떴음)
@@ -384,10 +397,10 @@ export const DesignSheetPage = ({
   const knitPickCell = (value, empty, { mono = false, estimated = false } = {}) => (
     <button type="button" disabled={isFullyLocked} onClick={() => setKnitPickerOpen(true)}
       title="기계 현황에서 골라요 (직접 칠 수 없어요)"
-      className="w-full h-full min-h-[28px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-[11px] disabled:cursor-not-allowed hover:bg-violet-50/60 transition-colors text-left">
-      <span className={`truncate ${value ? `font-bold text-slate-800 ${mono ? 'font-mono' : ''}` : 'text-slate-300'}`}>
+      className="w-full h-full min-h-[32px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-xs disabled:cursor-not-allowed hover:bg-violet-50/60 transition-colors text-left">
+      <span className={`truncate ${value ? `font-bold text-slate-800 ${mono ? 'font-mono' : ''}` : 'text-slate-400'}`}>
         {value ? `${estimated ? '≈' : ''}${value}` : empty}
-        {value && estimated && <span className="ml-1 font-sans text-[9px] font-normal text-slate-400">계산 값</span>}
+        {value && estimated && <span className="ml-1 font-sans text-[10px] font-normal text-slate-500">계산 값</span>}
       </span>
       {!isFullyLocked && <Factory className="w-3 h-3 text-violet-300 shrink-0" />}
     </button>
@@ -683,14 +696,17 @@ export const DesignSheetPage = ({
             spec: specReasonCount > 0 ? { n: specReasonCount, title: `적혀 있던 스펙 칸 ${specReasonCount}개를 바꿨어요 — 저장할 때 칸마다 사유를 물어요 (노란 칸)` } : null,
             cost: costWarningCount > 0 ? { n: costWarningCount, title: `원가 확인 필요 ${costWarningCount}건 — '단가' 탭 원가 표 위에 있어요` } : null,
           }} />
-          {!isTempMode && (
-            <DesignStepper
-              currentStage={sheetInput.stage || 'draft'}
-              onStageClick={editingSheetId && typeof setStage === 'function' && !isFullyLocked && !isDropped
-                ? (target) => changeStage(target)
-                : undefined}
-            />
-          )}
+          <div className="flex items-center gap-3 ml-auto">
+            {sheetTab !== 'info' && <ZoomToggle value={zoomKey} onChange={setZoomKey} where="설계서 · 단가 탭" />}
+            {!isTempMode && (
+              <DesignStepper
+                currentStage={sheetInput.stage || 'draft'}
+                onStageClick={editingSheetId && typeof setStage === 'function' && !isFullyLocked && !isDropped
+                  ? (target) => changeStage(target)
+                  : undefined}
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -724,7 +740,7 @@ export const DesignSheetPage = ({
         {/* =========================================== */}
         {/* 설계서 탭 (생산 스펙 — 공장에 가는 것) */}
         {/* =========================================== */}
-        <div className={`${tabCls('spec')} bg-white rounded-xl border border-slate-200 shadow-sm mx-auto w-full transition-colors flex flex-col px-4 md:px-10 pt-5 pb-6 ${isFullyLocked ? 'bg-slate-50/50 grayscale-[20%]' : ''}`}>
+        <div style={zoomStyle} className={`${tabCls('spec')} md:[zoom:var(--sheet-zoom)] bg-white rounded-xl border border-slate-200 shadow-sm mx-auto w-full transition-colors flex flex-col px-4 md:px-10 pt-5 pb-6 ${isFullyLocked ? 'bg-slate-50/50 grayscale-[20%]' : ''}`}>
 
         {/* ------------------------------------------- */}
         {/* 1. 문서 식별 · 규격 (2026-12-18 칸 배치 — 한 줄에 '이름 | 값' 4쌍, 폰은 2쌍) */}
@@ -742,7 +758,7 @@ export const DesignSheetPage = ({
           ) : (
             <>
               <Th>개발번호 {isDevOrderLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
-              <Td><TInput name="devOrderNo" value={sheetInput.devOrderNo || ''} onChange={handleSheetChange} readOnly={isDevOrderLocked} placeholder={isSelfDesignSheet ? '자체 설계서 (할당안됨)' : '자동 발번'} className={`font-mono font-extrabold ${isSelfDesignSheet ? 'text-slate-400 bg-slate-100' : 'text-blue-700 bg-slate-50'}`} /></Td>
+              <Td><TInput name="devOrderNo" value={sheetInput.devOrderNo || ''} onChange={handleSheetChange} readOnly={isDevOrderLocked} placeholder={isSelfDesignSheet ? '자체 설계서' : '자동 발번'} className={`font-mono font-extrabold ${isSelfDesignSheet ? 'text-slate-400 bg-slate-100' : 'text-blue-700 bg-slate-50'}`} /></Td>
               <Th>EZ-TEX NO {isEztexLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
               <Td><TInput name="eztexOrderNo" value={sheetInput.eztexOrderNo || ''} onChange={handleSheetChange} readOnly={isEztexLocked || isFullyLocked} placeholder="품번" className={`font-mono font-extrabold text-violet-700 ${isEztexLocked ? 'bg-slate-50' : ''}`} /></Td>
               <Th className={isNewItem ? 'text-emerald-800 bg-emerald-50' : ''}>Article No. {isFullyLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
@@ -781,7 +797,7 @@ export const DesignSheetPage = ({
           {/* [요청3] 소요 중량(kg) 간이 계산기 — 원사 투입 kg (가공·편직 LOSS 포함, 입력 YD 기준). 2026-12-18 표 아래 → 규격 줄 안 */}
           <Th title="이 YD를 만들려면 원사가 몇 kg 드는지 — 가공 LOSS · 편직 LOSS 포함">소요 중량</Th>
           <Td span={3} className="px-2 py-1 flex items-center gap-2 flex-wrap print:hidden">
-            <input type="number" min="0" value={calcYd} onChange={e => setCalcYd(e.target.value)} placeholder="YD수" className="w-[72px] border border-slate-300 rounded px-1.5 py-0.5 text-center font-mono text-[11px] outline-none focus:ring-2 ring-blue-200 placeholder:text-slate-300" />
+            <input type="number" min="0" value={calcYd} onChange={e => setCalcYd(e.target.value)} placeholder="YD수" className="w-[72px] border border-slate-300 rounded px-1.5 py-0.5 text-center font-mono text-xs outline-none focus:ring-2 ring-blue-200 placeholder:text-slate-400" />
             <span className="text-[10px] text-slate-500 font-bold">YD →</span>
             <span className="font-mono font-black text-blue-700 text-sm">{calcKg != null ? calcKg.toLocaleString(undefined, { maximumFractionDigits: 1 }) : '—'}<span className="text-[10px] font-bold text-slate-500 ml-0.5">kg</span></span>
             <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5" title={`원사 · LOSS 포함 (${calcLossLabel})`}>원사 · LOSS 포함</span>
@@ -793,7 +809,7 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 2. 원사 혼용률 Grid */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar temp={isTempMode} /> 원사 배합 <SectionEn>Yarn &amp; Composition</SectionEn> {getCompStatus()}{isTempMode && <span className="ml-2 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded">단가 직접 입력 가능 (가설계서 전용)</span>}</h3>
+        <h3 className={SECTION_TITLE}><SectionBar temp={isTempMode} /> 원사 배합 <SectionEn>Yarn &amp; Composition</SectionEn> {getCompStatus()}{isTempMode && <span className="ml-2 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded">단가 직접 입력 가능 (가설계서 전용)</span>}</h3>
         <div className="border-t border-l border-slate-200 grid grid-cols-12 mb-3">
           <Th span={2} className="justify-center">No.</Th>
           <Th span={isTempMode ? 6 : 8}>원사명 (Yarn Name / Count)</Th>
@@ -832,10 +848,10 @@ export const DesignSheetPage = ({
             {fiberBlend.complete ? (
               <>
                 <span className="font-mono font-extrabold text-slate-800 text-[12px]">{fiberBlend.label}</span>
-                <span className="text-[9px] text-slate-400">원사 섬유 조성 × 비율</span>
+                <span className="text-[10px] text-slate-500">원사 섬유 조성 × 비율</span>
               </>
             ) : fiberBlend.parts.length === 0 && fiberBlend.missing.length === 0 ? (
-              <span className="text-[10px] text-slate-300">원사를 고르면 계산돼요</span>
+              <span className="text-[10px] text-slate-400">원사를 고르면 계산돼요</span>
             ) : (
               <>
                 {fiberBlend.parts.length > 0 && <span className="font-mono font-bold text-slate-500 text-[11px]">{fiberBlend.parts.map(p => `${p.pct}%${p.name}`).join(' ')} …</span>}
@@ -895,8 +911,8 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('knitting.structure', 3)}>
             <button type="button" disabled={isFullyLocked}
               onClick={() => setOptionPicker({ field: 'structure', title: '조직 (Structure) 선택', options: structuresList || [], allowCustom: true, master: { key: 'structures', title: '편직 조직 등록 관리', description: '자주 쓰이는 기본 조직 항목을 관리합니다. (예: 싱글, 쭈리, 양면 등)', icon: Layers } })}
-              className="w-full h-full min-h-[28px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-[11px] disabled:cursor-not-allowed hover:bg-blue-50/40 transition-colors">
-              <span className={`truncate ${sheetInput.knitting?.structure ? 'font-bold text-slate-800' : 'text-slate-300'}`}>{sheetInput.knitting?.structure || '클릭하여 선택'}</span>
+              className="w-full h-full min-h-[32px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-xs disabled:cursor-not-allowed hover:bg-blue-50/40 transition-colors">
+              <span className={`truncate ${sheetInput.knitting?.structure ? 'font-bold text-slate-800' : 'text-slate-400'}`}>{sheetInput.knitting?.structure || '클릭하여 선택'}</span>
               {!isFullyLocked && <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
             </button>
           </SpecCell>
@@ -978,7 +994,7 @@ export const DesignSheetPage = ({
               {!isFullyLocked && KNIT_SYMBOLS.map(sym => (
                 <button key={sym} type="button" onClick={() => insertSymbol(sym)} className="w-6 h-6 flex items-center justify-center text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100">{sym}</button>
               ))}
-              {!isFullyLocked && <button type="button" onClick={addFeeder} className="ml-2 flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[9px] font-bold border border-blue-200 hover:bg-blue-200"><Plus className="w-3 h-3" /> 추가</button>}
+              {!isFullyLocked && <button type="button" onClick={addFeeder} className="ml-2 flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[11px] font-bold border border-blue-200 hover:bg-blue-200"><Plus className="w-3 h-3" /> 추가</button>}
             </div>
           </div>
 
@@ -993,7 +1009,7 @@ export const DesignSheetPage = ({
                 <span key={f} className="group/spec flex items-center gap-1">
                   <label className="flex items-center gap-1 font-bold text-slate-500">{name}
                     <input value={kn[f] || ''} onChange={e => handleSectionChange('knitting', f, e.target.value)} readOnly={isFullyLocked}
-                      placeholder={ph} className={`w-28 border px-1.5 py-0.5 font-mono text-[11px] outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-300 ${changed ? 'border-amber-400 bg-amber-50 ring-1 ring-amber-300' : 'border-slate-300 bg-white'}`} />
+                      placeholder={ph} className={`w-28 border px-1.5 py-0.5 font-mono text-xs outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-400 ${changed ? 'border-amber-400 bg-amber-50 ring-1 ring-amber-300' : 'border-slate-300 bg-white'}`} />
                   </label>
                   {info && !isTempMode && <FieldHistoryButton items={info.items} pending={info.pending} keys={info.keys} hoverEmpty />}
                 </span>
@@ -1113,7 +1129,7 @@ export const DesignSheetPage = ({
         {/* =========================================== */}
         {/* 단가 탭 (원가 표 · 원단 MOQ · MCQ — 예전 원단 관리 원가 계산기를 여기로 2026-12-18) */}
         {/* =========================================== */}
-        <div className={`${tabCls('cost')} bg-white rounded-xl border border-slate-200 shadow-sm mx-auto w-full transition-colors flex flex-col px-4 md:px-10 pt-5 pb-6`}>
+        <div style={zoomStyle} className={`${tabCls('cost')} md:[zoom:var(--sheet-zoom)] bg-white rounded-xl border border-slate-200 shadow-sm mx-auto w-full transition-colors flex flex-col px-4 md:px-10 pt-5 pb-6`}>
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <h3 className={`${SECTION_TITLE} !mb-0`}><SectionBar temp={isTempMode} /> 원가 · 단가 <SectionEn>Cost</SectionEn></h3>
           {isTempMode
@@ -1328,8 +1344,8 @@ export const DesignSheetPage = ({
           </div>
 
           {/* 문서 끝 */}
-          <div className="w-11 h-11 border-[3px] border-double border-red-500 rounded-full flex items-center justify-center opacity-70 transform -rotate-12">
-            <span className="text-[9px] font-black text-red-500 tracking-tighter leading-none text-center">GRUBIG<br />APP.</span>
+          <div className="w-12 h-12 border-[3px] border-double border-red-500 rounded-full flex items-center justify-center opacity-70 transform -rotate-12">
+            <span className="text-[10px] font-black text-red-500 tracking-tighter leading-none text-center">GRUBIG<br />APP.</span>
           </div>
         </div>
         {/* 정보 탭 끝 */}
@@ -1425,12 +1441,12 @@ export const DesignSheetPage = ({
                   <div key={d.id} className="flex bg-slate-50/50 items-center p-2 border border-slate-400 shadow-sm gap-3 shrink-0">
                     <div className="w-1.5 self-stretch bg-slate-800" />
                     <div className="w-[120px] shrink-0">
-                      <span className="text-[9px] bg-slate-200 text-slate-800 px-1.5 py-0.5 font-bold">{d.orderNo || '-'}</span>
+                      <span className="text-[10px] bg-slate-200 text-slate-800 px-1.5 py-0.5 font-bold font-mono">{d.orderNo || '-'}</span>
                       <div className="text-xs font-black text-slate-800 mt-1 truncate">{d.colorInfo || '-'}</div>
-                      <div className="text-[9px] font-mono text-slate-500">LOT: {d.lotNo || '-'}</div>
+                      <div className="text-[10px] font-mono text-slate-500">LOT: {d.lotNo || '-'}</div>
                     </div>
                     <div className="flex-1 border-l border-slate-400 pl-3 min-w-[150px]">
-                      <div className="text-[9px] font-bold text-slate-500 mb-0.5">최종 수축 QC (폭 / 장 / 토킹 / GSM)</div>
+                      <div className="text-[10px] font-bold text-slate-500 mb-0.5">최종 수축 QC (폭 / 장 / 토킹 / GSM)</div>
                       <div className="flex gap-2 text-[10px] font-mono whitespace-nowrap">
                         <span className="text-red-600 font-bold">{latestTest?.shrinkWidth || '-'}</span> /
                         <span className="text-red-600 font-bold">{latestTest?.shrinkLength || '-'}</span> /
@@ -1440,8 +1456,8 @@ export const DesignSheetPage = ({
                     </div>
                     <div className="shrink-0 flex justify-end">
                       {latestTest ? (
-                        isPass ? <span className="flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-1 text-[10px] font-bold whitespace-nowrap border border-emerald-300"><CheckCircle2 className="w-3.5 h-3.5" /> PASS <span className="text-[9px] font-normal">({d.tests.length}차)</span></span>
-                          : isFail ? <span className="flex items-center gap-1 text-red-700 bg-red-50 px-2 py-1 text-[10px] font-bold whitespace-nowrap border border-red-300"><XCircle className="w-3.5 h-3.5" /> FAIL <span className="text-[9px] font-normal">({d.tests.length}차)</span></span>
+                        isPass ? <span className="flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-1 text-[10px] font-bold whitespace-nowrap border border-emerald-300"><CheckCircle2 className="w-3.5 h-3.5" /> PASS <span className="text-[10px] font-normal">({d.tests.length}차)</span></span>
+                          : isFail ? <span className="flex items-center gap-1 text-red-700 bg-red-50 px-2 py-1 text-[10px] font-bold whitespace-nowrap border border-red-300"><XCircle className="w-3.5 h-3.5" /> FAIL <span className="text-[10px] font-normal">({d.tests.length}차)</span></span>
                             : <span className="text-[10px] text-slate-400">결과 대기</span>
                       ) : <span className="text-[10px] text-slate-400">테스트 없음</span>}
                     </div>
@@ -1508,7 +1524,7 @@ export const DesignSheetPage = ({
                       <div>
                         <p className="text-sm font-extrabold text-slate-800 group-hover:text-amber-800">
                           {ts.fabricName || '(이름없음)'}
-                          {promoted.length > 0 && <span className="ml-1.5 text-[9px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1">정식 전환됨</span>}
+                          {promoted.length > 0 && <span className="ml-1.5 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1">정식 전환됨</span>}
                         </p>
                         <p className="text-[10px] text-slate-500 mt-0.5">
                           {ts.buyerName ? `바이어: ${ts.buyerName}` : ''}
