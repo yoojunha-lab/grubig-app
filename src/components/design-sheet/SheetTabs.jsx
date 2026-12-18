@@ -12,7 +12,8 @@ import { FileText, Calculator, Info } from 'lucide-react';
 // ============================================================
 
 const SHEET_TABS = [
-  { key: 'spec', label: '설계서', icon: FileText, hint: '원사 배합 · 편직 · 염가공 · 후가공 — 공장에 가는 스펙 (인쇄 [편직처용 · 염색소용])' },
+  { key: 'spec', label: '설계서', icon: FileText, hint: '원사 배합 · 편직 · 염가공 · 후가공 — 공장에 가는 스펙 (인쇄 [편직처용 · 염색소용])',
+    tempHint: '원사 배합(단가 직접 입력 가능) · 편직 · 염가공 · 후가공 — 정식 설계서로 옮길 스펙' },
   { key: 'cost', label: '단가', icon: Calculator, hint: '원가 표 · 원단 MOQ · MCQ — 저장하면 원단 관리 · 견적서 원가가 같이 바뀌어요. 원사 단가는 원사 라이브러리에서',
     tempHint: '원가 표 · 원단 MOQ · MCQ · 판매가 · 가견적서 — 시장 구분(내수/수출)은 오른쪽 위' },
   { key: 'info', label: '정보', icon: Info, hint: '샘플 오더 · 성적서 · FDS · 메인/QC · 원단 비고 · TAG · 원단 연동 · 변경 이력' },

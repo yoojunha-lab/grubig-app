@@ -889,12 +889,14 @@ const App = () => {
     closeSheetEditor();
     openProductionOrder(orderNumber);
   };
+  // 창을 연 채로 저장했을 때 — 폼을 저장본으로 + '저장할까요?' 기준도 저장본으로 (단계 이동 · 인쇄 전 저장 · 원단 등록이 안 된 새 아이템)
+  const keepSheetOpen = (saved) => { handleEditSheet(saved); sheetGuard.rebase(); };
   const saveSheetAndClose = async () => {
     setSheetLeavePending(false);
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
     // 설계서 화면의 저장 버튼과 같은 저장 (검증·변경 이력 포함) — '아이템으로 바로 등록' 새 설계서는 원단 등록까지 (utils/sheetSpec.isNewItemSheet)
     const savedId = isNewItemSheet(sheetInput, editingSheetId)
-      ? await saveSheetAndRegisterFabric(user, onLink)
+      ? await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen: keepSheetOpen })
       : await handleSaveSheet(user, onLink);
     if (savedId) setIsDesignSheetModalOpen(false);
   };
@@ -1825,7 +1827,7 @@ const App = () => {
                 restoreFromDrop={restoreFromDrop}
                 // 단계 바를 누를 때 저장 안 한 변경이 있으면 저장부터 (저장본으로 단계 이동 — 2026-10-10)
                 isSheetDirty={sheetGuard.isDirty}
-                onSavedKeepOpen={(saved) => { handleEditSheet(saved); sheetGuard.rebase(); }}
+                onSavedKeepOpen={keepSheetOpen}
                 getDesignCost={getDesignCost}
                 yarnSelectOptions={yarnSelectOptions}
                 yarnLibrary={yarnLibrary}

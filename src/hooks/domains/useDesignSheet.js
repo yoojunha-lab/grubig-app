@@ -5,7 +5,7 @@ import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComple
 import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 import { specFieldChanges, otherFieldChanges, costReasonChanges, COST_REASON_KEY } from '../../utils/sheetFieldLog';
-import { findLinkedSheet, fabricCreatedAt } from '../../components/fabric/fabricRowModel';
+import { findLinkedSheet, findLinkedFabric, fabricCreatedAt } from '../../components/fabric/fabricRowModel';
 import { devDocAfterItems, liveSheetsOfDev, devItemsProgressText, devItemNo, devItemLabel, devItemListText, devClosesWith, byItemOrder, sheetMadeAt, droppedSheetsOfDev, devWithoutDrop, devUnpointDoc } from '../../utils/devFlowModel';
 import { cleanTagInfo, isTagInfoEmpty } from '../../utils/tagInfo';
 
@@ -685,11 +685,29 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
   // --- CRUD ---
 
+  // 저장 중 잠금 — [저장]을 빠르게 두 번 눌러도 한 번만 (디버깅 2026-12-18)
+  //  예전 원가 계산기(useFabric savingRef)에 있던 잠금이 설계서로 합치면서 빠져서, '아이템으로 바로 등록'을 두 번 누르면
+  //  같은 Article 원단 · 설계서가 두 개 생길 수 있었음. 사유 창을 기다리는 동안도 잠김 (창에서 답하면 풀림)
+  //  blocked: 잠겨 있을 때 돌려줄 값 (저장 안 함)
+  const savingRef = useRef(false);
+  const runSaving = async (fn, blocked) => {
+    if (savingRef.current) return blocked;
+    savingRef.current = true;
+    try {
+      return await fn();
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
   // 저장 (새로 생성 or 수정)
   // onLinkToDevRequest: (devReqId, sheetId) => void — 설계서 저장 시 의뢰에 자동 연결
   // opts.keepForm: true 면 저장 후 폼을 비우지 않음 (저장 → 원단 등록을 이어서 할 때)
-  // 반환: 저장한 설계서 문서(성공) / null(검증 실패·취소·저장 실패 — 폼은 그대로)
-  const handleSaveSheet = async (user, onLinkToDevRequest, opts = {}) => {
+  // 반환: 저장한 설계서 문서(성공) / null(검증 실패·취소·저장 실패·저장 중 — 폼은 그대로)
+  const handleSaveSheet = (user, onLinkToDevRequest, opts = {}) =>
+    runSaving(() => saveSheetNow(user, onLinkToDevRequest, opts), null);
+  //  잠금 없이 바로 저장 — 저장 + 원단 등록(saveSheetAndRegisterFabric)이 자기 잠금 안에서 부름
+  const saveSheetNow = async (user, onLinkToDevRequest, opts = {}) => {
     let finalInput = { ...sheetInput };
     const storedSheet = editingSheetId ? designSheets.find(s => s.id === editingSheetId) || null : null;
 
@@ -808,7 +826,9 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const specChanges = (!isNew && existing) ? specFieldChanges(existing, finalInput, { yarnName: yarnNameOfId }) : [];
     const reasonChanges = specChanges.filter(c => !c.first);
     //  그 밖의 칸 (번호 · 납기 · 원가 · 원단 비고) — 원가 칸은 같은 창에서 한 줄 사유 (2026-12-18 — 예전엔 '단가' 탭 맨 아래 사유 칸 + 비었으면 확인 창)
-    const existingFabric = (!isNew && existing?.linkedFabricId) ? (savedFabrics || []).find(f => String(f.id) === String(existing.linkedFabricId)) : null;
+    //  바뀌기 전 값에 쓰는 원단 — 원단 쪽만 이어진 예전 설계서도 그 원단 (fabricRowModel.findLinkedFabric — 설계서 열기와 같은 규칙,
+    //   디버깅 2026-12-18: 예전엔 안 찾아져서 생지 러닝 켜진 원단은 안 바꿨는데 '원가 칸' 사유를 묻고, MOQ · MCQ · 원단 비고 가짜 이력이 남았음)
+    const existingFabric = (!isNew && existing) ? findLinkedFabric(existing, savedFabrics) : null;
     const otherChanges = (!isNew && existing)
       ? otherFieldChanges(existing, finalInput, { costSettings, linkedFabric: existingFabric })
       : { fields: {}, to: {} };
@@ -906,6 +926,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       const linkedFabric = savedFabrics?.find(f => String(f.id) === String(itemToSave.linkedFabricId));
       if (linkedFabric) {
         const ci = itemToSave.costInput || {};
+        const running = greigeRunningOf(ci, linkedFabric); // 생지 러닝 — 설계서 '단가' 탭 체크 (칸이 없던 예전 설계서는 원단 값)
         // [Step 3] DB 저장 전 객체 복사 후 임시 플래그 제거 → DB 스키마 오염 방지
         const fabricToSync = {
           ...linkedFabric,
@@ -931,9 +952,9 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           //  (원단 → 설계서 동기화와 같은 칸 목록 — utils/costFields.ITEM_COST_SYNC_KEYS)
           ...syncItemCostFields(ci, linkedFabric),
           // 생지 러닝 — 설계서 '단가' 탭 체크 (2026-12-18). 바뀌었으면 누가 · 언제 (원단 관리 MOQ '없음'에 마우스를 올리면 보임)
-          greigeRunning: greigeRunningOf(ci, linkedFabric),
-          ...(greigeRunningOf(ci, linkedFabric) !== (linkedFabric.greigeRunning === true)
-            ? { greigeRunningLog: { on: greigeRunningOf(ci, linkedFabric), by: editorName, at: now } }
+          greigeRunning: running,
+          ...(running !== (linkedFabric.greigeRunning === true)
+            ? { greigeRunningLog: { on: running, by: editorName, at: now } }
             : {}),
           // 원단 비고 — 설계서 '원단 비고' 칸 (원단 관리 목록 · 원가 계산기 '원단 비고'와 같은 값 — 2026-12-13)
           remarks: itemToSave.fabricRemarks ?? linkedFabric.remarks ?? '',
@@ -978,19 +999,19 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   };
 
   // 수정 모드 진입
-  //  opts.fabric: 원단 관리 목록에서 열 때 그 줄의 원단 — 원단 쪽만 이어진 예전 설계서(linkedFabricId 없음)면 이 창에서 원단을 이어 줌
+  //  원단 쪽만 이어진 예전 설계서(linkedFabricId 없음)면 이 창에서 원단을 이어 줌
   //   (디버깅 2026-12-13 — 예전엔 목록엔 설계서 칩이 보이는데, 설계서를 고쳐 저장해도 원단으로 안 넘어갔음.
   //    연결 칸은 '저장할까요?' 비교에서 빠지는 칸이라 열자마자 묻지 않음. 아래 loadedLinksRef 는 저장된 그대로 → 저장하면 이 연결이 남음)
+  //   2026-12-18: 어디서 열든 (예전엔 원단 관리 목록에서 열 때만 — 개발/설계 현황에서 열면 생지 러닝 체크가 원단으로 안 넘어갔음)
+  //  opts.fabric: 원단 관리 목록에서 열 때 그 줄의 원단 (없으면 fabricRowModel.findLinkedFabric — 원단 관리 목록과 같은 규칙)
   const handleEditSheet = (sheet, opts) => {
-    const fabric = opts?.fabric || null;   // (다른 곳은 설계서만 넘김 — onClick 으로 바로 넘겨도 괜찮게)
     const initial = getInitialSheetInput();
     const spec = normalizeSheetSpec(sheet, initial);
     const noFabricLink = sheet.linkedFabricId == null || String(sheet.linkedFabricId) === '';
-    const linkFix = fabric && noFabricLink ? { linkedFabricId: String(fabric.id) } : {};
-    const linkedFabricId = linkFix.linkedFabricId ?? sheet.linkedFabricId;
+    const fab = (noFabricLink && opts?.fabric) || findLinkedFabric(sheet, savedFabrics);
+    const linkFix = fab && noFabricLink ? { linkedFabricId: String(fab.id) } : {};
     // 원단이 연결된 설계서 — '원단 비고' · 원단 MOQ · MCQ 칸이 아직 없으면(예전 설계서) 원단 값으로 채움 (2026-12-13)
     //  설계서 창 하나로 고치게 되면서 생긴 칸 — 열자마자 '저장할까요?'가 뜨지 않게 처음 값으로 (저장하면 그대로 원단에)
-    const fab = linkedFabricId ? (savedFabrics || []).find(f => String(f.id) === String(linkedFabricId)) : null;
     const fromFab = fab ? {
       ...(sheet.fabricRemarks == null ? { fabricRemarks: String(fab.remarks || '') } : {}),
       // TAG · 부가 정보도 — 설계서에 아직 없으면 원단 값 (EZ-TEX TAG 가져오기 · 원가 계산기에서 넣은 값 — 2026-12-13)
@@ -1171,8 +1192,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   //   (설계서 MOQ 칸 'MOQ 없음' · 원가 표 소량 견적 칸이 바로 바뀜. 원단 · 견적서는 설계서 저장 뒤)
   const getDesignCost = (sheet) => {
     if (!sheet || !calculateCost) return null;
-    const linked = (savedFabrics || []).find(f => (sheet.linkedFabricId && String(f.id) === String(sheet.linkedFabricId))
-      || (sheet.id && String(f.linkedSheetId) === String(sheet.id)));
+    const linked = findLinkedFabric(sheet, savedFabrics); // (설계서 열기 · 저장과 같은 찾기 — fabricRowModel)
     const fabricData = {
       ...(sheet.costInput || {}),
       yarns: sheet.yarns || [],
@@ -1348,7 +1368,12 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   //  반환: 등록까지 끝났으면 true (편집 창 닫기), 아니면 false (폼 그대로)
   //  새 설계서도 됨 — 원단 관리 [+ 새 원단 ▾] '아이템으로 바로 등록' (startItemSheet — 2026-12-18).
   //   설계서 저장 전에 원단 등록 조건(Article · 스펙 · 같은 Article · 원단명 · 혼용률)을 다 봄 → 원단 없는 '아이템화' 설계서가 남지 않게
-  const saveSheetAndRegisterFabric = async (user, onLinkToDevRequest) => {
+  //  opts.onSavedKeepOpen: (저장본) => void — 새 설계서가 저장됐는데 원단 등록이 안 돼 창을 그대로 둘 때
+  //   (App 이 폼을 저장본으로 바꾸고 '저장할까요?' 기준도 다시 잡음 — 없으면 폼만 저장본으로)
+  //  저장 중 잠금(runSaving) — 두 번 눌러도 원단이 두 개 생기지 않게 (디버깅 2026-12-18)
+  const saveSheetAndRegisterFabric = (user, onLinkToDevRequest, opts = {}) =>
+    runSaving(() => saveAndRegisterNow(user, onLinkToDevRequest, opts), false);
+  const saveAndRegisterNow = async (user, onLinkToDevRequest, opts = {}) => {
     if (sheetInput.status === 'dropped') {
       showToast('Drop된 설계서예요. 먼저 복원한 뒤 원단으로 등록해 주세요.', 'error');
       return false;
@@ -1385,13 +1410,18 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       }
     }
     const wasNew = !editingSheetId;
-    const savedDoc = await handleSaveSheet(user, onLinkToDevRequest, { keepForm: true });
+    const savedDoc = await saveSheetNow(user, onLinkToDevRequest, { keepForm: true });
     if (!savedDoc) return false;
     const ok = await registerFabricFromSheet(savedDoc);
-    if (ok) resetSheetForm();
-    //  새 설계서는 저장됐는데 원단 등록이 안 됐으면 — 창을 그 저장본으로 (다시 [저장]을 눌러 설계서가 하나 더 생기지 않게)
+    if (ok) {
+      resetSheetForm();
+      return true;
+    }
+    //  설계서는 저장됐는데 원단 등록이 안 됐으면 — 창을 그 저장본으로 (새 설계서가 다시 [저장]으로 하나 더 생기지 않게)
+    //   + '저장할까요?' 기준도 저장본으로 (App onSavedKeepOpen — 아니면 닫을 때 바꾼 게 없는데도 물었음, 디버깅 2026-12-18)
+    if (opts.onSavedKeepOpen) opts.onSavedKeepOpen(savedDoc);
     else if (wasNew) handleEditSheet(savedDoc);
-    return ok;
+    return false;
   };
 
   // DROP 처리 (설계서를 보관함으로 이동, 현황에서 숨김)

@@ -7,10 +7,10 @@ import { MainDetailFormModal } from '../components/main-detail/MainDetailFormMod
 import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers';
 import { TempQuotePanel, TempMarketToggle } from '../components/design-sheet/TempQuotePanel';
 import { tempMarket } from '../utils/tempQuoteModel';
-import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete } from '../utils/costModel';
+import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots } from '../utils/costModel';
 import { sheetPatchFromFabric, greigeRunningOf } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
-import { linkedSheetLookup } from '../components/fabric/fabricRowModel';
+import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabricRowModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
@@ -203,9 +203,8 @@ export const DesignSheetPage = ({
   // 원단 연결된 설계서 — Article 도 여기서 고침 (2026-12-18 원가 계산기를 설계서로 합치면서 잠금 풀음 — 저장하면 원단 · 샘플 오더 article# 도 같이,
   //  같은 Article 원단이 있으면 저장 때 막음)
   const isLinkedToFabric = !!sheetInput.linkedFabricId;
-  // 연결된 원단 (설계서 훅 getDesignCost 와 같은 찾기 — 원단 id 또는 원단이 가리키는 설계서) — 단가 탭 생지 러닝 체크 · 마지막 기록
-  const linkedFabricRow = (savedFabrics || []).find(f => (sheetInput.linkedFabricId && String(f.id) === String(sheetInput.linkedFabricId))
-    || (editingSheetId && String(f.linkedSheetId) === String(editingSheetId))) || null;
+  // 연결된 원단 (설계서 열기 · 저장 · getDesignCost 와 같은 찾기 — fabricRowModel.findLinkedFabric) — 단가 탭 생지 러닝 체크 · 마지막 기록
+  const linkedFabricRow = findLinkedFabric({ id: editingSheetId, linkedFabricId: sheetInput.linkedFabricId }, savedFabrics);
   // Drop된 설계서 (보관함·생산 현황 [설계서 열기]로 연 것) — 보기·고치기만, 단계·원단 등록은 복원 뒤 (2026-10-10)
   const isDropped = !isTempMode && sheetInput.status === 'dropped';
   // 원단 관리 [+ 새 원단 ▾] '아이템으로 바로 등록'으로 연 새 설계서 — [저장]이 원단 등록까지 (utils/sheetSpec.isNewItemSheet)
@@ -298,7 +297,10 @@ export const DesignSheetPage = ({
       }
     }, 300);
   };
-  const canLoadDesignSheet = !isTempMode && !editingSheetId && typeof onLoadDesignSheet === 'function'
+  //  원단 관리 ✎ · [설계서 만들기]로 연 창(이미 있는 원단 — isNewFromFabric)에는 [설계서 불러오기] · [가설계서 불러오기] 없음
+  //   (누르면 그 원단의 원사 · 폭 · GSM · 원가가 다른 설계서 값으로 바뀌고, 저장하면 원단에도 들어갔음 — 디버깅 2026-12-18)
+  const canLoadIntoSheet = !isTempMode && !editingSheetId && !isNewFromFabric;
+  const canLoadDesignSheet = canLoadIntoSheet && typeof onLoadDesignSheet === 'function'
     && (designSheets || []).some(s => s && s.status !== 'dropped');
   // [요청3] 소요 중량(kg) 간이 계산기 — 입력 YD수 (저장 안 함, 화면 계산용)
   const [calcYd, setCalcYd] = React.useState('');
@@ -446,6 +448,16 @@ export const DesignSheetPage = ({
     newFeeders[idx] = { ...newFeeders[idx], [field]: value };
     handleSectionChange('knitting', 'feeders', newFeeders);
   };
+  // 원사 칸 — 4칸부터, [+ 원사 추가]로 늘림 (디버깅 2026-12-18 — 예전 원가 계산기 [원사추가]처럼. 원단 관리 ✎ 로 연 원사 5개 이상 원단이
+  //  4칸에서 잘려 혼용률이 100%가 안 되던 것). 5번째부터는 빈 마지막 칸만 지움 (뒤 칸 번호 · 피더 'Yarn #' 이 밀리지 않게)
+  const yarnRows = normalizeYarnSlots(sheetInput.yarns);
+  const lastYarn = yarnRows[yarnRows.length - 1];
+  const canRemoveYarnSlot = yarnRows.length > 4 && !lastYarn?.yarnId && !Number(lastYarn?.ratio);
+  const addYarnSlot = () => setSheetInput?.(prev => ({ ...prev, yarns: [...normalizeYarnSlots(prev.yarns), { yarnId: '', ratio: 0 }] }));
+  const removeYarnSlot = () => setSheetInput?.(prev => {
+    const ys = normalizeYarnSlots(prev.yarns);
+    return ys.length > 4 ? { ...prev, yarns: ys.slice(0, -1) } : prev;
+  });
   const addFeeder = () => { handleSectionChange('knitting', 'feeders', [...feeders, { symbol: '', loopLength: '', yarnSlot: '' }]); setSelectedFeederIdx(feeders.length); };
   const removeFeeder = (idx) => {
     if (feeders.length <= 1) return;
@@ -532,7 +544,7 @@ export const DesignSheetPage = ({
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
     //  '아이템으로 바로 등록' 새 설계서는 저장 + 원단 등록 (App '저장하고 나가기'와 같은 규칙)
     const savedId = isNewItem && saveSheetAndRegisterFabric
-      ? await saveSheetAndRegisterFabric(user, onLink)
+      ? await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen })
       : await handleSaveSheet(user, onLink);
     if (!savedId) return; // 저장 실패(유효성 검사 등) 시 모달 닫지 않음
     if (closeModal) closeModal();
@@ -669,8 +681,8 @@ export const DesignSheetPage = ({
               </button>
             )}
             {/* 정식 모드 · 새 설계서: 가설계서 불러오기 버튼 — 저장된 설계서에서는 안 보임 (2026-11-24 — 원단명·원사·원가가 덮어써지고
-                연결된 원단까지 바뀌던 것 막음. 설계서 불러오기와 같은 규칙) */}
-            {!isTempMode && !editingSheetId && (tempDesignSheets || []).length > 0 && (
+                연결된 원단까지 바뀌던 것 막음. 설계서 불러오기와 같은 규칙 — 원단 관리 ✎ 로 연 원단 창도 없음, 2026-12-18) */}
+            {canLoadIntoSheet && (tempDesignSheets || []).length > 0 && (
               <button onClick={() => setIsTempLoadModalOpen(true)} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
                 <Download className="w-3.5 h-3.5 text-amber-600" /> 가설계서 불러오기
               </button>
@@ -816,7 +828,7 @@ export const DesignSheetPage = ({
           <Th span={2} className="justify-center">비율(%)</Th>
           {isTempMode && <Th span={2} className="justify-center bg-amber-50 !border-b-amber-200 text-amber-900">단가(원/kg)</Th>}
 
-          {[0, 1, 2, 3].map(idx => (
+          {yarnRows.map((_, idx) => (
             <React.Fragment key={idx}>
               <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[10px] font-mono font-bold text-slate-400">Yarn #{idx + 1}</span></Td>
               <SpecCell {...specProps(`yarns.${idx}.yarnId`, isTempMode ? 6 : 8, isTempMode ? 'p-1' : 'p-1 pr-6')}>
@@ -841,6 +853,23 @@ export const DesignSheetPage = ({
               )}
             </React.Fragment>
           ))}
+
+          {/* [+ 원사 추가] — 5번째 칸부터 (디버깅 2026-12-18 — 예전 원가 계산기 [원사추가]처럼). 늘린 빈 마지막 칸은 [빈 칸 지우기] */}
+          {!isFullyLocked && (
+            <Td span={12} className="px-2 py-1 flex items-center gap-2 bg-slate-50/60">
+              <button type="button" onClick={addYarnSlot}
+                className="flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[11px] font-bold border border-blue-200 hover:bg-blue-200">
+                <Plus className="w-3 h-3" /> 원사 추가
+              </button>
+              {canRemoveYarnSlot && (
+                <button type="button" onClick={removeYarnSlot} title={`Yarn #${yarnRows.length} 빈 칸 지우기`}
+                  className="flex items-center gap-1 px-2 py-0.5 bg-white text-slate-600 text-[11px] font-bold border border-slate-300 hover:bg-slate-100">
+                  <Minus className="w-3 h-3" /> 빈 칸 지우기
+                </button>
+              )}
+              <span className="text-[10px] text-slate-500">원사가 5개 이상일 때 — 조직도 피더 'Yarn #'도 같이 늘어나요</span>
+            </Td>
+          )}
 
           {/* 섬유 혼용률 (자동 — 원사 라이브러리 섬유 조성 × 원사 비율, 2026-11-29) */}
           <Th span={2} className="justify-center text-center leading-tight">섬유 혼용률<br />(자동)</Th>
@@ -942,7 +971,7 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('knitting.spandexSlot', 1)}>
             <TSelect value={spandexSlotNo} onChange={e => pickSpandexSlot(e.target.value)} disabled={isFullyLocked} className="pr-5">
               <option value="">스판 없음</option>
-              {[1, 2, 3, 4].map(n => <option key={n} value={String(n)}>{slotYarnLabel(n)}</option>)}
+              {yarnRows.map((_, i) => <option key={i + 1} value={String(i + 1)}>{slotYarnLabel(i + 1)}</option>)}
             </TSelect>
           </SpecCell>
           <Th>스판 투입</Th>
@@ -1039,7 +1068,8 @@ export const DesignSheetPage = ({
                 {/* 피더 줄 칸도 칸마다 이력 · 사유 (2026-11-30 — 'F2 루프장') */}
                 <SpecCell {...specProps(`knitting.feeders.${idx}.yarnSlot`, 2)}>
                   <TSelect value={feeder.yarnSlot || ''} onChange={e => handleFeederChange(idx, 'yarnSlot', e.target.value)} disabled={isFullyLocked} className="pr-5">
-                    <option value="">-</option><option value="1">Yarn #1</option><option value="2">Yarn #2</option><option value="3">Yarn #3</option><option value="4">Yarn #4</option>
+                    <option value="">-</option>
+                    {yarnRows.map((_, i) => <option key={i + 1} value={String(i + 1)}>Yarn #{i + 1}</option>)}
                   </TSelect>
                 </SpecCell>
                 <SpecCell {...specProps(`knitting.feeders.${idx}.symbol`, 6)}><TInput value={feeder.symbol || ''} onChange={e => handleFeederChange(idx, 'symbol', e.target.value)} readOnly={isFullyLocked} placeholder="부호 나열" onFocus={() => setSelectedFeederIdx(idx)} className={`text-center font-mono text-sm tracking-widest ${selectedFeederIdx === idx ? 'text-blue-800 bg-blue-50/50' : 'text-slate-800'}`} /></SpecCell>
@@ -1163,9 +1193,9 @@ export const DesignSheetPage = ({
           yarnSelectOptions={yarnSelectOptions}
           yarnLibrary={yarnLibrary}
           showMaterial="view"
+          tempMode={isTempMode}
           compact={true}
           setCost={(fn) => setSheetInput?.(prev => ({ ...prev, costInput: fn(prev.costInput || {}) }))}
-          setYarns={(fn) => setSheetInput?.(prev => ({ ...prev, yarns: fn(prev.yarns || []) }))}
           costSettings={costSettings}
           onOpenCostSettings={onOpenCostSettings}
         />
@@ -1278,7 +1308,7 @@ export const DesignSheetPage = ({
                   // 설계서 저장(검증·변경 이력) → 성공했을 때만 그 저장본으로 원단 등록. 실패하면 폼 그대로
                   if (saveSheetAndRegisterFabric) {
                     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
-                    if (await saveSheetAndRegisterFabric(user, onLink)) closeModal?.();
+                    if (await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen })) closeModal?.();
                   }
                 }} className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 rounded-lg shadow-sm hover:bg-blue-700 active:scale-95 transition-all flex items-center gap-1">
                   <Plus className="w-3.5 h-3.5" /> 원단 리스트에 등록

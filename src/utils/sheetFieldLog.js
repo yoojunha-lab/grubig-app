@@ -14,7 +14,7 @@ import { ITEM_LOT_KEYS, greigeRunningOf } from './costFields';
 const readPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 const str = (v) => String(v ?? '').trim();
 
-// 원사 칸 · 조직도 피더 줄 칸 수 (원사는 화면에 4칸, 피더 줄은 늘었다 줄었다 함)
+// 원사 칸 · 조직도 피더 줄 칸 수 (원사는 화면에 4칸부터 — [+ 원사 추가]로 늘어남(2026-12-18), 피더 줄은 늘었다 줄었다 함)
 const YARN_SLOTS = 4;
 const FEEDER_FIELDS = ['yarnSlot', 'symbol', 'loopLength'];
 
@@ -104,10 +104,11 @@ const fieldRecordText = (input, key, yarnName) => {
   return str(yarnName(input?.yarns?.[Number(y[1])]?.yarnId)) || value;
 };
 
-/** 비교할 칸 목록 — 원사 4칸 · 두 설계서 중 긴 쪽의 피더 줄 */
+/** 비교할 칸 목록 — 원사 칸(4칸 · 더 늘린 설계서는 긴 쪽까지) · 두 설계서 중 긴 쪽의 피더 줄 */
 export const reasonFieldKeys = (before, after) => {
   const keys = [...REASON_FIELD_KEYS];
-  for (let i = 0; i < YARN_SLOTS; i += 1) keys.push(`yarns.${i}.yarnId`, `yarns.${i}.ratio`);
+  const yarnSlots = Math.max(YARN_SLOTS, (before?.yarns || []).length, (after?.yarns || []).length);
+  for (let i = 0; i < yarnSlots; i += 1) keys.push(`yarns.${i}.yarnId`, `yarns.${i}.ratio`);
   const n = Math.max((before?.knitting?.feeders || []).length, (after?.knitting?.feeders || []).length);
   for (let i = 0; i < n; i += 1) FEEDER_FIELDS.forEach(f => keys.push(`knitting.feeders.${i}.${f}`));
   return keys;
@@ -265,7 +266,13 @@ export const otherFieldChanges = (before, after, { costSettings = null, linkedFa
  * 사유를 받을 원가 칸 — 원가 칸 중 적혀 있던 값이 바뀐 것만 [{ key, from, to }] (빈 칸에 처음 쓴 건 사유 없이 — 스펙 칸과 같은 규칙)
  *  번호 칸(EZ-TEX · Article · 개발번호) · 납기는 등록 · 연장 같은 일의 순서라 묻지 않음 (원가 칸과 같이 바뀌면 같은 사유로 남음)
  */
+//  위험 마진 0% = 안 넣은 것 (기본값 0 — 0 → 5% 처음 넣을 때 사유 안 물음, 원사 비율 0 과 같은 규칙 — 디버깅 2026-12-18)
+const ZERO_IS_EMPTY_COST_KEYS = new Set(['costInput.riskMarginPct']);
 export const costReasonChanges = ({ fields, to }) => Object.keys(fields)
   .filter(key => key.startsWith('costInput.'))
-  .filter(key => { const s = str(fields[key]); return s !== '' && s !== '(없음)'; })
+  .filter(key => {
+    const s = str(fields[key]);
+    if (s === '' || s === '(없음)') return false;
+    return !(ZERO_IS_EMPTY_COST_KEYS.has(key) && Number(s) === 0);
+  })
   .map(key => ({ key, from: fields[key], to: to[key] }));

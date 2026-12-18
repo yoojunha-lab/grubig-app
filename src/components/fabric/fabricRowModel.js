@@ -40,6 +40,21 @@ export const linkedSheetLookup = (designSheets) => {
 /** 원단 하나의 연결된 설계서 (규칙은 위 linkedSheetLookup) — 한 번만 찾을 때 */
 export const findLinkedSheet = (f, designSheets) => linkedSheetLookup(designSheets)(f);
 
+/**
+ * 설계서 → 연결된 원단 (위 linkedSheetLookup 의 반대 방향 — 디버깅 2026-12-18)
+ *  · 설계서의 linkedFabricId 가 있으면 그 원단 (지워졌으면 없음)
+ *  · 없으면 이 설계서를 가리키는 원단 (원단 쪽만 이어진 예전 자료 — 원단 관리 목록에는 설계서 칩이 보이는 것)
+ *  sheet: 설계서 또는 설계서 창 폼 ({ id, linkedFabricId })
+ *  설계서 열기 · 저장(원단으로 넘기기 · 바뀌기 전 값) · 원가 계산 · 설계서 창 '단가' 탭이 같은 규칙
+ *   (예전엔 네 곳이 따로 찾아서, 원단 쪽만 이어진 설계서는 생지 러닝 체크가 원단으로 안 넘어가거나 안 바꿨는데 사유를 물었음)
+ */
+export const findLinkedFabric = (sheet, fabrics) => {
+  const list = fabrics || [];
+  if (hasId(sheet?.linkedFabricId)) return list.find(f => String(f.id) === String(sheet.linkedFabricId)) || null;
+  if (!hasId(sheet?.id)) return null;
+  return list.find(f => String(f.linkedSheetId) === String(sheet.id)) || null;
+};
+
 // ============================================================
 // 원단 관리 목록 = 원단 + 설계서 (2026-12-13 원단 관리 · 설계서 보관함 합침 — 원단 하나에 한 줄)
 //  고치기는 늘 설계서 창 — 설계서 없는 원단은 원단 값으로 채운 새 설계서 (2026-12-18 원가 계산기를 설계서로 합침)

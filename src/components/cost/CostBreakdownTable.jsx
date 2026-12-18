@@ -1,6 +1,5 @@
 import React from 'react';
 import { Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
-import { SearchableSelect } from '../common/SearchableSelect';
 import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../../utils/helpers';
 import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry, finishingUnitOf } from '../../utils/costModel';
 import { COST_TABLE_TIERS, COST_TABLE_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
@@ -13,7 +12,7 @@ import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../.
 /**
  * 원가 분해 표 — 견적서 단가 구간과 같은 4구간: 기본 단가(1,000YD 원가) · 2,000 · 3,000 · 5,000YD (MCQ 충족 기준 — 2026-12-13).
  *  그보다 적은 수량은 '소량 견적' 칸 (원단 MOQ·MCQ 서차지). 예전 300·500·700YD는 원가 엔진만 계산 (예전 6구간 견적 다시 계산용)
- * 원단 계산기 / 설계서 / 가설계서 공유. 계산식은 utils/costModel.js (docs/costing-model.md):
+ * 설계서 · 가설계서 '단가' 탭 (예전 원단 원가 계산기는 2026-12-18 설계서로 합침). 계산식은 utils/costModel.js (docs/costing-model.md):
  * · 생지 kg = 가공지 kg × (1 + 가공 LOSS%) → 편직 LOSS% = 생지 kg 구간 → 원사 kg = 생지 kg × (1 + 편직 LOSS%)
  * · 재료비 = 원사 kg × 원사 단가,  편직비 = max(난이도 정액, 생지 kg × kg단가)
  * · 염가공 = 생지 청구 kg × 원/kg (MCQ 충족 기준이라 최소 청구 없음 — 적은 수량의 최소 청구는 MCQ 서차지),
@@ -23,7 +22,8 @@ import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../.
  * · 판매마진/Brand 없음(영업/견적에서 결정). '위험 마진(%)'만 가산 → 영업 기준원가. 반올림은 최종에서만.
  * · 소량 견적 칸 (2026-12-13): 원단 MOQ · MCQ와 견적서 서차지 (이익율 20% 기준 — calc.smallLot, utils/surchargeModel.js)
  *
- * props: cost, yarns, calc, viewMode, yarnSelectOptions, yarnLibrary, exchangeRates({ domestic, export }), setCost(fn), setYarns(fn),
+ * props: cost, yarns, calc, viewMode, yarnSelectOptions, yarnLibrary, exchangeRates({ domestic, export }), setCost(fn),
+ *        showMaterial('view' | false), tempMode(가설계서), compact,
  *        costSettings(원가 설정), onOpenCostSettings(⚙ 원가 설정 열기), inputsExtra(왼쪽 '바꾸는 칸' 아래에 더 넣을 것 — 설계서: MOQ · MCQ · 생지 러닝)
  *
  * 칸 배치 (2026-12-18 대표님 '단가쪽도 칸 배정 · 가시성'):
@@ -47,10 +47,12 @@ const missingPickText = (value, defaultId, kind, usedName) =>
 export const CostBreakdownTable = ({
   cost, yarns, calc, viewMode = 'domestic',
   yarnSelectOptions = [], yarnLibrary = [], exchangeRates = null,
-  setCost, setYarns,
-  //  ① 재료비 칸: true = 원사 고르기 · 비율 고치기 (예전 원가 계산기) / 'view' = 보기만 (설계서 '단가' 탭 — 원사 · 비율은 '설계서' 탭
-  //  원사 배합, 원사 단가는 원사 라이브러리 한 곳 — 2026-12-18 대표님 "그 원사 단가를 바꾸면 그 원사를 쓰는 모든 아이템이 바뀌어") / false = 숨김
-  showMaterial = true,
+  setCost,
+  //  ① 재료비 칸: 'view' = 보기만 (설계서 '단가' 탭 — 원사 · 비율은 '설계서' 탭 원사 배합, 원사 단가는 원사 라이브러리 한 곳 —
+  //  2026-12-18 대표님 "그 원사 단가를 바꾸면 그 원사를 쓰는 모든 아이템이 바뀌어") / false = 숨김
+  //  (예전 true = 원사 고르기 · 비율 고치기는 원가 계산기를 없애면서 뺌 — 디버깅 2026-12-18)
+  showMaterial = 'view',
+  tempMode = false,    // 가설계서 — ① 재료비 안내 글 (원사 단가를 '설계서' 탭에 직접 넣을 수 있음)
   compact = false,     // 설계서 압축 — 패딩·폰트 축소
   costSettings = null, onOpenCostSettings,
   inputsExtra = null,
@@ -100,11 +102,7 @@ export const CostBreakdownTable = ({
   const rowAmt = (slot) => toView(unitLandedKRW(slot) * (Number(slot?.ratio) || 0) / 100);
 
   // ---- mutators ----
-  const addYarn = () => setYarns(prev => [...(prev || []), { yarnId: '', ratio: 0 }]);
-  const removeYarn = (i) => setYarns(prev => (prev || []).filter((_, idx) => idx !== i));
-  // [입력 검증] 혼용률 0~100. (음수/100 초과 차단)
-  const setYarn = (i, field, value) => setYarns(prev => (prev || []).map((y, idx) => idx === i ? { ...y, [field]: field === 'ratio' ? clampNum(value, 0, 100) : value } : y));
-
+  //  (원사 고르기 · 비율 고치기는 2026-12-18 원가 계산기를 없애면서 뺌 — 원사는 설계서 '설계서' 탭 원사 배합 한 곳)
   // [입력 검증] kg단가/염가공료/위험마진(%) 등은 음수 차단(0 이상).
   //  칸을 비우면 ''로 둠 (예전엔 0이 강제로 들어가 지울 수 없었고, kg단가가 0으로 저장돼 편직비가 정액만 잡혔음)
   //  → kg단가 빈칸 = 기본값(예전 편직료 → 2,000원), 염가공료 빈칸 = '원가 확인 필요' 경고
@@ -237,8 +235,8 @@ export const CostBreakdownTable = ({
   const extraSum = (tk) => lineSum(tk, 'etc', 'custom');
   const lossLabel = `생지 kg (가공 LOSS ${calc?.processLossPct ?? ptype.lossPct}%${calc?.finishingLossPct ? ` + 후가공 ${calc.finishingLossPct}%` : ''})`;
 
-  // ① 재료비 칸 — 보기만('view') / 고치기(true) / 없음(false)
-  const materialBlock = showMaterial === 'view' ? (() => {
+  // ① 재료비 칸 — 보기만('view') / 없음(false)
+  const materialBlock = showMaterial ? (() => {
     // ① 재료비 — 보기만 (설계서 '단가' 탭: 원사 · 비율은 '설계서' 탭 원사 배합, 단가는 원사 라이브러리 — 2026-12-18)
     const used = (yarns || []).map((slot, i) => ({ slot, i })).filter(({ slot }) => String(slot?.yarnId || '').trim() || Number(slot?.ratio) > 0);
     const nameOf = (slot) => {
@@ -278,43 +276,15 @@ export const CostBreakdownTable = ({
           </>
         )}
         <p className="text-[11px] text-slate-500 mt-1 px-1 leading-snug">
-          원사 · 비율은 '설계서' 탭 원사 배합에서, 원사 단가는 개발 ▾ 원사 라이브러리에서 고쳐요 (그 원사를 쓰는 모든 아이템 원가가 같이 바뀌어요).
+          {tempMode
+            // 가설계서 — 원사 단가를 '설계서' 탭 원사 배합 칸에 직접 넣을 수 있음 (가설계서 전용, 비우면 원사 라이브러리 단가)
+            ? "원사 · 비율 · 단가는 '설계서' 탭 원사 배합에서 고쳐요 (단가 칸은 가설계서 전용 — 비우면 원사 라이브러리 단가)."
+            : "원사 · 비율은 '설계서' 탭 원사 배합에서, 원사 단가는 개발 ▾ 원사 라이브러리에서 고쳐요 (그 원사를 쓰는 모든 아이템 원가가 같이 바뀌어요)."}
           {hasImportSlot ? ' LOSS · 수입 원사 운반비는 아래 ③ 표에서 수량별로.' : ' LOSS는 아래 ③ 표에서 수량별로.'}
         </p>
       </div>
     );
-  })() : showMaterial === true ? (
-    // ① 재료비 (원사 — 자동 단가) — 원사 고르기 · 비율 고치기 (예전 원가 계산기 모양)
-    <div className="px-4 py-3">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-sm font-extrabold text-slate-700">① 재료비 (원사 · 단가 자동)</span>
-        <button type="button" onClick={addYarn} className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100"><Plus className="w-3.5 h-3.5" /> 원사추가</button>
-      </div>
-      <div className="grid grid-cols-[2.4fr_0.8fr_1.1fr_1.1fr_0.3fr] gap-2 text-xs font-bold text-slate-400 px-1 mb-1.5">
-        <div>원사 (공급내역)</div><div className="text-center">혼용%</div><div className="text-right">단가/kg</div><div className="text-right">혼용 금액/kg</div><div></div>
-      </div>
-      {(yarns || []).map((slot, i) => (
-        <div key={i} className="grid grid-cols-[2.4fr_0.8fr_1.1fr_1.1fr_0.3fr] gap-2 items-center mb-1.5">
-          <SearchableSelect value={slot?.yarnId || ''} options={yarnSelectOptions} onChange={(id) => setYarn(i, 'yarnId', id)} placeholder="원사 검색..." />
-          <input type="number" value={slot?.ratio || ''} onChange={(e) => setYarn(i, 'ratio', e.target.value)} className={inCls} placeholder="0" />
-          <div className="text-right text-sm font-mono text-slate-500">
-            {sym}{fmt(toView(unitLandedKRW(slot)))}
-            {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-600 leading-tight">+ {slotImportCountry(slot)} 운반비 (kg 구간)</div>}
-          </div>
-          <div className="text-right text-sm font-mono font-bold text-slate-800">{sym}{fmt(rowAmt(slot))}</div>
-          <div className="text-center">{(yarns || []).length > 1 && <button type="button" onClick={() => removeYarn(i)} className="text-slate-300 hover:text-red-500"><Trash2 className="w-4 h-4" /></button>}</div>
-        </div>
-      ))}
-      <div className="flex justify-end items-baseline gap-2 text-sm font-bold text-slate-600 mt-1.5 pr-9">
-        원사 단가 (혼용 가중): <span className="font-mono text-slate-900 text-base">{sym}{fmt(perKgYarn)} / kg</span>
-      </div>
-      <div className="text-right text-[11px] text-slate-400 pr-9">
-        {hasImportSlot
-          ? 'LOSS와 수입 원사 운반비(원사 kg 구간)는 아래 표에서 수량별로 반영돼요'
-          : 'LOSS는 아래 표에서 수량별 원사 투입 kg로 반영돼요'}
-      </div>
-    </div>
-  ) : null;
+  })() : null;
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
