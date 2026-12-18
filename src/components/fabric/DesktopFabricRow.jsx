@@ -128,7 +128,7 @@ export const DesktopFabricRow = React.memo(({
             )}
             <div className="flex items-center justify-between border-b border-slate-100 pb-1 gap-2">
               <span className="text-slate-500 font-bold text-[10px] font-sans">유형</span>
-              <span className="text-orange-600 font-bold">{c.processType?.name} <span className="font-normal">LOSS {c.processLossPct}%</span></span>
+              <span className="text-slate-800 font-bold font-sans">{c.processType?.name} <span className="font-normal font-mono text-slate-500">LOSS {c.processLossPct}%</span></span>
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-500 font-bold text-[10px] font-sans">염가공료</span>

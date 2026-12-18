@@ -35,14 +35,14 @@ export const FabricSheetCell = ({ row, onOpenSheet, onMakeSheet, inline = false 
   }
   return (
     <div className={wrap}>
-      <span className="text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 whitespace-nowrap" title="설계서 없이 원가만 등록한 원단 — ✎ 누르면 이 원단 값으로 설계서 창이 열리고, 저장하면 설계서가 생겨요">설계서 없음</span>
+      <span className="text-[11px] font-bold text-slate-500 bg-white border border-dashed border-slate-300 rounded px-1.5 py-0.5 whitespace-nowrap" title="설계서 없이 원가만 등록한 원단 — ✎ 누르면 이 원단 값으로 설계서 창이 열리고, 저장하면 설계서가 생겨요">설계서 없음</span>
       {row.buyer && <span className="text-[11px] font-bold text-slate-600 truncate max-w-[130px]">{row.buyer}</span>}
       {onMakeSheet && (
         <button
           type="button"
           onClick={stop(() => onMakeSheet(row.f))}
           title="이 원단 값(스펙 · 원사 · 원가)으로 설계서를 만들어 연결해요 — 편직 · 염가공 칸은 설계서 창에서 채워요"
-          className="inline-flex items-center gap-0.5 text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap"
+          className={`inline-flex items-center gap-0.5 text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline whitespace-nowrap ${inline ? '' : 'md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity'}`}
         >
           <Plus className="w-3 h-3" /> 설계서 만들기
         </button>
@@ -163,7 +163,7 @@ export const NewFabricMenu = ({ onStartSheet, onStartItem }) => {
         onClick={e => setAnchorRect(e.currentTarget.getBoundingClientRect())}
         aria-haspopup="menu"
         aria-expanded={!!anchorRect}
-        className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center justify-center gap-1.5 text-sm font-bold shadow-lg shadow-blue-200 shrink-0"
+        className="h-9 bg-blue-600 text-white px-4 rounded-lg hover:bg-blue-700 flex items-center justify-center gap-1.5 text-sm font-bold shadow-sm shrink-0 transition-colors"
       >
         <Plus className="w-4 h-4" /> 새 원단 <ChevronDown className="w-4 h-4 opacity-80" />
       </button>

@@ -224,34 +224,34 @@ export const FabricListPage = ({
   return (
     <div className="max-w-[1600px] mx-auto print:hidden w-full">
       {/* 머리 — 제목 · 단가 기준 / 버튼 */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-3 gap-3">
-        <div>
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center mb-3 gap-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h2 className="text-xl font-bold text-slate-800">원단 관리 <span className="text-base font-bold text-slate-400">({counts.all})</span></h2>
             <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${viewMode === 'domestic' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>
               {viewMode === 'domestic' ? '기준: 내수(관세포함)' : '기준: 수출(관세제외)'}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">아이템 원단 · 설계서를 한곳에서 — ✎ 누르면 설계서 창(설계서 · 단가 · 정보 탭)에서 고쳐요. 설계서 없는 원단은 저장할 때 설계서가 생겨요. 진행 중인 의뢰 · 설계서는 개발/설계 현황에.</p>
+          <p className="text-xs text-slate-500 mt-1" title="설계서 없는 원단은 ✎ 로 열어 저장하면 설계서가 생겨요. 진행 중인 의뢰 · 설계서는 개발/설계 현황에 있어요.">아이템 원단 · 설계서를 한곳에서 — ✎ 누르면 설계서 창(설계서 · 단가 · 정보)에서 고쳐요</p>
         </div>
-        <div className="flex flex-wrap gap-2 items-center">
+        <div className="flex flex-wrap xl:flex-nowrap gap-2 items-center">
           <button onClick={() => setIsDropModalOpen(true)} title="Drop된 설계서 — 복원 · 삭제"
-            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-600 text-sm font-bold rounded-lg hover:bg-slate-50 shadow-sm shrink-0">
+            className="h-9 px-3 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-lg hover:bg-slate-50 hover:border-slate-300 shadow-sm shrink-0 flex items-center gap-1.5 transition-colors">
             <Archive className="w-4 h-4 text-slate-500" /> DROP 보관함
             <span className={`px-1.5 py-px rounded text-[11px] ${droppedSheets.length ? 'bg-red-100 text-red-600' : 'bg-slate-100 text-slate-500'}`}>{droppedSheets.length}</span>
           </button>
-          <div className="flex bg-white border border-slate-200 rounded-lg overflow-hidden shrink-0 shadow-sm">
-            <button onClick={handleBackupFabrics} className="justify-center items-center gap-1.5 px-3 py-2 text-slate-600 hover:bg-slate-50 border-r border-slate-200 text-sm font-bold flex transition-colors"><Database className="w-4 h-4 text-blue-500" /> 백업</button>
-            <button onClick={() => setIsBulkModalOpen(true)} className="justify-center items-center gap-1.5 px-3 py-2 text-emerald-700 hover:bg-emerald-50 text-sm font-bold flex transition-colors"><Upload className="w-4 h-4" /> 엑셀</button>
+          <div className="flex h-9 bg-white border border-slate-200 rounded-lg overflow-hidden shrink-0 shadow-sm">
+            <button onClick={handleBackupFabrics} className="justify-center items-center gap-1.5 px-3 text-slate-700 hover:bg-slate-50 border-r border-slate-200 text-sm font-bold flex transition-colors"><Database className="w-4 h-4 text-blue-500" /> 백업</button>
+            <button onClick={() => setIsBulkModalOpen(true)} className="justify-center items-center gap-1.5 px-3 text-slate-700 hover:bg-slate-50 text-sm font-bold flex transition-colors"><Upload className="w-4 h-4 text-emerald-600" /> 엑셀</button>
           </div>
           {onOpenTagImport && (
             <button onClick={onOpenTagImport} title="EZ-TEX 원단 정보 관리의 TAG 정보 · 부가 정보 · QR을 GRP 원단으로 — 빈 칸만 채우고 다른 칸은 골라요"
-              className="flex items-center gap-1.5 px-3 py-2 bg-white border border-teal-300 text-teal-800 text-sm font-bold rounded-lg hover:bg-teal-50 shadow-sm shrink-0">
+              className="h-9 px-3 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-lg hover:bg-slate-50 hover:border-slate-300 shadow-sm shrink-0 flex items-center gap-1.5 transition-colors">
               <Tag className="w-4 h-4 text-teal-600" /> EZ-TEX TAG 가져오기
             </button>
           )}
           {onOpenCostSettings && (
-            <button onClick={onOpenCostSettings} title="편직 정액·LOSS 구간·가공 유형·이화학·운임·외관검사 검사소 — 전 품목 공통" className="bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5 text-sm font-bold shadow-sm shrink-0">
+            <button onClick={onOpenCostSettings} title="편직 정액·LOSS 구간·가공 유형·이화학·운임·외관검사 검사소 — 전 품목 공통" className="h-9 px-3 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-lg hover:bg-slate-50 hover:border-slate-300 shadow-sm shrink-0 flex items-center gap-1.5 transition-colors">
               <Settings className="w-4 h-4 text-slate-500" /> 원가 설정
             </button>
           )}
