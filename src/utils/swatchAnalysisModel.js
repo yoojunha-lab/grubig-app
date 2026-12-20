@@ -1,5 +1,5 @@
 import { todayLocalISO } from './helpers';
-import { parseYarnCount, yarnCountOfLibraryYarn, measuredDenier, countTriple, countTextOf, formatCount, nearestStandardCount, isCountUnit } from './yarnCount';
+import { parseYarnCount, yarnCountOfLibraryYarn, measuredDenier, countTriple, countTextOf, formatCount, nearestStandardCount, isCountUnit, countLabelOf } from './yarnCount';
 import { normalizeFibers, fibersError, fiberKey, isSpandexFiber, spandexKindOfYarn, guessFibersFromYarnName } from './fiberContent';
 
 // ============================================================
@@ -48,7 +48,8 @@ const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(str(v));
 const FABRIC_KEYS = ['composition', 'weightGyd', 'gsm', 'widthInch', 'wale', 'course', 'structure', 'knitFactory', 'machineType', 'gauge', 'machineInch', 'needleCount'];
 //  measureStrands: 가닥 수 · measureLengthCm: 한 가닥 길이(cm — 한 코스를 풀어 펴서 잰 것, 여러 가닥이면 평균) · measureWeightG: 가닥 전부 무게
 const YARN_ROW_KEYS = ['type', 'color', 'count', 'countUnit', 'twist', 'weightG', 'ratio', 'loopCm', 'memo', 'measureStrands', 'measureLengthCm', 'measureWeightG'];
-const PLAN_ROW_KEYS = ['yarnId', 'count', 'countUnit', 'loopCm', 'draftFrom', 'draftTo'];
+//  설계안 줄 — yarnId: 원사 라이브러리에서 고른 원사 · yarnName: 직접 적은 원사 이름 (목록에 없을 때 — 둘 중 하나, 2026-12-20 3차)
+const PLAN_ROW_KEYS = ['yarnId', 'yarnName', 'count', 'countUnit', 'loopCm', 'draftFrom', 'draftTo'];
 
 export const makeBlankYarnRow = (key) => ({ key, ...Object.fromEntries(YARN_ROW_KEYS.map(k => [k, ''])) });
 const blankFabric = () => Object.fromEntries(FABRIC_KEYS.map(k => [k, '']));
@@ -256,6 +257,8 @@ export const isSpandexRow = (row, libYarn = null) => {
 
 /** 원사 줄 하나의 번수 (번수 칸 + 단위) */
 export const rowCountOf = (row) => parseYarnCount(row?.count, row?.countUnit || '');
+/** 원사 줄 번수 글자 + 단위 — '2/48Nm' · unit 'Nm' (화면 · 인쇄 · 설계안 '분석 번수' — yarnCount.countLabelOf) */
+export const rowCountLabel = (row) => countLabelOf(row?.count, row?.countUnit || '');
 
 // 실측 번수 — 가닥 수 × 한 가닥 길이 ÷ 무게 · 시판 번수 · 적은 번수와 차이
 const measuredOf = (row, count) => {
@@ -499,10 +502,27 @@ export const courseCheckSummary = (table) => {
 // ------------------------------------------------------------
 const libYarnOf = (yarnLibrary, id) => (str(id) ? (yarnLibrary || []).find(y => str(y.id) === str(id).split('::')[0]) || null : null);
 
-/** 설계안 줄의 설계 번수 — 직접 쓴 번수가 먼저, 없으면 고른 원사 이름에서 */
+/** 설계 번수에 단위를 안 썼을 때 따라오는 단위 — 고른 단위 → 분석 번수 단위 */
+export const planInheritUnit = (planRow, analysisRow) => str(planRow?.countUnit) || str(analysisRow?.countUnit) || rowCountOf(analysisRow).unit || '';
+
+/** 직접 적은 원사 이름 (원사 라이브러리에서 골랐으면 '') */
+export const planTypedName = (planRow) => (str(planRow?.yarnId) ? '' : str(planRow?.yarnName));
+
+//  직접 적은 원사 → 혼용률용 가짜 원사 (이름에서 섬유를 읽을 수 있을 때만 — 못 읽으면 분석 사종으로)
+const typedYarnOf = (name) => {
+  const fibers = guessFibersFromYarnName(name);
+  return fibers.length ? { id: '', name, fibers } : null;
+};
+
+/** 설계안 줄의 설계 번수 — 직접 쓴 번수가 먼저, 없으면 고른 원사 이름 → 직접 적은 원사 이름에서 */
 export const planRowCount = (planRow, analysisRow, libYarn) => {
-  if (str(planRow?.count)) return parseYarnCount(planRow.count, planRow.countUnit || analysisRow?.countUnit || rowCountOf(analysisRow).unit || '');
+  if (str(planRow?.count)) return parseYarnCount(planRow.count, planInheritUnit(planRow, analysisRow));
   if (libYarn) return yarnCountOfLibraryYarn(libYarn);
+  const typed = planTypedName(planRow);
+  if (typed) {
+    const c = yarnCountOfLibraryYarn({ name: typed }, planInheritUnit(planRow, analysisRow)); // 'CASHMERE 2/60' — 단위가 없으면 분석 번수 단위로
+    return c.ok ? c : { ok: false, error: '적은 이름에서 번수를 못 읽었어요 — 설계 번수 칸에 써 주세요', soft: true };
+  }
   return null;
 };
 
@@ -520,6 +540,8 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
   const rows = active.map(r => {
     const p = plan?.rows?.[r.key] || {};
     const lib = libYarnOf(yarnLibrary, p.yarnId);
+    const typedName = planTypedName(p);
+    const typedYarn = typedName ? typedYarnOf(typedName) : null;
     const newCount = planRowCount(p, r.row, lib);
     let error = '';
     let countFactor = 1;
@@ -536,14 +558,18 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
     const draftFactor = dFrom && dTo ? dFrom / dTo : 1;
     const factor = countFactor * loopFactor * draftFactor;
     const basis = r.gyd != null ? r.gyd : r.pct; // 중량을 모르면 비율로
+    const oldLabel = rowCountLabel(r.row);
     return {
       key: r.key, type: str(r.row.type) || str(lib?.name), color: str(r.row.color),
-      oldCountText: str(r.row.count), oldDenier: r.denier, newDenier: newCount?.ok ? newCount.denier : r.denier,
-      newCount, lib, factor, countFactor, loopFactor, draftFactor,
+      oldCountText: str(r.row.count), oldCountLabel: oldLabel.text, oldUnit: oldLabel.unit,
+      oldDenier: r.denier, newDenier: newCount?.ok ? newCount.denier : r.denier,
+      newCount, lib, typedName, newName: str(lib?.name) || typedName, inheritUnit: planInheritUnit(p, r.row),
+      factor, countFactor, loopFactor, draftFactor,
       oldLoop, newLoop: loopFactor !== 1 ? newLoop : null, draftFrom: draftFactor !== 1 ? dFrom : null, draftTo: draftFactor !== 1 ? dTo : null,
       draftEst: r.draftEst, // 원사 표에서 추정한 분석 드래프트 (스판 — 설계안 '분석' 칸 회색 글자)
       basis, newBasis: basis * factor, oldGyd: r.gyd, oldPct: r.pct,
-      changed: Math.abs(factor - 1) > 1e-9, spandex: isSpandexRow(r.row, lib), error,
+      changed: Math.abs(factor - 1) > 1e-9, spandex: isSpandexRow(r.row, lib || typedYarn), error,
+      fiberYarn: lib || typedYarn, // 혼용률에 쓰는 원사 (고른 원사 · 직접 적은 이름에서 섬유를 읽었을 때)
     };
   });
   const oldSum = rows.reduce((s, r) => s + r.basis, 0);
@@ -561,13 +587,13 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
     rows, oldTotal, newTotal, scale,
     oldGsm: table.gsm || null, newGsm: table.gsm ? table.gsm * scale : null,
     oldComposition: comp.text,
-    newComposition: compositionLabel(rows.map(r => ({ type: r.type, pct: r.newPct, libYarn: r.lib }))),
+    newComposition: compositionLabel(rows.map(r => ({ type: r.type, pct: r.newPct, libYarn: r.fiberYarn }))),
     ready: rows.length > 0, warnings: [...table.warnings, ...warnings],
   };
 };
 
-/** 이 설계안이 분석표와 달라진 게 있는지 — 번수 · 루프장 · 드래프트(무게) 또는 원사 라이브러리 원사(혼용률) */
-export const planHasChange = (res) => !!res?.rows.some(r => r.changed || r.lib);
+/** 이 설계안이 분석표와 달라진 게 있는지 — 번수 · 루프장 · 드래프트(무게) 또는 고른 · 직접 적은 원사(혼용률) */
+export const planHasChange = (res) => !!res?.rows.some(r => r.changed || r.lib || r.typedName);
 
 /** 인쇄할 설계안 — 바뀐 것만 [{ plan, res }] (인쇄 종이 · [인쇄 ▾ 설계안도 같이] 메뉴가 같이 씀) */
 export const printablePlans = (analysis, yarnLibrary = []) => {
@@ -575,11 +601,14 @@ export const printablePlans = (analysis, yarnLibrary = []) => {
   return a.plans.map(plan => ({ plan, res: planResult(a, plan, yarnLibrary) })).filter(x => planHasChange(x.res));
 };
 
-/** 설계안 줄 — 인쇄에 찍을 '바뀐 것' 글자 ('75D → 150D' · 루프장 30.5 → 32 · 드래프트 3 → 3.5) */
+/** 설계안 줄 — 인쇄에 찍을 '바뀐 것' 글자 ('2/48Nm → 1/60Nm' · '2/48Nm → MERINO 1/60NM' · 루프장 30.5 → 32 · 드래프트 3 → 3.5) */
 export const planRowChangeText = (r, planRow) => {
   const parts = [];
-  const newText = str(planRow?.count) || (r.lib ? str(r.lib.name) : '');
-  if (newText && (r.countFactor !== 1 || r.lib)) parts.push(`${r.oldCountText || '—'} → ${newText}`);
+  const countText = str(planRow?.count) ? countLabelOf(planRow.count, r.inheritUnit).text : '';
+  const name = str(r.newName);
+  // 원사 이름에 번수가 들어 있으면 이름만 (MERINO 1/60NM), 번수를 따로 적었으면 '이름 · 번수'
+  const newText = name && countText ? `${name} · ${countText}` : name || countText;
+  if (newText && (r.countFactor !== 1 || r.lib || r.typedName)) parts.push(`${r.oldCountLabel || '—'} → ${newText}`);
   if (r.newLoop) parts.push(`루프장 ${r.oldLoop ? fmt(r.oldLoop, 2) : '—'} → ${fmt(r.newLoop, 2)}`);
   if (r.draftFrom && r.draftTo) parts.push(`드래프트 ${fmt(r.draftFrom, 2)} → ${fmt(r.draftTo, 2)}`);
   return parts.join(' · ');
@@ -667,8 +696,14 @@ export const sheetYarnFillNote = (sheet, analysis, plan, yarnLibrary = []) => {
   if ((sheet?.yarns || []).some(y => str(y?.yarnId))) return '설계서에 원사가 이미 있어서 원사 배합은 안 바꿔요';
   if (!plan) return '원사 배합은 설계안에서 원사 라이브러리 원사를 고르면 넣을 수 있어요';
   const res = planResult(normalizeAnalysis(analysis), plan, yarnLibrary);
-  const missing = res.rows.filter(r => !r.lib).map(r => r.key);
-  return missing.length ? `원사 배합은 설계안 원사를 모두 원사 라이브러리에서 고르면 넣어요 (안 고른 원사: ${missing.join(' · ')})` : '';
+  const typed = res.rows.filter(r => !r.lib && r.typedName).map(r => r.key);
+  const missing = res.rows.filter(r => !r.lib && !r.typedName).map(r => r.key);
+  if (!typed.length && !missing.length) return '';
+  return [
+    '원사 배합은 설계안 원사를 모두 원사 라이브러리에서 고르면 넣어요',
+    typed.length ? `직접 적은 원사: ${typed.join(' · ')} — 원가 계산에 원사 라이브러리 원사가 있어야 해요` : '',
+    missing.length ? `안 고른 원사: ${missing.join(' · ')}` : '',
+  ].filter(Boolean).join(' · ');
 };
 
 // ------------------------------------------------------------

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Printer } from 'lucide-react';
-import { COUNT_UNITS, countTriple } from '../../utils/yarnCount';
+import { COUNT_UNITS, countTriple, countLabelOf, formatCount } from '../../utils/yarnCount';
 
 // ============================================================
 // 분석표 공용 작은 부품 — 번수 칸 · 번수 뜻 줄 · 인쇄 고르기 · 의뢰 표시 (작성 창 · 설계안 · 설계서 옆 칸 · 보관함)
@@ -32,6 +32,33 @@ export const CountMeaning = ({ parsed, className = '', showTriple = true }) => {
       {parsed.unsure && <span className="ml-1 text-amber-600 font-bold">(합 수 확인)</span>}
       {(plain || showTriple) && <span className={`${plain ? '' : 'block'} font-mono`}>{countTriple(parsed.denier)}</span>}
     </p>
+  );
+};
+
+// 번수 단위 배지 색 — 단위마다 늘 같은 색 (D 하늘 · Nm 보라 · Ne 초록 · dtex · tex 회색)
+const UNIT_TONE = { D: 'bg-sky-50 text-sky-800 border-sky-200', Nm: 'bg-violet-50 text-violet-800 border-violet-200', Ne: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+const UNIT_NAME = { D: '데니어', Nm: '미터 번수 (메트릭)', Ne: "면 번수 ('수' · S)", dtex: '데시텍스', tex: '텍스' };
+
+/** 번수 단위 배지 — 'Nm' · 'Ne' · 'D' (어느 번수인지 한눈에 — 대표님 2026-12-20 '번수에 Nm인지 Ne인지 써 줘') */
+export const UnitBadge = ({ unit, className = '' }) => (unit ? (
+  <span title={UNIT_NAME[unit] || unit}
+    className={`inline-block px-1 py-px text-[10px] font-bold font-sans rounded border leading-none align-middle ${UNIT_TONE[unit] || 'bg-slate-50 text-slate-700 border-slate-200'} ${className}`}>
+    {unit}
+  </span>
+) : null);
+
+/**
+ * 번수 보기 (읽기만) — 적은 글자 + 단위 배지 + '= 375D' (D가 아닐 때)
+ *  '2/48' + 단위 Nm → '2/48Nm [Nm] = 375D' · '40수' → '40수 [Ne] = 133D' · 못 읽으면 적은 글자만
+ */
+export const CountLabel = ({ text, unit = '', className = '', showDenier = true, emptyText = '번수 없음' }) => {
+  const l = countLabelOf(text, unit);
+  if (!l.text) return <span className={`text-slate-400 font-sans font-normal ${className}`}>{emptyText}</span>;
+  return (
+    <span className={`font-mono ${className}`}>
+      {l.text} <UnitBadge unit={l.unit} />
+      {showDenier && l.parsed?.ok && l.unit !== 'D' && <span className="block text-[10px] font-normal text-slate-500">= {formatCount(l.parsed.denier, 'D')}</span>}
+    </span>
   );
 };
 

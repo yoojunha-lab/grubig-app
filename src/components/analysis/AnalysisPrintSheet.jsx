@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
-  normalizeAnalysis, yarnTable, analysisComposition, printablePlans, planRowChangeText,
+  normalizeAnalysis, yarnTable, analysisComposition, printablePlans, planRowChangeText, rowCountLabel,
   sourceLabel, LOOP_STITCHES, PLAN_ASSUMPTION, fmt,
 } from '../../utils/swatchAnalysisModel';
 import { countTriple, formatCount } from '../../utils/yarnCount';
@@ -156,7 +156,7 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
                 <td className={`${TD} font-bold`}>{r.row.type}</td>
                 <td className={TD}>{r.row.color}</td>
                 <td className={`${TD} font-mono`}>
-                  {r.row.count}
+                  {rowCountLabel(r.row).text}
                   {r.denier && <span className="block text-[10px] text-slate-600 leading-tight">{countTriple(r.denier)}</span>}
                 </td>
                 <td className={`${TD} font-mono`}>{r.row.twist}</td>
@@ -245,7 +245,7 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
                       const change = planRowChangeText(r, plan.rows?.[r.key]);
                       return (
                         <td key={r.key} className={`${TD} font-mono`}>
-                          {change ? <b>{change}</b> : <span className="text-slate-500">{r.oldCountText || '—'} (그대로)</span>}
+                          {change ? <b>{change}</b> : <span className="text-slate-500">{r.oldCountLabel || '—'} (그대로)</span>}
                         </td>
                       );
                     })}

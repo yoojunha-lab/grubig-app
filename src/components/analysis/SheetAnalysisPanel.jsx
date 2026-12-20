@@ -9,7 +9,7 @@ import {
 import { countTriple } from '../../utils/yarnCount';
 import { AnalysisPlanPanel } from './AnalysisPlanPanel';
 import { AnalysisHub } from './AnalysisHub';
-import { AnalysisDevChip } from './AnalysisParts';
+import { AnalysisDevChip, CountLabel } from './AnalysisParts';
 
 // ============================================================
 // 설계서 옆 분석표 칸 (대표님 2026-12-20 — 분석표를 토대로 설계하니 설계할 때 옆에 띄워 보기)
@@ -191,7 +191,7 @@ export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClo
                     <tr key={r.key} className="border-b border-slate-100 align-top">
                       <td className="py-1 pr-1 font-mono font-extrabold text-slate-800 w-4">{r.key}</td>
                       <td className="py-1 pr-1 font-bold text-slate-700">{r.row.type}{r.row.color && <span className="block text-[10px] font-normal text-slate-500">{r.row.color}</span>}</td>
-                      <td className="py-1 pr-1 font-mono text-slate-700">{r.row.count}{r.denier && <span className="block text-[10px] text-slate-500">{countTriple(r.denier)}</span>}</td>
+                      <td className="py-1 pr-1 font-mono text-slate-700"><CountLabel text={r.row.count} unit={r.row.countUnit} showDenier={false} emptyText="" />{r.denier && <span className="block text-[10px] text-slate-500">{countTriple(r.denier)}</span>}</td>
                       <td className="py-1 text-right font-mono whitespace-nowrap"><b className="text-slate-800">{r.pct != null ? `${fmt(r.pct, 1)}%` : ''}</b>{r.gyd != null && <span className="block text-[10px] text-slate-500">{fmt(r.gyd, 1)}g</span>}</td>
                     </tr>
                   ))}

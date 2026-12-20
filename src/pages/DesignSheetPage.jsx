@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope } from 'lucide-react';
 import { DesignStepper } from '../components/design/DesignStepper';
-import { SearchableSelect } from '../components/common/SearchableSelect';
+import { YarnPickField } from '../components/yarn/YarnPickerModal';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
 import { MainDetailFormModal } from '../components/main-detail/MainDetailFormModal';
 import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers';
@@ -812,7 +812,8 @@ export const DesignSheetPage = ({
             <React.Fragment key={idx}>
               <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[10px] font-mono font-bold text-slate-400">Yarn #{idx + 1}</span></Td>
               <SpecCell {...specProps(`yarns.${idx}.yarnId`, isTempMode ? 6 : 8, isTempMode ? 'p-1' : 'p-1 pr-6')}>
-                <SearchableSelect size="small" options={yarnSelectOptions} value={sheetInput.yarns?.[idx]?.yarnId || ''} onChange={(val) => pickYarn(idx, val)} placeholder="원사 검색..." disabled={isFullyLocked} />
+                {/* 원사 고르는 창 (2026-12-20 — 검색 고르기 → 창 · 번수 바꿔보기와 같은 창, 설계서는 원사 라이브러리에서만 · 잠긴 설계서는 보기만) */}
+                <YarnPickField yarns={yarnLibrary} value={sheetInput.yarns?.[idx]?.yarnId || ''} onPick={(y) => pickYarn(idx, y ? String(y.id) : '')} disabled={isFullyLocked} showSupplier />
               </SpecCell>
               <SpecCell {...specProps(`yarns.${idx}.ratio`, 2)}>
                 <TInput type="number" value={sheetInput.yarns?.[idx]?.ratio || ''} onChange={(e) => handleSheetYarnChange(idx, 'ratio', e.target.value)} readOnly={isFullyLocked} min="0" max="100" className="text-center font-bold font-mono text-blue-700 text-sm" placeholder="0" />

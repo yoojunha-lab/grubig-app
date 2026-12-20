@@ -565,7 +565,7 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
   ③ 시료 무게 → 중량(가로(폭 방향) × 세로 × 무게 → GSM · g/yd · 원단 칸이 비면 '이 값으로 계산해요' · 다르면 ±% [원단 칸을 이 값으로]) | ④ 실 풀기 기준 — 루프장(풀어낸 폭 · 그 폭 코 수 — 비우면 시료 가로 · 웨일로 자동)
   ⑤ 원사(넓게 — 칸 머리 세 묶음 **보고 적기**(사종 · 색상 · 번수 · 연수) · **무게 → 비율**(사중량 · 사비률 · 1yd당 g) · **실 풀어 재기 → 번수 · 루프장**(가닥 · 한 가닥 cm · 무게 g · 실측 번수 [75D 넣기] / '적은 번수와 같음' · 루프장 = 하늘색 자동) · 비고. 적은 줄 + 빈 줄 하나만 · [+ 원사 줄]) + **계산 풀이**(접는 칸 — 넣은 숫자로 식 · 검산 N/N 맞음)
   ⑥ **번수 바꿔보기**. 휴대폰은 네모 칸이 한 줄에 하나.
-- **번수 바꿔보기 (설계안 안 1 · 2 · 3)** (`AnalysisPlanPanel` — 작성 창 · 설계서 옆 칸 공용): 원사마다 설계 원사(원사 라이브러리 — 선택) · 설계 번수(75D · 2/48Nm · 30수 · 167dtex …) → 설계 g/yd · % · 합계 중량 · GSM · 혼용률(옛 → 새, +/- %). [루프장 · 드래프트도] 켜면 원사마다 루프장 → · 스판 줄만 드래프트 →. **목표 중량** g/yd + 바꿀 원사 → 몇 번수인지 + [설계 번수에 넣기].
+- **번수 바꿔보기 (설계안 안 1 · 2 · 3)** (`AnalysisPlanPanel` — 작성 창 · 설계서 옆 칸 공용): 원사마다 설계 원사(**[고르기] 창** 또는 **직접 적기** — 3차) · 설계 번수(75D · 2/48Nm · 30수 · 167dtex …) → 설계 g/yd · % · 합계 중량 · GSM · 혼용률(옛 → 새, +/- %). [루프장 · 드래프트도] 켜면 원사마다 루프장 → · 스판 줄만 드래프트 →. **목표 중량** g/yd + 바꿀 원사 → 몇 번수인지 + [설계 번수에 넣기].
 - **설계서 옆 분석표 칸** (`SheetAnalysisPanel` — 설계서 창 머리 [🔬 분석표 N]): 넓은 화면(1280px~)은 설계서 오른쪽에 붙어서 같이 스크롤, 좁으면 오른쪽에서 나오는 칸. 그 설계서 개발 의뢰 분석표가 먼저 · [찾기]로 다른 분석표 · [크게 열기](작성 창) · 요약(중량(시료 값이면 '(시료)') · 밀도 · 조직 · 혼용률 · 루프장 원사마다 'A 14.09 · B 14.2 cm' · 원사 · 특기사항) · 번수 바꿔보기 [설계안 저장](분석표의 다른 칸은 그대로) · **[분석표 값으로 채우기]**(새 설계서만 — 확인 창에서 칸 고르기).
   분석표 있는 의뢰에서 새 설계서를 시작하면 이 칸이 처음부터 열림.
 
@@ -589,7 +589,7 @@ a. 설계안 3개까지 나란히 (안 1 · 2 · 3 — 이름 · 메모, 분석�
 엑셀 사비률 A+B만 더하던 것 고침 · 폭 칸 하나로 · 예상 침수 · 게이지(Wale × 폭 → 30 · 32 · 34") · 풀어낸 사중량 합 vs 잰 시료 무게 참고 줄 · 실측 번수 주의(염색 · 가공 · 수분 · 늘어남 — 가까운 시판 번수로, 스판은 투입 번수로) · g/yd만 · GSM만 적어도 서로 계산.
 
 ### 데이터
-- Firestore `swatchAnalyses` — `{ schema: 2, id: 'sa_<번호>', analysisNo, analysisDate, devRequestId, devOrderNo, buyerName, artNo, source: 'buyer'|'reference', sampleNote, analyst, fabric{ composition, weightGyd, gsm, widthInch, wale, course, structure, knitFactory, machineType, gauge, machineInch, needleCount }, sample{ lengthCm(가로 — 폭 방향), widthCm(세로), weightG }, loop{ sampleWidthCm(풀어낸 폭 — 비우면 시료 가로), stitches(코 수 — 비우면 자동) }, yarns[{ key A~H, type, color, count, countUnit, twist, weightG, ratio, loopCm(적으면 이 값 — 비우면 실측), memo, measureStrands, measureLengthCm(한 가닥), measureWeightG(가닥 전부) }], notes, plans[{ id, name, memo, rows{ A: { yarnId, count, countUnit, loopCm, draftFrom, draftTo } }, target{ gyd, key } }], authorName, createdAt, updatedAt, updatedBy }`
+- Firestore `swatchAnalyses` — `{ schema: 2, id: 'sa_<번호>', analysisNo, analysisDate, devRequestId, devOrderNo, buyerName, artNo, source: 'buyer'|'reference', sampleNote, analyst, fabric{ composition, weightGyd, gsm, widthInch, wale, course, structure, knitFactory, machineType, gauge, machineInch, needleCount }, sample{ lengthCm(가로 — 폭 방향), widthCm(세로), weightG }, loop{ sampleWidthCm(풀어낸 폭 — 비우면 시료 가로), stitches(코 수 — 비우면 자동) }, yarns[{ key A~H, type, color, count, countUnit, twist, weightG, ratio, loopCm(적으면 이 값 — 비우면 실측), memo, measureStrands, measureLengthCm(한 가닥), measureWeightG(가닥 전부) }], notes, plans[{ id, name, memo, rows{ A: { yarnId, yarnName(직접 적은 원사 — 3차), count, countUnit, loopCm, draftFrom, draftTo } }, target{ gyd, key } }], authorName, createdAt, updatedAt, updatedBy }`
 - 개발 의뢰 → 분석표는 한쪽만 (`devRequestId`). 의뢰를 지워도 분석표는 남음 (번호 · 바이어 글자 남김 — '지운 의뢰').
 - DEV 샘플 `DEV_SAMPLE_ANALYSES` 3개 (F-26D011 바이어 스와치 · F-26D013 · 의뢰 없는 참고 스와치 — 대표님 예시). F-26D012(의뢰 접수)는 일부러 비워 둠 (처음 저장 → '분석 중' 확인용).
 
@@ -642,6 +642,18 @@ a. 설계안 3개까지 나란히 (안 1 · 2 · 3 — 이름 · 메모, 분석�
 - 공용으로 만든 것: `yarnCount.nearestStandardCount` · `STANDARD_COUNTS`(시판 번수 목록 D · Nm · Ne) · `swatchAnalysisModel.fabricWeightOf` · `strandBasis` · `loopFromStrand` · `analysisGlance` · `analysisWorkLines` · `courseCheckSummary` · `AnalysisParts.NumCell auto`(하늘색 자동 값 칸) · `SheetCells.GroupRow span`(반쪽 네모 칸 머리 줄).
 - 확인 (DEV): node 시험 — 10가닥 44.1cm 0.0368g → 75.1D(시판 75D) · 2/48 실측 → '2/48Nm 같음' · 40수 → '40Ne 같음' · 리브 코 수 315 → 루프장 7.14 · 시료만 10×10 1.55g → 155GSM · 1yd당 g 나옴 · 예전 분석표 옮김 · 대표님 예 그대로(315g · 367.5 · 14.286%) · 일부러 틀린 숫자는 검산 '134% — 확인'.
   화면 — 1440px 네모 칸 두 개 · 휴대폰 한 줄에 하나(옆으로 안 넘침) · F-26D011 '한눈에 240 GSM · 323.3 g/yd …' · 계산 풀이 12줄 · 검산 2/2 '2코스에 1번' · 빈 줄에 70D · 10가닥 44.1 · 0.0368 → '75.1D [75D 넣기]' → 누르면 '적은 번수와 같음' · 참고 스와치 B 스판 '드래프트 ≈ 2.94' → 번수 바꿔보기 드래프트 칸 '= 2.94' · 설계 3.5 → B 52.5 → 44.1g · 인쇄 '실 풀기 기준' · '실 풀어 재기' 표 · 설계서 옆 칸 '루프장 A 14.09 · B 14.2 cm' · 콘솔 오류 없음.
+
+### 원사 고르는 창 · 직접 적기 · 번수 단위 (대표님 요청 2026-12-20 3차 "원사 고를 때 창을 띄워서 — 지금 고르기 너무 어려움 · 안 골라도 직접 작성 · 번수에 Nm인지 Ne인지" → 브리핑 → OK)
+- **원사 고르는 창** (`components/yarn/YarnPickerModal` — 공용): 맨 위 찾기(이름 · 분류 · 공급처 · 섬유 · 번수 D · Nm · Ne — 띄어쓰기로 여러 말 '대원 60') · 분류 칩(원사 라이브러리 배지 색) · 줄마다 원사 이름 · 분류 · 섬유 조성 · 번수 D · Nm · Ne(이름에서 읽음) · 대표 공급처 · 단가 · 줄을 누르면 고름 · 찾는 게 하나면 Enter · [고른 원사 빼기].
+  번수 바꿔보기에서 열면 **비교할 분석 원사**와 굵기 비교('분석보다 25% 굵음 · 60% 가늘음 · 같은 굵기') · **번수 가까운 순**(기본) · **[같은 섬유만]**(분석 사종 WOOL → 울 · 메리노울).
+  body 포털 · 휴대폰은 줄이 세 줄(이름 → 번수 → 공급처).
+- **설계 원사 칸** (`YarnPickField`): 고른 원사 = 하늘색 이름표(누르면 다시 고르기 · ✕ 빼기) / 안 고르면 **직접 적는 칸 + [고르기]**. 창 아래 '목록에 없으면 직접 적기' · 찾는 게 없으면 ['○○'(으)로 직접 적기].
+- **직접 적은 원사** (`plans[].rows[키].yarnName` — `yarnId`와 둘 중 하나): 설계 번수 칸이 비면 **이름에서 번수**(단위가 없으면 분석 번수 단위 — 'CASHMERE 2/60' + 분석 Ne → 2합 60Ne) · 혼용률은 **이름에서 섬유**(CASHMERE → Cashmere), 모르면 분석 사종 · 인쇄 '2/48Nm → MERINO 1/60Nm' · '2/48Nm → CASHMERE · 1/60Nm'.
+  [분석표 값으로 채우기] 원사 배합은 원사 라이브러리 원사만 (원가 계산 — '직접 적은 원사: A — 원가 계산에 원사 라이브러리 원사가 있어야 해요').
+- **번수 단위** (`yarnCount.countLabelOf` · `unitAutoLabel` · `AnalysisParts.CountLabel` · `UnitBadge`): 분석 번수 '2/48' + 단위 Nm → **'2/48Nm [Nm] = 375D'** · '40수 [Ne] = 133D' (배지 색 D 하늘 · Nm 보라 · Ne 초록) — 번수 바꿔보기 표 · 설계서 옆 칸 · 원사 표 · 인쇄 같이.
+  단위 칸이 비면 지금 쓰는 단위를 보여 줌 — 원사 표 '40수' → 'Ne' · 설계 번수 '1/60' → 'Nm (분석)' · 이름에서 읽으면 'Nm (이름)'.
+- **설계서 원사 칸도 같은 창** (대표님 OK '여기도 맞출까요?'): `DesignSheetPage` 원사 배합 Yarn #1~ — 검색 고르기 → [원사 고르기…] 창 (직접 적기 없음 — 원가 때문에 원사 라이브러리에서만 · 이름표에 [공급처]). 잠긴 설계서는 보기만 (예전 검색 칸은 잠금을 안 따랐음). 스판 원사를 고르면 스판 칸이 같이 채워지는 것은 그대로.
+- 확인 (DEV): node — 단위 글자 6가지 · 직접 적은 이름 번수 · 혼용률 · 바뀐 것 글자 · 채우기 안내 · 창 거르기(번수 가까운 순 · '2/48' · 'merino' · '효성' · '30ne' · 같은 섬유) · 굵기. 화면 — 분석표 20261218-001 번수 바꿔보기 '2/48Nm [Nm] = 375D · 40수 [Ne]' · 'Ne (분석)' · [고르기] 창(분석보다 같은 굵기 · 53% 가늘음 …) · [같은 섬유만] 울 2개 · '대원 60' → F/60Nm · 고르면 혼용률 46%Merino Wool 7%Nylon · B 'CASHMERE 2/60' → 2합 60Ne → 30Ne · 54%Cashmere · ✕ 빼면 직접 적는 칸 · 설계서 Yarn #1 SPAN 40D [효성] → 섬유 혼용률 100%PU · 스판 칸 Yarn #1 · 휴대폰 창.
 
 ### 남긴 것
 - 분석표 사진(스와치 · 확대 사진) — Firebase Storage 켜면.

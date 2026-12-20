@@ -1,7 +1,8 @@
 import { isImportSupplier, findImportCountry, getImportFreightRange } from '../../utils/costModel';
 import React from 'react';
 import { rateForMarket } from '../../utils/helpers';
-import { fibersText } from '../../utils/fiberContent';
+import { fibersText, normalizeFibers, fibersError, guessFibersFromYarnName, fiberKey } from '../../utils/fiberContent';
+import { yarnCountOfLibraryYarn, countTriple } from '../../utils/yarnCount';
 
 // ============================================================
 // 원사 목록 — PC 행(YarnLibraryRow)·모바일 카드(MobileYarnCard) 공통 계산 (2026-10-06 모음)
@@ -56,3 +57,57 @@ export const YarnFiberLine = ({ fibers, className = '' }) => {
     title: text ? '섬유 조성 (원단 섬유 혼용률 계산용)' : '섬유 조성을 안 적었어요 — 이 원사가 들어간 원단은 섬유 혼용률이 \'모름\'으로 나와요',
   }, text || '섬유 조성 없음');
 };
+
+// ============================================================
+// 원사 고르는 창 (YarnPickerModal — 번수 바꿔보기 · 설계서 원사 칸 공용, 2026-12-20)
+// ============================================================
+const upper = (v) => String(v ?? '').toUpperCase();
+
+/** 원사 고르는 창 한 줄 — 이름 · 분류 · 번수(이름에서 읽음) · 섬유 조성(없으면 이름에서 짐작) · 대표 공급처 · 찾기 글자 */
+export const yarnPickInfo = (y) => {
+  const defSup = y.suppliers?.find(s => s.isDefault) || y.suppliers?.[0] || {};
+  const count = yarnCountOfLibraryYarn(y);
+  const fibers = normalizeFibers(y.fibers);
+  const fiberList = fibers.length && !fibersError(fibers) ? fibers : guessFibersFromYarnName(y.name);
+  const triple = count.ok ? countTriple(count.denier) : '';
+  const supplierNames = (y.suppliers || []).map(s => s?.name).filter(Boolean);
+  return {
+    yarn: y, id: String(y.id), name: String(y.name || ''), category: String(y.category || ''),
+    supplier: String(defSup.name || ''), price: Number(defSup.price) || 0, currency: defSup.currency || 'KRW',
+    denier: count.ok ? count.denier : null, triple, fibers: fiberList,
+    fiberKeys: fiberList.map(f => fiberKey(f.name)),
+    hay: upper([y.name, y.category, ...supplierNames, fibersText(fiberList), triple].join(' ')),
+  };
+};
+
+/** 섬유가 같은지 — 'WOOL' ↔ 'MERINOWOOL'처럼 한쪽 이름이 다른 쪽에 들어 있어도 같은 섬유로 */
+const sameFiber = (a, b) => a === b || a.includes(b) || b.includes(a);
+
+/**
+ * 원사 고르는 창 목록 거르기 · 정렬
+ *  text: 띄어쓰기로 나눈 말이 모두 들어 있는 원사 (이름 · 분류 · 공급처 · 섬유 · 번수 D · Nm · Ne)
+ *  category: 분류 ('' = 전체) · fiberKeys: 같은 섬유만 (비우면 다) · sort: 'name' | 'count' (basisDenier와 가까운 순)
+ */
+export const filterYarnPicks = (infos, { text = '', category = '', fiberKeys = [], sort = 'name', basisDenier = null } = {}) => {
+  const words = upper(text).split(/\s+/).filter(Boolean);
+  const list = (infos || []).filter(r => (!category || r.category === category)
+    && words.every(w => r.hay.includes(w))
+    && (!fiberKeys.length || r.fiberKeys.some(k => fiberKeys.some(b => sameFiber(k, b)))));
+  const byName = (a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true });
+  if (sort === 'count' && basisDenier > 0) {
+    const gap = (r) => (r.denier ? Math.abs(Math.log(r.denier / basisDenier)) : Infinity);
+    return [...list].sort((a, b) => gap(a) - gap(b) || byName(a, b));
+  }
+  return [...list].sort(byName);
+};
+
+/** 분석 원사와 굵기 비교 — '25% 굵음' · '20% 가늘음' · '같은 굵기' (D가 클수록 굵음 · 무게도 그만큼) */
+export const thicknessVs = (denier, basisDenier) => {
+  if (!(denier > 0) || !(basisDenier > 0)) return null;
+  const d = (denier / basisDenier - 1) * 100;
+  if (Math.abs(d) < 3) return { tone: 'same', text: '같은 굵기' };
+  return d > 0 ? { tone: 'thick', text: `${Math.round(d)}% 굵음` } : { tone: 'thin', text: `${Math.round(-d)}% 가늘음` };
+};
+
+/** 분석 원사 사종 → 같은 섬유 거르기 칸 (모르면 []) */
+export const fiberKeysOfType = (type) => guessFibersFromYarnName(type).map(f => fiberKey(f.name));

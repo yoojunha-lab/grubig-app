@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, Target, ArrowRight, Info } from 'lucide-react';
-import { SearchableSelect } from '../common/SearchableSelect';
+import { YarnPickField } from '../yarn/YarnPickerModal';
 import {
   planResult, solveTargetCount, makeBlankPlan, MAX_PLANS, PLAN_ASSUMPTION, rowCountOf, yarnRowFilled, fmt,
 } from '../../utils/swatchAnalysisModel';
-import { formatCount } from '../../utils/yarnCount';
-import { CountInput, CountMeaning, NumCell } from './AnalysisParts';
+import { unitAutoLabel } from '../../utils/yarnCount';
+import { CountInput, CountMeaning, CountLabel, NumCell } from './AnalysisParts';
 
 // ============================================================
 // 번수 바꿔보기 — 설계안 (안 1 · 2 · 3) · 분석표 작성 창 · 설계서 옆 분석표 칸 공용 (2026-12-20)
@@ -25,6 +25,17 @@ const deltaText = (oldV, newV) => {
 const deltaTone = (oldV, newV) => (!oldV || newV == null || Math.abs(newV / oldV - 1) < 0.0005 ? 'text-slate-500'
   : newV > oldV ? 'text-rose-600' : 'text-blue-600');
 
+// 설계 번수 단위 칸 빈 칸 글자 — 적은 글자에서 읽은 단위 · 비었으면 고른 · 적은 원사 이름에서 읽은 단위 · 아니면 분석 번수 단위 (2026-12-20 3차)
+const planUnitLabel = (r, p) => {
+  if (String(p.count || '').trim()) return unitAutoLabel(p.count, r.inheritUnit, '분석');
+  // 원사 이름에 단위가 있으면 '(이름)', 이름에 단위가 없어서 분석 번수 단위로 읽었으면 '(분석)'
+  if (r.newCount?.ok && r.newName) return `${r.newCount.unit} (${r.newCount.source === 'unit' ? '이름' : '분석'})`;
+  return unitAutoLabel('', r.inheritUnit, '분석');
+};
+const planCountPh = (r, short = false) => (r.lib ? '고른 원사 이름에서' : r.typedName ? '적은 이름에서' : short ? '설계 번수' : '예: 150D · 1/60');
+// 원사 고르는 창에서 비교할 분석 원사 (굵기 · 같은 섬유)
+const basisOf = (r) => ({ label: [r.key, r.type, r.oldCountLabel].filter(Boolean).join(' '), denier: r.oldDenier, type: r.type });
+
 //  pick · onPick: 보이는 설계안 번호를 밖에서 쥘 때 (설계서 옆 칸 — [분석표 값으로 채우기]가 지금 보이는 설계안을 씀). 안 주면 안에서
 export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary = [], compact = false, pick: pickProp, onPick }) => {
   const [pickIn, setPickIn] = useState(0);
@@ -34,9 +45,6 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
   const idx = Math.min(pick, Math.max(0, plans.length - 1));
   const plan = plans[idx] || null;
   const res = useMemo(() => (plan ? planResult(analysis, plan, yarnLibrary) : null), [analysis, plan, yarnLibrary]);
-  const yarnOptions = useMemo(() => [...(yarnLibrary || [])]
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'))
-    .map(y => ({ id: y.id, name: y.name })), [yarnLibrary]);
   const hasExtra = !!plan && Object.values(plan.rows || {}).some(r => r?.loopCm || r?.draftFrom || r?.draftTo);
   const showExtra = showExtraIn || hasExtra;
 
@@ -44,6 +52,9 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
   const activeCount = (analysis?.yarns || []).filter(yarnRowFilled).length;
   const setPlan = (patch) => onChange(plans.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
   const setRow = (key, patch) => setPlan({ rows: { ...(plan.rows || {}), [key]: { ...(plan.rows?.[key] || {}), ...patch } } });
+  // 설계 원사 — 원사 라이브러리에서 고르기(yarnId) · 직접 적기(yarnName) 둘 중 하나
+  const pickYarn = (key, yarn) => setRow(key, { yarnId: yarn ? String(yarn.id) : '', yarnName: '' });
+  const typeYarn = (key, name) => setRow(key, { yarnName: name, yarnId: '' });
   const addPlan = () => {
     if (plans.length >= MAX_PLANS) return;
     // 안 쓰는 번호로 (안 1을 지우고 다시 만들면 '안 2 · 안 2'로 겹치던 것 — 2026-12-20 디버깅)
@@ -129,16 +140,17 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                     <div className="flex items-baseline gap-1.5 text-xs">
                       <span className="font-mono font-extrabold text-slate-800">{r.key}</span>
                       <span className="font-bold text-slate-700 truncate">{r.type || '-'}</span>
-                      <span className="font-mono text-slate-500 truncate">{r.oldCountText}</span>
+                      <CountLabel text={r.oldCountText} unit={r.oldUnit} showDenier={false} className="text-slate-600 truncate" emptyText="" />
                       <span className="ml-auto font-mono text-[11px] text-slate-500 whitespace-nowrap">{gText(r.oldGyd)} {pctText(r.oldPct)}</span>
                     </div>
                     <div className="mt-1 grid grid-cols-[1fr_auto] gap-1.5 items-start">
                       <div className="space-y-1 min-w-0">
+                        <YarnPickField yarns={yarnLibrary} value={p.yarnId || ''} typed={p.yarnName || ''} basis={basisOf(r)}
+                          onPick={y => pickYarn(r.key, y)} onTyped={name => typeYarn(r.key, name)} placeholder="설계 원사 (직접 · 고르기)" />
                         <CountInput value={p.count} unit={p.countUnit} onChange={v => setRow(r.key, { count: v })} onUnitChange={u => setRow(r.key, { countUnit: u })}
-                          placeholder={r.lib ? '고른 원사 이름에서' : '설계 번수'} />
-                        <SearchableSelect size="small" value={p.yarnId || ''} options={yarnOptions} onChange={id => setRow(r.key, { yarnId: id })} placeholder="원사 라이브러리에서 (선택)" />
+                          placeholder={planCountPh(r, true)} autoLabel={planUnitLabel(r, p)} />
                         {showExtra && <ExtraInputs row={r} planRow={p} oldLoop={r.oldLoop ? fmt(r.oldLoop, 2) : ''} onChange={patch => setRow(r.key, patch)} />}
-                        {r.newCount && <CountMeaning parsed={r.newCount} showTriple={false} />}
+                        {r.newCount?.ok && <CountMeaning parsed={r.newCount} showTriple={false} />}
                         {r.error && <p className="text-[10px] font-bold text-amber-700">{r.error}</p>}
                       </div>
                       <div className="text-right whitespace-nowrap pt-1">
@@ -152,7 +164,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
             </div>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-lg">
-              <table className="w-full min-w-[860px] table-fixed text-xs border-collapse">
+              <table className="w-full min-w-[900px] table-fixed text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-100/70 text-[11px] font-extrabold text-slate-500 border-b border-slate-200">
                     <th className="px-2 py-1.5 text-left w-10">사번</th>
@@ -160,7 +172,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                     <th className="px-2 py-1.5 text-left w-[112px]">분석 번수</th>
                     <th className="px-2 py-1.5 text-right w-[60px]">분석 %</th>
                     <th className="px-2 py-1.5 text-right w-[70px] border-r border-slate-200">분석 g/yd</th>
-                    <th className="px-2 py-1.5 text-left w-[170px] bg-sky-50/70">설계 원사 (선택)</th>
+                    <th className="px-2 py-1.5 text-left w-[200px] bg-sky-50/70" title="원사 라이브러리에서 [고르기] · 목록에 없으면 이름을 직접 적어요 (비워도 돼요 — 번수만 바꿔 보기)">설계 원사 <span className="font-semibold text-slate-500">— 고르기 · 직접</span></th>
                     <th className="px-2 py-1.5 text-left w-[184px] bg-sky-50/70">설계 번수</th>
                     {showExtra && <th className="px-2 py-1.5 text-left w-[156px] bg-sky-50/70">루프장 · 드래프트</th>}
                     <th className="px-2 py-1.5 text-right w-[76px] bg-sky-50/70">설계 g/yd</th>
@@ -174,19 +186,19 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                       <tr key={r.key} className={`border-b border-slate-100 align-top ${r.changed ? 'bg-sky-50/30' : ''}`}>
                         <td className="px-2 py-1.5 font-mono font-extrabold text-slate-800">{r.key}</td>
                         <td className="px-2 py-1.5 font-bold text-slate-700">{r.type || '-'}{r.color && <span className="block text-[10px] font-normal text-slate-500">{r.color}</span>}</td>
-                        <td className="px-2 py-1.5 font-mono font-semibold text-slate-700">
-                          {r.oldCountText || <span className="text-slate-400 font-sans font-normal">번수 없음</span>}
-                          {r.oldDenier && <span className="block text-[10px] text-slate-500">{formatCount(r.oldDenier, 'D')}</span>}
+                        <td className="px-2 py-1.5 font-semibold text-slate-700">
+                          <CountLabel text={r.oldCountText} unit={r.oldUnit} />
                         </td>
                         <td className="px-2 py-1.5 font-mono text-right text-slate-600">{pctText(r.oldPct)}</td>
                         <td className="px-2 py-1.5 font-mono text-right text-slate-600 border-r border-slate-200">{gText(r.oldGyd)}</td>
                         <td className="px-2 py-1.5">
-                          <SearchableSelect size="small" value={p.yarnId || ''} options={yarnOptions} onChange={id => setRow(r.key, { yarnId: id })} placeholder="원사 라이브러리" />
+                          <YarnPickField yarns={yarnLibrary} value={p.yarnId || ''} typed={p.yarnName || ''} basis={basisOf(r)}
+                            onPick={y => pickYarn(r.key, y)} onTyped={name => typeYarn(r.key, name)} />
                         </td>
                         <td className="px-2 py-1.5">
                           <CountInput value={p.count} unit={p.countUnit} onChange={v => setRow(r.key, { count: v })} onUnitChange={u => setRow(r.key, { countUnit: u })}
-                            placeholder={r.lib ? '고른 원사 이름에서' : '예: 150D'} />
-                          {r.newCount && <CountMeaning parsed={r.newCount} className="mt-0.5" />}
+                            placeholder={planCountPh(r)} autoLabel={planUnitLabel(r, p)} />
+                          {r.newCount?.ok && <CountMeaning parsed={r.newCount} className="mt-0.5" />}
                           {r.error && <p className="mt-0.5 text-[10px] font-bold text-amber-700">{r.error}</p>}
                         </td>
                         {showExtra && (

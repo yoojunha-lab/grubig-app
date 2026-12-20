@@ -209,12 +209,13 @@ export const unitOfYarnCategory = (category) => {
  * 원사 라이브러리 원사 → 번수 (이름에서 읽음 — 'POLY 75D' · '2/48 WOOL' · 'CM 30S' · 'F/60Nm SW/N 87/13')
  *  단위가 안 적힌 이름은 분류로 단위를 짐작 (2/48 WOOL + 소모 → 2합 48Nm). 못 읽으면 { ok:false }
  */
-export const yarnCountOfLibraryYarn = (yarn) => {
+//  fallbackUnit: 이름에 단위가 없고 분류로도 모를 때 쓸 단위 (번수 바꿔보기 직접 적은 원사 — 분석 번수 단위, 2026-12-20 3차)
+export const yarnCountOfLibraryYarn = (yarn, fallbackUnit = '') => {
   const name = str(yarn?.name);
   if (!name) return { ok: false, error: '원사 이름이 없어요' };
   const direct = parseYarnCount(name, '');
   if (direct.ok) return direct;
-  const unit = unitOfYarnCategory(yarn?.category);
+  const unit = unitOfYarnCategory(yarn?.category) || (isCountUnit(fallbackUnit) ? fallbackUnit : '');
   if (!unit) return { ok: false, error: '이름에서 번수를 못 읽었어요 — 번수 칸에 직접 써 주세요' };
   const pair = name.match(NAME_PAIR_RE);
   if (pair) {
@@ -273,3 +274,26 @@ export const nearestStandardCount = (denier, unit = 'D', ply = 1) => {
 
 /** 데니어 → 그 단위로 쓴 번수 글자 (설계 번수 칸에 넣을 때 — '118D' · '76.3Nm') */
 export const countTextOf = (denier, unit = 'D') => formatCount(denier, isCountUnit(unit) ? unit : 'D');
+
+/**
+ * 번수 글자 + 번수 단위 (화면 · 인쇄에 '어느 번수인지' 보이게 — 대표님 2026-12-20 '번수에 Nm인지 Ne인지 써 줘')
+ *  '2/48' + 단위 Nm → { text: '2/48Nm', unit: 'Nm' } · '40수' → { text: '40수', unit: 'Ne' } · '75D/72F' → { text: '75D/72F', unit: 'D' }
+ *  글자에 단위가 없고 고른 단위로 읽었을 때만 글자 뒤에 단위를 붙임. 못 읽으면 { text: 적은 글자, unit: '' }
+ */
+export const countLabelOf = (text, defaultUnit = '') => {
+  const raw = str(text);
+  if (!raw) return { text: '', unit: '', parsed: null };
+  const parsed = parseYarnCount(raw, defaultUnit);
+  if (!parsed.ok) return { text: raw, unit: '', parsed };
+  return { text: parsed.source === 'default' ? `${raw}${parsed.unit}` : raw, unit: parsed.unit, parsed };
+};
+
+/** 번수 단위 칸 빈 칸 글자 — 글자에서 읽은 단위('Ne') · 따라오는 단위('Nm (분석)') · 없으면 '단위' */
+export const unitAutoLabel = (text, inheritUnit = '', inheritTag = '') => {
+  const raw = str(text);
+  if (raw) {
+    const p = parseYarnCount(raw, '');
+    if (p.ok) return p.unit;
+  }
+  return inheritUnit ? `${inheritUnit}${inheritTag ? ` (${inheritTag})` : ''}` : '단위';
+};

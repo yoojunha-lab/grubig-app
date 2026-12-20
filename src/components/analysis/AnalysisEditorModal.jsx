@@ -13,7 +13,7 @@ import {
   makeBlankAnalysis, normalizeAnalysis, makeBlankYarnRow, yarnTable, analysisComposition, analysisGlance, analysisWorkLines,
   courseCheckSummary, needleEstimate, printablePlans, yarnRowFilled, ANALYSIS_SOURCES, YARN_KEYS, LOOP_STITCHES, fmt,
 } from '../../utils/swatchAnalysisModel';
-import { formatCount } from '../../utils/yarnCount';
+import { formatCount, unitAutoLabel } from '../../utils/yarnCount';
 import { AnalysisPlanPanel } from './AnalysisPlanPanel';
 import { AnalysisPrintSheet } from './AnalysisPrintSheet';
 import { AnalysisPrintMenu, AnalysisDevChip, CountInput, CountMeaning, NumCell, TextCell } from './AnalysisParts';
@@ -348,7 +348,8 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
                         <td className="px-1 py-1 border-l border-slate-100"><TextCell value={row.type} onChange={val => setRow(row.key, { type: val.toUpperCase() })} placeholder="NYLON · PU …" className="uppercase" /></td>
                         <td className="px-1 py-1"><TextCell value={row.color} onChange={val => setRow(row.key, { color: val })} /></td>
                         <td className="px-1 py-1">
-                          <CountInput value={row.count} unit={row.countUnit} onChange={val => setRow(row.key, { count: val })} onUnitChange={u => setRow(row.key, { countUnit: u })} />
+                          <CountInput value={row.count} unit={row.countUnit} onChange={val => setRow(row.key, { count: val })} onUnitChange={u => setRow(row.key, { countUnit: u })}
+                            autoLabel={unitAutoLabel(row.count)} />
                           <CountMeaning parsed={String(row.count || '').trim() ? calc?.count : null} className="mt-0.5" />
                         </td>
                         <td className="px-1 py-1"><TextCell value={row.twist} onChange={val => setRow(row.key, { twist: val })} placeholder="S · Z" className="font-mono" /></td>
