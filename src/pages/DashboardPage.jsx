@@ -17,6 +17,7 @@ import { applyOrderExtension, orderTargetDate, targetKey } from '../utils/dueExt
 import { normalizeLabdip, currentRound } from '../utils/labdipModel';
 import { normalizeStockYarn, stockLabel, makeBlankStockYarn, stockEditOptions } from '../utils/stockYarnModel';
 import { todayYmd } from '../utils/orderCalculations';
+import { TEST_PASSED_STATUSES } from '../constants/production';
 
 // ============================================================
 // 홈 — 생산 대시보드 (첫 화면 · 대표님 요청 2026-12-20)
@@ -150,7 +151,8 @@ export const DashboardPage = ({
     else if (e.type === 'round') ok = await orderActions.addLotInspection(row.orderId, e.colorId, e.lotId, value);
     else if (e.type === 'track') ok = await orderActions.addTrackEvent(row.orderId, e.colorId, e.track, value);
     if (ok && e.type !== 'stock') {
-      const done = ['done', 'arrived', 'ready', 'shipped', 'pass', 'repass', 'confirmed'].includes(value);
+      // 끝난 상태 — 시험성적서는 생산 현황과 같은 목록 TEST_PASSED_STATUSES (바이어 승인 포함 — 2026-12-20 검토)
+      const done = ['done', 'arrived', 'ready', 'shipped', 'confirmed', ...TEST_PASSED_STATUSES].includes(value);
       showToast?.(`${row.orderNumber || row.kindLabel} · ${row.what} → ${label}${done ? ' (끝난 줄은 홈에서 빠져요)' : ''}`, 'success');
     }
   };

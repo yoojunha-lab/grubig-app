@@ -89,11 +89,12 @@ export const applyOrderTargetDate = (order, t, to) => {
     }
     case 'ship': {
       // 아직 안 나간 출고 줄 중 가장 이른 날 (= 출고 예정일 shipDate) 을 미룸 — 출고 줄 (2026-12-20 v16)
+      //  그날 예정 줄이 여럿이면 모두 (하나만 미루면 출고 예정일이 그대로라 계속 늦음 — 2026-12-20 검토)
       const color = colorOf(order, t.colorId);
       const from = str(color?.shipDate);
-      const target = (color?.shipOuts || []).find(g => !g.done && g.date && g.date === from);
-      if (!target) return order;
-      return applyShipOuts(order, t.colorId, color.shipOuts.map(g => (g.id === target.id ? { ...g, date: to } : g)));
+      const isTarget = (g) => !g.done && g.date && g.date === from;
+      if (!(color?.shipOuts || []).some(isTarget)) return order;
+      return applyShipOuts(order, t.colorId, color.shipOuts.map(g => (isTarget(g) ? { ...g, date: to } : g)));
     }
     case 'finalDue':
       return applyOrderField(order, 'finalDueDate', to);
@@ -113,6 +114,8 @@ export const applyOrderExtension = (order, { targets = [], to, reason, by = '', 
   targets.forEach(t => {
     const from = orderTargetDate(next, t);
     next = applyOrderTargetDate(next, t, to);
+    // 날짜가 안 바뀐 대상(미룰 줄이 없음 — 예: 이미 출고한 컬러)은 기록을 남기지 않음 (2026-12-20 검토)
+    if (orderTargetDate(next, t) === from) return;
     const { label = '', ...target } = t;
     entries.push({ id: newId('ext'), target, label, from, to, reason: str(reason).trim(), by, at });
   });

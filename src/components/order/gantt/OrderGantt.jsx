@@ -651,7 +651,7 @@ export const OrderGantt = ({
     } else if (kind === 'confirm') {
       setPopover({
         kind: 'confirm', orderId, colorId, anchorRect,
-        prefill: extra.brandSent ? { brandSent: date } : { testExpected: date },
+        prefill: extra.brandSent ? { brandSent: date } : { testExpected: date, track: extra.track || 'testReport' },
       });
     } else if (kind === 'ship') {
       setPopover({ kind: 'ship', orderId, colorId, anchorRect, prefillDate: date });

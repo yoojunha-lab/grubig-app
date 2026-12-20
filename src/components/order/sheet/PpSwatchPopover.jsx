@@ -2,8 +2,11 @@ import React, { useState } from 'react';
 import { Ban, RotateCcw, Send } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { usePopoverSave } from '../common/usePopoverSave';
+import { PopoverFooter } from '../common/PopoverFooter';
+import { AUTO_BORDER, AUTO_FILL, isBlankValue } from '../../common/autoCellStyle';
+import { isSubmitEnter, parseQty, qtyText } from './popoverForm';
 import { SKIP_TONE, REPAIR_RATE, REPAIR_MIN_YD } from '../../../constants/production';
-import { isRepairSkipped, ppYdText, getRepairInfo } from '../../../utils/orderModel';
+import { isRepairSkipped, ppYdText, getRepairInfo, sampleFillTargets } from '../../../utils/orderModel';
 import { todayYmd, fmtKg } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -12,9 +15,11 @@ import { todayYmd, fmtKg } from '../../../utils/orderCalculations';
 // 엑셀 'pp sample /yds · 수선감 /yds · bulk cfm swatch' 를 컬러마다:
 // - pp sample: YD + 추가 YD ('7+3') · 보낸 날 — 오더 YD 와 따로 셈 (3차 출고 bal. 은 오더 YD 만, pp 는 옆에 참고)
 // - 수선감: 비우면 자동 = 재요척(비우면 오더 YD) × 0.7% · 최소 10YD (3차 — orderModel.getRepairInfo), 적으면 그 값 · [↺ 자동으로]
+//   비운 칸은 파랑 '= 12' (ERP 전체 '자동 계산 칸은 파랑' — common/autoCellStyle, 2026-12-20 검토)
 //   오더 전체 '안 함'이면 진한 회색 안내 + [다시 진행]
 // - bulk cfm swatch: 보낸 날
-// - [보낸 날을 날짜가 빈 다른 컬러에도] — 같은 날 한 번에 보내는 일이 많아서 (이미 날짜가 있는 컬러는 그대로)
+// - [보낸 날을 날짜가 빈 다른 컬러에도] — 같은 날 한 번에 보내는 일이 많아서 (이미 날짜가 있는 컬러는 그대로 ·
+//   이름 없는 빈 컬러 줄은 빼요 — 세는 것 · 넣는 것 모두 orderModel.sampleFillTargets 한 곳)
 // - 바뀐 칸만 onSave(patch, { fillEmptyDates }) — patch: { ppSample?: {바뀐 칸}, repairYd?, bulkSwatch? }
 //   (열어 둔 사이 다른 칸 변경을 덮어쓰지 않게 — 컨펌 창과 같은 규칙)
 // - Enter = 저장, ESC / 바깥 클릭 = 닫기 — 저장 안 한 변경이 있으면 '변경사항이 있습니다' 창 (PopoverShell)
@@ -22,17 +27,17 @@ import { todayYmd, fmtKg } from '../../../utils/orderCalculations';
 //        onSetRepairSkip(skip) => Promise<boolean> (수선감 '안 함' 켜고 끄기 — 오더 전체 · 바로 저장, 없으면 버튼 숨김)
 // ============================================================
 
-const INPUT_CLS = 'w-full min-w-0 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400/60 focus:border-teal-400';
+// 칸 바탕 · 테두리 색은 따로 (빨강 · 파랑과 겹치지 않게 — 한 칸에 bg 가 두 개면 어느 쪽이 이길지 몰라요)
+const INPUT_BASE = 'w-full min-w-0 px-2 py-1.5 border rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400/60 focus:border-teal-400';
+const TONE_PLAIN = 'bg-white border-slate-300';
+const TONE_BAD = 'border-red-400 bg-red-50';
+const INPUT_CLS = `${INPUT_BASE} ${TONE_PLAIN}`;
+// 수량 칸 — 잘못 넣으면 빨강 · 비워서 자동 값을 쓰면 파랑 (common/autoCellStyle)
+const qtyInputCls = (bad, auto = false) => `${INPUT_BASE} font-mono ${bad ? TONE_BAD : auto ? `${AUTO_BORDER} ${AUTO_FILL}` : TONE_PLAIN}`;
 
-// YD 칸 글자 → 숫자 ('' = 비움 · 0 이하는 비움 · 숫자가 아니면 잘못)
-const parseYd = (text) => {
-  const t = String(text ?? '').replace(/,/g, '').trim();
-  if (!t) return { value: null, bad: false };
-  const n = Number(t);
-  if (!Number.isFinite(n) || n < 0) return { value: null, bad: true };
-  return { value: n > 0 ? n : null, bad: false };
-};
-const ydText = (v) => (v === null || v === undefined ? '' : String(v));
+// YD 칸 글자 → 숫자 ('' · 0 = 비움 · 숫자가 아니면 잘못 — 입력 창 공용 popoverForm)
+const parseYd = (text) => parseQty(text, { zeroOk: true });
+const ydText = qtyText;
 
 const toForm = (color) => ({
   ppYd: ydText(color?.ppSample?.yd),
@@ -41,14 +46,6 @@ const toForm = (color) => ({
   repair: ydText(color?.repairYd),
   swSent: color?.bulkSwatch?.sentDate || '',
 });
-
-// Enter 로 저장할지 (한글 조합 중 Enter · 버튼 · 체크 칸은 제외)
-const isSubmitEnter = (e) => {
-  if (e.key !== 'Enter' || e.shiftKey) return false;
-  if (e.nativeEvent.isComposing || e.keyCode === 229) return false;
-  const tag = e.target?.tagName;
-  return tag === 'INPUT' && e.target.type !== 'checkbox';
-};
 
 const Label = ({ children }) => <span className="text-[11px] font-bold text-slate-500">{children}</span>;
 
@@ -100,7 +97,7 @@ export const PpSwatchPopover = ({ order, color, anchorRect = null, onClose, onSa
   const isDirty = Object.keys(patch).length > 0;
 
   // 다른 컬러에도 넣을 수 있는 보낸 날 (새로 넣은 날짜만) — 날짜가 빈 다른 컬러 수
-  const others = (order.colors || []).filter(c => c.id !== color.id && String(c.name || '').trim());
+  const others = sampleFillTargets(order, color.id);
   const newPp = pp.sentDate ? others.filter(c => !c.ppSample?.sentDate).length : 0;
   const newSw = patch.bulkSwatch?.sentDate ? others.filter(c => !c.bulkSwatch?.sentDate).length : 0;
   const canFill = newPp > 0 || newSw > 0;
@@ -127,26 +124,7 @@ export const PpSwatchPopover = ({ order, color, anchorRect = null, onClose, onSa
 
   const total = ppYdText({ yd: ppYd.value, addYd: ppAdd.value });
 
-  const footer = (
-    <div className="flex items-center justify-end gap-2">
-      <button
-        type="button"
-        onClick={close}
-        disabled={saving}
-        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50"
-      >
-        취소
-      </button>
-      <button
-        type="button"
-        onClick={handleSave}
-        disabled={saving || hasBad}
-        className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-[11px] font-bold shadow-sm hover:from-teal-700 hover:to-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {saving ? '저장 중…' : '저장'}
-      </button>
-    </div>
-  );
+  const footer = <PopoverFooter onCancel={close} onSave={handleSave} saving={saving} disabled={hasBad} />;
 
   const subtitle = [order.articleNo, order.customer].filter(Boolean).join(' · ');
 
@@ -174,14 +152,14 @@ export const PpSwatchPopover = ({ order, color, anchorRect = null, onClose, onSa
               <Label>pp YD</Label>
               <input
                 type="text" inputMode="decimal" value={form.ppYd} onChange={e => set('ppYd')(e.target.value)}
-                placeholder="예: 7" className={`${INPUT_CLS} font-mono ${ppYd.bad ? 'border-red-400 bg-red-50' : ''}`}
+                placeholder="예: 7" className={qtyInputCls(ppYd.bad)}
               />
             </label>
             <label className="space-y-0.5">
               <Label>추가 YD</Label>
               <input
                 type="text" inputMode="decimal" value={form.ppAdd} onChange={e => set('ppAdd')(e.target.value)}
-                placeholder="예: 3 (7+3)" className={`${INPUT_CLS} font-mono ${ppAdd.bad ? 'border-red-400 bg-red-50' : ''}`}
+                placeholder="예: 3 (7+3)" className={qtyInputCls(ppAdd.bad)}
               />
             </label>
           </div>
@@ -228,8 +206,8 @@ export const PpSwatchPopover = ({ order, color, anchorRect = null, onClose, onSa
               <Label>수선감 YD</Label>
               <input
                 type="text" inputMode="decimal" value={form.repair} onChange={e => set('repair')(e.target.value)}
-                placeholder={autoRepair ? `자동 ${fmtKg(autoRepair.yd)}` : '예: 10'}
-                className={`${INPUT_CLS} font-mono ${repair.bad ? 'border-red-400 bg-red-50' : ''}`}
+                placeholder={autoRepair ? `= ${fmtKg(autoRepair.yd)}` : '예: 10'}
+                className={qtyInputCls(repair.bad, !!autoRepair && isBlankValue(form.repair))}
               />
               {String(form.repair).trim() && autoRepair ? (
                 <button

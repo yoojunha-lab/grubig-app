@@ -386,19 +386,33 @@ export const applyTestRequestToOrder = (order, colorIds, dateIn = '', tracks = [
       const color = next.colors.find(c => c.id === cid);
       const cur = getTrackStatus(color, track);
       if (cur === 'issuing' || cur === 'resubmit') return;
-      next = addColorTrackEvent(next, cid, track, cur === 'fail' ? 'resubmit' : 'issuing', date);
+      // 불합격 다음(바이어 승인으로 넘긴 것도)이면 '재투입' (2026-12-20 검토)
+      next = addColorTrackEvent(next, cid, track, cur === 'fail' || cur === 'override' ? 'resubmit' : 'issuing', date);
     });
   });
   return next;
 };
+const isOpenTrack = (color, track) => ['issuing', 'resubmit'].includes(getTrackStatus(color, track));
+/**
+ * 결과를 넣을 줄 — 보통은 그 줄 그대로.
+ *  예외: 2026-12-20 2차 전에 GB 만 의뢰한 기록은 의뢰 때 KC 줄을 '발행중'으로 열어 둠 →
+ *  결과가 GB 로 가는데 그 컬러 GB 줄은 한 번도 안 쓰였고 KC 줄이 열려 있으면 그 KC 줄을 닫음 (2026-12-20 검토)
+ */
+const resultTrackFor = (color, track, tracks) => {
+  if (track !== GB_TRACK || tracks.includes(KC_TRACK) || !color) return track;
+  const gbUnused = !color[GB_TRACK]?.needed && !(color[GB_TRACK]?.events || []).length;
+  return gbUnused && isOpenTrack(color, KC_TRACK) ? KC_TRACK : track;
+};
 /** 성적서 → 컬러마다 '합격'(전에 불합격이 있었으면 '재합격') · '불합격' — verdictByColor: { colorId: 'pass' | 'fail' } · tracks: 줄 목록 */
-export const applyTestResultToOrder = (order, verdictByColor, dateIn = '', tracks = [KC_TRACK]) => {
+export const applyTestResultToOrder = (order, verdictByColor, dateIn = '', tracksIn = [KC_TRACK]) => {
   const date = str(dateIn) || todayLocalISO();
+  const tracks = tracksIn || [KC_TRACK];
   let next = order;
   Object.entries(verdictByColor || {}).forEach(([cid, verdict]) => {
     if (verdict !== 'pass' && verdict !== 'fail') return;
-    (tracks || [KC_TRACK]).forEach(track => {
+    tracks.forEach(wanted => {
       if (!(next.colors || []).some(c => c.id === cid)) return;
+      const track = resultTrackFor(next.colors.find(c => c.id === cid), wanted, tracks);
       next = ensureNeeded(next, cid, track);
       const color = next.colors.find(c => c.id === cid);
       const hadFail = (color[track]?.events || []).some(e => e.status === 'fail');

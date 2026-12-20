@@ -390,8 +390,6 @@ export const BAL_STATES = {
   even:  { text: 'text-slate-500', badge: DONE_TONE.chip },
   over:  { text: 'text-red-600', badge: 'bg-red-50 text-red-700 border-red-300' },
 };
-// 예전 이름 (배색 bal. — 같은 색)
-export const DYE_REMAIN_STATES = BAL_STATES;
 
 // 생지 출고 종류 (출고 기록 한 줄마다 — 대표님 요청 2026-10-11)
 //  전체 = 남은 생지 전부 (체크하면 생지 출고 끝) / 부분 = 일부만 (메모에 어떤 분인지). 줄마다 kg (2026-10-14)

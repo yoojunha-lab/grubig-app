@@ -304,7 +304,10 @@ GRUBIG-APP/
      pp · 수선감 · 스와치 저장 `orderModel.applyColorSamples`(`useOrder.setColorSamples`) · pp 글자 '7+3' `ppYdText` · 칸 안 그 줄만 '안 함' 띠 `ProductionSheet.SkipStrip` ·
      출고 줄(생지 출고 · 출고) 부품 `order/common/OutLines`(`OutEditRows` · `OutCellLines` · `OutCheckList`) · 색 `OUT_ACCENTS` · 종류 `SHIP_OUT_KINDS` · 출고 bal. 글자 `CellLine.OutBalText`(`ShipBalText`) ·
      출고 바꾸기 `orderModel.applyShipOuts`(`useOrder.setShipOuts` · `setShipOutDone`) · 상태 `getShipState` · bal. `getShipBalance` · 출고 > 염색 완료 `getShipOverDone` · 출고 입력 창 `sheet/ShipPopover` ·
-     오더 YD · 재요척 · 오더kg 자동 `orderModel.applyColorQty`(`useOrder.setColorQty`) · `getOrderKgInfo` · 수선감 자동 `getRepairInfo`(`REPAIR_RATE` · `REPAIR_MIN_YD`) · 염색 완료 bal. `getDyeDoneBalance`
+     오더 YD · 재요척 · 오더kg 자동 `orderModel.applyColorQty`(`useOrder.setColorQty`) · `getOrderKgInfo` · 수선감 자동 `getRepairInfo`(`REPAIR_RATE` · `REPAIR_MIN_YD`) · 염색 완료 bal. `getDyeDoneBalance` ·
+     생산 현황 수량 표시(자동 = 파랑 · '자동 N' · ↺ · 염색 완료 줄 — 현황표 · 상세창) `order/common/QtyLines` + 글자 `orderModel.describeOrderKg` · `describeDyeDone` ·
+     생산 현황 입력 창 Enter 저장 · 수량 칸 · 출고 줄 고치기 `order/sheet/popoverForm.js` · 아래 [취소] [저장] `order/common/PopoverFooter` · 출고 합계 줄(체크한 출고 · 예상 포함) `OutLines.OutTotals` ·
+     pp · 스와치 '다른 컬러에도'(이름 있는 다른 컬러만) `orderModel.sampleFillTargets`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).
    양쪽에서 따로 고치게 만들지 마. 같은 목록은 같은 정렬 · 검색 · 거르기 규칙.
 3. **UI 통일** — 같은 내용은 같은 칸 순서 · 칸 폭 · 버튼 모양 · 색 규칙 · 용어 (`docs/terminology.md`). PC 표와 모바일 카드 둘 다.

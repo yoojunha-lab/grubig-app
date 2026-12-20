@@ -4,7 +4,7 @@ import { INSPECTION_STATUSES, PROCESS_THEME, YARN_DYEING_KEY, findStatusMeta, wi
 import {
   getStepEnd, getLotOverview, getGreigeStateFor, isPieceDyed, getLotCurrentRound, getRoundStatus, getLotRounds,
   getYarnState, getYarnOrderStatus, getYarnOrderStatusDate, canUseYarnDyeing,
-  isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped,
+  isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, getTestLines,
 } from '../../../utils/orderModel';
 import { shortDate } from '../../../utils/orderCalculations';
 import { fmtDayLabel } from './ganttLayout';
@@ -16,7 +16,7 @@ import { fmtDayLabel } from './ganttLayout';
 //   · 일정이 없는 공정 → [여기서 시작] (그 날 = 예상 시작일)
 //   · 일정이 있는 공정 → [시작일로] [종료일로] (그 날로 옮기기)
 // - 컬러 줄: (선염) 생지 출고 · 새 염가공 LOT(그 날 투입) · 외관검사(LOT마다 지금 차수 — 시작일로/종료일로) ·
-//   브랜드 컨펌 전달 · 시험성적서 발행 예상일 · 출고일
+//   브랜드 컨펌 전달 · 시험성적서 발행 예상일(KC · GB 줄마다 — 그 시험 '안 함'이면 없음) · 출고일
 // - 고르면 그 날짜가 들어간 입력 창이 열림 → [저장]해야 반영 (현황표와 같은 값 — 같은 저장 함수)
 // - 앞 공정보다 빠른 날이면 노란 안내 (막지는 않음)
 // - 맨 아래 '이 날 메모' (예전 날짜 메모 — 대표님 결정: 메뉴 맨 아래로)
@@ -196,11 +196,14 @@ export const GanttDateMenu = ({
                   <BadgeCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   브랜드 컨펌 전달 (이 날)
                 </button>
-                <button type="button" onClick={() => onPick('confirm', { testExpected: true })} className={ITEM}>
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${PROCESS_THEME.test.dot}`} />
-                  <FileCheck2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  KC 성적서 발행 예상일
-                </button>
+                {/* 시험성적서 줄(KC · GB)마다 — 줄 목록 · '안 함'은 getTestLines 한 곳 (2026-12-20 검토) */}
+                {getTestLines(order, color).filter(l => !l.skipped).map(l => (
+                  <button key={l.key} type="button" onClick={() => onPick('confirm', { testExpected: true, track: l.key })} className={ITEM}>
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${PROCESS_THEME.test.dot}`} />
+                    <FileCheck2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    {l.label} 발행 예상일
+                  </button>
+                ))}
               </>
             )}
             <button type="button" onClick={() => onPick('ship')} className={ITEM}>

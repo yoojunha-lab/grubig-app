@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  Plus, Trash2, Search, Link2, RotateCcw, MoreHorizontal, Eye, EyeOff, ChevronDown, FileSpreadsheet, ListPlus, ClipboardCheck,
+  Plus, Trash2, Search, Link2, MoreHorizontal, Eye, EyeOff, ChevronDown, FileSpreadsheet, ListPlus, ClipboardCheck,
 } from 'lucide-react';
 import {
   PROCESS_THEME, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, COLOR_STAGES,
@@ -16,12 +16,13 @@ import {
   isInspectionUsed, getColorInspection, getEffectiveInspection, getRoundStatusDate, getDyeYield, getColorDyeRemain, explainDyeRemain,
   getProvisionalDueInfo, describeProvisionalDue, describeStepCurrent, isDropClosed, getGreigeState, collectVendorOptions,
   getGreigeBalance, getShipState, getShipBalance, getShipOverDone, getOrderKgInfo, getRepairInfo, getDyeDoneBalance,
+  describeOrderKg, describeDyeDone,
   isPieceDyed, getClosingState, isClosingPending, isClosingOutstanding, isShippingDone,
   getYarnState, getYarnRowInfo, canUseYarnDyeing,
   isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, FABRIC_SPEC_SOURCE_LABELS,
 } from '../../../utils/orderModel';
 import { shortDate, fmtKg, todayYmd } from '../../../utils/orderCalculations';
-import { CellText, CellNumber, CellDate, CellCheck, CellAction } from './SheetCells';
+import { CellText, CellNumber, CellDate, CellAction } from './SheetCells';
 import { OrderMenuPopover } from './OrderMenuPopover';
 import { ProcessPopover } from './ProcessPopover';
 import { ConfirmPopover } from './ColorPopovers';
@@ -38,6 +39,7 @@ import { StatusSelect } from '../common/StatusSelect';
 import { OrderKindChip, OrderKindTodoChip } from '../common/OrderKindChip';
 import { SkipChip, StockSkipChip } from '../common/SkipChip';
 import { CellLine, CellSub, BalText, GreigeBalText, ShipBalText } from '../common/CellLine';
+import { AutoQty, AutoGapLine, OrderKgNote, RecalcButton, DoneQty } from '../common/QtyLines';
 import { OutCellLines } from '../common/OutLines';
 import { ShipPopover } from './ShipPopover';
 import { AddOrderMenu } from '../common/AddOrderMenu';
@@ -226,7 +228,10 @@ const focusInside = (e) => {
 };
 
 // 팝오버를 닫은 뒤 포커스를 되돌릴 칸 (키보드로 계속 이동할 수 있게)
-const cellFocusTarget = (cell) => cell?.querySelector?.('[data-nav]') || null;
+//  navKey: 한 칸에 입력이 여럿일 때 돌아갈 그 입력 (납기 칸 = 납기 날짜 + 가납기 줄 — 첫 칸(납기)으로 가면 날짜 편집이 열려 버림)
+const cellFocusTarget = (cell, navKey) => (
+  (navKey && cell?.querySelector?.(`[data-nav="${navKey}"]`)) || cell?.querySelector?.('[data-nav]') || null
+);
 
 // ============================================================
 // 3. 작은 표시 컴포넌트
@@ -481,19 +486,14 @@ const ShipCell = ({ order, color, last, bg, ctx }) => {
 
 // 염색 완료 칸 (컬러 단위 — 대표님 결정 2026-12-20 엑셀 정리표 3차 ⑤ '염색 완료 YD · kg')
 //  '226.9yd bal. +11.9yd OVER' (완료 YD − 재요척) / '59.8kg bal. +20.9kg OVER' (완료 kg − 오더kg) / '(재염 98.8kg)'
-//  LOT마다 넣는 값의 합계 — 칸을 누르면 LOT 창
-const DoneQty = ({ value, unit, bal, title }) => (
-  <div className="flex flex-wrap items-baseline gap-x-1" title={title}>
-    <span className="font-mono text-[11px] font-bold text-slate-800">{fmtKg(value)}<span className="text-[10px] font-normal text-slate-500">{unit}</span></span>
-    <BalText bal={bal} unit={unit} evenText="bal. 0" className="text-[10px]" />
-  </div>
-);
+//  LOT마다 넣는 값의 합계 — 칸을 누르면 LOT 창 (한 줄 모양 · 설명은 상세창과 같은 common/QtyLines.DoneQty · describeDyeDone)
 const DyeDoneCell = ({ order, color, last, bg, ctx }) => {
   const lots = color.lots || [];
   const canOpen = !!ctx.openLots;
   const open = (el) => ctx.openLots(order.id, color.id, el.getBoundingClientRect());
   const ov = getLotOverview(lots);
   const done = getDyeDoneBalance(color, ov);
+  const doneTitle = describeDyeDone(color, done);
   return (
     <td
       onClick={canOpen ? e => open(e.currentTarget) : undefined}
@@ -507,7 +507,7 @@ const DyeDoneCell = ({ order, color, last, bg, ctx }) => {
                 value={done.doneYd}
                 unit="yd"
                 bal={done.yd}
-                title={done.targetYd !== null ? `완료 ${fmtKg(done.doneYd)}yd − ${color.requiredYd ? '재요척' : '오더'} ${fmtKg(done.targetYd)}yd` : '오더 YD 를 넣으면 bal. 을 알려 드려요'}
+                title={doneTitle.yd}
               />
             )}
             {done.doneKg !== null && (
@@ -515,7 +515,7 @@ const DyeDoneCell = ({ order, color, last, bg, ctx }) => {
                 value={done.doneKg}
                 unit="kg"
                 bal={done.kg}
-                title={color.orderKg ? `완료 ${fmtKg(done.doneKg)}kg − 오더 ${fmtKg(color.orderKg)}kg` : '오더kg 을 넣으면 bal. 을 알려 드려요'}
+                title={doneTitle.kg}
               />
             )}
           </div>
@@ -739,7 +739,7 @@ const PpCell = ({ order, color, last, bg, ctx }) => {
   const ppSent = color.ppSample?.sentDate || '';
   const swSent = color.bulkSwatch?.sentDate || '';
   const repairSkipped = isRepairSkipped(order);
-  // 수선감 — 직접 넣은 값(진하게) · 비우면 자동 = 재요척 × 0.7% · 최소 10yd (회색 — 2026-12-20 3차)
+  // 수선감 — 직접 넣은 값(진하게) · 비우면 자동 = 재요척 × 0.7% · 최소 10yd (파랑 — ERP 전체 '자동 계산 칸은 파랑', 2026-12-20 검토)
   const repair = getRepairInfo(order, color);
   const empty = !hasPpSwatchData(color) && !repair;
   return (
@@ -766,16 +766,20 @@ const PpCell = ({ order, color, last, bg, ctx }) => {
                   left={(
                     <>
                       <PpLabel>수선감</PpLabel>
-                      {repair
-                        ? (
-                          <span
-                            className={`shrink-0 font-mono text-[11px] ${repair.auto ? 'text-slate-400' : 'font-bold text-slate-800'}`}
-                            title={repair.auto ? `자동 — ${color.requiredYd ? '재요척' : '오더'} ${fmtKg(repair.base)}yd × 0.7% (최소 10yd) · 직접 넣으려면 칸을 눌러요` : '직접 넣은 수선감'}
+                      {!repair ? <span className="text-[10px] text-slate-400">-</span>
+                        : repair.auto ? (
+                          <AutoQty
+                            unit="yd"
+                            className="shrink-0 text-[11px]"
+                            title={`자동 — ${color.requiredYd ? '재요척' : '오더'} ${fmtKg(repair.base)}yd × 0.7% (최소 10yd) · 직접 넣으려면 칸을 눌러요`}
                           >
-                            {fmtKg(repair.yd)}<span className="text-[10px] font-normal text-slate-500">yd{repair.auto ? ' 자동' : ''}</span>
+                            {fmtKg(repair.yd)}
+                          </AutoQty>
+                        ) : (
+                          <span className="shrink-0 font-mono text-[11px] font-bold text-slate-800" title="직접 넣은 수선감">
+                            {fmtKg(repair.yd)}<span className="text-[10px] font-normal text-slate-500">yd</span>
                           </span>
-                        )
-                        : <span className="text-[10px] text-slate-400">-</span>}
+                        )}
                     </>
                   )}
                 />
@@ -1388,7 +1392,7 @@ const OrderGroup = ({ order, isDraft, frontFlow, qtyFlow = [], restFlow, ctx }) 
             {/* ---------- 컨펌 · 성적서 (납기 바로 뒤 — 대표님 결정 2026-12-20 ① 놓치기 쉬운 것을 왼쪽) ---------- */}
             {!ctx.flowFirst && frontFlow.map(col => renderFlowCell(col, color, first, last))}
 
-            {/* ---------- 오더 YD (+ 아래 재요척 — 비우면 오더 YD) — 대표님 결정 2026-12-20 엑셀 정리표 3차 ② ③ ---------- */}
+            {/* ---------- 오더 YD (+ 아래 재요척 — 비우면 오더 YD · 파랑 '재요척 = 700') — 대표님 결정 2026-12-20 엑셀 정리표 3차 ② ③ ---------- */}
             <td onClick={focusInside} className={cellCls({ thick: last, extra: plainBg })}>
               <CellNumber
                 value={color.orderYd}
@@ -1401,7 +1405,9 @@ const OrderGroup = ({ order, isDraft, frontFlow, qtyFlow = [], restFlow, ctx }) 
               <CellNumber
                 value={color.requiredYd}
                 navKey="requiredYd"
-                placeholder="재요척"
+                placeholder={color.orderYd
+                  ? <AutoQty prefix="재요척 = " title="비우면 오더 YD — 다르면 눌러서 재요척을 넣어요">{fmtKg(color.orderYd)}</AutoQty>
+                  : '재요척'}
                 rootClassName="mt-0.5"
                 className="text-[10px] text-slate-500"
                 title="재요척 YD — 비우면 오더 YD (염색 완료 bal. · 수선감 자동의 기준)"
@@ -1413,11 +1419,11 @@ const OrderGroup = ({ order, isDraft, frontFlow, qtyFlow = [], restFlow, ctx }) 
             {/* ---------- 출고 · 염색 완료 (숨길 수 있음 — 3차 ④ ⑤) ---------- */}
             {!ctx.flowFirst && qtyFlow.map(col => renderFlowCell(col, color, first, last))}
 
-            {/* ---------- 오더kg (오더 YD → 자동=회색 · 직접=굵게 + ↺ · 스펙이 바뀌면 '다름' — 3차) ---------- */}
+            {/* ---------- 오더kg (오더 YD → 자동 = 파랑 · 직접 = 흰 칸 + ↺ · '자동 240' · 스펙이 바뀌면 '다름' — 3차 · 2026-12-20 검토)
+                 모양 · 글자는 상세창과 같은 common/QtyLines · orderModel.describeOrderKg ---------- */}
             <td onClick={focusInside} className={cellCls({ thick: last, extra: plainBg })}>
               {(() => {
                 const kgInfo = getOrderKgInfo(color, qtySpec);
-                const canRecalc = kgInfo.differs; // 오더 YD 로 계산한 값과 다를 때만 ↺
                 return (
                   <>
                     <div className="flex items-start">
@@ -1427,35 +1433,23 @@ const OrderGroup = ({ order, isDraft, frontFlow, qtyFlow = [], restFlow, ctx }) 
                         placeholder="-"
                         rootClassName="flex-1 min-w-0"
                         className="text-slate-800"
-                        displayClassName={kgInfo.auto ? '!text-slate-400' : kgInfo.differs ? 'font-bold' : ''}
-                        title={kgInfo.auto
-                          ? `자동: 오더 YD ${fmtKg(color.orderYd)} × 1야드 ${fmtKg(kgInfo.gPerYd)}g (원단 스펙)`
-                          : kgInfo.differs ? `직접 입력한 오더kg (오더 YD 로 계산하면 ${fmtKg(kgInfo.calcKg)}kg)` : '오더kg'}
+                        displayClassName={!kgInfo.auto && kgInfo.differs ? 'font-bold' : ''}
+                        display={kgInfo.auto ? v => <AutoQty>{fmtKg(v)}</AutoQty> : undefined}
+                        title={describeOrderKg(color, kgInfo).title}
                         onCommit={n => setColor(color.id, { orderKg: n })}
                       />
-                      {canRecalc && (
-                        <button
-                          type="button"
-                          tabIndex={-1}
-                          onClick={() => setQty(color.id, { recalcKg: true })}
-                          title={`오더 YD 로 다시 계산 — ${fmtKg(kgInfo.calcKg)}kg (자동)`}
-                          className="mt-1 p-0.5 shrink-0 rounded text-slate-400 hover:text-teal-700 hover:bg-teal-100"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                        </button>
+                      {/* 오더 YD 로 계산한 값과 다를 때만 ↺ */}
+                      {kgInfo.differs && (
+                        <RecalcButton onClick={() => setQty(color.id, { recalcKg: true })} title={`오더 YD 로 다시 계산 — ${fmtKg(kgInfo.calcKg)}kg (자동)`} />
                       )}
                     </div>
-                    {kgInfo.auto && kgInfo.differs && (
-                      <div className="px-1 text-right text-[10px] font-bold text-amber-700" title={`원단 스펙이 바뀌어 지금 계산(${fmtKg(kgInfo.calcKg)}kg)과 달라요 — ↺ 로 맞춰요`}>
-                        다름 {fmtKg(kgInfo.calcKg)}
-                      </div>
-                    )}
+                    <OrderKgNote color={color} info={kgInfo} className="px-1" />
                   </>
                 );
               })()}
             </td>
 
-            {/* ---------- 생지kg (자동=회색, 직접입력=검정) + 첫 줄 로스율 — 예전 이름 '작지kg' (2026-10-14) ---------- */}
+            {/* ---------- 생지kg (자동 = 파랑 · 직접 = 굵게 + ↺ · '자동 240') + 첫 줄 로스율 — 예전 이름 '작지kg' (2026-10-14 · 파랑 2026-12-20) ---------- */}
             <td onClick={focusInside} className={cellCls({ thick: last, extra: plainBg })}>
               <div className="flex items-start">
                 <CellNumber
@@ -1464,25 +1458,17 @@ const OrderGroup = ({ order, isDraft, frontFlow, qtyFlow = [], restFlow, ctx }) 
                   placeholder="-"
                   rootClassName="flex-1 min-w-0"
                   className="text-slate-900"
-                  displayClassName={manual ? 'font-bold' : '!text-slate-400'}
+                  displayClassName={manual ? 'font-bold' : ''}
+                  display={manual ? undefined : v => <AutoQty>{fmtKg(v)}</AutoQty>}
                   title={manual ? '직접 입력한 생지kg' : `자동 계산: 오더kg × (1 + 로스 ${fmtKg(lossRate)}%)`}
                   onCommit={n => {
                     if (n === null && !manual) return;
                     setColor(color.id, { workKg: n });
                   }}
                 />
-                {manual && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    onClick={() => setColor(color.id, { workKg: null })}
-                    title="자동 계산으로 되돌리기"
-                    className="mt-1 p-0.5 shrink-0 rounded text-slate-400 hover:text-teal-700 hover:bg-teal-100"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                  </button>
-                )}
+                {manual && <RecalcButton onClick={() => setColor(color.id, { workKg: null })} title="자동 계산으로 되돌리기" />}
               </div>
+              {manual && <AutoGapLine typed={workKg} auto={getWorkKg({ ...color, workKg: null }, lossRate)} className="px-1" />}
               {first && (
                 <CellNumber
                   value={lossRate}
@@ -1738,7 +1724,7 @@ export const ProductionSheet = ({
       'pp', orderId, cell.getBoundingClientRect(), { colorId, returnFocus: cellFocusTarget(cell) }
     ),
     openProvisional: (orderId, cell) => openPopover(
-      'provisional', orderId, cell.getBoundingClientRect(), { returnFocus: cellFocusTarget(cell) }
+      'provisional', orderId, cell.getBoundingClientRect(), { returnFocus: cellFocusTarget(cell, 'provisional') }
     ),
     // colorId 가 null 이면 후염 오더 전체 생지 출고
     openGreige: (orderId, colorId, cell) => openPopover(
@@ -1872,7 +1858,8 @@ export const ProductionSheet = ({
             {panelCols.map(col => {
               const off = hiddenCols.includes(col.key);
               const n = usage[col.key] || 0;
-              const theme = PROCESS_THEME[col.key] || (col.custom ? PROCESS_THEME.custom : null);
+              // 칸 색 — 염색 완료처럼 다른 공정 색을 빌려 쓰는 칸은 col.theme (2026-12-20 검토 — 점이 안 보이던 것)
+              const theme = PROCESS_THEME[col.theme || col.key] || (col.custom ? PROCESS_THEME.custom : null);
               return (
                 <button
                   key={col.key}

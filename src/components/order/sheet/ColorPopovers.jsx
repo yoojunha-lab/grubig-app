@@ -4,8 +4,10 @@ import { PopoverShell } from '../common/PopoverShell';
 import { TrackEditor } from '../common/TrackEditor';
 import { SkipBar, SkippedPopover } from '../common/SkipBar';
 import { usePopoverSave } from '../common/usePopoverSave';
-import { BRAND_CONFIRM_STATUSES, TEST_REPORT_STATUSES, TEST_TRACKS, TEST_PASSED_STATUSES, SKIP_TONE } from '../../../constants/production';
-import { createStatusEvent, isConfirmSkipped, isTestLineSkipped, getTrackStatus } from '../../../utils/orderModel';
+import { PopoverFooter } from '../common/PopoverFooter';
+import { isSubmitEnter } from './popoverForm';
+import { BRAND_CONFIRM_STATUSES, TEST_REPORT_STATUSES, TEST_TRACKS, SKIP_TONE, findTestTrack } from '../../../constants/production';
+import { createStatusEvent, isConfirmSkipped, getTestLines, getTrackStatus } from '../../../utils/orderModel';
 import { shortDate, todayYmd } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -19,7 +21,8 @@ import { shortDate, todayYmd } from '../../../utils/orderCalculations';
 // - 로컬 draft 로 편집 → [저장] 시 바뀐 칸만 onSave({ testReport?: {바뀐 칸}, testReportGb?, brandConfirm? })
 //   상태 기록은 열 때 기록(eventsBase)과 같이 보내서 지금 저장된 기록과 합침 (열어 둔 사이 현황표·다른 PC에서 고른 상태가 지워지지 않게)
 // - Enter = 저장, ESC / 바깥 클릭 = 닫기 — 저장 안 한 변경이 있으면 '변경사항이 있습니다' 창 (PopoverShell)
-// - prefill (간트에서 날짜를 눌러 연 경우): { brandSent: 날짜 } = 그 날 브랜드 '전달' 기록 / { testExpected: 날짜 } = KC 성적서 발행 예상일
+// - prefill (간트에서 날짜를 눌러 연 경우): { brandSent: 날짜 } = 그 날 브랜드 '전달' 기록 /
+//   { testExpected: 날짜, track } = 그 줄(KC · GB — 없으면 KC) 성적서 발행 예상일
 //   (넣은 채로 열림 — [저장]해야 반영)
 // - 맨 위 [이 오더는 컨펌 · 성적서 안 함] (대표님 요청 2026-10-19) — 오더 전체 '안 함'으로 바로 저장하고 창 닫힘
 //   '안 함'인 오더는 안내 + [다시 진행]만 (기록은 지우지 않음 — 다시 진행하면 그대로)
@@ -45,14 +48,6 @@ const toDraft = (color) => ({
 
 const key = (v) => JSON.stringify(v);
 
-// Enter 로 저장할지 (한글 조합 중 Enter · 버튼 · 고르기 칸은 제외)
-const isSubmitEnter = (e) => {
-  if (e.key !== 'Enter' || e.shiftKey) return false;
-  if (e.nativeEvent.isComposing || e.keyCode === 229) return false;
-  const tag = e.target?.tagName;
-  return tag === 'INPUT' && e.target.type !== 'checkbox';
-};
-
 export const ConfirmPopover = ({
   order, color, anchorRect = null, onClose, onSave, prefill = null, onSetSkip = null, onSetTestSkip = null, onMakeTestRequest = null,
 }) => {
@@ -64,7 +59,10 @@ export const ConfirmPopover = ({
       const ev = d.brandConfirm.events;
       if (ev[ev.length - 1]?.status !== 'sent') d.brandConfirm.events = [...ev, createStatusEvent('sent', prefill.brandSent)];
     }
-    if (prefill?.testExpected) d.testReport = { ...d.testReport, needed: true, expectedDate: prefill.testExpected };
+    if (prefill?.testExpected) {
+      const tk = findTestTrack(prefill.track).key;
+      d[tk] = { ...d[tk], needed: true, expectedDate: prefill.testExpected };
+    }
     return d;
   });
   const [skipBusy, setSkipBusy] = useState('');
@@ -109,11 +107,13 @@ export const ConfirmPopover = ({
     run(() => onSetSkip(true));
   };
   // 그 시험만 '안 함' / [다시 진행] — 바로 저장, 창은 그대로 (이 창에서 고친 다른 칸은 그대로 남음)
+  //  '안 함'으로 바꾸면 그 줄에서 고친 값은 버림 — [저장] 때 숨은 줄에 들어가지 않게 (2026-12-20 검토)
   const toggleTestSkip = async (tr, on) => {
     if (!onSetTestSkip || skipBusy || saving) return;
     setSkipBusy(tr.key);
     try {
-      await onSetTestSkip(tr.skip, on);
+      const ok = await onSetTestSkip(tr.skip, on);
+      if (ok !== false && on) setDraft(d => ({ ...d, [tr.key]: initial[tr.key] }));
     } finally {
       setSkipBusy('');
     }
@@ -140,25 +140,7 @@ export const ConfirmPopover = ({
     handleSave();
   };
 
-  const footer = (
-    <div className="flex items-center justify-end gap-1.5">
-      <button
-        type="button"
-        onClick={close}
-        className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50"
-      >
-        취소
-      </button>
-      <button
-        type="button"
-        onClick={handleSave}
-        disabled={saving}
-        className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-[11px] font-bold shadow-sm hover:from-teal-700 hover:to-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {saving ? '저장 중…' : '저장'}
-      </button>
-    </div>
-  );
+  const footer = <PopoverFooter onCancel={close} onSave={handleSave} saving={saving} />;
 
   const subtitle = [order.articleNo, order.customer].filter(Boolean).join(' · ');
 
@@ -180,7 +162,7 @@ export const ConfirmPopover = ({
         {prefill && isDirty && (
           <p className="px-2 py-1.5 rounded-lg border border-teal-200 bg-teal-50 text-[11px] font-bold text-teal-800 leading-snug">
             간트에서 고른 날짜({shortDate(prefill.brandSent || prefill.testExpected)})를
-            {prefill.brandSent ? ' 브랜드 컨펌 \'전달\' 기록으로' : ' KC 성적서 발행 예상일로'} 넣었어요 — [저장]하면 현황표에도 반영돼요.
+            {prefill.brandSent ? ' 브랜드 컨펌 \'전달\' 기록으로' : ` ${findTestTrack(prefill.track).label} 발행 예상일로`} 넣었어요 — [저장]하면 현황표에도 반영돼요.
           </p>
         )}
         {prefill?.brandSent && !isDirty && (
@@ -205,10 +187,11 @@ export const ConfirmPopover = ({
         </section>
 
         {/* ---------- 시험성적서 KC · GB (엑셀 test 접수 — 2026-12-20 엑셀 정리표 2차) ---------- */}
-        {TEST_TRACKS.map(tr => {
+        {/* 줄 상태('안 함' · 끝남)는 현황표 · 간트와 같은 getTestLines 한 곳 — 이 창에서 고치는 중인 값(draft)으로 (2026-12-20 검토) */}
+        {getTestLines(order, { ...color, ...draft }).map(tr => {
           const t = draft[tr.key];
-          const skipped = isTestLineSkipped(order, tr.key);
-          const done = TEST_PASSED_STATUSES.includes(t.events[t.events.length - 1]?.status);
+          const { skipped } = tr;
+          const done = tr.passed;
           const expectedLate = t.needed && t.expectedDate && !done && t.expectedDate < todayYmd();
           const busy = skipBusy === tr.key;
           if (skipped) {

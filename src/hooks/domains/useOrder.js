@@ -496,7 +496,8 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
       + "'전체' 출고로 체크하면 생지 출고가 끝난 것으로 봐요. 이대로 할까요?\n(나머지를 나중에 보낼 거면 취소하고 '부분'으로 바꿔 주세요)"
     );
   };
-  const markGreigeDone = (list, entryId, done) => (list || []).map(g => (
+  // 출고 줄 하나 체크 (생지 출고 · 출고 같이 — 날짜가 비었으면 오늘, 예전 이름 markGreigeDone · 2026-12-20 검토)
+  const markOutDone = (list, entryId, done) => (list || []).map(g => (
     g.id === entryId ? { ...g, done, date: done && !g.date ? todayYmd() : g.date } : g
   ));
   // 생지 출고 기록 (입력 창 — base: 열 때 목록, 지금 저장된 목록과 합침) / 한 줄만 출고 체크 (현황표·상세창 칸 — 날짜가 비었으면 오늘)
@@ -506,11 +507,11 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
   };
   const setGreigeOutDone = async (id, colorId, entryId, done) => {
     const colorOf = (o) => (o.colors || []).find(c => c.id === colorId);
-    if (done && !confirmGreigeFull(id, colorId, o => markGreigeDone(colorOf(o)?.greigeOuts, entryId, done))) return false;
+    if (done && !confirmGreigeFull(id, colorId, o => markOutDone(colorOf(o)?.greigeOuts, entryId, done))) return false;
     return updateOrder(id, o => {
       const color = colorOf(o);
       if (!color) return o;
-      return applyGreigeOuts(o, colorId, markGreigeDone(color.greigeOuts, entryId, done));
+      return applyGreigeOuts(o, colorId, markOutDone(color.greigeOuts, entryId, done));
     });
   };
   // ---------- 출고 줄 · 오더 YD (2026-12-20 v16 엑셀 정리표 3차) ----------
@@ -531,11 +532,11 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
   };
   const setShipOutDone = async (id, colorId, entryId, done) => {
     const colorOf = (o) => (o.colors || []).find(c => c.id === colorId);
-    if (done && !confirmShipFull(id, colorId, o => markGreigeDone(colorOf(o)?.shipOuts, entryId, done))) return false;
+    if (done && !confirmShipFull(id, colorId, o => markOutDone(colorOf(o)?.shipOuts, entryId, done))) return false;
     return updateOrder(id, o => {
       const color = colorOf(o);
       if (!color) return o;
-      return applyShipOuts(o, colorId, markGreigeDone(color.shipOuts, entryId, done));
+      return applyShipOuts(o, colorId, markOutDone(color.shipOuts, entryId, done));
     });
   };
   // 오더 YD · 재요척 (+ 오더kg 자동 — spec: 원단 스펙 resolveYieldSpec) — patch: { orderYd?, requiredYd?, recalcKg? }
@@ -556,8 +557,8 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
     return updateOrder(id, o => applyOrderGreigeOuts(o, entries, base));
   };
   const setOrderGreigeOutDone = async (id, entryId, done) => {
-    if (done && !confirmGreigeFull(id, null, o => markGreigeDone(o.greigeOuts, entryId, done))) return false;
-    return updateOrder(id, o => applyOrderGreigeOuts(o, markGreigeDone(o.greigeOuts, entryId, done)));
+    if (done && !confirmGreigeFull(id, null, o => markOutDone(o.greigeOuts, entryId, done))) return false;
+    return updateOrder(id, o => applyOrderGreigeOuts(o, markOutDone(o.greigeOuts, entryId, done)));
   };
   // 원단 스펙 직접 넣기 (LOT 창 — 예상 YD 환산용) { gsm?, widthFull? }
   const setOrderSpec = (id, spec) => updateOrder(id, o => applyOrderSpec(o, spec));

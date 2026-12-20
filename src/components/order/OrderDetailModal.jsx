@@ -23,6 +23,7 @@ import {
   isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, isSkipOn,
   FABRIC_SPEC_SOURCE_LABELS,
   getShipState, getShipBalance, getShipOverDone, getOrderKgInfo, getRepairInfo, getDyeDoneBalance,
+  describeOrderKg, describeDyeDone,
 } from '../../utils/orderModel';
 import { PresettingChip } from './common/PresettingChip';
 import { YarnDyeChip } from './common/YarnDyeChip';
@@ -40,6 +41,8 @@ import { ProvisionalDuePopover } from './sheet/ProvisionalDuePopover';
 import { GreigeOutPopover } from './sheet/GreigeOutPopover';
 import { BalText, GreigeBalText, ShipBalText } from './common/CellLine';
 import { OutCheckList } from './common/OutLines';
+import { RecalcButton, DoneQty } from './common/QtyLines';
+import { AUTO_BORDER, AUTO_FILL } from '../common/autoCellStyle';
 import { ShipPopover } from './sheet/ShipPopover';
 import { InspectionPopover } from './sheet/InspectionPopover';
 import { StatusSelect } from './common/StatusSelect';
@@ -59,7 +62,11 @@ import { StatusSelect } from './common/StatusSelect';
 // ============================================================
 // 모바일(iOS)은 16px 미만 입력칸에 포커스하면 화면이 확대되므로 모바일만 text-base
 // 개별 칸에서 글자색·여백을 바꿀 땐 '!' 접두어(예: !text-teal-700)로 덮어씀
-const INPUT_CLS = 'w-full min-w-0 border border-slate-200 rounded-lg px-2.5 py-1.5 text-base md:text-sm text-slate-800 bg-white outline-none focus:ring-2 focus:ring-teal-400/60 focus:border-teal-400 placeholder:text-slate-300 placeholder:font-normal placeholder:normal-case';
+// 칸 모양 + 색 (색은 따로 — 자동 값 칸 파랑과 겹치지 않게, 한 칸에 bg 가 두 개면 어느 쪽이 이길지 몰라요)
+const INPUT_SHAPE = 'w-full min-w-0 border rounded-lg px-2.5 py-1.5 text-base md:text-sm outline-none focus:ring-2 focus:ring-teal-400/60 focus:border-teal-400 placeholder:normal-case';
+const INPUT_CLS = `${INPUT_SHAPE} border-slate-200 text-slate-800 bg-white placeholder:text-slate-300 placeholder:font-normal`;
+// 자동 계산 값 칸 — 하늘색 바탕 + 진한 파랑 굵게 (ERP 전체 '자동 계산 칸은 파랑' — common/autoCellStyle, 2026-12-20 검토)
+const INPUT_AUTO_CLS = `${INPUT_SHAPE} ${AUTO_BORDER} ${AUTO_FILL} text-sky-800 font-bold`;
 const BTN_SUB = 'inline-flex items-center gap-1 shrink-0 bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-teal-700 px-2 py-1 rounded-md text-[11px] font-bold';
 
 const orderStatusCls = (key) => {
@@ -220,7 +227,8 @@ const TextInput = ({
 };
 
 // 숫자 칸: 콤마 허용, 빈칸 확정 = null, 이상한 값(글자·음수)은 원래 값으로 되돌림
-const NumberInput = ({ value, onCommit, placeholder = '', className = '', suffix = '', min = 0 }) => {
+// auto: 자동 계산 값을 쓰는 칸 (파랑 — 비어서 placeholder '= 12' 를 쓰거나, 계산해 넣은 값)
+const NumberInput = ({ value, onCommit, placeholder = '', className = '', suffix = '', min = 0, auto = false }) => {
   const [draft, setDraft] = useState(null);
   const cancelRef = useRef(false);
   const cur = toNumberOrNull(value);
@@ -263,7 +271,7 @@ const NumberInput = ({ value, onCommit, placeholder = '', className = '', suffix
         onChange={e => setDraft(e.target.value)}
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
-        className={`${INPUT_CLS} font-mono text-right ${suffix ? 'pr-12' : ''} ${className}`}
+        className={`${auto ? INPUT_AUTO_CLS : INPUT_CLS} font-mono text-right ${suffix ? 'pr-12' : ''} ${className}`}
       />
       {suffix && (
         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 pointer-events-none">
@@ -633,6 +641,7 @@ const ColorCard = ({
   // 수량 · 출고 (대표님 결정 2026-12-20 엑셀 정리표 3차 — 현황표 오더 YD · 출고 · 염색 완료 칸과 같은 값)
   const kgInfo = getOrderKgInfo(color, yieldSpec);
   const canRecalcKg = kgInfo.differs; // 오더 YD 로 계산한 값과 다를 때만 ↺
+  const kgText = describeOrderKg(color, kgInfo); // 현황표 오더kg 칸과 같은 글자
   const repairAuto = getRepairInfo({ ...order, skipRepair: false }, { ...color, repairYd: null });
   const ship = getShipState(color);
   const shipBal = getShipBalance(color, ship);
@@ -684,15 +693,22 @@ const ColorCard = ({
       </div>
 
       <div className="p-3 grid grid-cols-2 gap-2.5">
-        {/* 수량 — 오더 YD · 재요척 (3차) → 오더 kg(YD 에서 자동 = 회색 · 직접 = 굵게 + ↺) · 생지 kg */}
+        {/* 수량 — 오더 YD · 재요척 (3차) → 오더 kg(YD 에서 자동 = 파랑 · 직접 = 흰 칸 + ↺) · 생지 kg (자동 = 파랑)
+            자동 값 파랑은 현황표 칸과 같은 규칙 (common/QtyLines · common/autoCellStyle — 2026-12-20 검토) */}
         <Field label="오더 YD" hint={yieldSpec ? '넣으면 오더 kg 이 원단 스펙으로 자동' : '원단 스펙이 없어 오더 kg 은 직접 넣어요'}>
           <NumberInput value={color.orderYd} suffix="yd" placeholder="0" onCommit={n => onQty({ orderYd: n })} />
         </Field>
         <Field label={<>재요척 YD <span className="font-normal text-slate-400">(비우면 오더 YD)</span></>} hint="염색 완료 bal. · 수선감 자동의 기준">
-          <NumberInput value={color.requiredYd} suffix="yd" placeholder={color.orderYd ? fmtKg(color.orderYd) : '0'} onCommit={n => onQty({ requiredYd: n })} />
+          <NumberInput
+            value={color.requiredYd}
+            suffix="yd"
+            placeholder={color.orderYd ? `= ${fmtKg(color.orderYd)}` : '0'}
+            auto={!!color.orderYd && toNumberOrNull(color.requiredYd) === null}
+            onCommit={n => onQty({ requiredYd: n })}
+          />
         </Field>
         <Field
-          label={<>오더 kg <span className="font-normal text-slate-400">{kgInfo.auto ? `(자동 · 1야드 ${fmtKg(kgInfo.gPerYd)}g)` : kgInfo.differs ? '(직접 입력)' : ''}</span></>}
+          label={<>오더 kg <span className="font-normal text-slate-400">{kgText.label}</span></>}
           hint={kgInfo.auto && kgInfo.differs
             ? `원단 스펙이 바뀌어 지금 계산(${fmtKg(kgInfo.calcKg)}kg)과 달라요 — ↺`
             : !kgInfo.auto && kgInfo.differs ? `오더 YD 로 계산하면 ${fmtKg(kgInfo.calcKg)}kg` : undefined}
@@ -703,19 +719,13 @@ const ColorCard = ({
                 value={color.orderKg}
                 suffix="kg"
                 placeholder="0"
-                className={kgInfo.auto ? '!text-slate-400' : kgInfo.differs ? 'font-bold !text-slate-900' : ''}
+                auto={kgInfo.auto}
+                className={!kgInfo.auto && kgInfo.differs ? 'font-bold' : ''}
                 onCommit={n => onPatch({ orderKg: n })}
               />
             </div>
             {canRecalcKg && (
-              <button
-                type="button"
-                onClick={() => onQty({ recalcKg: true })}
-                title={`오더 YD 로 다시 계산 — ${fmtKg(kgInfo.calcKg)}kg (자동)`}
-                className="shrink-0 p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-teal-700 hover:border-teal-300"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
+              <RecalcButton size="field" onClick={() => onQty({ recalcKg: true })} title={`오더 YD 로 다시 계산 — ${fmtKg(kgInfo.calcKg)}kg (자동)`} />
             )}
           </div>
         </Field>
@@ -729,19 +739,13 @@ const ColorCard = ({
                 value={workKg}
                 suffix="kg"
                 placeholder="자동"
-                className={manual ? 'font-bold !text-slate-900' : '!text-slate-400'}
+                auto={!manual && workKg !== null}
+                className={manual ? 'font-bold' : ''}
                 onCommit={commitWorkKg}
               />
             </div>
             {manual && (
-              <button
-                type="button"
-                onClick={() => onPatch({ workKg: null })}
-                title="자동 계산으로 되돌리기 (오더kg × (1 + 로스율))"
-                className="shrink-0 p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-teal-700 hover:border-teal-300"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
+              <RecalcButton size="field" onClick={() => onPatch({ workKg: null })} title="자동 계산으로 되돌리기 (오더kg × (1 + 로스율))" />
             )}
           </div>
         </Field>
@@ -816,11 +820,12 @@ const ColorCard = ({
               {lotOv.redyeKg ? (
                 <span className="w-full text-[11px] font-bold text-rose-700">재염 {lotOv.redyeCount}개 · {fmtKg(lotOv.redyeKg)}kg <span className="font-normal text-slate-500">(배색 bal. 에서 뺌)</span></span>
               ) : null}
+              {/* 염색 완료 — 현황표 염색 완료 칸과 같은 줄 (common/QtyLines.DoneQty · orderModel.describeDyeDone) */}
               {doneBal && (
-                <span className="w-full inline-flex flex-wrap items-center gap-x-2 text-[11px]">
+                <span className="w-full inline-flex flex-wrap items-baseline gap-x-2 text-[11px]">
                   <b className="text-slate-700">염색 완료</b>
-                  {doneBal.doneYd !== null && <span className="inline-flex items-center gap-1"><span className="font-mono">{fmtKg(doneBal.doneYd)}yd</span><BalText bal={doneBal.yd} unit="yd" evenText="bal. 0" /></span>}
-                  {doneBal.doneKg !== null && <span className="inline-flex items-center gap-1"><span className="font-mono">{fmtKg(doneBal.doneKg)}kg</span><BalText bal={doneBal.kg} unit="kg" evenText="bal. 0" /></span>}
+                  {doneBal.doneYd !== null && <DoneQty inline value={doneBal.doneYd} unit="yd" bal={doneBal.yd} title={describeDyeDone(color, doneBal).yd} />}
+                  {doneBal.doneKg !== null && <DoneQty inline value={doneBal.doneKg} unit="kg" bal={doneBal.kg} title={describeDyeDone(color, doneBal).kg} />}
                 </span>
               )}
             </div>
@@ -853,7 +858,13 @@ const ColorCard = ({
                 label="수선감 YD"
                 hint={repairAuto ? `비우면 자동 ${fmtKg(repairAuto.yd)}yd (× ${fmtKg(REPAIR_RATE * 100)}% · 최소 ${REPAIR_MIN_YD})` : undefined}
               >
-                <NumberInput value={color.repairYd} onCommit={n => onSamples({ repairYd: n })} placeholder={repairAuto ? `자동 ${fmtKg(repairAuto.yd)}` : '예: 10'} suffix="yd" />
+                <NumberInput
+                  value={color.repairYd}
+                  onCommit={n => onSamples({ repairYd: n })}
+                  placeholder={repairAuto ? `= ${fmtKg(repairAuto.yd)}` : '예: 10'}
+                  auto={!!repairAuto && toNumberOrNull(color.repairYd) === null}
+                  suffix="yd"
+                />
               </Field>
             )}
             <Field label="스와치 보낸 날" hint="bulk cfm swatch">

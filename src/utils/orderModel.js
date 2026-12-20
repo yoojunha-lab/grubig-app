@@ -324,10 +324,16 @@ const normalizeStep = (key, raw, idBase = key) => {
   return out;
 };
 
-// 0 보다 큰 숫자만 (그 밖은 null) — 배색량 · 생지 출고 kg
+// 0 보다 큰 숫자만 (그 밖은 null) — 배색량 · 생지 출고 kg · 출고 YD · pp · 오더 YD (예전 posOrNull 합침 — 2026-12-20 검토)
 const positiveOrNull = (v) => {
   const n = numOrNull(v);
   return n !== null && n > 0 ? n : null;
+};
+
+// 숫자 칸 합계 (0 보다 큰 값만 — 하나도 없으면 null) — LOT · 생지 출고 · 출고 (예전 sumKg · sumYd 합침)
+const sumPositive = (list, key) => {
+  const v = list.map(x => positiveOrNull(x?.[key])).filter(n => n !== null);
+  return v.length ? round1(v.reduce((a, b) => a + b, 0)) : null;
 };
 
 // 상태 기록 정리 — 그 칸에 없는 상태는 버림 (id 가 없으면 결정적으로 만듦)
@@ -396,11 +402,6 @@ const normalizeGreigeOuts = (c, colorId) => {
   return [];
 };
 
-const sumKg = (list) => {
-  const kgs = list.map(g => positiveOrNull(g.kg)).filter(v => v !== null);
-  return kgs.length ? round1(kgs.reduce((s, v) => s + v, 0)) : null;
-};
-
 // 생지 출고 상태 { entries, fullDone(전체 출고 끝), partialDone(부분만 나감), lastDate(마지막 출고·예정일), doneCount,
 //                 doneKg(출고 체크한 kg 합계), totalKg(적어 둔 kg 합계 — 예정 포함), null = kg 안 적음 }
 //  holder: 컬러 또는 { greigeOuts } (후염 오더는 오더 — getGreigeStateFor)
@@ -414,8 +415,8 @@ export const getGreigeState = (holder) => {
     partialDone: !fullDone && done.length > 0,
     lastDate: maxYmd(entries.map(g => g.date)),
     doneCount: done.length,
-    doneKg: sumKg(done),
-    totalKg: sumKg(entries),
+    doneKg: sumPositive(done, 'kg'),
+    totalKg: sumPositive(entries, 'kg'),
   };
 };
 
@@ -496,11 +497,6 @@ const normalizeShipOuts = (c, colorId) => {
   return [];
 };
 
-const sumYd = (list) => {
-  const v = list.map(g => positiveOrNull(g.yd)).filter(x => x !== null);
-  return v.length ? round1(v.reduce((a, b) => a + b, 0)) : null;
-};
-
 /**
  * 출고 상태 { entries, fullDone(출고 끝), partialDone(부분만 나감), doneCount, doneYd(체크한 YD 합계), totalYd(적어 둔 YD — 예상 포함),
  *            lastDoneDate(마지막 출고한 날), nextDate(아직 안 나간 줄 중 가장 이른 날), shipDate(출고 끝 = 마지막 출고한 날 · 아니면 다음 예정일) }
@@ -517,8 +513,8 @@ export const getShipState = (holder) => {
     fullDone,
     partialDone: !fullDone && done.length > 0,
     doneCount: done.length,
-    doneYd: sumYd(done),
-    totalYd: sumYd(entries),
+    doneYd: sumPositive(done, 'yd'),
+    totalYd: sumPositive(entries, 'yd'),
     lastDoneDate,
     nextDate,
     shipDate: fullDone ? lastDoneDate : nextDate,
@@ -538,14 +534,10 @@ const normalizeTestReport = (raw, idBase) => {
 };
 const testIdBase = (colorId, track) => (track === 'testReport' ? colorId : `${colorId}_g`);
 
-// pp sample · bulk swatch (2026-12-20 v15) — YD 는 0 보다 큰 수만
-const posOrNull = (v) => {
-  const n = numOrNull(v);
-  return n !== null && n > 0 ? n : null;
-};
+// pp sample · bulk swatch (2026-12-20 v15) — YD 는 0 보다 큰 수만 (positiveOrNull)
 const normalizePpSample = (raw) => {
   const t = raw && typeof raw === 'object' ? raw : {};
-  return { yd: posOrNull(t.yd), addYd: posOrNull(t.addYd), sentDate: str(t.sentDate) };
+  return { yd: positiveOrNull(t.yd), addYd: positiveOrNull(t.addYd), sentDate: str(t.sentDate) };
 };
 const normalizeBulkSwatch = (raw) => ({ sentDate: str(raw && typeof raw === 'object' ? raw.sentDate : '') });
 
@@ -638,10 +630,11 @@ const normalizeColor = (raw, fallbackId) => {
     name: str(c.name),
     orderKg,
     workKg: numOrNull(c.workKg),
-    // 오더 YD — 예전(v2~v7) 오더의 원래 YD(legacyYd)가 있으면 그것으로 (2026-12-20 v16)
-    orderYd: posOrNull(c.orderYd) ?? posOrNull(c.legacyYd),
+    // 오더 YD — 예전(v2~v7) 오더의 원래 YD(legacyYd)는 오더 YD 칸이 없던 문서에서만 (2026-12-20 v16)
+    //  한 번 저장된 문서는 오더 YD 칸이 늘 있어서, 지운 오더 YD 가 예전 YD 로 다시 살아나지 않음 (2026-12-20 검토)
+    orderYd: 'orderYd' in c ? positiveOrNull(c.orderYd) : positiveOrNull(c.legacyYd),
     orderKgAuto: !!c.orderKgAuto && orderKg !== null,
-    requiredYd: posOrNull(c.requiredYd),
+    requiredYd: positiveOrNull(c.requiredYd),
     greigeOuts,
     greigeOutDate: greige.lastDate,
     greigeOutDone: greige.fullDone,
@@ -656,7 +649,7 @@ const normalizeColor = (raw, fallbackId) => {
     testReportGb: normalizeTestReport(c.testReportGb, testIdBase(id, 'testReportGb')),
     brandConfirm: normalizeBrandConfirm(c.brandConfirm, c, id),
     ppSample: normalizePpSample(c.ppSample),
-    repairYd: posOrNull(c.repairYd),
+    repairYd: positiveOrNull(c.repairYd),
     bulkSwatch: normalizeBulkSwatch(c.bulkSwatch),
     inspection: normalizeInspection(c.inspection, id),
     // 출고 (v16 — 줄에서 계산. 예전 shipAuto 는 줄의 auto 로 옮김)
@@ -972,6 +965,8 @@ const migrateLegacy = (raw) => {
           }))],
           shipDate: colors[idx].shipDate || str(ship.sentDate),
           shipDone: colors[idx].shipDone || !!ship.sentDate,
+          // 출고 줄은 normalizeV8 이 위 출고일 · 출고 체크로 다시 만듦 (위에서 만든 빈 줄 [] 이 남으면 출고 완료가 사라짐 — 2026-12-20 검토)
+          shipOuts: null,
         };
       });
     });
@@ -1240,12 +1235,6 @@ export const getYarnState = (order) => {
 // 컬러의 염가공 상태 (LOT 없으면 null)
 export const getLotsStatus = (lots = []) => (lots.length ? aggregateStatus(lots.map(l => normalizeStatus(l.status))) : null);
 
-// 숫자 칸 합계 (0 보다 큰 값만 — 하나도 없으면 null)
-const sumPositive = (list, key) => {
-  const v = list.map(x => positiveOrNull(x?.[key])).filter(n => n !== null);
-  return v.length ? round1(v.reduce((a, b) => a + b, 0)) : null;
-};
-
 /**
  * LOT 요약 { count, done, inProgress, issue, start(가장 이른 투입), end(가장 늦은 완료예정),
  *           dyeKg(배색량 합계 — 재염 LOT 는 빼요, 없으면 null), redyeKg(재염 LOT 배색량 합계), redyeCount,
@@ -1341,6 +1330,9 @@ export const describeDyeRemain = (r) => describeBalance(r, { evenText: '배색 �
 //  오더 YD 를 넣으면 오더kg = 오더 YD × 1야드 무게(원단 스펙 — LOT 예상 YD 와 같은 gramsPerYd) — 엑셀은 모든 컬러 약 0.17kg/yd
 //  스펙은 화면이 resolveYieldSpec(useOrderEditHelpers.yieldSpecOf)으로 넘김. 스펙이 없으면 kg 은 손으로
 
+// 저장된 kg 와 YD 계산이 이만큼(kg) 안쪽이면 같은 값 (getOrderKgInfo)
+const KG_SAME_TOLERANCE = 0.055;
+
 // YD → kg (스펙이 없거나 YD 가 없으면 null)
 export const kgFromYd = (yd, spec) => {
   const v = positiveOrNull(yd);
@@ -1359,14 +1351,34 @@ export const getOrderKgInfo = (color, spec) => {
   return {
     auto: !!color?.orderKgAuto && kg !== null,
     calcKg,
-    // 0.05kg 안쪽은 같은 값 (예전 오더는 YD → kg 를 반올림 없이 저장해 둬서 196.218 · 196.2 처럼 끝자리만 다름)
-    differs: calcKg !== null && (kg === null || Math.abs(kg - calcKg) >= 0.05),
+    // 0.06kg 아래 차이는 같은 값 — 예전 오더는 YD → kg 를 소수 둘째 자리(1.95)나 반올림 없이(196.218) 저장해 둬서
+    //  소수 한 자리 계산(2.0 · 196.2)과 끝자리만 최대 0.055kg 다름 (2026-12-20 검토 — 0.05 딱 차이도 같은 값)
+    differs: calcKg !== null && (kg === null || Math.abs(kg - calcKg) > KG_SAME_TOLERANCE),
     gPerYd: g ? round1(g) : null,
   };
 };
 
+/**
+ * 오더kg 칸 설명 글자 (현황표 칸 · 상세창 같은 글자 — 2026-12-20 검토)
+ *  { title(마우스를 올리면), label(상세창 칸 이름 옆) } — 원단 스펙을 몰라 1야드 g 이 없으면 숫자 없이 ('1야드 g' 빈 글자가 보이던 것)
+ *  info: getOrderKgInfo
+ */
+export const describeOrderKg = (color, info) => {
+  const per = info?.gPerYd ? `1야드 ${fmtKg(info.gPerYd)}g` : '';
+  if (info?.auto) {
+    return {
+      title: per
+        ? `자동: 오더 YD ${fmtKg(color?.orderYd)} × ${per} (원단 스펙)`
+        : '자동: 오더 YD 로 계산한 값 (지금은 원단 스펙이 없어 다시 계산할 수 없어요)',
+      label: per ? `(자동 · ${per})` : '(자동)',
+    };
+  }
+  if (info?.differs) return { title: `직접 입력한 오더kg (오더 YD 로 계산하면 ${fmtKg(info.calcKg)}kg)`, label: '(직접 입력)' };
+  return { title: '오더kg', label: '' };
+};
+
 // 재요척 YD (비우면 오더 YD) — 염색 완료 bal. · 수선감 자동의 기준
-export const getRequiredYd = (color) => posOrNull(color?.requiredYd) ?? posOrNull(color?.orderYd);
+export const getRequiredYd = (color) => positiveOrNull(color?.requiredYd) ?? positiveOrNull(color?.orderYd);
 
 /**
  * 수선감 { yd, auto(자동 계산 값인지), base(계산 기준 재요척 YD) } — '수선감 안 함'이거나 값을 낼 수 없으면 null
@@ -1374,7 +1386,7 @@ export const getRequiredYd = (color) => posOrNull(color?.requiredYd) ?? posOrNul
  */
 export const getRepairInfo = (order, color) => {
   if (isRepairSkipped(order)) return null;
-  const manual = posOrNull(color?.repairYd);
+  const manual = positiveOrNull(color?.repairYd);
   const base = getRequiredYd(color);
   if (manual !== null) return { yd: manual, auto: false, base };
   if (base === null) return null;
@@ -1398,6 +1410,16 @@ export const getDyeDoneBalance = (color, overview = null) => {
     kg: getBalance(color?.orderKg, ov.doneKg),
   };
 };
+
+/** 염색 완료 줄 설명 { yd, kg } (현황표 칸 · 상세창 같은 글자) — done: getDyeDoneBalance */
+export const describeDyeDone = (color, done) => ({
+  yd: done?.targetYd != null
+    ? `완료 ${fmtKg(done.doneYd)}yd − ${positiveOrNull(color?.requiredYd) ? '재요척' : '오더'} ${fmtKg(done.targetYd)}yd`
+    : '오더 YD 를 넣으면 bal. 을 알려 드려요',
+  kg: positiveOrNull(color?.orderKg)
+    ? `완료 ${fmtKg(done?.doneKg)}kg − 오더 ${fmtKg(color.orderKg)}kg`
+    : '오더kg 을 넣으면 bal. 을 알려 드려요',
+});
 
 /**
  * 출고 bal. (대표님 결정 2026-12-20 엑셀 정리표 3차 ④ — 검사소 오더 YD 대비 출고) — 출고 YD − 오더 YD
@@ -2167,7 +2189,7 @@ const mergeColorGreigeOuts = (colors = []) => {
         ...createGreigeOut(kind, first.date),
         done: list.every(x => x.g.done),
         memo: [fromFull && names ? `${names} 전체` : '', ...memos].filter(Boolean).join(' / '),
-        kg: sumKg(list.map(x => x.g)),
+        kg: sumPositive(list.map(x => x.g), 'kg'),
         fromFull,
       };
     })
@@ -2384,15 +2406,22 @@ export const applyFabric = (order, fabric) => {
 // ---------- pp sample · 수선감 · bulk swatch (대표님 결정 2026-12-20 엑셀 정리표 2차 ⑧) ----------
 // pp YD 글자 — '7+3' (추가 sample 이 있으면) · '7' · '' (없음)
 export const ppYdText = (pp) => {
-  const yd = posOrNull(pp?.yd);
-  const add = posOrNull(pp?.addYd);
+  const yd = positiveOrNull(pp?.yd);
+  const add = positiveOrNull(pp?.addYd);
   if (yd === null && add === null) return '';
   return add === null ? fmtKg(yd) : `${yd === null ? '0' : fmtKg(yd)}+${fmtKg(add)}`;
 };
 // pp · 수선감 · 스와치 중 입력이 있는지
 export const hasPpSwatchData = (color) => !!(color && (
-  ppYdText(color.ppSample) || color.ppSample?.sentDate || posOrNull(color.repairYd) !== null || color.bulkSwatch?.sentDate
+  ppYdText(color.ppSample) || color.ppSample?.sentDate || positiveOrNull(color.repairYd) !== null || color.bulkSwatch?.sentDate
 ));
+/**
+ * pp · 스와치 보낸 날을 같이 넣을 수 있는 컬러 — 이 컬러 말고 이름이 있는 컬러 (이름 없는 빈 줄은 빼요 — 2026-12-20 검토)
+ *  입력 창 '다른 컬러 N개' 숫자와 실제로 넣는 컬러가 같은 목록
+ */
+export const sampleFillTargets = (order, colorId) => (order?.colors || [])
+  .filter(c => c.id !== colorId && str(c.name).trim());
+
 /**
  * pp · 수선감 · 스와치 바꾸기 — patch: { ppSample?: { yd?, addYd?, sentDate? }, repairYd?, bulkSwatch?: { sentDate? } } (주는 칸만)
  *  opts.fillEmptyDates: 보낸 날을 날짜가 빈 다른 컬러에도 (pp · 스와치 따로 — 이미 날짜가 있는 컬러는 그대로)
@@ -2400,17 +2429,18 @@ export const hasPpSwatchData = (color) => !!(color && (
 export const applyColorSamples = (order, colorId, patch, { fillEmptyDates = false } = {}) => {
   const ppDate = patch?.ppSample && 'sentDate' in patch.ppSample ? str(patch.ppSample.sentDate) : '';
   const swDate = patch?.bulkSwatch && 'sentDate' in patch.bulkSwatch ? str(patch.bulkSwatch.sentDate) : '';
+  const fillIds = new Set(fillEmptyDates ? sampleFillTargets(order, colorId).map(c => c.id) : []);
   return {
     ...order,
     colors: (order.colors || []).map(c => {
       if (c.id === colorId) {
         const next = { ...c };
         if (patch?.ppSample) next.ppSample = normalizePpSample({ ...(c.ppSample || {}), ...patch.ppSample });
-        if (patch && 'repairYd' in patch) next.repairYd = posOrNull(patch.repairYd);
+        if (patch && 'repairYd' in patch) next.repairYd = positiveOrNull(patch.repairYd);
         if (patch?.bulkSwatch) next.bulkSwatch = normalizeBulkSwatch({ ...(c.bulkSwatch || {}), ...patch.bulkSwatch });
         return next;
       }
-      if (!fillEmptyDates) return c;
+      if (!fillIds.has(c.id)) return c;
       const next = { ...c };
       if (ppDate && !c.ppSample?.sentDate) next.ppSample = normalizePpSample({ ...(c.ppSample || {}), sentDate: ppDate });
       if (swDate && !c.bulkSwatch?.sentDate) next.bulkSwatch = normalizeBulkSwatch({ ...(c.bulkSwatch || {}), sentDate: swDate });
@@ -2445,12 +2475,12 @@ export const applyColorQty = (order, colorId, patch = {}, spec = null) => ({
   colors: (order.colors || []).map(c => {
     if (c.id !== colorId) return c;
     const next = { ...c };
-    if ('requiredYd' in patch) next.requiredYd = posOrNull(patch.requiredYd);
+    if ('requiredYd' in patch) next.requiredYd = positiveOrNull(patch.requiredYd);
     // kg 가 YD 를 따라가는 때: 비었음 · 자동 · 지금 YD 로 계산한 값과 같음(예전 오더 — YD → kg 로 바꿔 저장해 둔 값)
     const kgFollows = next.orderKgAuto || numOrNull(next.orderKg) === null
-      || (posOrNull(c.orderYd) !== null && !getOrderKgInfo(c, spec).differs);
+      || (positiveOrNull(c.orderYd) !== null && !getOrderKgInfo(c, spec).differs);
     if ('orderYd' in patch) {
-      next.orderYd = posOrNull(patch.orderYd);
+      next.orderYd = positiveOrNull(patch.orderYd);
       if (kgFollows) {
         const kg = kgFromYd(next.orderYd, spec);
         if (kg !== null) {
@@ -2458,6 +2488,9 @@ export const applyColorQty = (order, colorId, patch = {}, spec = null) => ({
           next.orderKgAuto = true;
         } else if (next.orderYd === null && next.orderKgAuto) {
           next.orderKg = null;
+          next.orderKgAuto = false;
+        } else if (next.orderKgAuto) {
+          // 스펙이 없어 새 YD 로 계산할 수 없음 — 남은 kg 는 예전 YD 값이라 '자동'(파랑)이 아니라 '직접'으로 (2026-12-20 검토)
           next.orderKgAuto = false;
         }
       }
@@ -2493,7 +2526,7 @@ export const removeColorRow = (order, colorId) => {
 // 컬러에 입력된 데이터가 있는지 (삭제 확인용)
 export const colorHasData = (color) => !!(color && (
   color.name || numOrNull(color.orderKg) !== null || numOrNull(color.workKg) !== null ||
-  posOrNull(color.orderYd) !== null || posOrNull(color.requiredYd) !== null || (color.shipOuts || []).length ||
+  positiveOrNull(color.orderYd) !== null || positiveOrNull(color.requiredYd) !== null || (color.shipOuts || []).length ||
   (color.greigeOuts || []).length || color.greigeOutDate || (color.lots || []).length ||
   TEST_TRACK_KEYS.some(k => color[k]?.needed || (color[k]?.events || []).length) || (color.brandConfirm?.events || []).length ||
   hasPpSwatchData(color) || isInspectionUsed(color) || color.shipDate || color.notes
@@ -3074,7 +3107,7 @@ export const summarizeOrderChange = (prev, next, stepDefs = DEFAULT_STEP_DEFS) =
     if (str(old.ppSample?.sentDate) !== str(c.ppSample?.sentDate)) {
       out.push(`${cName} pp 보낸 날 ${fmtVal('sentDate', old.ppSample?.sentDate)}→${fmtVal('sentDate', c.ppSample?.sentDate)}`);
     }
-    if (posOrNull(old.repairYd) !== posOrNull(c.repairYd)) {
+    if (positiveOrNull(old.repairYd) !== positiveOrNull(c.repairYd)) {
       out.push(`${cName} 수선감 ${old.repairYd ? fmtKg(old.repairYd) : '자동'}→${c.repairYd ? fmtKg(c.repairYd) : '자동'}yd`);
     }
     if (str(old.bulkSwatch?.sentDate) !== str(c.bulkSwatch?.sentDate)) {

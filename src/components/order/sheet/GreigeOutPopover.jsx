@@ -5,8 +5,10 @@ import { usePopoverSave } from '../common/usePopoverSave';
 import { GREIGE_OUT_KINDS, DYE_METHODS, OUT_ACCENTS } from '../../../constants/production';
 import { createGreigeOut, getGreigeState, isPieceDyed, getOrderTotals, getWorkKg, getLossRate, greigeRoute, getGreigeBalance } from '../../../utils/orderModel';
 import { GreigeBalText } from '../common/CellLine';
-import { OutEditRows } from '../common/OutLines';
-import { fmtKg, shortDate, todayYmd, toNumberOrNull } from '../../../utils/orderCalculations';
+import { OutEditRows, OutTotals } from '../common/OutLines';
+import { PopoverFooter } from '../common/PopoverFooter';
+import { isSubmitEnter, parseQty, qtyText, updateRow, toggleRowDone, removeRow } from './popoverForm';
+import { shortDate } from '../../../utils/orderCalculations';
 
 // ============================================================
 // 생지 출고 입력 창 (현황표 생지출고 칸 · 상세창 · 간트 공용) — 대표님 요청 2026-10-11 → 선염/후염 2026-10-14
@@ -26,25 +28,16 @@ import { fmtKg, shortDate, todayYmd, toNumberOrNull } from '../../../utils/order
 //        prefillDate(간트에서 고른 날 — 그 날 출고 줄을 미리 넣어 둠)
 // ============================================================
 
-const kgText = (v) => (v === null || v === undefined ? '' : String(v));
-const kgBad = (text) => {
-  const t = String(text ?? '').trim();
-  if (!t) return false;
-  const n = toNumberOrNull(t);
-  return n === null || n <= 0;
-};
-const kgOf = (text) => {
-  const n = toNumberOrNull(String(text ?? '').trim());
-  return n !== null && n > 0 ? n : null;
-};
+// kg 칸 — 0보다 큰 숫자만 (입력 창 공용 popoverForm)
+const kgBad = (text) => parseQty(text).bad;
 
 const scopeOf = (order) => (isPieceDyed(order) ? 'order' : 'color');
 const sourceRows = (order, color) => ((scopeOf(order) === 'order' ? order?.greigeOuts : color?.greigeOuts) || [])
-  .map(g => ({ ...g, kg: kgText(g.kg) }));
+  .map(g => ({ ...g, kg: qtyText(g.kg) }));
 
 const clean = (rows) => rows.map(r => ({
   id: r.id, date: r.date || '', kind: r.kind === 'partial' ? 'partial' : 'full',
-  memo: String(r.memo || '').trim(), done: !!r.done, kg: kgOf(r.kg),
+  memo: String(r.memo || '').trim(), done: !!r.done, kg: parseQty(r.kg).value,
 }));
 
 const makeState = (order, color, prefillDate = '') => {
@@ -53,13 +46,6 @@ const makeState = (order, color, prefillDate = '') => {
     ? [...initial, { ...createGreigeOut(initial.length ? 'partial' : 'full', prefillDate), kg: '' }]
     : initial;
   return { scope: scopeOf(order), initial, rows };
-};
-
-const isSubmitEnter = (e) => {
-  if (e.key !== 'Enter' || e.shiftKey) return false;
-  if (e.nativeEvent.isComposing || e.keyCode === 229) return false;
-  const tag = e.target?.tagName;
-  return tag === 'INPUT' && e.target.type !== 'checkbox';
 };
 
 export const GreigeOutPopover = ({ order, color = null, anchorRect = null, onClose, onSave, onSetDyeMethod, prefillDate = '' }) => {
@@ -107,12 +93,9 @@ export const GreigeOutPopover = ({ order, color = null, anchorRect = null, onClo
 
   // ---------- 변경 ----------
   const setRows = (fn) => setState(s => ({ ...s, rows: fn(s.rows) }));
-  const update = (id, patch) => setRows(list => list.map(r => (r.id === id ? { ...r, ...patch } : r)));
-  const toggleDone = (id, done) => setRows(list => list.map(r => {
-    if (r.id !== id) return r;
-    return done && !r.date ? { ...r, done, date: todayYmd() } : { ...r, done };
-  }));
-  const remove = (id) => setRows(list => list.filter(r => r.id !== id));
+  const update = (id, patch) => setRows(list => updateRow(list, id, patch));
+  const toggleDone = (id, done) => setRows(list => toggleRowDone(list, id, done));
+  const remove = (id) => setRows(list => removeRow(list, id));
   // 첫 출고는 '전체', 이미 출고가 있으면 '부분' (나머지를 보낼 땐 '전체'로 바꿔서)
   const add = () => setRows(list => [...list, { ...createGreigeOut(list.length ? 'partial' : 'full'), kg: '' }]);
 
@@ -145,32 +128,17 @@ export const GreigeOutPopover = ({ order, color = null, anchorRect = null, onClo
   };
 
   const footer = (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[10px] text-slate-500 min-w-0">
-        {badKg ? <b className="text-red-600">kg 은 0보다 큰 숫자로 넣어 주세요.</b>
-          : prefillDate && isDirty ? <b className="text-teal-700">간트에서 고른 {shortDate(prefillDate)} 출고 줄을 넣었어요 — [저장]하면 현황표에도 반영돼요.</b>
-            : st.fullDone
-              ? `전체 출고 끝 — ${piece ? '모든 컬러 ' : ''}염색대기`
-              : st.partialDone ? `부분 출고 ${st.doneCount}건 — 나머지가 나가면 '전체'로 체크` : '아직 출고 전'}
-      </span>
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={close}
-          className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50"
-        >
-          취소
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving || badKg}
-          className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-[11px] font-bold shadow-sm hover:from-teal-700 hover:to-cyan-700 disabled:opacity-50"
-        >
-          {saving ? '저장 중…' : '저장'}
-        </button>
-      </div>
-    </div>
+    <PopoverFooter
+      status={badKg ? <b className="text-red-600">kg 은 0보다 큰 숫자로 넣어 주세요.</b>
+        : prefillDate && isDirty ? <b className="text-teal-700">간트에서 고른 {shortDate(prefillDate)} 출고 줄을 넣었어요 — [저장]하면 현황표에도 반영돼요.</b>
+          : st.fullDone
+            ? `전체 출고 끝 — ${piece ? '모든 컬러 ' : ''}염색대기`
+            : st.partialDone ? `부분 출고 ${st.doneCount}건 — 나머지가 나가면 '전체'로 체크` : '아직 출고 전'}
+      onCancel={close}
+      onSave={handleSave}
+      saving={saving}
+      disabled={badKg}
+    />
   );
 
   return (
@@ -243,14 +211,10 @@ export const GreigeOutPopover = ({ order, color = null, anchorRect = null, onClo
           <Plus className="w-3.5 h-3.5" /> 출고 추가 ({rows.length + 1}차)
         </button>
 
-        {(st.totalKg || needKg) ? (
-          <p className="text-[11px] text-slate-600">
-            {st.totalKg ? <>출고 kg 합계 <b className="font-mono">{fmtKg(st.totalKg)}kg</b>{st.doneKg !== null && st.doneKg !== st.totalKg ? ` (체크한 출고 ${fmtKg(st.doneKg)}kg)` : ''}</> : '출고 kg 미입력'}
-            {needKg ? <span className="text-slate-500"> · 생지 {piece ? '합계 ' : ''}{fmtKg(needKg)}kg</span> : null}
-            {/* 생지 출고 bal. = 체크한 출고 − 생지kg (현황표 칸 · 상세창과 같은 값 — 2026-12-20 ⑧, 입력하는 동안 바로) */}
-            <GreigeBalText bal={getGreigeBalance(order, piece ? null : color, st)} className="ml-1.5" />
-          </p>
-        ) : null}
+        {/* 생지 출고 bal. = 체크한 출고 − 생지kg (현황표 칸 · 상세창과 같은 값 — 2026-12-20 ⑧, 입력하는 동안 바로) — 출고 창과 같은 줄 */}
+        <OutTotals done={st.doneKg} total={st.totalKg} unit="kg" target={{ label: piece ? '생지 합계' : '생지', value: needKg }}>
+          <GreigeBalText bal={getGreigeBalance(order, piece ? null : color, st)} className="ml-1.5" />
+        </OutTotals>
 
         <p className="flex items-start gap-1 text-[10px] text-slate-500 leading-snug">
           <Info className="w-3 h-3 mt-px shrink-0" />

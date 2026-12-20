@@ -181,3 +181,26 @@ export const OutCheckList = ({ entries, kinds, qtyKey = 'kg', accent = 'greige',
 };
 
 export default OutEditRows;
+
+/**
+ * 입력 창 아래 합계 줄 — '출고 400yd · 예상 포함 750yd · 오더 700yd  bal. −300yd …' (생지 출고 · 출고 같은 글자 — 2026-12-20 검토)
+ *  체크한 출고와 예상(체크 안 한 줄)까지 더한 값을 따로 — 예전 '출고 YD 합계 750yd'는 아직 안 나간 것까지라 헷갈렸음
+ *  done: 체크한 수량 합계 · total: 적어 둔 수량 합계(예상 포함) · target: { label, value } (오더 YD · 생지kg)
+ *  missingTarget: 목표가 없을 때 글자 · children: bal. 글자 (ShipBalText · GreigeBalText)
+ */
+export const OutTotals = ({ done, total, unit, target = null, missingTarget = '', children }) => {
+  if (!total && !target?.value) return null;
+  const planned = !!total && total !== done;
+  return (
+    <p className="text-[11px] text-slate-600">
+      {done
+        ? <>출고 <b className="font-mono">{fmtKg(done)}{unit}</b></>
+        : total ? '아직 체크한 출고 없음' : `출고 ${unit === 'kg' ? 'kg' : 'YD'} 미입력`}
+      {planned ? <span className="text-slate-500"> · 예상 포함 <span className="font-mono">{fmtKg(total)}{unit}</span></span> : null}
+      {target?.value
+        ? <span className="text-slate-500"> · {target.label} <span className="font-mono">{fmtKg(target.value)}{unit}</span></span>
+        : missingTarget ? <span className="text-slate-400"> · {missingTarget}</span> : null}
+      {children}
+    </p>
+  );
+};
