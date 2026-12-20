@@ -1,19 +1,29 @@
 // ============================================================
 // 홈 대시보드 표 모양 — 칸 폭 · 표 (DashboardPage · DashboardParts 공용)
-//  글자 · 머리 줄 모양은 개발/설계 현황 표와 같은 components/dashboard/devTableStyle (DEV_T)
+//  두 칸 화면 (대표님 요청 2026-12-20 'EZ-TEX처럼 두 칸으로 — 글자가 작아도 한 번에 잘 보이게')
+//  · 공정 묶음 하나 = 작은 표 하나 · 줄 하나 = 한 줄 (내용 칸만 늘어남 · 나머지는 고정 폭)
+//  · 글자: 내용 · order# 12px / 나머지 11px / 배지 10px (terminology §5-A 엑셀형 표) — 더 크게는 [글자 크기]
 // ============================================================
 // 칸 폭 (PC — 내용 칸이 남는 폭)
 export const DASH_COLS = [
-  { key: 'status', label: '상태', cls: 'w-[118px]' },
-  { key: 'no', label: 'order#', cls: 'w-[124px]' },
-  { key: 'article', label: 'article', cls: 'w-[92px]' },
-  { key: 'buyer', label: '바이어', cls: 'w-[104px]' },
-  { key: 'vendor', label: '업체', cls: 'w-[104px]' },
-  { key: 'what', label: '내용', cls: '' },
-  { key: 'qty', label: '수량', cls: 'w-[118px]' },
-  { key: 'date', label: '예정일', cls: 'w-[104px]' },
-  { key: 'day', label: '늦음 · 남음', cls: 'w-[104px]' },
-  { key: 'due', label: '납기', cls: 'w-[84px]' },
-  { key: 'ext', label: '연장', cls: 'w-[76px]' },
+  { key: 'status', label: '상태', cls: 'w-[86px]' },
+  { key: 'no', label: 'order#', cls: 'w-[88px]' },
+  { key: 'article', label: 'article', cls: 'w-[62px]' },
+  { key: 'what', label: '내용 · 수량', cls: '' },
+  { key: 'vendor', label: '업체', cls: 'w-[70px]' },
+  { key: 'date', label: '예정일 · 늦음', cls: 'w-[110px]' },
+  { key: 'due', label: '납기', cls: 'w-[44px]' },
+  { key: 'ext', label: '연장', cls: 'w-[34px]' },
 ];
-export const DASH_TABLE_CLS = 'w-full table-fixed text-left border-collapse min-w-[1200px]';
+export const DASH_TABLE_CLS = 'w-full table-fixed text-left border-collapse min-w-[600px]';
+// 아래 공정 묶음을 두 칸으로 놓는 화면 폭 (그보다 좁으면 한 칸 — 내용 칸이 너무 좁아지지 않게)
+export const DASH_TWO_COL = 'min-[1400px]:grid-cols-2';
+// 칸 머리 줄 · 칸 (공정 묶음 표 — 개발 표 DEV_T 보다 한 단계 촘촘)
+export const DASH_T = {
+  headRow: 'bg-slate-50 text-[10px] font-extrabold text-slate-500 border-b border-slate-200',
+  th: 'px-1.5 py-1 font-extrabold',
+  td: 'px-1.5 py-1 align-middle',
+  row: 'group border-b border-slate-100 cursor-pointer hover:bg-teal-50/40',
+};
+// 공정 묶음 하나가 넘치면 안에서 내려 봄 (줄 12개쯤 — [이 칸만 크게]면 제한 없음)
+export const DASH_PANEL_MAX_H = 'max-h-[400px]';

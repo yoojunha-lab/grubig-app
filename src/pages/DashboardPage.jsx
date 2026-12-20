@@ -1,17 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Home, Search, X, Layers, ClipboardList, PlayCircle } from 'lucide-react';
+import { Home, Search, X, Layers, PlayCircle, Filter } from 'lucide-react';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { ExtendDateDialog } from '../components/common/ExtendDateDialog';
-import { DashLaneSection, DashLaneCards } from '../components/home/DashboardParts';
+import { DashLanePanel, DashLaneCards } from '../components/home/DashboardParts';
+import { DashMatrix, DashAlertCards } from '../components/home/DashSummary';
+import { DASH_TWO_COL } from '../components/home/dashTableStyle';
 import { DashEditPopover } from '../components/home/DashEditPopover';
 import { StockYarnEditModal } from '../components/stockYarn/StockYarnEditModal';
 import { useOrderEditHelpers } from '../hooks/useOrderEditHelpers';
 import { dashEditTargetOf } from '../utils/dashboardEdit';
-import { DASH_COLS, DASH_TABLE_CLS } from '../components/home/dashTableStyle';
-import { DEV_T } from '../components/dashboard/devTableStyle';
 import {
-  DASH_LANES, DASH_CHIPS, buildDashboard, filterDashRows, applyLotStatus,
+  DASH_LANES, DASH_CHIPS, DASH_STATE_ROWS, buildDashboard, filterDashRows, applyLotStatus, laneMatrix,
 } from '../utils/dashboardModel';
 import { applyOrderExtension, orderTargetDate, targetKey } from '../utils/dueExtension';
 import { normalizeLabdip, currentRound } from '../utils/labdipModel';
@@ -22,8 +22,11 @@ import { todayYmd } from '../utils/orderCalculations';
 // 홈 — 생산 대시보드 (첫 화면 · 대표님 요청 2026-12-20)
 //  '원사 · 편직 · 염가공 · 외관검사 등 지금 진행되고 있는 걸 칸별로 · 비축사는 따로' +
 //  '관리할 게 많을 때 하나씩 보기 힘들어서 한 줄에 칸 나눠서 엑셀처럼'
-//  · 공정 칸(원사 · 편직 · L/D · 염가공 · 컨펌·성적서 · 외관검사 · 출고)으로 묶은 한 표 — 줄 하나 = 할 일 하나
-//  · 늦은 줄이 위로 (빨강) · 위 칩으로 거르기 (늦음 · 멈춤·주의 · 불량·리젝 · 7일 안 · 납기 D-7)
+//  · 두 칸 화면 (대표님 요청 2026-12-20 'EZ-TEX처럼 두 칸으로 — 글자가 작아도 한 번에 잘 보이게 · 직관적으로')
+//    위: [공정 현황] 칸 × 진행중 · 대기 · 늦음 숫자 표 (숫자를 누르면 그 칸 · 그 줄만) | [확인할 것] 큰 숫자 카드 (늦음 · 멈춤·주의 …)
+//    아래: 공정 묶음 작은 표 — 왼쪽 만들기(원사 → 편직 → 염가공) | 오른쪽 색 · 품질 · 출고(L/D → 컨펌·성적서 → 외관검사 → 출고)
+//    줄 하나 = 할 일 하나 = 한 줄 · 묶음이 길면 안에서 내려 봄 · [이 칸만 크게] · 화면이 좁으면(아래 묶음 1400px · 위 1280px 아래) 한 칸으로
+//  · 늦은 줄이 위로 (빨강)
 //  · 상태는 줄에서 바로 바꿈 (생산 현황 칸과 같은 저장 — 오늘 날짜로 기록)
 //  · 늦은 줄 [연장] → 새 날짜 + 사유 (연장 기록 · 변경 이력)
 //  · 줄을 누르면 그 자리에서 고치는 창 (대표님 요청 2026-12-20 '누르면 바로 수정 — 생산 현황 창처럼 띄워서')
@@ -53,13 +56,11 @@ const savePref = (key, value) => {
   try { localStorage.setItem(key, value); } catch { /* 저장 못 해도 화면은 그대로 */ }
 };
 
-const CHIP_TONE = {
-  red: { on: 'bg-red-600 text-white border-red-600', off: 'bg-white text-red-700 border-red-200 hover:bg-red-50' },
-  amber: { on: 'bg-amber-500 text-white border-amber-500', off: 'bg-white text-amber-800 border-amber-200 hover:bg-amber-50' },
-  rose: { on: 'bg-rose-600 text-white border-rose-600', off: 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50' },
-  blue: { on: 'bg-blue-600 text-white border-blue-600', off: 'bg-white text-blue-700 border-blue-200 hover:bg-blue-50' },
-  violet: { on: 'bg-violet-600 text-white border-violet-600', off: 'bg-white text-violet-700 border-violet-200 hover:bg-violet-50' },
-};
+// 아래 두 칸 — 왼쪽 만들기 (원사 → 편직 → 염가공) | 오른쪽 색 · 품질 · 출고 (L/D → 컨펌·성적서 → 외관검사 → 출고)
+const PANEL_COLUMNS = [
+  ['yarn', 'knit', 'dye'],
+  ['labdip', 'confirm', 'inspect', 'ship'],
+];
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 // 연장 창 '지금 ○○' 칸 이름
@@ -84,7 +85,8 @@ export const DashboardPage = ({
   const [search, setSearch] = useState('');
   const [byVendor, setByVendorState] = useState(() => { try { return localStorage.getItem(LS_VENDOR) === '1'; } catch { return false; } });
   const [activeOnly, setActiveOnlyState] = useState(() => { try { return localStorage.getItem(LS_ACTIVE) === '1'; } catch { return false; } });
-  const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.dashboard.zoom', 'large');
+  // [글자 크기] — 두 칸 화면은 처음 '보통' (한 번에 다 보이게 · 예전 한 표 화면 값과 따로 기억)
+  const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.dashboard.panelZoom', 'normal');
   const [extendRow, setExtendRow] = useState(null);
   const [editTarget, setEditTarget] = useState(null);   // 오더 줄 입력 창 { kind, orderId, stepKey?, colorId?, anchorRect }
   const [stockEditing, setStockEditing] = useState(null); // 비축사 입력 창 { draft, isNew }
@@ -104,20 +106,16 @@ export const DashboardPage = ({
     () => buildDashboard({ orders, labdips, stockYarns, stepDefs, today, typeFilter, activeOnly }),
     [orders, labdips, stockYarns, stepDefs, today, typeFilter, activeOnly],
   );
-  // 칩 · 찾기까지 거른 줄 (칸 바로 가기 숫자) → 칸까지 거른 줄 (표)
-  const filtered = useMemo(() => filterDashRows(dash.rows, { chip: chipKey, term: search }), [dash.rows, chipKey, search]);
-  const laneCount = useMemo(() => {
-    const out = {};
-    filtered.forEach(r => {
-      const c = out[r.lane] || (out[r.lane] = { count: 0, late: 0 });
-      c.count += 1;
-      if (r.late > 0) c.late += 1;
-    });
-    return out;
-  }, [filtered]);
-  const lanes = laneKey ? DASH_LANES.filter(l => l.key === laneKey) : DASH_LANES;
+  // 찾기까지 거른 줄 (공정 현황 숫자 표) → 칩(늦음 · 진행중 · 대기 …)까지 거른 줄 (아래 묶음 — 칸은 laneKey 로)
+  const searched = useMemo(() => filterDashRows(dash.rows, { term: search }), [dash.rows, search]);
+  const matrix = useMemo(() => laneMatrix(searched), [searched]);
+  const filtered = useMemo(() => filterDashRows(searched, { chip: chipKey }), [searched, chipKey]);
   const rowsOf = (key) => filtered.filter(r => r.lane === key);
   const filtering = !!(chipKey || search.trim());
+  const laneMeta = DASH_LANES.find(l => l.key === laneKey) || null;
+  const chipMeta = [...DASH_STATE_ROWS, ...DASH_CHIPS].find(c => c.key === chipKey) || null;
+  const shownCount = laneKey ? rowsOf(laneKey).length : filtered.length;
+  const clearFilter = () => { setLaneKey(''); setChipKey(''); };
 
   // ── 줄 누르기 → 그 자리에서 고치는 창 (오더 · 비축사) · LAB-DIP 화면 ──
   //  anchorRect: 누른 칸 바로 아래에 (생산 현황 현황표와 같이) — 휴대폰 카드는 화면 가운데
@@ -293,92 +291,104 @@ export const DashboardPage = ({
           <ZoomToggle value={zoomKey} onChange={setZoomKey} where="대시보드 표" />
         </div>
 
-        {/* 거르기 칩 */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {DASH_CHIPS.map(c => {
-            const on = chipKey === c.key;
-            const tone = CHIP_TONE[c.tone];
-            const n = dash.counts[c.key] || 0;
-            return (
-              <button key={c.key} type="button" onClick={() => setChipKey(on ? '' : c.key)} aria-pressed={on} title={c.help}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-bold ${on ? tone.on : tone.off} ${!n && !on ? 'opacity-50' : ''}`}>
-                {c.label} <span className="font-mono text-base font-extrabold">{n}</span>
-              </button>
-            );
-          })}
-          {dash.closing > 0 && (
-            <button type="button" onClick={onOpenClosing} title="출고는 끝났는데 원사재고정리 · EZTEX 재고정리 · EZTEX 종결이 남은 오더 — 생산 현황 [마무리 안 됨]으로"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-white text-sm font-bold text-emerald-700 hover:bg-emerald-50">
-              <ClipboardList className="w-4 h-4" /> 마무리 안 됨 <span className="font-mono text-base font-extrabold">{dash.closing}</span>
-            </button>
-          )}
-          {chipKey && (
-            <button type="button" onClick={() => setChipKey('')} className="px-2 py-1 text-xs font-bold text-slate-500 hover:text-slate-700 underline">거르기 풀기</button>
-          )}
-          {dash.onHold > 0 && <span className="ml-auto text-xs text-slate-500">보류 오더 {dash.onHold}개는 빼고 봐요</span>}
-        </div>
-
-        {/* 칸 바로 가기 */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
-          <button type="button" onClick={() => setLaneKey('')} aria-pressed={!laneKey}
-            className={`px-3 py-1.5 rounded-lg border text-sm font-bold ${!laneKey ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
-            전체 <span className="font-mono">{filtered.length}</span>
-          </button>
-          {DASH_LANES.map(l => {
-            const c = laneCount[l.key] || { count: 0, late: 0 };
-            const on = laneKey === l.key;
-            return (
-              <button key={l.key} type="button" onClick={() => setLaneKey(on ? '' : l.key)} aria-pressed={on}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-sm font-bold ${on ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'} ${!c.count && !on ? 'opacity-50' : ''}`}>
-                <span className={`w-2 h-2 rounded-full ${l.dot}`} />
-                {l.label} <span className="font-mono">{c.count}</span>
-                {c.late > 0 && <span className={`text-xs font-extrabold ${on ? 'text-red-200' : 'text-red-600'}`}>늦음 {c.late}</span>}
-              </button>
-            );
-          })}
-          <span className="hidden lg:inline ml-auto text-[11px] text-slate-500">늦은 줄이 위로 · 줄을 누르면 그 자리에서 고치는 창 · order#를 누르면 생산 현황으로 · 상태는 줄에서 바로 바꿔요</span>
-        </div>
       </div>
 
-      {/* ===== 표 (PC) ===== */}
-      <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-        <div className="[zoom:var(--dash-zoom)]" style={{ '--dash-zoom': zoom }}>
-          <table className={DASH_TABLE_CLS}>
-            <colgroup>{DASH_COLS.map(c => <col key={c.key} className={c.cls} />)}</colgroup>
-            <thead className="sticky top-0 z-10">
-              <tr className={DEV_T.headRow}>
-                {DASH_COLS.map((c, i) => (
-                  <th key={c.key} className={i === DASH_COLS.length - 1 ? DEV_T.thLast : DEV_T.th}>{c.label}</th>
-                ))}
-              </tr>
-            </thead>
-            {lanes.map(l => (
-              <DashLaneSection
-                key={l.key}
-                lane={l}
-                rows={rowsOf(l.key)}
-                byVendor={byVendor}
-                showEmpty={!filtering}
-                onAdd={l.key === 'yarn' ? () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true }) : null}
-                {...tableProps}
-              />
-            ))}
-          </table>
-          {filtering && filtered.length === 0 && (
-            <p className="px-4 py-10 text-center text-sm text-slate-500">맞는 줄이 없어요 — 거르기를 풀거나 찾는 글자를 바꿔 보세요.</p>
-          )}
-          {activeOnly && dash.quietWaiting > 0 && (
-            <p className="px-4 py-2 text-center text-xs text-slate-500 border-t border-slate-100">
-              '대기' 줄 {dash.quietWaiting}개를 숨겼어요 —{' '}
-              <button type="button" onClick={() => setActiveOnly(false)} className="font-bold text-teal-700 underline hover:text-teal-800">대기까지 다 보기</button>
-            </p>
-          )}
+      {/* ===== 위 두 칸: 공정 현황 | 확인할 것 (PC) ===== */}
+      <div className="hidden md:block [zoom:var(--dash-zoom)] space-y-3" style={{ '--dash-zoom': zoom }}>
+        <div className="grid xl:grid-cols-2 gap-3 items-stretch">
+          <DashMatrix
+            matrix={matrix}
+            laneKey={laneKey}
+            chipKey={DASH_STATE_ROWS.some(s => s.key === chipKey) ? chipKey : ''}
+            onPick={({ lane, chip }) => { setLaneKey(lane); setChipKey(chip); }}
+          />
+          <DashAlertCards
+            counts={dash.counts}
+            chipKey={chipKey}
+            closing={dash.closing}
+            onHold={dash.onHold}
+            onPick={(chip) => { setChipKey(chip); setLaneKey(''); }}
+            onOpenClosing={onOpenClosing}
+          />
         </div>
+
+        {/* 거르기 · 쓰는 법 한 줄 */}
+        <div className="flex flex-wrap items-center gap-2 px-1 min-h-[28px]">
+          {(laneMeta || chipMeta) ? (
+            <span className="flex items-center gap-1.5 pl-2 pr-1 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-xs font-bold text-teal-800">
+              <Filter className="w-3.5 h-3.5" />
+              {[laneMeta?.label, chipMeta?.label].filter(Boolean).join(' · ')}만 — <span className="font-mono">{shownCount}</span>줄
+              <button type="button" onClick={clearFilter} className="ml-1 px-1.5 py-0.5 rounded bg-white border border-teal-200 text-[11px] text-teal-700 hover:bg-teal-100">풀기</button>
+            </span>
+          ) : (
+            <span className="text-xs font-bold text-slate-600">전체 <span className="font-mono">{filtered.length}</span>줄</span>
+          )}
+          <span className="ml-auto text-[11px] text-slate-500">늦은 줄이 위로 · <b className="text-slate-700">줄을 누르면 바로 고치기</b> · order#는 생산 현황으로 · 상태는 줄에서 바로 · 늦으면 [연장]</span>
+        </div>
+
+        {/* ===== 아래: 공정 묶음 (두 칸 — 왼쪽 만들기 | 오른쪽 색 · 품질 · 출고) ===== */}
+        {laneMeta ? (
+          <DashLanePanel
+            lane={laneMeta}
+            rows={rowsOf(laneMeta.key)}
+            showEmpty
+            single
+            onFocus={() => setLaneKey('')}
+            byVendor={byVendor}
+            onAdd={laneMeta.key === 'yarn' ? () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true }) : null}
+            {...tableProps}
+          />
+        ) : (
+          <div className={`grid ${DASH_TWO_COL} gap-3 items-start`}>
+            {PANEL_COLUMNS.map((keys, ci) => (
+              <div key={ci} className="space-y-3 min-w-0">
+                {keys.map(k => DASH_LANES.find(l => l.key === k)).filter(Boolean).map(l => (
+                  <DashLanePanel
+                    key={l.key}
+                    lane={l}
+                    rows={rowsOf(l.key)}
+                    showEmpty={!filtering}
+                    onFocus={() => setLaneKey(l.key)}
+                    byVendor={byVendor}
+                    onAdd={l.key === 'yarn' ? () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true }) : null}
+                    {...tableProps}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {filtering && shownCount === 0 && (
+          <p className="px-4 py-8 text-center text-sm text-slate-500 bg-white rounded-xl border border-slate-200">맞는 줄이 없어요 — 거르기를 풀거나 찾는 글자를 바꿔 보세요.</p>
+        )}
+        {activeOnly && dash.quietWaiting > 0 && (
+          <p className="px-4 py-1 text-center text-xs text-slate-500">
+            '대기' 줄 {dash.quietWaiting}개를 숨겼어요 —{' '}
+            <button type="button" onClick={() => setActiveOnly(false)} className="font-bold text-teal-700 underline hover:text-teal-800">대기까지 다 보기</button>
+          </p>
+        )}
       </div>
 
       {/* ===== 휴대폰 ===== */}
       <div className="md:hidden space-y-2">
-        {lanes.map(l => (
+        {/* 확인할 것 카드 (두 칸) — 누르면 그 줄만 · 공정 현황 숫자 표는 PC만 */}
+        <DashAlertCards
+          compact
+          counts={dash.counts}
+          chipKey={chipKey}
+          closing={dash.closing}
+          onHold={dash.onHold}
+          onPick={(chip) => { setChipKey(chip); setLaneKey(''); }}
+          onOpenClosing={onOpenClosing}
+        />
+        {(laneMeta || chipMeta) && (
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-[13px] font-bold text-teal-800">
+            <Filter className="w-4 h-4 shrink-0" />
+            <span className="truncate">{[laneMeta?.label, chipMeta?.label].filter(Boolean).join(' · ')}만 — {shownCount}줄</span>
+            <button type="button" onClick={clearFilter} className="ml-auto shrink-0 px-2 py-0.5 rounded bg-white border border-teal-200 text-xs text-teal-700">풀기</button>
+          </div>
+        )}
+        {(laneMeta ? [laneMeta] : DASH_LANES).map(l => (
           <DashLaneCards key={l.key} lane={l} rows={rowsOf(l.key)} showEmpty={!filtering} {...tableProps} />
         ))}
       </div>

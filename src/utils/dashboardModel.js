@@ -64,6 +64,14 @@ export const DASH_CHIPS = [
   { key: 'dueSoon', label: `납기 D-${DUE_SOON_DAYS}`, tone: 'violet', help: `오더 납기가 ${DUE_SOON_DAYS}일 안에 오거나 지난 오더의 줄` },
 ];
 
+// 홈 위 '공정 현황' 숫자 표 줄 (칸 × 진행중 · 대기 · 늦음 — 숫자를 누르면 그 칸 · 그 줄만, 2026-12-20 두 칸 화면)
+//  진행중 + 대기 = 그 칸 전체 (줄마다 waiting) · 늦음은 그 안에서 예정일이 지난 줄 (진행중 · 대기 어느 쪽이든)
+export const DASH_STATE_ROWS = [
+  { key: 'active',  label: '진행중', tone: 'blue',  help: '시작한 일 — 진행중 · 문제 · 발주완료 · 공장 진행중 · 컨펌대기 · 외관검사 진행중 …' },
+  { key: 'waiting', label: '대기',   tone: 'slate', help: '아직 시작 안 한 일 — 발주대기 · ○○ 대기 · 생지출고대기 · 염색대기 · 성적서 의뢰 전 · 외관검사 대기 · 출고대기' },
+  { key: 'late',    label: '늦음',   tone: 'red',   help: '예정일이 지났는데 아직 안 끝난 일 (진행중 · 대기 어느 쪽이든)' },
+];
+
 const kgText = (n) => (Number(n) > 0 ? `${fmtKg(n)}kg` : '');
 const chip = (label, cls) => ({ label, cls });
 const progressChip = (status) => {
@@ -599,10 +607,35 @@ export const applyLotStatus = (order, colorId, lotId, status) => {
 export const dashRowText = (r) => [r.orderNumber, ...(r.linkedOrders || []), r.kindLabel, r.article, r.buyer, r.vendor, r.what, r.status?.label, r.statusNote]
   .map(v => str(v)).join(' ').toUpperCase();
 
-/** 줄 거르기 — chip: DASH_CHIPS key | '' · lane: 칸 key | '' · term: 찾기 */
+/** 줄이 거르기 이름에 맞는지 — DASH_CHIPS key (늦음 · 멈춤 …) 또는 DASH_STATE_ROWS key ('active' 진행중 · 'waiting' 대기) */
+const matchDashChip = (r, chip) => {
+  if (chip === 'active') return !r.waiting;
+  if (chip === 'waiting') return !!r.waiting;
+  return (r.flags || []).includes(chip);
+};
+
+/** 줄 거르기 — chip: DASH_CHIPS · DASH_STATE_ROWS key | '' · lane: 칸 key | '' · term: 찾기 */
 export const filterDashRows = (rows, { chip = '', lane = '', term = '' } = {}) => {
   const t = str(term).trim().toUpperCase();
-  return (rows || []).filter(r => (!chip || r.flags.includes(chip)) && (!lane || r.lane === lane) && (!t || dashRowText(r).includes(t)));
+  return (rows || []).filter(r => (!chip || matchDashChip(r, chip)) && (!lane || r.lane === lane) && (!t || dashRowText(r).includes(t)));
+};
+
+/**
+ * '공정 현황' 숫자 표 — 칸마다 { total, active, waiting, late } + all(합계)
+ *  rows: 찾기까지 거른 줄 (칸 · 칩 거르기 전 — 표 숫자를 눌러 거름)
+ */
+export const laneMatrix = (rows) => {
+  const blank = () => ({ total: 0, active: 0, waiting: 0, late: 0 });
+  const out = Object.fromEntries([...DASH_LANES.map(l => [l.key, blank()]), ['all', blank()]]);
+  (rows || []).forEach(r => {
+    [out[r.lane], out.all].forEach(c => {
+      if (!c) return;
+      c.total += 1;
+      if (r.waiting) c.waiting += 1; else c.active += 1;
+      if (r.late > 0) c.late += 1;
+    });
+  });
+  return out;
 };
 
 /** 칸 안 업체별 묶음 — [{ vendor, rows, late }] (늦은 줄이 있는 업체 → 줄 많은 업체 → 이름) */
