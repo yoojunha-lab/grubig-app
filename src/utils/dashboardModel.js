@@ -40,7 +40,6 @@ export const DASH_LANES = [
   { key: 'inspect', label: '외관검사',    hint: 'LOT별 검사 (재가공은 염가공 칸)',        dot: PROCESS_THEME.inspection.dot, bar: 'border-l-violet-500' },
   { key: 'ship',    label: '출고',        hint: '출고대기',                               dot: PROCESS_THEME.ship.dot,       bar: 'border-l-blue-500' },
 ];
-export const DASH_LANE_KEYS = DASH_LANES.map(l => l.key);
 
 // 멈춤 기준 (대표님 OK 2026-12-20) — 이만큼 머물면 '멈춤'
 export const STALL_DAYS = {
@@ -53,7 +52,7 @@ export const STALL_DAYS = {
 export const KNIT_YARN_WARN_DAYS = 3;
 // 납기 임박 (오더 납기 D-7 안 — 지난 것 포함)
 export const DUE_SOON_DAYS = 7;
-// '7일 안 예정' — 오늘부터 6일 뒤까지
+// '7일 안 예정' — 오늘부터 7일 뒤(D-7)까지
 export const SOON_DAYS = 7;
 
 // 거르기 칩
@@ -101,12 +100,17 @@ const laneOfStep = (meta, defsByKey, depth = 0) => {
 // ── 날짜 → 늦음 · D-n ──
 const lateDaysOf = (date, today) => (date && date < today ? diffDaysYmd(date, today) : 0);
 const daysTo = (date, today) => (date ? diffDaysYmd(today, date) : null);
+// 앞으로 올 예정일인지 — 줄 날짜가 이미 지난 일(보낸 날 · 전달한 날 · 도착한 날 · 리젝한 날 = pastDate)이면 아님
+const isUpcomingDate = (row, today) => !!row.date && row.date >= today && !row.pastDate;
+// LOT 이름 — LOT 창 · 외관검사 줄이 같은 글자 (번호가 없으면 몇 번째)
+const lotNameOf = (lot, index) => `LOT${lot?.no || index + 1}`;
 
 /**
  * 오더 한 개 → 줄 목록
  *  row: { id, lane, source:'order', orderId, orderNumber, orderType, kindLabel, article, buyer, vendor, what, qty,
  *         status:{ label, cls }, edit(상태 바꾸기 — 없으면 null), date, dateLabel, late(지난 일수), stall(머문 일수 · 0),
- *         stallText, warn, issue, due, dueDays, extend(연장 대상 — 없으면 null), extCount, open:{ kind:'order', orderNumber } }
+ *         stallText, warn, issue, due, dueDays, extend(연장 대상 — 없으면 null), extCount, open:{ kind:'order', orderNumber },
+ *         colorId · lotId(컬러 · LOT 줄 — 입력 창 dashboardEdit 이 씀, 후염 생지 출고는 colorId null), pastDate(날짜가 이미 지난 일) }
  */
 export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => {
   if (!order || order.status === 'completed' || order.status === 'on_hold' || isDropClosed(order)) return [];
@@ -134,7 +138,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
 
   const push = (row) => {
     const late = row.late ?? lateDaysOf(row.lateDate ?? row.date, today);
-    rows.push({ ...base, stall: 0, stallText: '', warn: '', issue: false, waiting: false, edit: null, extend: null, extCount: 0, qty: '', vendor: '', what: '', ...row, late });
+    rows.push({ ...base, stall: 0, stallText: '', warn: '', issue: false, waiting: false, pastDate: false, colorId: null, lotId: null, edit: null, extend: null, extCount: 0, qty: '', vendor: '', what: '', ...row, late });
   };
 
   // 편직이 곧 시작인데 원사 입고 전 (원사 재고 사용 · 생지 재고는 빼고)
@@ -236,7 +240,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         const since = knitDone && knitDone <= today ? diffDaysYmd(knitDone, today) : 0;
         const stageMeta = COLOR_STAGES[stage];
         push({
-          id: `${order.id}:greige:${piece ? 'order' : color.id}`, lane: 'knit', kind: 'greige',
+          id: `${order.id}:greige:${piece ? 'order' : color.id}`, lane: 'knit', kind: 'greige', colorId: piece ? null : color.id,
           status: chip(stageMeta.label, stageMeta.cls),
           vendor: knitStock ? '생지 재고' : str(knitStep?.vendor),
           what: [piece ? '후염 · 오더 전체' : cName, g.partialDone ? `부분 출고 ${g.doneCount}건${g.doneKg ? ` ${fmtKg(g.doneKg)}kg` : ''}` : '', `→ ${str(order.dyeVendor) || '염색소 미정'}`]
@@ -252,10 +256,13 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
     }
 
     // ── 염가공 LOT ──
+    //  날짜 없는 염색대기 LOT 는 생지가 나간 뒤에만 (그 전엔 계획일 뿐 — 편직 · 생지 줄이 보임)
+    //  생지가 나갔는데 날짜를 안 넣었으면 '투입일 미정'으로 보임 (예전엔 홈 어디에도 없었음 — 2026-12-20 검토)
     const lots = color.lots || [];
+    const greigeOut = (() => { const g = getGreigeStateFor(order, color); return g.fullDone || g.partialDone; })();
     lots.forEach((lot, li) => {
       const st = normalizeStatus(lot.status);
-      const lotName = `LOT${lot.no || li + 1}`;
+      const lotName = lotNameOf(lot, li);
       const inspRow = insp.rows.find(r => r.lot.id === lot.id);
       // 재가공 중 (외관검사에서 다시 염가공소로) — 염가공 칸에
       if (inspRow?.redyeing) {
@@ -264,7 +271,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         const target = round ? { kind: 'round', colorId: color.id, lotId: lot.id, roundId: round.id } : null;
         const status = getRoundStatus(round) || 'waiting';
         push({
-          id: `${order.id}:redye:${color.id}:${lot.id}`, lane: 'dye', kind: 'redye',
+          id: `${order.id}:redye:${color.id}:${lot.id}`, lane: 'dye', kind: 'redye', colorId: color.id, lotId: lot.id,
           status: chip('재가공', COLOR_STAGES.redye.cls),
           edit: round ? { type: 'round', colorId: color.id, lotId: lot.id, options: INSPECTION_STATUSES, value: status } : null,
           vendor: str(order.dyeVendor),
@@ -277,17 +284,17 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         return;
       }
       if (st === 'done') return;
-      if (st === 'pending' && !lot.startDate && !lot.endDate) return;
+      if (st === 'pending' && !lot.startDate && !lot.endDate && !greigeOut) return;
       const target = { kind: 'lot', colorId: color.id, lotId: lot.id };
       push({
-        id: `${order.id}:lot:${color.id}:${lot.id}`, lane: 'dye', kind: 'lot',
+        id: `${order.id}:lot:${color.id}:${lot.id}`, lane: 'dye', kind: 'lot', colorId: color.id, lotId: lot.id,
         status: st === 'pending' ? chip('염색대기', COLOR_STAGES.dye_wait.cls) : st === 'issue' ? chip('문제', progressChip('issue').cls) : chip('염색중', COLOR_STAGES.dyeing.cls),
         edit: { type: 'lot', colorId: color.id, lotId: lot.id, options: PROGRESS_STATUS_OPTIONS, value: st },
         vendor: str(order.dyeVendor),
         what: [cName, lotName, lot.notes ? str(lot.notes).trim() : ''].filter(Boolean).join(' · '),
         qty: kgText(lot.dyeKg),
         date: str(lot.endDate || lot.startDate),
-        dateLabel: lot.endDate ? '완료 예정' : lot.startDate ? '투입 예정' : '',
+        dateLabel: lot.endDate ? '완료 예정' : lot.startDate ? '투입 예정' : st === 'pending' ? '투입일 미정' : '',
         lateDate: str(lot.endDate),
         issue: st === 'issue',
         waiting: st === 'pending', // 염색대기
@@ -297,7 +304,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
     // 생지는 나갔는데 LOT 계획이 아직 없음
     if (stage === 'dye_wait' && !lots.length) {
       push({
-        id: `${order.id}:dyewait:${color.id}`, lane: 'dye', kind: 'dyeWait',
+        id: `${order.id}:dyewait:${color.id}`, lane: 'dye', kind: 'dyeWait', colorId: color.id,
         status: chip('염색대기', COLOR_STAGES.dye_wait.cls),
         vendor: str(order.dyeVendor), what: `${cName} · LOT 아직 없음`, qty: kgText(color.orderKg),
         date: '', dateLabel: '',
@@ -315,7 +322,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         const since = brand.date && brand.date <= today ? diffDaysYmd(brand.date, today) : 0;
         const stalled = brand.status === 'sent' && since >= STALL_DAYS.brandSent;
         push({
-          id: `${order.id}:brand:${color.id}`, lane: 'confirm', kind: 'brand',
+          id: `${order.id}:brand:${color.id}`, lane: 'confirm', kind: 'brand', colorId: color.id, pastDate: true,
           status: chip(brand.status === 'sent' ? '컨펌 전달' : '리젝', meta.cls),
           edit: { type: 'track', colorId: color.id, track: 'brandConfirm', options: BRAND_CONFIRM_STATUSES, value: brand.status },
           vendor: '', what: `${cName} · 브랜드 컨펌`, qty: '',
@@ -333,7 +340,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         // KC 연장 대상은 예전 모양 그대로 ({ kind: 'test', colorId } — 예전 연장 기록이 이어지게), GB 는 key 로 줄 구분
         const target = l.key === 'testReport' ? { kind: 'test', colorId: color.id } : { kind: 'test', colorId: color.id, key: l.key };
         push({
-          id: `${order.id}:${l.key === 'testReport' ? 'test' : l.key}:${color.id}`, lane: 'confirm', kind: 'test',
+          id: `${order.id}:${l.key === 'testReport' ? 'test' : l.key}:${color.id}`, lane: 'confirm', kind: 'test', colorId: color.id,
           status: meta ? chip(meta.label, meta.cls) : chip('의뢰 전', 'bg-white text-slate-500 border-slate-300 border-dashed'),
           edit: { type: 'track', colorId: color.id, track: l.key, options: TEST_REPORT_STATUSES, value: status },
           vendor: '', what: `${cName} · ${l.label}`, qty: '',
@@ -352,14 +359,14 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
       const sendChip = chip('보내기 전', 'bg-white text-amber-800 border-amber-300 border-dashed');
       if (!color.ppSample?.sentDate) {
         push({
-          id: `${order.id}:pp:${color.id}`, lane: 'confirm', kind: 'pp',
+          id: `${order.id}:pp:${color.id}`, lane: 'confirm', kind: 'pp', colorId: color.id,
           status: sendChip, vendor: '', what: `${cName} · pp sample`, qty: `${ppText}yd`,
           date: '', dateLabel: '', waiting: true,
         });
       }
       if (!color.bulkSwatch?.sentDate) {
         push({
-          id: `${order.id}:swatch:${color.id}`, lane: 'confirm', kind: 'swatch',
+          id: `${order.id}:swatch:${color.id}`, lane: 'confirm', kind: 'swatch', colorId: color.id,
           status: sendChip, vendor: '', what: `${cName} · bulk swatch`, qty: '',
           date: '', dateLabel: '', waiting: true,
         });
@@ -378,11 +385,11 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
       const startLate = status === 'waiting' && start && start < today ? diffDaysYmd(start, today) : 0;
       const target = round ? { kind: 'round', colorId: color.id, lotId: r.lot.id, roundId: round.id } : null;
       push({
-        id: `${order.id}:insp:${color.id}:${r.lot.id}`, lane: 'inspect', kind: 'round',
+        id: `${order.id}:insp:${color.id}:${r.lot.id}`, lane: 'inspect', kind: 'round', colorId: color.id, lotId: r.lot.id,
         status: chip(meta.label, meta.cls),
         edit: { type: 'round', colorId: color.id, lotId: r.lot.id, options: INSPECTION_STATUSES, value: status },
         vendor: str(order.inspectVendor),
-        what: `${cName} · LOT${r.lot.no || ''}${r.roundNo > 1 ? ` · ${r.roundNo}차` : ''}`,
+        what: `${cName} · ${lotNameOf(r.lot, lots.findIndex(l => l.id === r.lot.id))}${r.roundNo > 1 ? ` · ${r.roundNo}차` : ''}`,
         qty: kgText(r.lot.dyeKg),
         date: str(round?.endDate || start), dateLabel: round?.endDate ? '종료 예정' : start ? '투입 예정' : '',
         lateDate: str(round?.endDate),
@@ -404,7 +411,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
       const shipSt = getShipState(color);
       const shipBal = getShipBalance(color, shipSt)?.done || null;
       push({
-        id: `${order.id}:ship:${color.id}`, lane: 'ship', kind: 'ship',
+        id: `${order.id}:ship:${color.id}`, lane: 'ship', kind: 'ship', colorId: color.id,
         status: chip(COLOR_STAGES.ship_wait.label, COLOR_STAGES.ship_wait.cls),
         vendor: str(order.inspectVendor || order.dyeVendor),
         what: [
@@ -479,7 +486,7 @@ export const labdipRows = (raw, { today = todayYmd() } = {}) => {
     rows.push({
       ...base, id: `ld:${raw.id}:arrived`, lane: 'labdip', kind: 'labdip', ldStage: 'arrived',
       orderNumber: noOf(cs), status: chip(LD_STAGES.arrived.label, LD_STAGES.arrived.cls),
-      what: whatOf(cs, '바이어 발송 전'), date: got[got.length - 1] || '', dateLabel: got.length ? '도착한 날' : '', late: 0,
+      what: whatOf(cs, '바이어 발송 전'), date: got[got.length - 1] || '', dateLabel: got.length ? '도착한 날' : '', late: 0, pastDate: true,
       due: firstRoundDue(cs), dueDays: daysTo(firstRoundDue(cs), today),
     });
   }
@@ -492,7 +499,7 @@ export const labdipRows = (raw, { today = todayYmd() } = {}) => {
     rows.push({
       ...base, id: `ld:${raw.id}:waiting`, lane: 'labdip', kind: 'labdip', ldStage: 'waiting',
       orderNumber: noOf(cs), status: chip(LD_STAGES.waiting.label, LD_STAGES.waiting.cls),
-      what: whatOf(cs, '바이어 회신'), date: first, dateLabel: first ? '보낸 날' : '', late: 0,
+      what: whatOf(cs, '바이어 회신'), date: first, dateLabel: first ? '보낸 날' : '', late: 0, pastDate: true,
       stall: stalled ? since : 0, stallText: stalled ? `회신 ${since}일째` : '',
       due: '', dueDays: null,
     });
@@ -556,7 +563,7 @@ export const rowFlags = (row, today = todayYmd()) => {
   if (row.late > 0) out.push('late');
   if (row.stall > 0 || row.warn) out.push('stall');
   if (row.issue) out.push('issue');
-  if (!row.late && row.date && row.date >= today && row.date <= addDaysYmd(today, SOON_DAYS) && !['보낸 날', '전달한 날', '도착한 날', '리젝한 날'].includes(row.dateLabel)) out.push('soon');
+  if (!row.late && isUpcomingDate(row, today) && row.date <= addDaysYmd(today, SOON_DAYS)) out.push('soon');
   if (row.dueDays !== null && row.dueDays !== undefined && row.dueDays <= DUE_SOON_DAYS) out.push('dueSoon');
   return out;
 };
@@ -569,11 +576,18 @@ export const rowFlags = (row, today = todayYmd()) => {
 export const isQuietWaiting = (r) => !!r?.waiting && !(r.late > 0) && !(r.stall > 0) && !r.warn && !r.issue
   && !(r.dueDays !== null && r.dueDays !== undefined && r.dueDays < 0);
 
+/** [확인할 것] 카드 숫자 — 거르기 이름(DASH_CHIPS)마다 줄 수 { late, stall, issue, soon, dueSoon } (찾기까지 거른 줄로 — 공정 현황 숫자와 같은 줄) */
+export const countDashFlags = (rows) => {
+  const counts = Object.fromEntries(DASH_CHIPS.map(c => [c.key, 0]));
+  (rows || []).forEach(r => (r.flags || []).forEach(f => { counts[f] = (counts[f] || 0) + 1; }));
+  return counts;
+};
+
 /**
  * 대시보드 전체
  *  typeFilter: 'all' | 'main' | 'sample' (오더 줄만 — L/D · 비축사는 늘 보임)
  *  activeOnly: true 면 [진행중만 보기] — isQuietWaiting 줄을 뺌 (quietWaiting = 뺄 수 있는 줄 수 — 켜든 끄든 같이 줌)
- *  반환: { rows(정렬 · 거르기 이름 붙음), counts{ late, stall, issue, soon, dueSoon }, laneCounts{ [lane]: { count, late } }, quietWaiting,
+ *  반환: { rows(정렬 · 거르기 이름 붙음), counts{ late, stall, issue, soon, dueSoon }, quietWaiting,
  *          onHold(보류 오더 수), closing(마무리 안 됨 오더 수) }
  */
 export const buildDashboard = ({ orders = [], labdips = [], stockYarns = [], stepDefs = [], today = todayYmd(), typeFilter = 'all', activeOnly = false } = {}) => {
@@ -587,19 +601,9 @@ export const buildDashboard = ({ orders = [], labdips = [], stockYarns = [], ste
   // [진행중만 보기] — 조용한 '대기' 줄을 뺌 (숫자 · 칸 · 칩 모두 뺀 뒤로 셈)
   const quietWaiting = all.filter(isQuietWaiting).length;
   const rows = activeOnly ? all.filter(r => !isQuietWaiting(r)) : all;
-  const counts = Object.fromEntries(DASH_CHIPS.map(c => [c.key, 0]));
-  rows.forEach(r => r.flags.forEach(f => { counts[f] = (counts[f] || 0) + 1; }));
-  const laneCounts = Object.fromEntries(DASH_LANES.map(l => [l.key, { count: 0, late: 0 }]));
-  rows.forEach(r => {
-    const c = laneCounts[r.lane];
-    if (!c) return;
-    c.count += 1;
-    if (r.late > 0) c.late += 1;
-  });
   return {
     rows,
-    counts,
-    laneCounts,
+    counts: countDashFlags(rows),
     quietWaiting,
     onHold: list.filter(o => o.status === 'on_hold').length,
     closing: (orders || []).filter(o => typeOk(o) && isClosingOutstanding(o)).length,
@@ -666,7 +670,7 @@ export const dayBadgeOf = (row, today = todayYmd()) => {
   if (row.late > 0) return { text: `${row.late}일 지남`, tone: 'late' };
   if (row.stall > 0 && row.stallText) return { text: row.stallText, tone: 'stall' };
   if (row.warn) return { text: row.warn, tone: 'stall' };
-  if (row.date && row.date >= today && !['보낸 날', '전달한 날', '도착한 날', '리젝한 날'].includes(row.dateLabel)) {
+  if (isUpcomingDate(row, today)) {
     const d = diffDaysYmd(today, row.date);
     return { text: d === 0 ? '오늘' : `D-${d}`, tone: d <= 2 ? 'soon' : 'ok' };
   }

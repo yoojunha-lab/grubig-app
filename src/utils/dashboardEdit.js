@@ -10,15 +10,14 @@
 //   pp sample · bulk swatch 보내기 → pp · 스와치 창 (PpSwatchPopover)
 //   출고 대기                    → 출고 창 (ShipPopover)
 //   그 밖 (L/D · 비축사 · 홈에 창이 없는 줄) → null = 부르는 쪽이 생산 현황 · LAB-DIP · 비축사 창으로
-//  컬러 · LOT 는 줄의 edit · extend 값 → 없으면 줄 id `${order.id}:<종류>:<colorId>[:<lotId>]` 에서 (dashboardModel.orderRows 모양)
+//  컬러는 줄의 colorId (dashboardModel.orderRows 가 컬러 줄마다 넣음 — 후염 생지 출고는 null = 오더 전체)
+//   (예전엔 줄 id 글자를 잘라서 찾았음 — id 모양이 바뀌면 엉뚱한 창이 떠서 2026-12-20 검토 때 colorId 로)
 // 반환: { kind: 'yarn'|'process'|'greige'|'lots'|'inspection'|'confirm'|'pp'|'ship', orderId, stepKey?, colorId? } | null
 // ============================================================
 export const dashEditTargetOf = (row) => {
   if (!row || row.source !== 'order' || !row.orderId) return null;
   const orderId = row.orderId;
-  const id = String(row.id || '');
-  const rest = id.startsWith(`${orderId}:`) ? id.slice(orderId.length + 1).split(':') : [];
-  const colorId = row.edit?.colorId || row.extend?.colorId || rest[1] || null;
+  const colorId = row.colorId || null;
   switch (row.kind) {
     case 'yarnRow':
     case 'yarnNone':
@@ -26,8 +25,8 @@ export const dashEditTargetOf = (row) => {
     case 'step':
       return row.stepKey ? { kind: 'process', orderId, stepKey: row.stepKey } : null;
     case 'greige':
-      // 후염 = 오더 전체 한 줄 (id 끝이 'order')
-      return { kind: 'greige', orderId, colorId: rest[1] && rest[1] !== 'order' ? rest[1] : null };
+      // 후염 = 오더 전체 한 줄 (colorId null)
+      return { kind: 'greige', orderId, colorId };
     case 'lot':
     case 'dyeWait':
       return colorId ? { kind: 'lots', orderId, colorId } : null;

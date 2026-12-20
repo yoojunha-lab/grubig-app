@@ -4,7 +4,7 @@ import { FoldHead } from '../common/FoldHead';
 import { useFoldPref } from '../../hooks/useFoldPref';
 import { StatusSelect } from '../order/common/StatusSelect';
 import { shortDate } from '../../utils/orderCalculations';
-import { dayBadgeOf, groupByVendor } from '../../utils/dashboardModel';
+import { dayBadgeOf, groupByVendor, DUE_SOON_DAYS } from '../../utils/dashboardModel';
 import { DASH_COLS, DASH_TABLE_CLS, DASH_T, DASH_PANEL_MAX_H } from './dashTableStyle';
 
 // ============================================================
@@ -23,28 +23,32 @@ const TONE_CLS = {
   soon: 'bg-orange-50 text-orange-700 border-orange-200',
   ok: 'bg-white text-slate-600 border-slate-200',
 };
-export const DayBadge = ({ row, today, className = '' }) => {
-  const b = dayBadgeOf(row, today);
+// 늦음 · 남음 배지 — badge(dayBadgeOf 결과)를 주면 다시 계산 안 함
+export const DayBadge = ({ row, today, badge = null, className = '' }) => {
+  const b = badge || dayBadgeOf(row, today);
   if (!b.text) return null;
   return <span className={`inline-block max-w-full truncate px-1 py-px rounded border text-[10px] font-extrabold leading-tight ${TONE_CLS[b.tone] || TONE_CLS.ok} ${className}`} title={b.text}>{b.text}</span>;
 };
 
-// 예정일 + 늦음 · 남음 (한 칸 — 날짜가 없으면 '편직 끝 10/3' 같은 설명)
-const DateCell = ({ row, today }) => (
-  <div className="flex items-center gap-1 min-w-0" title={[row.dateLabel, row.date].filter(Boolean).join(' ')}>
-    {row.date
-      ? <span className={`shrink-0 font-mono text-[11px] font-bold ${row.late > 0 ? 'text-red-700' : 'text-slate-700'}`}>{shortDate(row.date)}</span>
-      : row.dateLabel && <span className="shrink truncate text-[10px] text-slate-500">{row.dateLabel}</span>}
-    <DayBadge row={row} today={today} className="min-w-0" />
-    {!row.date && !row.dateLabel && !dayBadgeOf(row, today).text && <span className="text-[11px] text-slate-400">-</span>}
-  </div>
-);
+// 예정일 + 늦음 · 남음 (한 칸 — 날짜가 없으면 '편직 끝 10/3' · '투입일 미정' 같은 설명)
+const DateCell = ({ row, today }) => {
+  const badge = dayBadgeOf(row, today);
+  return (
+    <div className="flex items-center gap-1 min-w-0" title={[row.dateLabel, row.date].filter(Boolean).join(' ')}>
+      {row.date
+        ? <span className={`shrink-0 font-mono text-[11px] font-bold ${row.late > 0 ? 'text-red-700' : 'text-slate-700'}`}>{shortDate(row.date)}</span>
+        : row.dateLabel && <span className="shrink truncate text-[10px] text-slate-500">{row.dateLabel}</span>}
+      <DayBadge row={row} badge={badge} className="min-w-0" />
+      {!row.date && !row.dateLabel && !badge.text && <span className="text-[11px] text-slate-400">-</span>}
+    </div>
+  );
+};
 
-// 오더 납기 (지남 빨강 · 7일 안 주황)
+// 오더 납기 (지남 빨강 · D-7 안 주황 — '납기 D-7' 카드와 같은 DUE_SOON_DAYS)
 const DueCell = ({ row }) => {
   if (!row.due) return <span className="text-[11px] text-slate-400">-</span>;
   const d = row.dueDays;
-  const tone = d === null ? 'text-slate-600' : d < 0 ? 'text-red-600' : d <= 7 ? 'text-orange-600' : 'text-slate-600';
+  const tone = d === null ? 'text-slate-600' : d < 0 ? 'text-red-600' : d <= DUE_SOON_DAYS ? 'text-orange-600' : 'text-slate-600';
   const tip = d === null ? '오더 납기' : d < 0 ? `오더 납기 ${-d}일 지남` : d === 0 ? '오더 납기 오늘' : `오더 납기 D-${d}`;
   return <span className={`font-mono text-[11px] font-bold ${tone}`} title={tip}>{shortDate(row.due)}</span>;
 };

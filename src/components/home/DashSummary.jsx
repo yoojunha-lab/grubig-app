@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutGrid, Bell, ClipboardList } from 'lucide-react';
+import { LayoutGrid, Bell, ClipboardList, Filter } from 'lucide-react';
 import { DASH_LANES, DASH_CHIPS, DASH_STATE_ROWS } from '../../utils/dashboardModel';
 
 // ============================================================
@@ -104,6 +104,25 @@ export const DashMatrix = ({ matrix, laneKey = '', chipKey = '', onPick }) => {
         </table>
       </div>
     </section>
+  );
+};
+
+/**
+ * 지금 거르는 중 — '염가공 · 늦음만 — 7줄 [풀기]' (PC · 휴대폰 공용)
+ *  labels: ['염가공', '늦음'] · count: 보이는 줄 수 · onClear: [풀기] · compact: 휴대폰(한 줄 꽉 · 조금 큰 글자)
+ */
+export const DashFilterBadge = ({ labels = [], count = 0, onClear, compact = false }) => {
+  const text = labels.filter(Boolean).join(' · ');
+  if (!text) return null;
+  return (
+    <span className={`flex items-center gap-1.5 rounded-lg bg-teal-50 border border-teal-200 font-bold text-teal-800 ${compact ? 'w-full px-3 py-1.5 text-[13px]' : 'pl-2 pr-1 py-0.5 text-xs'}`}>
+      <Filter className={`shrink-0 ${compact ? 'w-4 h-4' : 'w-3.5 h-3.5'}`} />
+      <span className="truncate">{text}만 — <span className="font-mono">{count}</span>줄</span>
+      <button type="button" onClick={onClear}
+        className={`shrink-0 rounded bg-white border border-teal-200 text-teal-700 hover:bg-teal-100 ${compact ? 'ml-auto px-2 py-0.5 text-xs' : 'ml-1 px-1.5 py-0.5 text-[11px]'}`}>
+        풀기
+      </button>
+    </span>
   );
 };
 

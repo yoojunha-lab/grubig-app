@@ -140,7 +140,7 @@ GRUBIG-APP/
 │   │
 │   ├── components/
 │   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?), ZoomToggle([글자 크기] '가 가 가'), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사), autoCellStyle.js(자동 계산 칸 파랑 — ERP 전체) 등)
-│   │   ├── home/                # 홈 대시보드 (두 칸 화면) — DashSummary(위 두 칸: [공정 현황] 숫자 표 DashMatrix · [확인할 것] 카드 DashAlertCards) · DashboardParts(줄 DashRow · 공정 묶음 작은 표 DashLanePanel(접기 · 이 칸만 크게) · 휴대폰 DashLaneCards · order# → 생산 현황) · dashTableStyle.js(칸 폭 DASH_COLS · 칸 모양 DASH_T · 두 칸 폭 DASH_TWO_COL) · DashEditPopover(줄 누르면 뜨는 생산 현황 입력 창 — 현황표와 같은 부품·저장)
+│   │   ├── home/                # 홈 대시보드 (두 칸 화면) — DashSummary(위 두 칸: [공정 현황] 숫자 표 DashMatrix · [확인할 것] 카드 DashAlertCards · 거르기 중 표시 DashFilterBadge) · DashboardParts(줄 DashRow · 공정 묶음 작은 표 DashLanePanel(접기 · 이 칸만 크게) · 휴대폰 DashLaneCards · order# → 생산 현황) · dashTableStyle.js(칸 폭 DASH_COLS · 칸 모양 DASH_T · 두 칸 폭 DASH_TWO_COL) · DashEditPopover(줄 누르면 뜨는 생산 현황 입력 창 — 현황표와 같은 부품·저장)
 │   │   ├── stockYarn/           # 비축사 — StockYarnEditModal(입력 창 — 입고 기록(부분 입고)·연결된 오더·연장 기록)
 │   │   ├── layout/              # Sidebar, LoginScreen
 │   │   ├── dashboard/           # 개발 의뢰 — DevRequestFormModal(폭/중량·바이어 특이사항 칸), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevSampleProgress(샘플 진행 (생산 현황) 표), DevStatsPanel(개발 통계), DevStageBar(개발/설계 현황 단계 바로 가기 줄 — 담당자 거르기 칸 포함), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요), DevRowParts(두 표 공용 — 바이어 칸·L/D 배지·회신 대기 배지·아이템 칩 ItemChip·[+ 아이템] AddItemButton), devTableStyle.js(두 표 공용 모양 — 글자 크기·칸 폭·칸 순서·버튼), DevReqSummaryCard(현재 안 씀)
@@ -298,7 +298,7 @@ GRUBIG-APP/
      성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄(시험성적서 화면 · 설계서 칸) `testReport/useReportFdsActions` · A4 종이 인쇄 `hooks/useSheetPrint` · FDS 원본 값(설계서 → 원단 · MOQ/MCQ) `fdsModel.fdsSourceOf` ·
      원가 구간 칸(원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기 = 견적서 단가 구간 기본·2K·3K·5K) `constants/costing.COST_TABLE_TIERS` · 값 `calc.tier1k·tier2k·tier3k·tier5k` ·
      연장(사유 · 같이 미뤄요) 창 `common/ExtendDateDialog` · 날짜 규칙 `dueExtension.extendDateError` · 오더 날짜 `orderTargetDate` · `applyOrderExtension` · L/D `applyLabdipExtension` ·
-     홈 줄(생산 현황과 같은 계산) `utils/dashboardModel` · 홈 거르기(칩 · 진행중 · 대기) `filterDashRows` · 칸 × 진행중 · 대기 · 늦음 숫자 `laneMatrix` · 한 화면 대시보드 글자 · 칸 모양 `home/dashTableStyle.DASH_T` · 비축사 ↔ 오더 사종 줄 `stockYarnModel.yarnRowFromStock` · `applyStockToOrder` · `stockAllocation` ·
+     홈 줄(생산 현황과 같은 계산) `utils/dashboardModel` · 홈 거르기(칩 · 진행중 · 대기) `filterDashRows` · 칸 × 진행중 · 대기 · 늦음 숫자 `laneMatrix` · [확인할 것] 카드 숫자 `countDashFlags`(찾기까지 거른 줄 — 표와 같은 줄) · 거르기 중 '○○만 — N줄 [풀기]' `home/DashSummary.DashFilterBadge` · 한 화면 대시보드 글자 · 칸 모양 `home/dashTableStyle.DASH_T` · 비축사 ↔ 오더 사종 줄 `stockYarnModel.yarnRowFromStock` · `applyStockToOrder` · `stockAllocation` ·
      생산 현황 입력 창 보조 값(원사 창 제안 · 염색소 · 검사처 · 공정 외주처 · 예상 YD 스펙) `hooks/useOrderEditHelpers` (생산 현황 · 홈) · 홈 줄 → 입력 창 `dashboardEdit.dashEditTargetOf` + `home/DashEditPopover` · 비축사 창 제안 `stockYarnModel.stockEditOptions` ·
      시험성적서 줄 KC · GB(한 목록) `constants/production.TEST_TRACKS` · 한 컬러 줄 상태 `orderModel.getTestLines(order, color)` · 다 끝났는지 `isTestReportPassed(color, order)`(order 꼭) · 합격으로 보는 상태 `TEST_PASSED_STATUSES`(바이어 승인 포함) · 기록 → 줄 `testReportModel.testTracksOfRecord` ·
      pp · 수선감 · 스와치 저장 `orderModel.applyColorSamples`(`useOrder.setColorSamples`) · pp 글자 '7+3' `ppYdText` · 칸 안 그 줄만 '안 함' 띠 `ProductionSheet.SkipStrip` ·

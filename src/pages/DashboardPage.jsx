@@ -1,17 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Home, Search, X, Layers, PlayCircle, Filter } from 'lucide-react';
+import { Home, Search, X, Layers, PlayCircle } from 'lucide-react';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { ExtendDateDialog } from '../components/common/ExtendDateDialog';
 import { DashLanePanel, DashLaneCards } from '../components/home/DashboardParts';
-import { DashMatrix, DashAlertCards } from '../components/home/DashSummary';
+import { DashMatrix, DashAlertCards, DashFilterBadge } from '../components/home/DashSummary';
 import { DASH_TWO_COL } from '../components/home/dashTableStyle';
 import { DashEditPopover } from '../components/home/DashEditPopover';
 import { StockYarnEditModal } from '../components/stockYarn/StockYarnEditModal';
 import { useOrderEditHelpers } from '../hooks/useOrderEditHelpers';
 import { dashEditTargetOf } from '../utils/dashboardEdit';
 import {
-  DASH_LANES, DASH_CHIPS, DASH_STATE_ROWS, buildDashboard, filterDashRows, applyLotStatus, laneMatrix,
+  DASH_LANES, DASH_CHIPS, DASH_STATE_ROWS, buildDashboard, filterDashRows, applyLotStatus, laneMatrix, countDashFlags,
 } from '../utils/dashboardModel';
 import { applyOrderExtension, orderTargetDate, targetKey } from '../utils/dueExtension';
 import { normalizeLabdip, currentRound } from '../utils/labdipModel';
@@ -107,9 +107,11 @@ export const DashboardPage = ({
     () => buildDashboard({ orders, labdips, stockYarns, stepDefs, today, typeFilter, activeOnly }),
     [orders, labdips, stockYarns, stepDefs, today, typeFilter, activeOnly],
   );
-  // 찾기까지 거른 줄 (공정 현황 숫자 표) → 칩(늦음 · 진행중 · 대기 …)까지 거른 줄 (아래 묶음 — 칸은 laneKey 로)
+  // 찾기까지 거른 줄 → 위 두 칸 숫자(공정 현황 · 확인할 것 — 같은 줄로 세서 찾는 중에도 숫자가 서로 맞음)
+  //  → 칩(늦음 · 진행중 · 대기 …)까지 거른 줄 (아래 묶음 — 칸은 laneKey 로)
   const searched = useMemo(() => filterDashRows(dash.rows, { term: search }), [dash.rows, search]);
   const matrix = useMemo(() => laneMatrix(searched), [searched]);
+  const flagCounts = useMemo(() => countDashFlags(searched), [searched]);
   const filtered = useMemo(() => filterDashRows(searched, { chip: chipKey }), [searched, chipKey]);
   const rowsOf = (key) => filtered.filter(r => r.lane === key);
   const filtering = !!(chipKey || search.trim());
@@ -117,6 +119,12 @@ export const DashboardPage = ({
   const chipMeta = [...DASH_STATE_ROWS, ...DASH_CHIPS].find(c => c.key === chipKey) || null;
   const shownCount = laneKey ? rowsOf(laneKey).length : filtered.length;
   const clearFilter = () => { setLaneKey(''); setChipKey(''); };
+  const pickChip = (chip) => { setChipKey(chip); setLaneKey(''); };
+  const addStock = () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true });
+  // [확인할 것] 카드 (PC · 휴대폰 같은 값)
+  const alertProps = { counts: flagCounts, chipKey, closing: dash.closing, onHold: dash.onHold, onPick: pickChip, onOpenClosing };
+  // 거르기 중 표시 (PC · 휴대폰 같은 값)
+  const filterBadgeProps = { labels: [laneMeta?.label, chipMeta?.label], count: shownCount, onClear: clearFilter };
 
   // ── 줄 누르기 → 그 자리에서 고치는 창 (오더 · 비축사) · LAB-DIP 화면 ──
   //  anchorRect: 누른 칸 바로 아래에 (생산 현황 현황표와 같이) — 휴대폰 카드는 화면 가운데
@@ -304,24 +312,13 @@ export const DashboardPage = ({
             chipKey={DASH_STATE_ROWS.some(s => s.key === chipKey) ? chipKey : ''}
             onPick={({ lane, chip }) => { setLaneKey(lane); setChipKey(chip); }}
           />
-          <DashAlertCards
-            counts={dash.counts}
-            chipKey={chipKey}
-            closing={dash.closing}
-            onHold={dash.onHold}
-            onPick={(chip) => { setChipKey(chip); setLaneKey(''); }}
-            onOpenClosing={onOpenClosing}
-          />
+          <DashAlertCards {...alertProps} />
         </div>
 
         {/* 거르기 · 쓰는 법 한 줄 */}
         <div className="flex flex-wrap items-center gap-2 px-1 min-h-[28px]">
           {(laneMeta || chipMeta) ? (
-            <span className="flex items-center gap-1.5 pl-2 pr-1 py-0.5 rounded-lg bg-teal-50 border border-teal-200 text-xs font-bold text-teal-800">
-              <Filter className="w-3.5 h-3.5" />
-              {[laneMeta?.label, chipMeta?.label].filter(Boolean).join(' · ')}만 — <span className="font-mono">{shownCount}</span>줄
-              <button type="button" onClick={clearFilter} className="ml-1 px-1.5 py-0.5 rounded bg-white border border-teal-200 text-[11px] text-teal-700 hover:bg-teal-100">풀기</button>
-            </span>
+            <DashFilterBadge {...filterBadgeProps} />
           ) : (
             <span className="text-xs font-bold text-slate-600">전체 <span className="font-mono">{filtered.length}</span>줄</span>
           )}
@@ -337,7 +334,7 @@ export const DashboardPage = ({
             single
             onFocus={() => setLaneKey('')}
             byVendor={byVendor}
-            onAdd={laneMeta.key === 'yarn' ? () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true }) : null}
+            onAdd={laneMeta.key === 'yarn' ? addStock : null}
             {...tableProps}
           />
         ) : (
@@ -352,7 +349,7 @@ export const DashboardPage = ({
                     showEmpty={!filtering}
                     onFocus={() => setLaneKey(l.key)}
                     byVendor={byVendor}
-                    onAdd={l.key === 'yarn' ? () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true }) : null}
+                    onAdd={l.key === 'yarn' ? addStock : null}
                     {...tableProps}
                   />
                 ))}
@@ -374,22 +371,8 @@ export const DashboardPage = ({
       {/* ===== 휴대폰 ===== */}
       <div className="md:hidden space-y-2">
         {/* 확인할 것 카드 (두 칸) — 누르면 그 줄만 · 공정 현황 숫자 표는 PC만 */}
-        <DashAlertCards
-          compact
-          counts={dash.counts}
-          chipKey={chipKey}
-          closing={dash.closing}
-          onHold={dash.onHold}
-          onPick={(chip) => { setChipKey(chip); setLaneKey(''); }}
-          onOpenClosing={onOpenClosing}
-        />
-        {(laneMeta || chipMeta) && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-[13px] font-bold text-teal-800">
-            <Filter className="w-4 h-4 shrink-0" />
-            <span className="truncate">{[laneMeta?.label, chipMeta?.label].filter(Boolean).join(' · ')}만 — {shownCount}줄</span>
-            <button type="button" onClick={clearFilter} className="ml-auto shrink-0 px-2 py-0.5 rounded bg-white border border-teal-200 text-xs text-teal-700">풀기</button>
-          </div>
-        )}
+        <DashAlertCards compact {...alertProps} />
+        <DashFilterBadge compact {...filterBadgeProps} />
         {(laneMeta ? [laneMeta] : DASH_LANES).map(l => (
           <DashLaneCards key={l.key} lane={l} rows={rowsOf(l.key)} showEmpty={!filtering} {...tableProps} />
         ))}
