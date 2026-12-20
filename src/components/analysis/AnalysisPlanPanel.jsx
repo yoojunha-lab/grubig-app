@@ -5,6 +5,7 @@ import {
   planResult, solveTargetCount, makeBlankPlan, MAX_PLANS, PLAN_ASSUMPTION, rowCountOf, yarnRowFilled, fmt,
 } from '../../utils/swatchAnalysisModel';
 import { CountInput, CountMeaning, CountLabel, NumCell } from './AnalysisParts';
+import { AUTO_LABEL } from '../common/autoCellStyle';
 
 // ============================================================
 // 번수 바꿔보기 — 설계안 (안 1 · 2 · 3) · 분석표 작성 창 · 설계서 옆 분석표 칸 공용 (2026-12-20)
@@ -166,11 +167,12 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                     <th className="px-2 py-1.5 text-left w-[112px]">분석 번수</th>
                     <th className="px-2 py-1.5 text-right w-[60px]">분석 %</th>
                     <th className="px-2 py-1.5 text-right w-[70px] border-r border-slate-200">분석 g/yd</th>
-                    <th className="px-2 py-1.5 text-left w-[200px] bg-sky-50/70" title="원사 라이브러리에서 [고르기] · 목록에 없으면 이름을 직접 적어요 (비워도 돼요 — 번수만 바꿔 보기)">설계 원사 <span className="font-semibold text-slate-500">— 고르기 · 직접</span></th>
-                    <th className="px-2 py-1.5 text-left w-[184px] bg-sky-50/70">설계 번수</th>
-                    {showExtra && <th className="px-2 py-1.5 text-left w-[156px] bg-sky-50/70">루프장 · 드래프트</th>}
-                    <th className="px-2 py-1.5 text-right w-[76px] bg-sky-50/70">설계 g/yd</th>
-                    <th className="px-2 py-1.5 text-right w-[64px] bg-sky-50/70">설계 %</th>
+                    <th className="px-2 py-1.5 text-left w-[200px]" title="원사 라이브러리에서 [고르기] · 목록에 없으면 이름을 직접 적어요 (비워도 돼요 — 번수만 바꿔 보기)">설계 원사 <span className="font-semibold text-slate-500">— 고르기 · 직접</span></th>
+                    {/* 자동으로 나오는 칸 이름 = 파랑 (common/autoCellStyle AUTO_LABEL — 예전엔 설계 쪽 머리가 다 하늘색이라 뜻이 겹쳐서 2026-12-20 바꿈) */}
+                    <th className={`px-2 py-1.5 text-left w-[184px] ${AUTO_LABEL}`} title="비우면 고른 · 적은 원사 이름에서 번수를 읽어요 (하늘색 칸)">설계 번수</th>
+                    {showExtra && <th className="px-2 py-1.5 text-left w-[156px]">루프장 · 드래프트</th>}
+                    <th className={`px-2 py-1.5 text-right w-[76px] ${AUTO_LABEL}`} title="분석 g/yd × 번수 · 루프장 · 드래프트 비율 (자동)">설계 g/yd</th>
+                    <th className={`px-2 py-1.5 text-right w-[64px] ${AUTO_LABEL}`} title="설계 g/yd ÷ 합계 (자동)">설계 %</th>
                   </tr>
                 </thead>
                 <tbody>

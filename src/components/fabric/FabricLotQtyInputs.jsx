@@ -3,7 +3,7 @@ import { num } from '../../utils/helpers';
 import { SMALL_LOT_BASE_QTY } from '../../constants/costing';
 import { GREIGE_RUNNING_HELP, GREIGE_RUNNING_START_QTY } from '../../constants/quote';
 import { greigeRunningLogText } from './fabricRowModel';
-import { AUTO_BORDER, AUTO_FILL, AUTO_GAP_TEXT, autoFillOn, autoGapText } from '../common/autoCellStyle';
+import { AUTO_BORDER, AUTO_FILL, AUTO_GAP_TEXT, AUTO_LABEL_PILL, autoFillOn, autoGapText } from '../common/autoCellStyle';
 
 // ============================================================
 // 원단 MOQ(총수량) · MCQ(컬러당) 직접 넣는 칸 — 비우면 자동 (원가 엔진 calc.smallLot · calc.mcq)
@@ -61,7 +61,8 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning
       <div className="text-[11px] font-extrabold text-slate-600">원단 MOQ · MCQ <span className="font-semibold text-slate-500">— 비우면 자동 · 견적서 서차지 기준</span></div>
       <div className="grid grid-cols-2 gap-2">
         <div title={running ? GREIGE_RUNNING_HELP : moqHint}>
-          <span className={`${lbl} text-teal-700 flex items-baseline justify-between gap-1`}>원단 MOQ (총수량 · YD){!running && moqGap && <span className={AUTO_GAP_TEXT}>{moqGap}</span>}</span>
+          {/* 칸 이름 = 파랑 띠 (자동으로 나오는 칸 — 생지 러닝이면 MOQ 없음이라 그대로) */}
+          <span className={`${lbl} ${running ? 'text-teal-700' : ''} flex items-baseline justify-between gap-1`}><span className={running ? '' : AUTO_LABEL_PILL}>원단 MOQ (총수량 · YD)</span>{!running && moqGap && <span className={AUTO_GAP_TEXT}>{moqGap}</span>}</span>
           {running ? (
             <div className="w-full text-center bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 text-[11px] font-bold text-teal-800">없음 — 생지 러닝</div>
           ) : (
@@ -70,7 +71,7 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning
           )}
         </div>
         <div title={mcqHint}>
-          <span className={`${lbl} text-orange-600 flex items-baseline justify-between gap-1`}>MCQ (컬러당 · YD){mcqGap && <span className={AUTO_GAP_TEXT}>{mcqGap}</span>}</span>
+          <span className={`${lbl} flex items-baseline justify-between gap-1`}><span className={AUTO_LABEL_PILL}>MCQ (컬러당 · YD)</span>{mcqGap && <span className={AUTO_GAP_TEXT}>{mcqGap}</span>}</span>
           <input type="number" min="0" value={mcqYd || ''} onChange={set('mcqYd')}
             placeholder={mcqAuto ? `= ${num(mcqAuto)}` : '자동'} className={`${inCls} text-orange-700 ${autoCls(mcqYd, mcqAuto)}`} />
         </div>

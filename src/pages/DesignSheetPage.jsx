@@ -778,7 +778,7 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('costInput.widthFull', 1)}><TInput type="number" name="widthFull" value={sheetInput.costInput?.widthFull ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '58' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th>GSM</Th>
           <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '300' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
-          <Th title="비우면 GSM × 외폭으로 계산한 값(하늘색 칸)을 써요 · 직접 적은 값이 그 값과 3% 넘게 다르면 칸 구석에 '자동 …'">생산 G/YD</Th>
+          <Th auto title="비우면 GSM × 외폭으로 계산한 값(하늘색 칸)을 써요 · 직접 적은 값이 그 값과 3% 넘게 다르면 칸 구석에 '자동 …'">생산 G/YD</Th>
           {/* 자동 계산 칸 (2026-12-20 — 비면 하늘색 '= GSM × 외폭' · 적으면 흰 칸, common/autoCellStyle) — 예전 연보라 칸 + 흐린 글자 */}
           <SpecCell {...specProps('costInput.costGYd', 1)}>
             <TInput type="number" name="costGYd" value={sheetInput.costInput?.costGYd ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={theoreticalGYd > 0 ? `= ${num(theoreticalGYd)}` : ''} className="text-center font-mono font-black text-blue-700 text-sm"
@@ -858,7 +858,7 @@ export const DesignSheetPage = ({
           )}
 
           {/* 섬유 혼용률 (자동 — 원사 라이브러리 섬유 조성 × 원사 비율, 2026-11-29) */}
-          <Th span={2} className="justify-center text-center leading-tight">섬유 혼용률<br />(자동)</Th>
+          <Th auto span={2} className="justify-center text-center leading-tight" title="원사 섬유 조성 × 원사 비율로 계산 (원사 라이브러리 섬유 조성)">섬유 혼용률<br />(자동)</Th>
           {/* 계산만 보여 주는 칸 — 계산이 되면 하늘색 (자동 계산 칸 규칙 common/autoCellStyle, 2026-12-20) */}
           <Td span={10} className={`px-2 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-h-[28px] ${fiberBlend.complete ? AUTO_CALC_BG : ''}`}>
             {fiberBlend.complete ? (

@@ -1,6 +1,6 @@
 import React from 'react';
 import { cellSpan, valueText } from './sheetCellStyle';
-import { AUTO_FILL, AUTO_GAP_TEXT, isBlankValue } from '../common/autoCellStyle';
+import { AUTO_FILL, AUTO_GAP_TEXT, AUTO_LABEL, AUTO_LABEL_TITLE, AUTO_LEGEND_TEXT, isBlankValue } from '../common/autoCellStyle';
 
 // ============================================================
 // 설계서 서식 칸 — 이름 칸 · 값 칸 · 묶음 머리 줄 · 입력 칸 · 칸 묶음 제목 (공용 — 2026-12-20)
@@ -10,10 +10,19 @@ import { AUTO_FILL, AUTO_GAP_TEXT, isBlankValue } from '../common/autoCellStyle'
 // ============================================================
 
 //  가독성 (2026-12-18 대표님 '가독성만 올려줘'): 값 12px 조금 굵게 · 이름 칸 진하게 · 빈 칸 안내 slate-400 · 칸 높이 32px
-export const Th = ({ children, className = "", span = 1, sm, title }) => (
-  <div title={title} className={`sheet-cell bg-slate-50 border-r border-b border-slate-200 px-2 py-2 font-bold text-slate-700 text-[11px] tracking-tight flex items-center ${className}`} style={cellSpan(span, sm)}>
+//  auto: 자동으로 나오는 칸의 이름 칸 — 늘 파랑 (common/autoCellStyle AUTO_LABEL — 대표님 2026-12-20 '뭐가 자동으로 나올 수 있는지 알 수 있게')
+export const Th = ({ children, className = "", span = 1, sm, title, auto = false }) => (
+  <div title={title || (auto ? AUTO_LABEL_TITLE : undefined)}
+    className={`sheet-cell ${auto ? AUTO_LABEL : 'bg-slate-50 text-slate-700'} border-r border-b border-slate-200 px-2 py-2 font-bold text-[11px] tracking-tight flex items-center ${className}`} style={cellSpan(span, sm)}>
     {children}
   </div>
+);
+// 안내 줄 — '▮ 파랑 이름 칸 = 비워 두면 자동으로 계산돼요' (분석표 창 머리)
+export const AutoLegend = ({ className = '' }) => (
+  <span className={`inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 whitespace-nowrap ${className}`} title={AUTO_LABEL_TITLE}>
+    <span className={`inline-block px-1.5 py-0.5 rounded border border-sky-200 text-[10px] font-bold ${AUTO_LABEL}`}>파랑</span>
+    {AUTO_LEGEND_TEXT.replace(/^파랑 /, '')}
+  </span>
 );
 export const Td = ({ children, className = "", span = 1, sm }) => (
   <div className={`sheet-cell bg-white border-r border-b border-slate-200 relative group ${className}`} style={cellSpan(span, sm)}>
