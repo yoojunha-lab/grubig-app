@@ -101,6 +101,7 @@ export const LabdipPage = ({
   newLabdip, openLabdip, duplicateLabdip, discardLabdip, saveLabdip, deleteLabdip,
   recordArrival, recordSend, recordResults, requestRedip,
   dropColor, dropOpenColors, restoreDropped, reopenLegacy, stepBackColor,
+  openRequest = null, onOpenHandled, // { id, nonce } — 홈 대시보드 L/D 줄에서 '이 L/D 열기' (2026-12-20)
 }) => {
   const [view, setView] = useState('list');      // 'list' | 'form'
   const [tab, setTab] = useState('active');
@@ -149,6 +150,13 @@ export const LabdipPage = ({
     guard(() => { if (openLabdip(id)) setView('form'); });
   };
   const backToList = () => guard(() => setView('list'));
+  // 홈 대시보드에서 넘어온 L/D 열기 (처음 한 번 — App 이 지움)
+  useEffect(() => {
+    if (!openRequest?.id) return;
+    openEdit(openRequest.id);
+    onOpenHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
   const duplicate = (id) => guard(() => { if (duplicateLabdip(id)) setView('form'); });
   const remove = async (id) => {
     const ok = await deleteLabdip(id);

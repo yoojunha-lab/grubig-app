@@ -4,6 +4,7 @@ import {
   makeBlankLabdip, normalizeLabdip, cleanLabdipForSave, validateLabdip, nextLdNo, ldDocId, duplicateLabdip,
   withArrival, withSend, withResults, withRedip, withColorDrop, withDropOpen, withRestoreDropped, withLegacyReopen, withStepBack,
 } from '../../utils/labdipModel';
+import { applyLabdipExtension } from '../../utils/dueExtension';
 
 // ============================================================
 // GRUBIG ERP - LAB-DIP (생산 ▾ LAB-DIP) 도메인 훅 — 2026-10-27 개편 (예전 '영업 ▾ Lab-Dip 발송')
@@ -168,6 +169,45 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
   const stepBackColor = (colorId) => act(ld => withStepBack(ld, colorId), '한 단계 되돌렸어요.');
 
   /** 삭제 (복구 불가 확인) — 지금 열려 있는 의뢰면 빈 양식으로. 반환: 지웠으면 true */
+  /**
+   * 납기 연장 (홈 대시보드 [연장] — 2026-12-20) — 공장 진행중 컬러의 공장 납기 (+ 바이어 납기) · 사유 기록 ld.dueExtensions
+   *  작성 화면을 건드리지 않고 저장 (다른 L/D 를 고치던 중이어도 그대로). 이 L/D 를 열어 두고 고치는 중이면 막음
+   *  반환: 저장됐으면 true
+   */
+  const extendLabdipDue = async (id, { colorIds = [], buyer = false, to, reason }) => {
+    if (savingRef.current) return false;
+    const existing = findDoc(id);
+    if (!existing) return false;
+    if (String(editingLabdipId) === String(id) && labdipDirty) {
+      showToast('LAB-DIP 화면에서 이 L/D 를 고치는 중이에요 — 거기서 저장한 뒤 다시 연장해 주세요.', 'error');
+      return false;
+    }
+    const ld = normalizeLabdip(existing);
+    const next = applyLabdipExtension(ld, { colorIds, buyer, to, reason, by: userName() });
+    if (next === ld) return false;
+    const clean = cleanLabdipForSave(next);
+    const toSave = {
+      ...existing,
+      ...clean,
+      id: existing.id,
+      ldNo: clean.ldNo || String(existing.ldNo || ''),
+      dueExtensions: next.dueExtensions,
+      updatedAt: new Date().toISOString(),
+      updatedBy: userName(),
+    };
+    savingRef.current = true;
+    try {
+      const ok = await saveDocToCloud(COLLECTION, toSave);
+      if (ok === false) return false;
+      // 작성 화면에 같은 L/D 가 떠 있으면 저장본으로 (고치던 중은 위에서 막음)
+      if (String(editingLabdipId) === String(id)) show(normalizeLabdip(toSave), id);
+      showToast(`${toSave.ldNo || 'L/D'} 납기를 ${to}로 미뤘어요. (사유: ${reason})`, 'success');
+      return true;
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
   const deleteLabdip = async (id) => {
     const target = findDoc(id);
     if (!target) return false;
@@ -184,6 +224,7 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
   return {
     labdipInput, setLabdipInput, editingLabdipId, labdipDirty,
     newLabdip, openLabdip, duplicateLabdip: duplicateLabdipById, discardLabdip, saveLabdip, deleteLabdip,
+    extendLabdipDue,
     recordArrival, recordSend, recordResults, requestRedip,
     dropColor, dropOpenColors, restoreDropped, reopenLegacy, stepBackColor,
   };

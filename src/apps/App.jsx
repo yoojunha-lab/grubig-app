@@ -12,6 +12,7 @@ import { saveDocument, createDocument, deleteDocument, saveBatchDocuments, updat
 // ⚙️ 공통 상수 & 유틸리티 연동
 import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '../constants/common';
 import { getStepDefs, normalizeCustomSteps } from '../constants/production';
+import { DEV_SAMPLE_STOCK_YARNS } from '../constants/devSamplesStock';
 import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES, DEV_SAMPLE_COUNSELS, DEV_SAMPLE_ANALYSES } from '../constants/devSamples';
 import { useXLSX } from '../hooks/useExternalScripts';
 
@@ -28,6 +29,7 @@ import { useCollection } from '../hooks/domains/useCollection';
 import { useProformaInvoice } from '../hooks/domains/useProformaInvoice';
 import { usePartner } from '../hooks/domains/usePartner';
 import { useLabdip } from '../hooks/domains/useLabdip';
+import { useStockYarn } from '../hooks/domains/useStockYarn';
 import { useCounsel } from '../hooks/domains/useCounsel';
 import { useSwatchAnalysis } from '../hooks/domains/useSwatchAnalysis';
 import { useYarnDyeCalc } from '../hooks/domains/useYarnDyeCalc';
@@ -59,6 +61,8 @@ import { PDFRenderer } from '../components/quote/PDFRenderer';
 import { DesignSheetPage } from '../pages/DesignSheetPage';
 import { SpecReasonDialog } from '../components/design-sheet/SpecReasonDialog';
 import { DevStatusPage } from '../pages/DevStatusPage';
+import { DashboardPage } from '../pages/DashboardPage';
+import { StockYarnPage } from '../pages/StockYarnPage';
 import { MainDetailPage } from '../pages/MainDetailPage';
 import { TempDesignSheetListPage } from '../pages/TempDesignSheetListPage';
 import { OrderListPage } from '../pages/OrderListPage';
@@ -104,7 +108,7 @@ const App = () => {
   const [syncStatus, setSyncStatus] = useState('loading');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState('list');
+  const [activeTab, setActiveTab] = useState('home'); // 첫 화면 = 홈 대시보드 (대표님 요청 2026-12-20)
   // 견적서 등 편집 중 변경사항 이탈 가드 (상단 네비 클릭 시 QuotationWorkspacePage가 등록한 가드 통과)
   const navGuardRef = useRef(null);
   const requestSetActiveTab = (tab) => {
@@ -159,6 +163,7 @@ const App = () => {
     setIsCostSettingsOpen(true);
   };
   const [labdips, setLabdips] = useState([]);
+  const [stockYarns, setStockYarns] = useState([]); // 생산 ▾ 비축사 (stockYarns, 2026-12-20 — docs/dashboard.md)
   const [counsels, setCounsels] = useState([]); // 영업 ▾ 고객 상담 관리 (counsels, 2026-12-13 — docs/counsel.md)
   const [swatchAnalyses, setSwatchAnalyses] = useState([]); // 개발 ▾ 분석표 (swatchAnalyses, 2026-12-20 — docs/dev-flow.md '분석표')
   // 인쇄할 L/D 시트 — labdipModel.buildBuyerSheet(바이어 시트) / buildFactorySheet(공장 의뢰서) 결과
@@ -380,6 +385,16 @@ const App = () => {
     return () => { unsubSettings(); unsubYarns(); unsubFabrics(); unsubQuotes(); unsubDevReqs(); unsubDesignSheets(); unsubMainDetails(); unsubTempDesignSheets(); unsubOrders(); unsubCollections(); unsubPIs(); unsubLabdips(); unsubCounsels(); unsubAnalyses(); unsubPartners(); unsubYarnDyeCalcs(); unsubHangerStickers(); unsubKnitFactories(); unsubTestReports(); unsubFds(); };
   }, [user]);
 
+  // 생산 ▾ 비축사 구독 (2026-12-20 — 따로 구독 · DEV 는 샘플)
+  useEffect(() => {
+    if (!user) return undefined;
+    if (DEV_BYPASS) {
+      setStockYarns(DEV_SAMPLE_STOCK_YARNS);
+      return undefined;
+    }
+    return onSnapshot(collection(db, 'stockYarns'), (snapshot) => setStockYarns(snapshot.docs.map(d => d.data())));
+  }, [user]);
+
   // 원사 검색/필터가 바뀌면 목록을 1페이지로 되돌림
   useEffect(() => { setYarnPage(0); }, [yarnSearchTerm, yarnFilterCategory, yarnFilterSupplier]);
 
@@ -410,6 +425,7 @@ const App = () => {
     mainDetails: setMainDetails, tempDesignSheets: setTempDesignSheets, orders: setOrders,
     proformaInvoices: setProformaInvoices, labdips: setLabdips, counsels: setCounsels, partners: setPartners,
     swatchAnalyses: setSwatchAnalyses,
+    stockYarns: setStockYarns,
     yarnDyeCalcs: setYarnDyeCalcs, hangerStickers: setHangerStickers, knitFactories: setKnitFactories,
     testReports: setTestReports, fabricDataSheets: setFabricDataSheets,
   };
@@ -804,6 +820,21 @@ const App = () => {
     setProductionFocus({ orderNumber, nonce: Date.now() });
     requestSetActiveTab('orderList');
   };
+  // 홈 대시보드 → 생산 현황 [마무리 안 됨] · LAB-DIP 그 L/D · 비축사 (2026-12-20)
+  const openProductionClosing = () => {
+    setProductionFocus({ orderNumber: '', closing: true, nonce: Date.now() });
+    requestSetActiveTab('orderList');
+  };
+  const [labdipFocus, setLabdipFocus] = useState(null);   // { id, nonce }
+  const [stockFocus, setStockFocus] = useState(null);     // { id | 'new', nonce }
+  const openLabdipFromHome = (id) => {
+    setLabdipFocus({ id, nonce: Date.now() });
+    requestSetActiveTab('labdip');
+  };
+  const openStockFromHome = (id) => {
+    setStockFocus({ id, nonce: Date.now() });
+    requestSetActiveTab('stockYarn');
+  };
 
   // 개발 의뢰 + 설계서(+ 생산 현황 샘플 오더) 같이 Drop — Drop 사유 창의 [Drop 처리] (대표님 결정 2026-10-10)
   //  개발/설계 현황의 의뢰 Drop · 생산 현황의 샘플 Drop(의뢰가 있는 설계서)이 같이 씀
@@ -934,6 +965,9 @@ const App = () => {
   // ⚓️ 개발 ▾ 분석표 훅 — 바이어 · 참고 스와치 분석 · 번수 바꿔보기 (개발/설계 현황 · 설계서 옆 칸에 같은 묶음, 2026-12-20)
   const analysisHook = useSwatchAnalysis(swatchAnalyses, devRequests, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user, updateDevStatus);
   const analysisBag = { analyses: swatchAnalyses, ...analysisHook, yarnLibrary, devRequests, designSheets, user };
+
+  // ⚓️ 생산 ▾ 비축사 훅 — 저장하면 연결된 오더 사종 줄이 따라옴 (orderActions 로 저장, 2026-12-20)
+  const stockHook = useStockYarn({ stockYarns, orders: productionOrders, orderActions, saveDocToCloud, deleteDocFromCloud, showToast, user });
 
   // ⚓️ 생산 ▾ 계산기 — 선염 계산 (스트라이프 원사 배분 · 멜란지 수량 비율) 저장·불러오기
   const {
@@ -1733,6 +1767,39 @@ const App = () => {
         )}
 
         {/* TAB: LAB-DIP (생산) — 공장 의뢰 + 바이어 발송 (예전 영업 ▾ Lab-Dip 발송) */}
+        {/* TAB: 홈 — 생산 대시보드 (첫 화면 · 2026-12-20) */}
+        {activeTab === 'home' && (
+          <DashboardPage
+            orders={productionOrders}
+            labdips={labdips}
+            stockYarns={stockYarns}
+            stepDefs={productionStepDefs}
+            orderActions={orderActions}
+            stockActions={stockHook}
+            labdipActions={labdipHook}
+            onOpenOrder={openProductionOrder}
+            onOpenLabdip={openLabdipFromHome}
+            onOpenStock={openStockFromHome}
+            onOpenClosing={openProductionClosing}
+            user={user}
+            showToast={showToast}
+          />
+        )}
+
+        {/* TAB: 생산 ▾ 비축사 (2026-12-20) */}
+        {activeTab === 'stockYarn' && (
+          <StockYarnPage
+            stockYarns={stockYarns}
+            orders={productionOrders}
+            yarnLibrary={yarnLibrary}
+            yarnSuppliers={yarnSuppliers}
+            stockActions={stockHook}
+            onOpenOrder={openProductionOrder}
+            openRequest={stockFocus}
+            onOpenHandled={() => setStockFocus(null)}
+          />
+        )}
+
         {activeTab === 'labdip' && (
           <LabdipPage
             {...labdipHook}
@@ -1744,6 +1811,8 @@ const App = () => {
             designSheets={designSheets}
             onOpenFactoryMaster={() => setActiveMasterModal({ key: 'dyeingFactories', title: '염가공처 사전 등록 관리', description: '자주 거래하는 염색소 및 후가공 업체를 미리 등록해 관리할 수 있습니다. (LAB-DIP 공장 목록도 여기서)', icon: Droplets })}
             onPrint={handlePrintLabdip}
+            openRequest={labdipFocus}
+            onOpenHandled={() => setLabdipFocus(null)}
             navGuardRef={navGuardRef}
             user={user}
             {...partnerBag}
@@ -2023,6 +2092,7 @@ const App = () => {
               create: openNewSheetForOrder,
               link: (sheetId, orderNumber) => registerEztexOrderNo(sheetId, orderNumber, { strict: true }),
             }}
+            stockYarns={stockYarns}
             focusRequest={productionFocus}
             onFocusHandled={() => setProductionFocus(null)}
           />

@@ -20,8 +20,10 @@
 //     yarnStock: 원사 [재고 사용] (오더 전체 — 체크하면 원사 발주는 끝난 것으로 봄, 2026-10-14 v11)
 //     skipConfirm: 컨펌 · 성적서 '안 함' (오더 전체 — 브랜드 컨펌 · 시험성적서 둘 다, 2026-10-19 v12)
 //     skipInspection: 외관검사 '안 함' (오더 전체, 2026-10-19 v12) — 둘 다 이미 넣은 기록은 지우지 않고 진행 계산에서만 뺌
-//     yarnOrders: [{ id, name(사종), vendor(원사처), expectedDate(입고 예정일), events: [{ id, status, date }], notes }]
+//     yarnOrders: [{ id, name(사종), vendor(원사처), expectedDate(입고 예정일), events: [{ id, status, date }], notes,
+//                    stockYarnId?(비축사 연결 — 있으면 원사처 · 입고 예정일 · 상태가 비축사를 따라옴), stockKg?(이 오더에 쓸 kg) }]
 //       (원사 사종 줄 — 상태 발주대기·발주완료·입고완료·중지, 드롭다운을 바꿀 때마다 그날 날짜로 기록. 기록이 없으면 발주대기)
+//     extensions: [{ id, target, label, from, to, reason, by, at }]  (홈 대시보드 [연장] 기록 — utils/dueExtension, 2026-12-20 v14)
 //     steps: { yarn(예전 원사 일정 — v11 부터 화면에서 안 씀, 읽을 때 사종 한 줄로 옮김), yarn_dyeing(원사염색 — 선염, 원사 칸에서),
 //              yarn_processing, knitting, presetting, finishing, physical_test }
 //            각 { vendor, startDate(예상 시작일), endDate(예상 종료일), status, doneDate, notes,
@@ -73,8 +75,10 @@ import { addDaysYmd, diffDaysYmd, todayYmd, toYmd, round1, calcKgFromYd, shortDa
 //                     (같은 날 두 번째 요청 — 배포 전이라 같은 버전에 넣음)
 // v13 (2026-11-09): 출고가 다 끝나면 마무리와 상관없이 자동 '완료' (shipCompleteAuto) — 마무리는 [마무리 안 됨]에서
 //                   (예전 화면이 새 규칙 표시를 모른 채 저장하지 않게 버전을 올림 — 예전 화면은 새로고침 안내)
+// v14 (2026-12-20): 원사 사종 줄 비축사 연결 (stockYarnId · stockKg — 생산 ▾ 비축사) + 연장 기록 extensions (홈 대시보드 [연장])
+//                   (예전 화면은 사종 줄 칸을 골라 저장해서 비축사 연결이 지워지므로 버전을 올림)
 //  예전 문서는 읽을 때 자동으로 맞춤 (오더 단위 외관검사 → 컬러별 → LOT별, 예전 컨펌 라운드 → 상태 기록)
-export const ORDER_SCHEMA_VERSION = 13;
+export const ORDER_SCHEMA_VERSION = 14;
 
 // 공정 목록 기본값 (추가 공정이 없을 때 — 프리세팅은 LOT 창에서 관리하므로 빠짐)
 const DEFAULT_STEP_DEFS = getStepDefs([]);
@@ -535,6 +539,8 @@ const normalizeYarnOrders = (list, idBase) => (Array.isArray(list) ? list : [])
       expectedDate: str(y.expectedDate),
       events: normalizeEvents(y.events, 'yarnOrder', id),
       notes: str(y.notes),
+      // 비축사 연결 (2026-12-20 v14) — 있을 때만 (연결 없는 줄 모양은 예전과 같게)
+      ...(str(y.stockYarnId) ? { stockYarnId: str(y.stockYarnId), stockKg: numOrNull(y.stockKg) } : {}),
     };
   });
 

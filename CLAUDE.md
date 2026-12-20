@@ -16,6 +16,7 @@
 | 도메인 | 문서 위치 |
 |-------|---------|
 | 생산 스케줄 (오더/공정/차수/알람/간트·가납기·날짜 메모) + 생산 현황 v9 (예상 시작/종료일·최초 예상 기록·상태 드롭다운·편직 기계별 생산량·공정 추가·가납기 일수·생지 전체/부분 출고·LOT·시험성적서·브랜드 컨펌·간트 [+]) + 생산 현황 v10 (LOT 배색량·예상 YD·프리세팅 → LOT 창·외관검사 LOT별 1차·2차(투입 전·재가공)·오더 마무리(원사재고정리·EZTEX 재고정리·EZTEX 종결)·선염/후염(후염 = 생지 출고 오더에 한 번)·생지 출고 kg·간트 날짜 → 그 날에 넣기) + 설계서 샘플 오더 (메인/샘플, EZ-TEX 등록 → 샘플 오더, 아이템화·Drop·샘플 끝내기·아이템화 대기) + 구분 잠금·샘플 종류 (메인/신제품/재샘플 — 만들 때 정하고 잠김·[구분 바꾸기] 사유·생산 현황에서 신제품 설계서 작성/연결·재샘플 아이템 필수·종류 미정) + 진행 안 함·마무리 안 됨 (편직 재고 사용(생지 재고)·컨펌·성적서/외관검사 '안 함'·[마무리 안 됨] 모아 보기·메모 칸 오더kg 앞) + 생산 ▾ 계산기 (선염 — 스트라이프 원사 배분·멜란지 수량 비율) | `docs/production-schedule-spec.md` (기획서 원본), `docs/production-schedule-plan.md` (구현 플랜 & 진행상황, 구분 잠금은 '구분 잠금 · 샘플 종류' 절, 진행 안 함·마무리 안 됨은 '진행 안 함 · 마무리 안 됨 모아 보기 · 메모 칸' 절, v10은 '생산 현황 v10' 절, v9 개편은 '생산 현황 개편 v9' 절, 가납기는 '가납기 · 간트 메모' 절, 샘플 오더는 '설계서 ↔ 샘플 오더' 절 + '샘플 흐름 점검·디버깅' 절, 계산기는 '생산 ▾ 계산기' 절, 가로 스크롤바 고정·order# 정렬은 '가로 스크롤바 고정 · order# 정렬' 절, 출고 끝 = 완료(마무리는 [마무리 안 됨]에서)·[완료로 넘기기]는 '출고 끝 = 완료' 절, 샘플 오더 article#·detail(원단명)·폭·GSM이 설계서를 따라옴(잠금·detail 둘째 줄 폭·GSM·'설계서와 다름' [설계서대로 맞추기])은 '설계서 → 샘플 오더 article# · detail · 폭 · GSM' 절, 생산 현황 [글자 크기](보통·크게·아주 크게)는 '[글자 크기]' 절) |
+| **홈 — 생산 대시보드** (첫 화면 — 공정 칸(원사·편직·L/D·염가공·컨펌·성적서·외관검사·출고)으로 묶은 엑셀형 표 · 줄 하나 = 할 일 하나 · 늦은 줄 위로 · 칩(늦음·멈춤·주의·불량·리젝·7일 안·납기 D-7·마무리 안 됨) · 줄에서 상태 바꾸기 · [업체별로 묶기]) + **생산 ▾ 비축사** (오더 없이 미리 발주한 원사 — 부분 입고·오더 원사 창 [비축사에서 가져오기]로 연결(비축사가 기준·사종 줄 잠김)) + **연장** (늦은 줄 [연장] — 사유·같이 미뤄요·연장 N회 — 오더 날짜·L/D 공장/바이어 납기·비축사 입고 예정) | `docs/dashboard.md` (정한 것·칸마다 줄·멈춤 기준·비축사·연장·파일·확인한 것) |
 | UI 용어 통일 (마진 단계 등) + 가설계서/저장·삭제·날짜 규약 + 목록 정렬(Article 순서 §3-A) + 팝업 창 규약(ModalBackdrop) + **화면 모양·가독성 규약 §5 (글자 크기 단계·회색·표 모양·[글자 크기] — ERP 전체 통일, 아래 §8)** | `docs/terminology.md` (용어 사전) |
 | 원단 원가 계산 + **견적서 소량 견적 방식 (MOQ·MCQ 서차지 — 새 견적은 늘 이것(견적 방식 고르는 칸 없음 — 예전 6구간 견적은 그대로 고치고 복제 때만 바꿈), 내수·수출 같은 시스템: 기본 단가(MOQ~1,999YD)·2,000·3,000·5,000YD · 원단 MOQ(생지 로트)·MCQ(100kg 기준 — 100YD 올림·최소 300) 원단마다 한 값·비우면 자동·설계서 단가 탭에서 직접 · 원단 목록·원단 엑셀 MOQ·MCQ · 서차지 줄·[서차지 표 넣기] 기본 끔(칸은 구간 시작으로 묶음·'원단별 MOQ·MCQ보다 적을 때만'·칸 없으면 '요청 시' 줄) · 서차지에도 원단 위험마진 · 시험성적서 포함/제외([시험성적서 제외] 버튼 — 기본 포함, 포함이면 MOQ 서차지에도 이화학 차이 · 바이어 견적서는 포함이면 아무 말 없음·제외면 '시험성적서 비용 미포함' 한 줄만) · PDF 머리 'BASE (MOQ–' / '1,999 YD)' 두 줄 · 2,000YD 빈칸은 3,000YD 값·판가 뒤집힘 경고 · 거래 구분 브랜드 직거래/도매상(정액 칸 잠금) · 소량 견적(별도 견적 — 컬러별 수량·컬러마다 단가) · **생지 러닝 아이템(설계서 단가 탭 [생지 러닝 아이템] 체크 — MOQ 없음·수량 상관없이 2,000YD 단가부터(기본·2,000 칸 합침 'ANY Q'TY')·MCQ 서차지만·1,000YD 이하 시험성적서 별도·운임 그루빅 부담 — §5-E 7차)** · 원가 설정 ⑨ · 운임 이어 붙임 · 염색 최소 청구 완성 kg 판단 · 가설계서 가견적서도 같은 구조)** + (편직 정액·LOSS 구간·가공 유형·이화학/운임·외관검사 검사소(원가 설정 ⑦ 검사소별 YD당 — 원단마다 고름, §3-A)·후가공 단가 단위(줄마다 원/kg · 원/yd, §4-B)·수입 원사 운반비·원가 설정·공통 환율(내수·수출)/견적 환율·실시간 환율·원가 확인 필요·원가 표 6구간(300·500·700YD + 1,000·3,000·5,000YD)) + 견적서 (기준 견적·별도 견적·러닝 생지 견적·견적서 약관 문구(내수는 한글)·예전 800YD 견적 보존·M 견적서(견적서 단위 YD/M — PDF·엑셀만 M 환산)) + 개발 의뢰 Drop 사유(개발 의뢰 원가 견적은 2026-11-29 없앰) + 가설계서 판매가·가견적서 (시장 구분 내수/수출·외관검사/시험성적서 제외·6구간·견적서 기본 마진·가견적서 PDF/엑셀 — Article = 원단명) | `docs/costing-model.md` (원가 모델 & 설정, 구간 800 → 700YD는 §1-D, 환율은 §5-A, 견적서는 §5-B(M 견적서도 §5-B), 개발 의뢰 원가 견적(없앰)·Drop 사유는 §5-C, 가설계서 판매가·가견적서는 §5-D, **소량 견적 방식(MOQ·MCQ 서차지)·소량 견적·거래 구분은 §5-E**) |
 | 기타 ▾ 헹거 스티커 (TAG 엑셀 양식 그대로 뽑기 — 아이템 필수·WIDTH·WEIGHT는 아이템 값 잠금(실제 G/YD), CATEGORY·CONTENT·TYPE·CARE·QR도 아이템 'TAG · 부가 정보' 잠금(2026-12-13 — 스티커마다 따로는 ART·아래 설명만), [⚙ 설정] = TAG 목록 설정, 체크해서 여러 장 엑셀 다운로드) | `docs/hanger-sticker.md` (양식 칸 위치·QR 규칙·칸 규칙·설정·엑셀 만드는 법·확인한 것) |
@@ -28,6 +29,7 @@
 
 트리거 예시:
 - "생산 스케줄 다음 단계 하자" / "오더 관련 기능 추가해줘" / "간트 차트 만들자" / "알람 붙이자" / "선염 계산기·원사 컬러 배분·멜란지 비율" / "가납기·간트 메모" / "가납기 일수·기준일" / "편직 예상 종료일·기계별 생산량·프리세팅·공정 추가" / "생지 부분출고·시험성적서·브랜드 컨펌·외관검사·LOT" / "배색량·예상 YD·프리세팅·외관검사 1차 2차·재가공" / "남은 배색량·생지kg(예전 작지kg)·와이드 모니터에서 현황표·간트 넓게" / "원사 사종·발주대기·발주완료·입고완료·중지·재고 사용·원사염색" / "오더 마무리·원사재고정리·EZTEX 종결·마무리 대기" / "선염/후염·생지 출고 한 번에·출고 kg" / "간트 날짜 눌러 공정 넣기" / "샘플 오더·메인/샘플·설계서 샘플 진행·생산 현황에서 아이템화" / "개발 의뢰 현황·EZ-TEX 등록·자체개발 설계서" / "샘플 Drop·복원·아이템화 대기·샘플 끝내기·리포트 메인/샘플" / "샘플/메인 바꾸기·구분 잠금·신제품/재샘플·종류 미정·설계서 없음·아이템 선택·구분 바꾸기" / "편직 재고 사용·생지 재고·컨펌/외관검사 안 함·진행 안 함·마무리 안 됨 모아 보기·메모 칸 위치" / "완료 탭으로 언제 가나·출고 끝 자동 완료·마무리 대기·완료로 넘기기" → 위 docs 2개를 먼저 읽고 작업 시작
+- "홈·대시보드·첫 화면·공정 칸·멈춤 기준·업체별 묶기" / "비축사·부분 입고·비축사에서 가져오기·비축사 연결 풀기" / "연장·연장 사유·같이 미뤄요·L/D 납기 연장·입고 예정 연장" → `docs/dashboard.md` 먼저 읽고 작업 시작 (용어 `docs/terminology.md` §2-U)
 - "원가 계산 바꾸자" / "편직비·LOSS·운임 수정" / "외관검사 검사소·외관검사 옵션·검사소별 단가" / "후가공 단가 kg/YD·후가공 단위" / "원가 설정에 항목 추가" / "수량 직접 입력 칸 만들자" / "원사 운반비·수입사·수입 국가" / "환율·내수/수출 환율·실시간 환율·견적 다시 계산" / "원가 확인 경고·혼용률" / "견적서 구간·기준 견적·별도 견적" / "러닝 생지 견적·생지 짠 수량·컬러별 수량·소량 추가분(서차지)" / "개발 의뢰 Drop 사유·원가 견적 없앤 것" / "원가 표·견적 구간 바꾸기(800 → 700YD)·예전 구간 견적" / "M 견적서·미터 단가·견적서 단위 YD/M" / "가설계서 costing·가설계서 판매가·가견적서·가설계서 시장 구분·가설계서 외관검사/시험성적서 제외" → `docs/costing-model.md` 먼저 읽고 작업 시작 (가설계서는 §5-D)
 - "생지 러닝 아이템·생지 러닝 체크·MOQ 없음·2,000YD 단가부터·수량 무관·1,000YD 이하 시험성적서 별도" → `docs/costing-model.md` §5-E '생지 러닝 아이템 (7차)' 먼저 (예전 '러닝 생지 견적'과 다른 것 — `docs/terminology.md` §2-C)
 - "MOQ·MCQ·서차지·소량 견적 방식·견적 방식·예전 6구간 견적" / "서차지 표 넣기·시험성적서 컬러당·시험성적서 포함/제외·단가 포함 약관" / "서차지 위험마진·판가 뒤집힘·2,000YD 빈칸" / "소량 견적·컬러별 단가" / "브랜드 직거래·도매상·거래 구분" / "원가 설정 ⑨·운임 이어 붙임·염색 최소 청구 완성 kg" / "기본 단가·2,000YD 구간" / "MCQ 100kg·MOQ·MCQ 직접 넣기·원단 목록 MOQ 칸·원단 엑셀 MoqYd" / "내수 견적 소량 견적 방식" → `docs/costing-model.md` §5-E 먼저 (용어 `docs/terminology.md` §2-C)
@@ -82,6 +84,8 @@ GRUBIG-APP/
 │   │   └── main.jsx             # React 진입점
 │   │
 │   ├── pages/                   # 화면 단위 페이지
+│   │   ├── DashboardPage.jsx           # 홈 — 생산 대시보드 (첫 화면 · 공정 칸으로 묶은 엑셀형 표 · 칩 · 줄에서 상태 바꾸기 · [연장] — 2026-12-20)
+│   │   ├── StockYarnPage.jsx           # 생산 ▾ 비축사 (오더 없이 미리 발주한 원사 — 진행중·입고완료·중지 탭 · 부분 입고 · 연결된 오더 · [연장])
 │   │   ├── DevStatusPage.jsx           # 개발/설계 현황 — 단계 바로 가기 줄 + 개발 의뢰 현황 한 표(단계별 칸 — 의뢰 4단계·설계서 작성, 칸 접기) (의뢰·설계서·자체개발 줄, EZ-TEX 등록 → 생산 현황 샘플) + 샘플 진행 (생산 현황) 표 · 개발 통계 · 담당자 거르기 · 회신 대기
 │   │   ├── OrderListPage.jsx           # 생산 현황 (현황표·간트, 메인/샘플, 설계서 샘플 오더 — 샘플 끝내기·아이템화 대기·샘플 Drop)
 │   │   ├── ReportPage.jsx              # 리포트 (생산 통계 — [전체·메인·샘플], Drop 샘플은 완료 통계에서 뺌)
@@ -123,13 +127,16 @@ GRUBIG-APP/
 │   │       ├── useTestReport.js        # 생산 ▾ 시험성적서 — 의뢰·성적서 저장(testReports) + 생산 현황 컬러 발행중·합격·불합격 · FDS 저장(fabricDataSheets)
 │   │       ├── useSwatchAnalysis.js    # 개발 ▾ 분석표 — 저장(분석 번호 붙이기 · 의뢰 접수 → '분석 중')·설계안만 저장·삭제 (Firestore swatchAnalyses)
 │   │       ├── useCounsel.js           # 영업 ▾ 고객 상담 관리 — 저장(상담 번호 붙이기)·삭제·즐겨찾기(사람마다)·복제·저장 안 한 변경 (Firestore counsels)
-│   │       ├── useLabdip.js            # 생산 ▾ LAB-DIP — 저장(L/D NO. 붙이기)·진행 버튼(도착·발송·결과·2차 의뢰·Drop·되돌리기)·복제·삭제 (Firestore labdips)
+│   │       ├── useLabdip.js            # 생산 ▾ LAB-DIP — 저장(L/D NO. 붙이기)·진행 버튼(도착·발송·결과·2차 의뢰·Drop·되돌리기)·복제·삭제·납기 연장 extendLabdipDue(홈) (Firestore labdips)
+│   │       ├── useStockYarn.js         # 생산 ▾ 비축사 — 저장·상태·연장·연결 풀기·삭제 (Firestore stockYarns — 저장하면 연결된 오더 사종 줄도 따라 저장)
 │   │       ├── useHangerSticker.js     # 헹거 스티커 저장·삭제 (Firestore hangerStickers) + 엑셀 다운로드 (양식 그대로 — itemOf로 설계서 화면 값도)
 │   │       ├── useTagInfo.js           # TAG · 부가 정보 — SWATCH TAG 엑셀(아이템 하나·고객 상담 한 번에) · 설계서 헹거 스티커 엑셀 · EZ-TEX TAG 가져오기 저장(원단 + 연결된 설계서)
 │   │       └── useQuotation.js         # 견적
 │   │
 │   ├── components/
-│   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?), ZoomToggle([글자 크기] '가 가 가'), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약) 등)
+│   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?), ZoomToggle([글자 크기] '가 가 가'), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사) 등)
+│   │   ├── home/                # 홈 대시보드 — DashboardParts(줄 DashRow · 칸 묶음 DashLaneSection · 휴대폰 DashLaneCards) · dashTableStyle.js(칸 폭 DASH_COLS)
+│   │   ├── stockYarn/           # 비축사 — StockYarnEditModal(입력 창 — 입고 기록(부분 입고)·연결된 오더·연장 기록)
 │   │   ├── layout/              # Sidebar, LoginScreen
 │   │   ├── dashboard/           # 개발 의뢰 — DevRequestFormModal(폭/중량·바이어 특이사항 칸), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevSampleProgress(샘플 진행 (생산 현황) 표), DevStatsPanel(개발 통계), DevStageBar(개발/설계 현황 단계 바로 가기 줄 — 담당자 거르기 칸 포함), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요), DevRowParts(두 표 공용 — 바이어 칸·L/D 배지·회신 대기 배지·아이템 칩 ItemChip·[+ 아이템] AddItemButton), devTableStyle.js(두 표 공용 모양 — 글자 크기·칸 폭·칸 순서·버튼), DevReqSummaryCard(현재 안 씀)
 │   │   ├── order/               # 생산 현황 — sheet/(현황표·⋯ 메뉴·입력 창: Process·ProvisionalDue·GreigeOut(선염/후염·kg)·LotEditor(배색량·예상 YD·프리세팅)·ColorPopovers(컨펌·성적서)·Inspection(LOT별 1차·2차)·Ship·Closing(마무리)·StepManager(공정 추가)·Yarn(원사 — 사종 줄·재고 사용·원사염색)), gantt/(간트·GanttAddMenu [+]·GanttDateMenu 날짜 → 그 날에 넣기), common/(SheetLinkChips '설계서' 표시·SampleCloseDialog 샘플 끝내기·OrderKindChip 구분 표시·AddOrderMenu [+ 오더 추가 ▾]·OrderKindDialog 구분 바꾸기·LinkSheetDialog 작성 중인 설계서 연결·SkipBar 컨펌/외관검사 '안 함'(SkippedPopover 창)·SkipChip 회색 '안 함·재고 사용·생지 재고'·PopoverShell(저장할까요?)·StatusSelect 상태 드롭다운·TrackEditor 상태 기록·StepChip(PresettingChip·YarnDyeChip)·QcResultSection 상세창 '메인/QC 결과'), OrderDetailModal
@@ -176,6 +183,9 @@ GRUBIG-APP/
 │   │   ├── knitFactoryModel.js  # 편직처 기계 현황 (문서 모양·종류/계열 설정·종류+인치 묶음·침수 계산·기계로 찾기·설계서에 넣을 값·카카오 링크·정리본 읽기)
 │   │   ├── kakaoMap.js          # 카카오맵 SDK 불러오기 · 편직처 주소 → 좌표 (브라우저 전용)
 │   │   ├── counselModel.js      # 고객 상담 계산 (빈 상담·저장 모양·비교 모양·상담 번호·원단 줄 담기/빼기/지금 값·스와치 보낸 날 → 완료·상태·찾기·거르기·정렬·복제)
+│   │   ├── dashboardModel.js    # 홈 대시보드 줄 (오더·L/D·비축사 → 공정 칸 줄 · 정렬 · 거르기 칩 · 멈춤 기준 STALL_DAYS · 업체별 묶기 · 날짜 배지 · LOT 상태 applyLotStatus)
+│   │   ├── dueExtension.js      # 연장 (날짜 규칙 extendDateError · 오더 날짜 읽기/바꾸기 · 오더 extensions · L/D dueExtensions · 빠른 사유)
+│   │   ├── stockYarnModel.js    # 비축사 (문서 모양 · 상태 · 부분 입고 · 저장 정리 · 오더 연결 yarnRowFromStock·applyStockToOrder·stockAllocation · 풀기)
 │   │   ├── labdipModel.js       # LAB-DIP 계산 (L/D NO.·컬러 단계·탭·납기·울 종류(SW)·차수·예전 기록 읽기·공장 의뢰서/바이어 시트 인쇄 모양·개발 건 연결(labdipDevOptions·fieldsFromDev·labdipDevLink·labdipsOfDev·labdipDevSummary))
 │   │   ├── hangerSticker.js     # 헹거 스티커 칸 계산 (WIDTH 내폭/외폭 · WEIGHT 실제 G/YD — 늘 아이템 값 · CATEGORY·CONTENT·TYPE·CARE·QR = 아이템 TAG 정보 stickerTagOf · TAG 목록 설정(CATEGORY·WEIGHT 구분·CARE·FUNCTION) · QR 번호 → EZ-TEX 주소 · 저장 모양)
 │   │   ├── hangerStickerExcel.js # 헹거 스티커 엑셀 — 칸 위치 STICKER_CELLS·양식 설정만 (엔진은 xlsxTemplateBook)
@@ -214,6 +224,8 @@ GRUBIG-APP/
 - `labdips` (LAB-DIP) → `devRequests`·`designSheets`: `labdip.devRequestId`·`designSheetId` 한쪽만 (원단 연결 `fabricId`와 둘 중 하나 — 2026-11-24)
 - `testReports` (시험성적서) → `orders` · `fabrics`: `orderId` · `samples[].colorId` · `fabricId` 한쪽만 (Article 글자로도 묶음). 저장하면 그 오더 컬러 `testReport` 기록에 발행중 · 합격 · 불합격. `fabricDataSheets` (FDS) id = `fds_<ARTICLE>`
 - `labdips` (LAB-DIP) → `fabrics` (원단): `labdip.fabricId` 한쪽만 — ARTICLE·ITEM NAME·GSM·폭은 고를 때 복사 (의뢰서에 적은 값이 남게). 공장 = `settings/general.dyeingFactories`
+- `stockYarns` (비축사) ← 오더 사종 줄 `yarnOrders[].stockYarnId` · `stockKg` (한쪽만 — **비축사가 기준**: 원사처·상태·입고 예정일이 따라옴, 오더 문서 v14)
+- 오더 `extensions` · L/D `dueExtensions` · 비축사 `expectHistory` = 연장 기록 (옛 날짜 → 새 날짜 · 사유 · 누가 · 언제)
 - `swatchAnalyses` (분석표) → `devRequests`: `analysis.devRequestId` 한쪽만 (없으면 참고 스와치 — 의뢰를 지워도 분석표는 남음, 번호 · 바이어 글자 남김). 설계서 옆 칸은 설계서 `devRequestId`로 그 의뢰 분석표를 찾음
 - `counsels` (고객 상담) → `fabrics` · `quotes`: 원단 줄 `fabricId` · 견적 `quote.quoteIds` 한쪽만 — 원단 값은 늘 지금 원단 값(저장할 때 다시 적어 둠 — 원단을 지우면 마지막 값 + '원단 없음'). 고객사 = 거래처(`partners`) 이름
 
@@ -277,7 +289,9 @@ GRUBIG-APP/
      TAG · 부가 정보 칸 `tag/TagInfoFields` (설계서 정보 탭) · 설계서 창 탭 `design-sheet/SheetTabs` · 창 머리판 · 머리 버튼 · 칸 묶음 제목 모양(`docs/terminology.md` §5-C — 설계서 창 `HEAD_BTN` · `SECTION_TITLE`) · 새 아이템 저장 규칙 `sheetSpec.isNewItemSheet` · 정리 · 비교 `utils/tagInfo` · 헹거 스티커 TAG 값 `hangerSticker.stickerTagOf` · 양식 엑셀 장마다 복사 `xlsxTemplateBook.buildTemplateWorkbook` (헹거 스티커 · SWATCH TAG) · 엑셀 파일 이름 `templateFile.tagFileName` ·
      설계서 서식 칸(분석표 창도) `design-sheet/SheetCells` · `sheetCellStyle` · 원사 번수 읽기 · 바꾸기(D · Nm · Ne) `utils/yarnCount` · 번수 칸 `analysis/AnalysisParts.CountInput` · 분석표 줄 버튼 `DevRowParts.AnalysisButton` · 분석표 보관함 + 작성 창 `analysis/AnalysisHub` · 번수 바꿔보기 `analysis/AnalysisPlanPanel` ·
      성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄(시험성적서 화면 · 설계서 칸) `testReport/useReportFdsActions` · A4 종이 인쇄 `hooks/useSheetPrint` · FDS 원본 값(설계서 → 원단 · MOQ/MCQ) `fdsModel.fdsSourceOf` ·
-     원가 구간 칸(원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기 = 견적서 단가 구간 기본·2K·3K·5K) `constants/costing.COST_TABLE_TIERS` · 값 `calc.tier1k·tier2k·tier3k·tier5k`
+     원가 구간 칸(원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기 = 견적서 단가 구간 기본·2K·3K·5K) `constants/costing.COST_TABLE_TIERS` · 값 `calc.tier1k·tier2k·tier3k·tier5k` ·
+     연장(사유 · 같이 미뤄요) 창 `common/ExtendDateDialog` · 날짜 규칙 `dueExtension.extendDateError` · 오더 날짜 `orderTargetDate` · `applyOrderExtension` · L/D `applyLabdipExtension` ·
+     홈 줄(생산 현황과 같은 계산) `utils/dashboardModel` · 비축사 ↔ 오더 사종 줄 `stockYarnModel.yarnRowFromStock` · `applyStockToOrder` · `stockAllocation`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).
    양쪽에서 따로 고치게 만들지 마. 같은 목록은 같은 정렬 · 검색 · 거르기 규칙.
 3. **UI 통일** — 같은 내용은 같은 칸 순서 · 칸 폭 · 버튼 모양 · 색 규칙 · 용어 (`docs/terminology.md`). PC 표와 모바일 카드 둘 다.

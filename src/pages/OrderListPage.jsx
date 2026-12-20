@@ -17,7 +17,8 @@ import {
   getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel,
   sheetFieldDiffs, sheetSpecOf, formatFabricSpec,
 } from '../utils/orderModel';
-import { PRESETTING_KEY, YARN_DYEING_KEY, ORDER_KIND_TODOS } from '../constants/production';
+import { PRESETTING_KEY, YARN_DYEING_KEY, ORDER_KIND_TODOS, YARN_ORDER_STATUSES } from '../constants/production';
+import { normalizeStockYarn, isStockOpen, stockStatusOf, isStockPartial, stockLabel, stockLinksOf, stockAllocation } from '../utils/stockYarnModel';
 import { todayYmd } from '../utils/orderCalculations';
 import { isYarnRatioComplete, sumYarnRatio } from '../utils/costModel';
 import { fabricYarnOptions } from '../utils/yarnDyeCalc';
@@ -157,7 +158,8 @@ export const OrderListPage = ({
   // { open(sheetId), itemize(sheetId), drop(sheetId), dropWithDev(devId, sheetId, reason, memo), restore(sheetId, opts),
   //   syncEztex(sheetId, order#) } — App 의 설계서 훅 함수
   sheetActions = null,
-  focusRequest = null,  // { orderNumber, nonce } — 개발/설계 현황에서 '생산 현황에서 보기'
+  stockYarns = [],      // 생산 ▾ 비축사 — 원사 창 [비축사에서 가져오기] (2026-12-20)
+  focusRequest = null,  // { orderNumber, nonce } — 개발/설계 현황에서 '생산 현황에서 보기' / { closing: true } — 홈 '마무리 안 됨'
   onFocusHandled,
   onMakeTestRequest = null, // (order, color) => 생산 ▾ 시험성적서로 — 컬러 '시험성적서' 창 [시험 의뢰서 만들기] (2026-11-29)
 }) => {
@@ -171,7 +173,7 @@ export const OrderListPage = ({
   //  → order# 를 넣어 저장되는 순간 정렬 자리로 튀어 가 입력하던 줄이 사라져 보이지 않게 (2026-11-08)
   //  정렬을 바꾸거나 다른 메뉴에 갔다 오면 비워져서 제자리로
   const [newRowIds, setNewRowIds] = useState([]);
-  const [closingView, setClosingView] = useState(false); // [마무리 안 됨] 보기 (2026-10-19)
+  const [closingView, setClosingView] = useState(() => !!focusRequest?.closing); // [마무리 안 됨] 보기 (2026-10-19 · 홈에서 바로 — 2026-12-20)
   const [detailOrderId, setDetailOrderId] = useState(null);
   const [lotTarget, setLotTarget] = useState(null);          // { orderId, colorId, rect }
   const [pendingFocusOrderId, setPendingFocusOrderId] = useState(null);
@@ -290,9 +292,19 @@ export const OrderListPage = ({
         articleLabel: fabric ? String(fabric.article || '') : sheet ? (sheet.articleNo || sheet.devOrderNo || '설계서') : '',
       };
     };
-    const popoverProps = (order) => ({ vendorOptions, dyeVendorOptions, yarnNameOptions, ...sourceOf(order) });
+    // 진행중 비축사 (원사 창 [비축사에서 가져오기] — 2026-12-20). remain = 발주 kg − 오더에 나눠 준 kg
+    const stockYarnOptions = (stockYarns || []).map(normalizeStockYarn).filter(isStockOpen).map(st => {
+      const meta = YARN_ORDER_STATUSES.find(x => x.key === stockStatusOf(st));
+      return {
+        stock: st,
+        label: stockLabel(st),
+        statusLabel: isStockPartial(st) ? '부분 입고' : (meta?.label || ''),
+        remain: stockAllocation(st, stockLinksOf(all, st.id)).remain,
+      };
+    });
+    const popoverProps = (order) => ({ vendorOptions, dyeVendorOptions, yarnNameOptions, stockYarnOptions, ...sourceOf(order) });
     return { popoverProps };
-  }, [orders, drafts, yarnLibrary, yarnSupplierMaster, dyeFactoryMaster, fabricById, fabricByArticle, sheetById]);
+  }, [orders, drafts, yarnLibrary, yarnSupplierMaster, dyeFactoryMaster, fabricById, fabricByArticle, sheetById, stockYarns]);
 
   // 아이템화 — 설계서에 Article·최종 스펙·혼용률 100% 가 없으면 막히므로 먼저 확인하고 설계서를 열어 줌
   //  확인 창 한 번 (원단이 새로 등록되고 오더가 닫힘 — 아직 끝나지 않은 공정이 있으면 같이 알려 줌)

@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { Plus, Trash2, History, Download, Minus, Info } from 'lucide-react';
+import { Plus, Trash2, History, Download, Minus, Info, PackageCheck, Link2Off } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { usePopoverSave } from '../common/usePopoverSave';
 import { StatusSelect } from '../common/StatusSelect';
@@ -11,7 +11,8 @@ import {
   createYarnOrder, createStatusEvent, getYarnOrderStatus, getYarnRowInfo, isStepUsed, canUseYarnDyeing, getEndShift,
   isKnitStock,
 } from '../../../utils/orderModel';
-import { shortDate, todayYmd } from '../../../utils/orderCalculations';
+import { shortDate, todayYmd, fmtKg } from '../../../utils/orderCalculations';
+import { yarnRowFromStock } from '../../../utils/stockYarnModel';
 
 // ============================================================
 // 원사 입력 창 (오더 단위 — 대표님 요청 2026-10-14 v11)
@@ -25,9 +26,12 @@ import { shortDate, todayYmd } from '../../../utils/orderCalculations';
 // - 로컬 draft 로 편집 → [저장] 한 번에 (Enter = 저장, 닫을 때 바뀐 게 있으면 '변경사항이 있습니다')
 //   · 사종 줄은 열 때 목록과 3방향 합침 (열어 둔 사이 현황표 칸에서 고른 상태가 지워지지 않게 — orderModel.applyYarn)
 //   · 원사염색은 바뀐 칸만 (예상 종료일을 바꾸면 예전 날짜는 기록으로 남음 — applyStepPatch)
+// - [비축사에서 가져오기] (2026-12-20): 생산 ▾ 비축사(오더 없이 미리 발주한 원사)를 사종 줄로 — 이 오더에 쓸 kg 과 같이
+//   연결된 줄은 원사처 · 상태 · 입고 예정일이 비축사를 따라옴 (여기서는 잠김 — [연결 풀기]하면 지금 값 그대로 보통 줄로)
 // props: order, anchorRect(null = 화면 가운데), onClose, onSaveYarn(patch), onSaveYarnDyeing(patch),
 //        vendorOptions(원사처 제안), dyeVendorOptions(염색처 제안), yarnNameOptions(사종 제안),
-//        articleYarns([{ name, ratio }] — 오더 article# 원단의 원사), articleLabel(그 원단 article#)
+//        articleYarns([{ name, ratio }] — 오더 article# 원단의 원사), articleLabel(그 원단 article#),
+//        stockYarnOptions([{ stock, label, statusLabel, remain }] — 진행중 비축사, OrderListPage.yarnHelpers)
 // ============================================================
 const WIDTH = 780;
 
@@ -45,6 +49,7 @@ const toRow = (y) => ({
   expectedDate: y.expectedDate || '',
   events: y.events || [],
   notes: y.notes || '',
+  ...(y.stockYarnId ? { stockYarnId: y.stockYarnId, stockKg: y.stockKg ?? null } : {}),
 });
 const cleanRow = (y) => ({ ...y, name: y.name.trim(), vendor: y.vendor.trim(), notes: y.notes.trim() });
 const isEmptyRow = (y) => !y.name.trim() && !y.vendor.trim() && !y.expectedDate && !(y.events || []).length && !y.notes.trim();
@@ -65,6 +70,7 @@ const EMPTY_DYE = toDye(null);
 export const YarnPopover = ({
   order, anchorRect = null, onClose, onSaveYarn, onSaveYarnDyeing,
   vendorOptions = [], dyeVendorOptions = [], yarnNameOptions = [], articleYarns = [], articleLabel = '',
+  stockYarnOptions = [],
 }) => {
   const uid = useId();
   const [initial] = useState(() => ({
@@ -79,6 +85,8 @@ export const YarnPopover = ({
   const [dyeShown, setDyeShown] = useState(initial.dyeShown);
   const [trackOpenId, setTrackOpenId] = useState(null); // 기록을 펼친 사종 줄
   const [notice, setNotice] = useState('');
+  const [stockPickOpen, setStockPickOpen] = useState(false); // [비축사에서 가져오기] 목록
+  const [stockKgInput, setStockKgInput] = useState({});      // 비축사 id → 이 오더에 쓸 kg
   const { saving, close, run } = usePopoverSave(onClose);
 
   if (!order) return null;
@@ -155,6 +163,27 @@ export const YarnPopover = ({
     ]);
     setNotice(`원단 원사 ${missing.length}개를 넣었어요: ${missing.map(y => y.name).join(', ')}`);
   };
+
+  // 비축사 → 사종 줄 (같은 비축사가 이미 있으면 kg 만 바꿈)
+  const addFromStock = (opt) => {
+    const kg = stockKgInput[opt.stock.id] ?? '';
+    const have = rows.find(r => r.stockYarnId === opt.stock.id);
+    if (have) {
+      updateRow(have.id, { stockKg: Number(kg) > 0 ? Number(kg) : have.stockKg ?? null });
+      setNotice(`이미 연결된 비축사예요 — ${opt.label} kg 만 바꿨어요.`);
+      return;
+    }
+    setRows(list => [
+      ...list.filter(r => initialIds.has(r.id) || !isEmptyRow(r)),
+      toRow(yarnRowFromStock(opt.stock, kg, createYarnOrder('').id)),
+    ]);
+    setNotice(`비축사 ${opt.label}를 사종 줄로 넣었어요 — 원사처 · 상태 · 입고 예정일은 비축사를 따라가요.`);
+  };
+  const unlinkStock = (row) => editRows(list => list.map(r => {
+    if (r.id !== row.id) return r;
+    const { stockYarnId: _s, stockKg: _k, ...rest } = r;
+    return rest;
+  }));
 
   const setDyeField = (patch) => setDye(d => ({ ...d, ...patch }));
   const showDye = () => {
@@ -312,6 +341,8 @@ export const YarnPopover = ({
                 ) : rows.map((row, i) => {
                   const { status, statusDate, late } = getYarnRowInfo(order, row, today);
                   const trackOpen = trackOpenId === row.id;
+                  const linked = !!row.stockYarnId; // 비축사를 따라오는 줄 — 원사처 · 상태 · 입고 예정일 잠김
+                  const lockTitle = linked ? '비축사를 따라와요 — 생산 ▾ 비축사에서 고쳐요' : undefined;
                   return (
                     <React.Fragment key={row.id}>
                       <tr className="border-t border-slate-100 align-middle">
@@ -324,6 +355,33 @@ export const YarnPopover = ({
                             aria-label={`${i + 1}번째 사종`}
                             className={`${cellCls} ${okBorder} font-bold`}
                           />
+                          {linked && (
+                            <div className="mt-1 flex items-center gap-1 flex-wrap">
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-px rounded border border-emerald-300 bg-emerald-50 text-[10px] font-extrabold text-emerald-800" title={lockTitle}>
+                                <PackageCheck className="w-3 h-3" /> 비축사
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.1"
+                                value={row.stockKg ?? ''}
+                                onChange={e => updateRow(row.id, { stockKg: e.target.value === '' ? null : Number(e.target.value) })}
+                                placeholder="kg"
+                                aria-label={`${row.name || '사종'} 이 오더에 쓸 kg`}
+                                title="비축사에서 이 오더에 쓸 kg"
+                                className="w-16 border border-slate-200 rounded px-1 py-px text-[10px] font-mono text-right bg-white"
+                              />
+                              <span className="text-[10px] text-slate-500">kg</span>
+                              <button
+                                type="button"
+                                onClick={() => unlinkStock(row)}
+                                className="inline-flex items-center gap-0.5 px-1 py-px rounded text-[10px] font-bold text-slate-500 hover:text-red-600 hover:bg-red-50"
+                                title="비축사 연결 풀기 (지금 값 그대로 보통 사종 줄로 — 저장해야 풀려요)"
+                              >
+                                <Link2Off className="w-3 h-3" /> 풀기
+                              </button>
+                            </div>
+                          )}
                         </td>
                         <td className="px-1 py-1">
                           <input
@@ -332,7 +390,9 @@ export const YarnPopover = ({
                             list={vendorListId}
                             placeholder="원사처"
                             aria-label={`${i + 1}번째 사종 원사처`}
-                            className={`${cellCls} ${okBorder}`}
+                            disabled={linked}
+                            title={lockTitle}
+                            className={`${cellCls} ${okBorder} disabled:bg-slate-50 disabled:text-slate-600`}
                           />
                         </td>
                         <td className="px-1 py-1">
@@ -341,6 +401,8 @@ export const YarnPopover = ({
                             options={YARN_ORDER_STATUSES}
                             onChange={s => setRowStatus(row.id, s)}
                             instant={false}
+                            disabled={linked}
+                            title={lockTitle}
                             ariaLabel={`${row.name || `${i + 1}번째 사종`} 상태`}
                           />
                           {statusDate && <span className="ml-1 font-mono text-[9px] text-slate-400">{shortDate(statusDate)}</span>}
@@ -351,8 +413,9 @@ export const YarnPopover = ({
                             value={row.expectedDate}
                             onChange={e => updateRow(row.id, { expectedDate: e.target.value })}
                             aria-label={`${row.name || `${i + 1}번째 사종`} 입고 예정일`}
-                            title={late ? '입고 예정일이 지났는데 아직 입고 전이에요' : '입고 예정일'}
-                            className={`${cellCls} ${late ? errBorder : okBorder}`}
+                            disabled={linked}
+                            title={lockTitle || (late ? '입고 예정일이 지났는데 아직 입고 전이에요' : '입고 예정일')}
+                            className={`${cellCls} ${late ? errBorder : okBorder} disabled:bg-slate-50 disabled:text-slate-600`}
                           />
                         </td>
                         <td className="px-1 py-1">
@@ -425,8 +488,53 @@ export const YarnPopover = ({
             >
               <Download className="w-3.5 h-3.5" /> 원단 원사 불러오기{articleLabel ? ` (${articleLabel})` : ''}
             </button>
+            <button
+              type="button"
+              onClick={() => setStockPickOpen(v => !v)}
+              aria-expanded={stockPickOpen}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${stockPickOpen ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'}`}
+              title="생산 ▾ 비축사(오더 없이 미리 발주한 원사)를 이 오더 사종 줄로 연결"
+            >
+              <PackageCheck className="w-3.5 h-3.5" /> 비축사에서 가져오기 ({stockYarnOptions.length})
+            </button>
             <span className="text-[10px] text-slate-400">상태를 바꾸면 오늘 날짜로 기록돼요 · 날짜는 기록(<History className="inline w-3 h-3" />)에서 고쳐요</span>
           </div>
+          {stockPickOpen && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2 space-y-1">
+              <p className="text-[10px] font-bold text-emerald-900">진행중 비축사 — 이 오더에 쓸 kg 을 넣고 [넣기] (원사처 · 상태 · 입고 예정일은 비축사를 따라와요)</p>
+              {stockYarnOptions.length === 0 ? (
+                <p className="text-[11px] text-slate-500 px-1 py-2">진행중인 비축사가 없어요 — 생산 ▾ 비축사에서 먼저 넣어 주세요.</p>
+              ) : stockYarnOptions.map(opt => {
+                const here = rows.some(r => r.stockYarnId === opt.stock.id);
+                return (
+                  <div key={opt.stock.id} className="flex items-center gap-2 rounded-md bg-white border border-slate-200 px-2 py-1 text-[11px]">
+                    <span className="font-bold text-slate-800 truncate min-w-0 flex-1" title={opt.label}>{opt.label}</span>
+                    <span className="text-slate-600 shrink-0">{opt.stock.vendor || '원사처?'}</span>
+                    <span className="text-slate-600 shrink-0">{opt.statusLabel}</span>
+                    <span className="font-mono text-slate-600 shrink-0">{opt.stock.expectedDate ? `입고 ${shortDate(opt.stock.expectedDate)}` : '입고일?'}</span>
+                    <span className="font-mono text-slate-600 shrink-0" title="발주 kg 에서 다른 오더에 나눠 준 kg 을 뺀 값">{opt.remain === null ? '' : `남음 ${fmtKg(opt.remain) || 0}kg`}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      value={stockKgInput[opt.stock.id] ?? ''}
+                      onChange={e => setStockKgInput(m => ({ ...m, [opt.stock.id]: e.target.value }))}
+                      placeholder="kg"
+                      aria-label={`${opt.label} 이 오더에 쓸 kg`}
+                      className="w-16 border border-slate-300 rounded px-1 py-0.5 font-mono text-right"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addFromStock(opt)}
+                      className="shrink-0 px-2 py-0.5 rounded bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+                    >
+                      {here ? 'kg 바꾸기' : '넣기'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* ===== 원사염색 (선염 — 오더에 한 번) ===== */}

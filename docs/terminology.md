@@ -558,6 +558,20 @@
 
 > ⚠️ '분석 중'(개발 의뢰 단계)과 '분석표'는 다른 것 — 분석표는 해도 되고 안 해도 됨. '의뢰 접수' 의뢰에 처음 저장하면 '분석 중'으로만 넘어감.
 
+## 2-U. 홈 — 생산 대시보드 · 비축사 · 연장 (2026-12-20 — 상세는 `docs/dashboard.md`)
+
+| 표준 용어 | 뜻 | 필드 / 위치 |
+|---|---|---|
+| **홈 (생산 대시보드)** | 첫 화면 — 지금 진행 중인 일을 공정 칸(원사 · 편직 · L/D · 염가공 · 컨펌·성적서 · 외관검사 · 출고)으로 묶은 엑셀형 표 | `pages/DashboardPage` · `utils/dashboardModel` |
+| **칸 (공정 칸)** | 홈 표를 묶는 공정 묶음 — 생산 현황 '공정'과 같은 말로 섞지 말 것 (칸 하나에 공정 여럿 — 예: 원사 칸 = 사종 · 사가공 · 원사염색 · 비축사) | `DASH_LANES` |
+| **멈춤 · 주의** | 예정일은 안 지났지만 너무 오래 머문 줄 (생지 출고 3일 · 브랜드 회신 5일 · 출고준비완료 3일 · L/D 컨펌대기 7일 · 시작일 지남 · 편직 3일 전 원사 입고 전) | `STALL_DAYS` |
+| **비축사** | 오더 없이 미리 발주한 원사 (생산 ▾ 비축사). 오더 원사 창 [비축사에서 가져오기]로 오더에 연결 — 연결된 사종 줄은 비축사를 따라옴 | Firestore `stockYarns` · 사종 줄 `stockYarnId` · `stockKg` |
+| **부분 입고** | 비축사가 발주 kg 중 일부만 들어온 상태 (입고 기록 합 < 발주 kg) | `arrivals[]` |
+| **연장** | 사유를 적고 예정일 · 납기를 미룸 — 옛 날짜 → 새 날짜 · 사유 · 누가 · 언제가 남음 ('연장 N회') | 오더 `extensions` · L/D `dueExtensions` · 비축사 `expectHistory` |
+| **같이 미뤄요** | 연장 창에서 같은 오더의 다른 늦은 줄 · 오더 납기를 한 번에 미루기 (개발 의뢰 연장과 같은 말) | `ExtendDateDialog` `targets` |
+
+> ⚠️ '비축사'와 '재고 사용'(생산 현황 원사 창 — 이미 가진 원사를 씀, 원사 발주 안 함)은 다른 것.
+
 ## 3. 저장 규약 (데이터 유실 방지)
 
 - 폼 저장 핸들러는 `saveDocToCloud(...)`(App.jsx)를 **`await`** 하고, **성공(`true`)했을 때만** 폼 리셋·성공 토스트·모달 닫기를 수행합니다. 실패 시 입력값을 보존하고 에러를 표면화합니다.
@@ -716,4 +730,7 @@
   FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
 - **원사 번수 읽기 · 바꾸기(D · Nm · Ne · tex · dtex · 합사 · 필라멘트 · '수')는 `utils/yarnCount.js` 한 곳** (2026-12-20 — 분석표 · 번수 바꿔보기 · 실측 번수). 번수 칸은 `components/analysis/AnalysisParts`의 `CountInput`(글자 + 단위 고르기) · `CountMeaning`(읽은 뜻 · D · Nm · Ne 줄). 분석표 줄 버튼은 `DevRowParts.AnalysisButton`, 분석표 보관함 · 작성 창은 `AnalysisHub` 하나 (개발/설계 현황 · 설계서 옆 칸).
 - **개발 의뢰 아이템(설계서) 목록은 `devFlowModel.liveSheetsOfDev` 한 곳** (만든 차례 · Drop 빼고 — 첫 아이템만 필요하면 `liveSheetOfDev`), 몇 번째는 `devItemNo`. 아이템이 바뀐 뒤 의뢰 상태(아이템화 완료 · 다시 개발 확정 · 가리키는 설계서)는 **`devDocAfterItems` 한 곳** (설계서 훅 `syncDevWithItems`) — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결이 같이 씀. 칩 · 버튼은 `DevRowParts.ItemChip` · `AddItemButton` (2026-12-18). 확인 창에 "의뢰는 '아이템화 완료'로 닫혀요"를 붙일지는 `devClosesWith`, 아이템 목록 글자는 `devItemListText`, '의뢰 전체'로 같이 Drop된 설계서는 `droppedSheetsOfDev` (복원은 어느 화면에서든 같이 — `restoreFromDrop`).
+- **연장(사유 쓰고 날짜 미루기) 창은 `components/common/ExtendDateDialog` 하나** (홈 · 비축사 — 2026-12-20). 날짜 규칙은 `dueExtension.extendDateError`(개발 의뢰 연장과 같은 규칙), 오더 날짜 읽기 · 바꾸기는 `orderTargetDate` · `applyOrderTargetDate`, 기록은 `applyOrderExtension` · `applyLabdipExtension`. 기록 한 줄 글자는 `devFlowModel.extensionLine`.
+- **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.
+- **비축사 ↔ 오더 사종 줄은 비축사가 기준** — 줄 만들기 `stockYarnModel.yarnRowFromStock` · 따라오기 `applyStockToOrder` · 나눔/남음 `stockAllocation` (2026-12-20).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

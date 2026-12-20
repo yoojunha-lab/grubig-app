@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Cloud, Menu, Layers, Home, Globe, FileSpreadsheet, Box, FileText, LogOut, DollarSign, Activity,
   FileCheck, FlaskConical, LayoutDashboard, TrendingUp, ChevronDown, X, Boxes, FileSignature, SwatchBook, ExternalLink, Calculator, Tag, Factory,
-  ClipboardCheck, MessagesSquare,
+  ClipboardCheck, MessagesSquare, PackageCheck,
 } from 'lucide-react';
 import { rateLabel } from '../../utils/helpers';
 import { useMarketRate, NAVER_FX_URL } from '../../hooks/useMarketRate';
@@ -65,6 +65,7 @@ const NAV_GROUPS = [
     color: 'teal',
     items: [
       { tab: 'orderList',   label: '생산 현황', icon: LayoutDashboard },
+      { tab: 'stockYarn',   label: '비축사', icon: PackageCheck },     // 오더 없이 미리 발주한 원사 — 입고 예정 · 부분 입고 · 오더 연결 (2026-12-20)
       { tab: 'labdip',      label: 'LAB-DIP', icon: SwatchBook },      // 영업 ▾ 'Lab-Dip 발송'에서 옮김 — 공장 의뢰 + 바이어 발송 (2026-10-27)
       { tab: 'testReport',  label: '시험성적서', icon: ClipboardCheck }, // KOTITI 의뢰서 · 성적서 PDF 읽기 · FDS (2026-11-29)
       { tab: 'orderReport', label: '리포트', icon: TrendingUp },
@@ -194,8 +195,13 @@ export const Sidebar = ({
     >
       {/* ─────────── 데스크탑 + 모바일 공통: 상단 바 ─────────── */}
       <div className="flex items-center justify-between px-3 md:px-5 h-[60px] gap-3">
-        {/* 좌: 로고 */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* 좌: 로고 (누르면 홈 대시보드 — 2026-12-20) */}
+        <button
+          type="button"
+          onClick={() => handleSelectTab('home')}
+          className="flex items-center gap-2.5 shrink-0 text-left rounded-xl hover:opacity-90"
+          title="홈 — 생산 대시보드"
+        >
           <div className="bg-gradient-to-br from-blue-500 to-indigo-600 p-2 rounded-xl shadow-lg shadow-blue-500/20 text-white">
             <Layers className="w-5 h-5" />
           </div>
@@ -204,10 +210,22 @@ export const Sidebar = ({
             <h1 className="text-base font-extrabold text-white tracking-tight leading-none">GRUBIG</h1>
             <p className="text-[9px] text-blue-300/80 font-mono uppercase tracking-widest mt-0.5">ERP</p>
           </div>
-        </div>
+        </button>
 
-        {/* 중: 그룹 메뉴 (데스크탑만) */}
+        {/* 중: 홈 + 그룹 메뉴 (데스크탑만) */}
         <nav className="hidden md:flex items-center gap-1 flex-1 justify-center">
+          <button
+            type="button"
+            onClick={() => handleSelectTab('home')}
+            className={`flex items-center gap-1.5 px-3 lg:px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
+              activeTab === 'home'
+                ? 'bg-gradient-to-r from-slate-600 to-slate-500 text-white shadow-lg'
+                : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+            }`}
+            title="홈 — 생산 대시보드 (지금 진행 중인 일을 공정 칸별로)"
+          >
+            <Home className="w-4 h-4" /> <span>홈</span>
+          </button>
           {NAV_GROUPS.map(group => {
             const isActiveGroup = activeGroupKey === group.key;
             const isOpen = openGroup === group.key;
@@ -423,8 +441,18 @@ export const Sidebar = ({
             </div>
           </div>
 
-          {/* 그룹별 메뉴 */}
+          {/* 홈 + 그룹별 메뉴 */}
           <nav className="p-3 space-y-4">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('home')}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-sm font-bold ${
+                activeTab === 'home' ? 'bg-gradient-to-r from-slate-600 to-slate-500 text-white shadow-lg' : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Home className="w-4 h-4" />
+              <span>홈 — 생산 대시보드</span>
+            </button>
             {NAV_GROUPS.map(group => {
               const colors = GROUP_COLOR_CLASSES[group.color];
               return (

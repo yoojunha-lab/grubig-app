@@ -589,7 +589,16 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
   // 원사 창 { yarnStock?, yarnOrders?, yarnOrdersBase? } (base 를 주면 지금 저장된 사종 줄과 합침) — 원사염색은 setStep('yarn_dyeing')
   const setYarn = (id, patch) => updateOrder(id, o => applyYarn(o, patch));
   // 사종 상태 드롭다운 (현황표 칸 · 상세창 — 그날 날짜로 기록)
-  const addYarnEvent = (id, yarnId, status) => updateOrder(id, o => addYarnOrderEvent(o, yarnId, status));
+  //  비축사에 연결된 줄은 비축사를 따라오므로 여기서 안 바꿈 (생산 ▾ 비축사에서 — 2026-12-20)
+  const addYarnEvent = (id, yarnId, status) => {
+    const cur = findLatest(id);
+    const row = (cur?.yarnOrders || []).find(y => y.id === yarnId);
+    if (row?.stockYarnId) {
+      showToast('비축사에 연결된 사종이라 상태는 비축사를 따라와요 — 생산 ▾ 비축사(또는 홈)에서 바꿔 주세요.', 'info');
+      return Promise.resolve(false);
+    }
+    return updateOrder(id, o => addYarnOrderEvent(o, yarnId, status));
+  };
 
   // 컬러 줄 추가 → 새 컬러 id 반환 (저장은 뒤에서 진행)
   const addColor = (id, afterColorId = null) => {
