@@ -1,15 +1,16 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
-  normalizeAnalysis, yarnTable, analysisComposition, sampleWeightCalc, loopLengthCalc, printablePlans, planRowChangeText,
+  normalizeAnalysis, yarnTable, analysisComposition, printablePlans, planRowChangeText,
   sourceLabel, LOOP_STITCHES, PLAN_ASSUMPTION, fmt,
 } from '../../utils/swatchAnalysisModel';
-import { countTriple } from '../../utils/yarnCount';
+import { countTriple, formatCount } from '../../utils/yarnCount';
 
 // ============================================================
 // 분석표 인쇄 — 'GRUBIG 분석표' A4 한 장 (대표님 분석표.xls 모양 — 2026-12-20)
-//  머리(분석일 · O/No. · Art No. · BUYER) → 원단(혼용률 · 중량 · 폭 · Wale · Course · 조직 · 기계) → 시료 재기 · 루프장(51코 기준)
-//  → 원사 표 A~ (사종 · 색상 · 번수 · 연수 · 사중량 · 사비률 · 1yd당 · 루프장 · 비고) → 특기사항 · 스와치 붙이는 칸
+//  머리(분석일 · O/No. · Art No. · BUYER) → 원단(혼용률 · 중량 · 폭 · 웨일 · 코스 · 조직 · 기계) → 시료 무게 · 실 풀기 기준(폭 · 코 수)
+//  → 원사 표 A~ (사종 · 색상 · 번수 · 연수 · 사중량 · 사비률 · 1yd당 · 루프장(원사마다, 51코 기준) · 비고)
+//  → 실 풀어 재기 표 (가닥 · 한 가닥 · 무게 → 실측 번수 · 시판 번수 · 검산 — 엑셀 아래 '원사 길이 · 중량 → 번수' 칸) → 특기사항 · 스와치 붙이는 칸
 //  withPlans: 번수 바꿔보기 설계안도 아래에 (작성 창 · 보관함 [인쇄 ▾ 설계안도 같이])
 //  .sheet-print-root + body.printing-sheet (설계서 · FDS 인쇄와 같은 방식 — hooks/useSheetPrint)
 // ============================================================
@@ -42,12 +43,15 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
   const a = normalizeAnalysis(analysis);
   const t = yarnTable(a);
   const comp = analysisComposition(a, t);
-  const sample = sampleWeightCalc(a.sample, a.fabric.widthInch);
-  const loop = loopLengthCalc(a.loop.totalLengthCm, a.loop.sampleWidthCm, a.fabric.wale);
+  const sample = t.sample;
+  const basis = t.basis;
   const dev = a.devRequestId ? devRequests.find(d => String(d.id) === String(a.devRequestId)) : null;
   const rows = t.rows.filter((r, i) => r.active || i < 5);
   // 바뀐 설계안만 (번수 · 루프장 · 드래프트 · 원사 라이브러리 원사) — [인쇄 ▾ 설계안도 같이] 메뉴와 같은 기준
   const plans = withPlans ? printablePlans(a, yarnLibrary) : [];
+  // 실 풀어 재기 줄 — 설계안도 찍으면 잰 원사만 (A4 한 장 — 설계안 3개까지), 아니면 손으로 적을 빈 줄도
+  const measuredRows = rows.filter(r => r.active && (has(r.row.measureLengthCm) || has(r.row.measureWeightG)));
+  const strandRows = plans.length ? measuredRows : rows;
   const machine = [a.fabric.machineType, has(a.fabric.gauge) ? `${a.fabric.gauge}G` : '', has(a.fabric.machineInch) ? `${a.fabric.machineInch}"` : ''].filter(Boolean).join(' · ');
 
   return createPortal(
@@ -91,8 +95,8 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
             ]} />
             <PairRow pairs={[
               ['폭', has(a.fabric.widthInch) ? `${a.fabric.widthInch}"` : '', { mono: true, thW: 70 }],
-              ['Wale/1"', a.fabric.wale, { mono: true, thW: 60 }],
-              ['Course/1"', a.fabric.course, { mono: true, thW: 60 }],
+              ['웨일/1"', a.fabric.wale, { mono: true, thW: 60 }],
+              ['코스/1"', a.fabric.course, { mono: true, thW: 60 }],
               ['조직', a.fabric.structure, { thW: 60 }],
             ]} />
             <PairRow pairs={[
@@ -103,23 +107,26 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
           </tbody>
         </table>
 
-        {/* 시료 재기 · 루프장 */}
+        {/* 시료 무게 · 실 풀기 기준 */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Head>시료 재기</Head>
+            <Head right={t.weightFrom === 'sample' ? '원단 중량 = 이 값' : ''}>시료 무게</Head>
             <table className="w-full border-collapse text-[11px]">
               <tbody>
-                <PairRow pairs={[['가로', has(a.sample.lengthCm) ? `${a.sample.lengthCm} cm` : '', { mono: true }], ['세로', has(a.sample.widthCm) ? `${a.sample.widthCm} cm` : '', { mono: true }]]} />
+                <PairRow pairs={[['가로(폭)', has(a.sample.lengthCm) ? `${a.sample.lengthCm} cm` : '', { mono: true }], ['세로', has(a.sample.widthCm) ? `${a.sample.widthCm} cm` : '', { mono: true }]]} />
                 <PairRow pairs={[['무게', has(a.sample.weightG) ? `${a.sample.weightG} g` : '', { mono: true }], ['→', sample ? `${fmt(sample.gsm, 1)} GSM${sample.gyd ? ` · ${fmt(sample.gyd, 1)} g/yd` : ''}` : '', { mono: true }]]} />
               </tbody>
             </table>
           </div>
           <div>
-            <Head right={`${LOOP_STITCHES}코 기준`}>루프장 (LOOP장/{LOOP_STITCHES}C)</Head>
+            <Head right={`루프장 ${LOOP_STITCHES}코 기준`}>실 풀기 기준</Head>
             <table className="w-full border-collapse text-[11px]">
               <tbody>
-                <PairRow pairs={[['샘플 총 길이', has(a.loop.totalLengthCm) ? `${a.loop.totalLengthCm} cm` : '', { mono: true }], ['샘플 폭', has(a.loop.sampleWidthCm) ? `${a.loop.sampleWidthCm} cm` : '', { mono: true }]]} />
-                <PairRow pairs={[['루프장', loop ? `${fmt(loop, 2)} cm / ${LOOP_STITCHES}코` : '', { mono: true, span: 3 }]]} />
+                <PairRow pairs={[
+                  ['풀어낸 폭', basis.width ? `${fmt(basis.width, 1)} cm${basis.widthFrom === 'sample' ? ' (시료 가로)' : ''}` : '', { mono: true }],
+                  ['코 수', basis.stitches ? `${fmt(basis.stitches, 1)}코${basis.stitchesFrom === 'typed' ? ' (직접)' : ''}` : '', { mono: true }],
+                ]} />
+                <PairRow pairs={[['루프장', `한 가닥 길이 ÷ 코 수 × ${LOOP_STITCHES} (원사마다 — 아래 원사 표)`, { span: 3 }]]} />
               </tbody>
             </table>
           </div>
@@ -138,7 +145,7 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
               <th className={`${TH} text-right`}>사중량 g</th>
               <th className={`${TH} text-right`}>사비률</th>
               <th className={`${TH} text-right`}>1yd당 g</th>
-              <th className={`${TH} text-right`}>루프장</th>
+              <th className={`${TH} text-right`}>루프장/{LOOP_STITCHES}코</th>
               <th className={TH}>비고</th>
             </tr>
           </thead>
@@ -156,7 +163,7 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
                 <td className={`${TD} text-right font-mono`}>{r.row.weightG}</td>
                 <td className={`${TD} text-right font-mono font-bold`}>{r.pct != null ? `${fmt(r.pct, 1)}%` : ''}</td>
                 <td className={`${TD} text-right font-mono`}>{r.gyd != null ? fmt(r.gyd, 1) : ''}</td>
-                <td className={`${TD} text-right font-mono`}>{r.row.loopCm}</td>
+                <td className={`${TD} text-right font-mono`}>{r.loop ? fmt(r.loop, 2) : r.draftEst ? <span className="text-[10px]">드래프트 {fmt(r.draftEst, 2)}</span> : ''}</td>
                 <td className={`${TD} text-[10px]`}>{r.row.memo}</td>
               </tr>
             ))}
@@ -169,6 +176,40 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
             </tr>
           </tbody>
         </table>
+
+        {/* 실 풀어 재기 — 엑셀 아래 '원사 길이 · 중량 → 번수 · Denier' 칸 (원사마다 · 손으로 적을 빈 줄도) */}
+        {strandRows.length > 0 && (<>
+        <Head right="번수 = 가닥 수 × 한 가닥 길이 ÷ 무게 · 검산 = 사중량 ÷ 번수 ÷ 한 코스 길이 → 몇 코스">실 풀어 재기</Head>
+        <table className="w-full border-collapse text-[11px]">
+          <thead>
+            <tr>
+              <th className={`${TH} w-[30px] text-center`}>사번</th>
+              <th className={`${TH} text-right w-[44px]`}>가닥</th>
+              <th className={`${TH} text-right w-[70px]`}>한 가닥 cm</th>
+              <th className={`${TH} text-right w-[64px]`}>무게 g</th>
+              <th className={TH}>실측 번수 (D · Nm · Ne)</th>
+              <th className={`${TH} w-[96px]`}>가까운 시판</th>
+              <th className={TH}>검산</th>
+            </tr>
+          </thead>
+          <tbody>
+            {strandRows.map(r => {
+              const m = r.measured;
+              return (
+                <tr key={r.key} style={{ height: 24 }}>
+                  <td className={`${TD} text-center font-bold font-mono`}>{r.key}</td>
+                  <td className={`${TD} text-right font-mono`}>{has(r.row.measureStrands) ? r.row.measureStrands : (m ? '1' : '')}</td>
+                  <td className={`${TD} text-right font-mono`}>{r.row.measureLengthCm}</td>
+                  <td className={`${TD} text-right font-mono`}>{r.row.measureWeightG}</td>
+                  <td className={`${TD} font-mono`}>{m ? m.triple : ''}{m && r.spandex ? <span className="text-[10px]"> (스판 — 참고)</span> : ''}</td>
+                  <td className={`${TD} font-mono`}>{m?.standard ? `${m.standard.text}` : m ? formatCount(m.denier, m.unit) : ''}</td>
+                  <td className={`${TD} text-[10px]`}>{r.check ? `${fmt(r.check.share * 100, 0)}% · ${r.check.text}` : ''}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        </>)}
 
         {/* 특기사항 · 스와치 */}
         <div className="grid grid-cols-[1fr_230px] gap-3 mt-3">

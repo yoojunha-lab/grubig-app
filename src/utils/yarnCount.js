@@ -224,13 +224,51 @@ export const yarnCountOfLibraryYarn = (yarn) => {
   return { ok: false, error: '이름에서 번수를 못 읽었어요 — 번수 칸에 직접 써 주세요' };
 };
 
-/** 실을 풀어서 잰 길이(cm) · 무게(g) → 데니어 (엑셀 분석표 '원사' 칸: 번수 = 길이 ÷ 무게 ÷ 100 → Nm, Denier = 9000 ÷ Nm) */
-export const measuredDenier = (lengthCm, weightG) => {
+/**
+ * 실을 풀어서 잰 길이 · 무게 → 데니어 (엑셀 분석표 '원사' 칸: 번수 = 길이 ÷ 무게 ÷ 100 → Nm, Denier = 9000 ÷ Nm)
+ *  lengthCm: 한 가닥 길이 (cm — 여러 가닥이면 평균) · weightG: 가닥 전부 무게 (g) · strands: 가닥 수 (안 주면 1)
+ *  Nm = (가닥 수 × 한 가닥 길이 m) ÷ 무게 g — 가닥 수 칸 (2026-12-20 2차: 예전엔 한 가닥 길이 + 여러 가닥 무게를 넣으면 10배 틀림)
+ */
+export const measuredDenier = (lengthCm, weightG, strands = 1) => {
   const l = pos(lengthCm);
   const w = pos(weightG);
+  const n = pos(strands) || 1;
   if (!l || !w) return null;
-  const nm = (l / 100) / w;
+  const nm = (n * l / 100) / w;
   return 9000 / nm;
+};
+
+// ── 가까운 시판 번수 (실측 번수를 원래 번수로 맞출 때 — 염색 · 가공 · 수분 · 늘어남으로 조금씩 달라서) ──
+//  한 합(가닥 하나) 번수 목록 — 단위마다. dtex · tex 는 D 목록으로
+const STANDARD_COUNTS = {
+  D: [10, 12, 15, 20, 25, 30, 40, 50, 70, 75, 100, 120, 140, 150, 200, 210, 250, 300, 420, 450, 600],
+  Nm: [10, 12, 14, 16, 18, 20, 24, 26, 28, 30, 32, 34, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 80, 90, 100, 120],
+  Ne: [6, 7, 8, 10, 12, 14, 16, 18, 20, 21, 24, 26, 28, 30, 32, 34, 36, 40, 45, 50, 60, 70, 80, 100],
+};
+/** 시판 번수로 볼 차이 (±12% 안) */
+export const STANDARD_COUNT_TOLERANCE = 0.12;
+
+/**
+ * 데니어 → 가까운 시판 번수 { text: '2/48Nm', denier, diffPct(잰 값이 시판보다 몇 % 굵은지) } | null
+ *  unit: 'D' · 'Nm' · 'Ne' (그 단위 목록에서) · ply: 합 수 (2/48 처럼 합사면 합 하나 번수로 찾고 '2/' 붙임)
+ */
+export const nearestStandardCount = (denier, unit = 'D', ply = 1) => {
+  const d = pos(denier);
+  if (!d) return null;
+  const u = STANDARD_COUNTS[unit] ? unit : 'D';
+  const p = Math.max(1, Math.round(pos(ply) || 1));
+  const single = fromDenier(d / p, u); // 합 하나 번수
+  let best = null;
+  STANDARD_COUNTS[u].forEach((x) => {
+    const gap = Math.abs(Math.log(x / single));
+    if (!best || gap < best.gap) best = { x, gap };
+  });
+  if (!best) return null;
+  const stdDenier = toDenier(best.x, u) * p;
+  const diff = d / stdDenier - 1;
+  if (Math.abs(diff) > STANDARD_COUNT_TOLERANCE) return null;
+  const text = p > 1 ? `${p}/${best.x}${u}` : `${best.x}${u}`;
+  return { text, denier: stdDenier, diffPct: diff * 100, unit: u, ply: p };
 };
 
 /** 데니어 → 그 단위로 쓴 번수 글자 (설계 번수 칸에 넣을 때 — '118D' · '76.3Nm') */

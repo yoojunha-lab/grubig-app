@@ -1,5 +1,5 @@
 import { todayLocalISO } from './helpers';
-import { parseYarnCount, yarnCountOfLibraryYarn, measuredDenier, countTriple, countTextOf } from './yarnCount';
+import { parseYarnCount, yarnCountOfLibraryYarn, measuredDenier, countTriple, countTextOf, formatCount, nearestStandardCount, isCountUnit } from './yarnCount';
 import { normalizeFibers, fibersError, fiberKey, isSpandexFiber, spandexKindOfYarn, guessFibersFromYarnName } from './fiberContent';
 
 // ============================================================
@@ -9,12 +9,14 @@ import { normalizeFibers, fibersError, fiberKey, isSpandexFiber, spandexKindOfYa
 //  사중량 · 사비률 · 비고(루프장)) + 특기사항 + 아래 계산 칸(시료 가로 · 세로 · 무게 → g/yd · GSM / 원사 길이 · 무게 → 번수 · Denier)
 //  엑셀과 다르게 고친 것: 사중량 합계가 A · B만 더하던 것 → 모든 줄 · 'SAMPLE 폭 56' 칸 → 위 '폭' 칸 하나
 //  + 번수 바꿔보기(설계안 — 안 1 · 2 · 3) · 목표 중량으로 번수 찾기 · 설계서 칸 채우기
+//  2차 (대표님 2026-12-20 '실 길이 무게 계산이 이상해'): 실 풀어 재기를 원사 줄 한 곳으로 — 가닥 수 · 한 가닥 길이 · 무게 →
+//  실측 번수 + 원사마다 루프장 (예전 맨 위 '샘플 총 길이' 하나 → 모든 원사 같은 값이던 것) · 시판 번수 · 검산 · 계산 풀이
 //  개발 의뢰(F-26D…)에 붙음 (devRequestId — 대표님 2026-12-20 '디벨롭먼트에 귀속') · 의뢰 없이 참고 스와치로만 둘 수도
 //  계산은 모두 여기 (순수 함수) — 번수 읽기 · 바꾸기는 utils/yarnCount
 // ============================================================
 
 export const ANALYSIS_COLLECTION = 'swatchAnalyses';
-export const ANALYSIS_SCHEMA = 1;
+export const ANALYSIS_SCHEMA = 2; // 2: 원사 줄 가닥 수 · 원사마다 루프장 · 코 수 직접 (2026-12-20 2차)
 /** 루프장 기준 코 수 — 대표님 2026-12-20 "51코 그대로, 51코 기준이라 써줘" (엑셀 'LOOP장/51C') */
 export const LOOP_STITCHES = 51;
 export const YARN_KEYS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -44,7 +46,8 @@ const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(str(v));
 // 1. 빈 양식 · 정리
 // ------------------------------------------------------------
 const FABRIC_KEYS = ['composition', 'weightGyd', 'gsm', 'widthInch', 'wale', 'course', 'structure', 'knitFactory', 'machineType', 'gauge', 'machineInch', 'needleCount'];
-const YARN_ROW_KEYS = ['type', 'color', 'count', 'countUnit', 'twist', 'weightG', 'ratio', 'loopCm', 'memo', 'measureLengthCm', 'measureWeightG'];
+//  measureStrands: 가닥 수 · measureLengthCm: 한 가닥 길이(cm — 한 코스를 풀어 펴서 잰 것, 여러 가닥이면 평균) · measureWeightG: 가닥 전부 무게
+const YARN_ROW_KEYS = ['type', 'color', 'count', 'countUnit', 'twist', 'weightG', 'ratio', 'loopCm', 'memo', 'measureStrands', 'measureLengthCm', 'measureWeightG'];
 const PLAN_ROW_KEYS = ['yarnId', 'count', 'countUnit', 'loopCm', 'draftFrom', 'draftTo'];
 
 export const makeBlankYarnRow = (key) => ({ key, ...Object.fromEntries(YARN_ROW_KEYS.map(k => [k, ''])) });
@@ -69,8 +72,10 @@ export const makeBlankAnalysis = ({ analyst = '', today = todayLocalISO(), dev =
   sampleNote: '',
   analyst: str(analyst),
   fabric: blankFabric(),
+  // 시료: lengthCm = 가로(폭 방향 — 실이 가는 방향) · widthCm = 세로(길이 방향) — 예전 이름 그대로 (저장된 분석표가 있어서)
   sample: { lengthCm: '', widthCm: '', weightG: '' },
-  loop: { totalLengthCm: '', sampleWidthCm: '' },
+  // 실 풀기 기준: sampleWidthCm = 풀어낸 폭(비우면 시료 가로) · stitches = 그 폭의 코 수(비우면 웨일 × 폭 — 리브처럼 양면 조직은 직접)
+  loop: { sampleWidthCm: '', stitches: '' },
   yarns: YARN_KEYS.slice(0, BASE_YARN_ROWS).map(makeBlankYarnRow),
   notes: '',
   plans: [],
@@ -85,8 +90,12 @@ const cleanPlanRows = (rows) => Object.fromEntries(Object.entries(rows && typeof
 export const normalizeAnalysis = (raw = {}) => {
   const base = makeBlankAnalysis({ today: isYmd(raw.analysisDate) ? raw.analysisDate : todayLocalISO() });
   const yarnsIn = Array.isArray(raw.yarns) ? raw.yarns : [];
-  const yarns = YARN_KEYS.slice(0, Math.max(BASE_YARN_ROWS, Math.min(YARN_KEYS.length, yarnsIn.length)))
+  let yarns = YARN_KEYS.slice(0, Math.max(BASE_YARN_ROWS, Math.min(YARN_KEYS.length, yarnsIn.length)))
     .map((key, i) => ({ ...makeBlankYarnRow(key), ...Object.fromEntries(YARN_ROW_KEYS.map(k => [k, cleanText(yarnsIn[i]?.[k])])), key }));
+  // 예전 맨 위 '샘플 총 길이'(한 코스 한 가닥 — 모든 원사에 같은 루프장) → 원사 줄 '한 가닥 길이'로 옮김
+  //  (루프장을 직접 적었거나 한 가닥 길이가 있는 줄은 그대로 — 2026-12-20 2차)
+  const legacyLength = cleanText(raw.loop?.totalLengthCm);
+  if (legacyLength) yarns = yarns.map(r => (yarnRowFilled(r) && !r.measureLengthCm && !r.loopCm ? { ...r, measureLengthCm: legacyLength } : r));
   return {
     ...base,
     ...raw,
@@ -94,7 +103,7 @@ export const normalizeAnalysis = (raw = {}) => {
     source: ANALYSIS_SOURCES.some(s => s.key === raw.source) ? raw.source : 'buyer',
     fabric: { ...base.fabric, ...Object.fromEntries(FABRIC_KEYS.map(k => [k, cleanText(raw.fabric?.[k])])) },
     sample: { lengthCm: cleanText(raw.sample?.lengthCm), widthCm: cleanText(raw.sample?.widthCm), weightG: cleanText(raw.sample?.weightG) },
-    loop: { totalLengthCm: cleanText(raw.loop?.totalLengthCm), sampleWidthCm: cleanText(raw.loop?.sampleWidthCm) },
+    loop: { sampleWidthCm: cleanText(raw.loop?.sampleWidthCm), stitches: cleanText(raw.loop?.stitches) },
     yarns,
     plans: (Array.isArray(raw.plans) ? raw.plans : []).slice(0, MAX_PLANS).map((p, i) => ({
       ...makeBlankPlan(i + 1),
@@ -182,13 +191,46 @@ export const sampleWeightCalc = (sample, widthInch) => {
 };
 
 /**
- * 루프장 (51코 기준) — 엑셀: (샘플 총 길이 ÷ ((Wale/1" ÷ 2.54) × 샘플 원단 폭)) × 51
- *  = 풀어낸 한 코스 실 길이 ÷ 그 폭 안의 코 수 × 51 (cm)
+ * 원단 중량 (화면 · 계산 · 인쇄 같은 값) — 원단 칸이 먼저, g/yd ↔ GSM 은 폭으로 서로, 둘 다 비면 시료 무게로
+ *  반환 { gyd, gsm, from: 'fabric'|'sample'|'', sample: 시료 계산 }
+ *  (2026-12-20 2차: 예전엔 시료로 구한 GSM이 [중량에 넣기]를 눌러야만 들어가서 1yd당 g · 번수 바꿔보기가 빈칸)
  */
-export const loopLengthCalc = (totalLengthCm, sampleWidthCm, walePerInch) => {
-  const t = posOf(totalLengthCm); const w = posOf(sampleWidthCm); const wale = posOf(walePerInch);
-  if (!t || !w || !wale) return null;
-  return t / ((wale / INCH_CM) * w) * LOOP_STITCHES;
+export const fabricWeightOf = (analysis) => {
+  const f = analysis?.fabric || {};
+  const sample = sampleWeightCalc(analysis?.sample, f.widthInch);
+  const gyd = posOf(f.weightGyd); const gsm = posOf(f.gsm);
+  if (gyd || gsm) return { gyd: gyd || gydFromGsm(gsm, f.widthInch), gsm: gsm || gsmFromGyd(gyd, f.widthInch), from: 'fabric', sample };
+  if (sample) return { gyd: sample.gyd, gsm: sample.gsm, from: 'sample', sample };
+  return { gyd: null, gsm: null, from: '', sample };
+};
+
+/**
+ * 실 풀기 기준 — 풀어낸 폭(cm)과 그 폭의 코 수
+ *  폭: 적은 값 → 비우면 시료 가로 (실은 폭 방향으로 가요 — 예전엔 회색 글자로 '세로'를 보여 주고 계산엔 안 넣었음)
+ *  코 수: 적은 값 → 비우면 웨일/1" ÷ 2.54 × 폭 (엑셀 식). 리브처럼 양면에서 다 짜는 조직은 겉 웨일의 2배라 직접
+ */
+export const strandBasis = (analysis) => {
+  const typedWidth = posOf(analysis?.loop?.sampleWidthCm);
+  const sampleWidth = posOf(analysis?.sample?.lengthCm);
+  const width = typedWidth || sampleWidth || null;
+  const wale = posOf(analysis?.fabric?.wale);
+  const autoStitches = width && wale ? wale / INCH_CM * width : null;
+  const typedStitches = posOf(analysis?.loop?.stitches);
+  return {
+    width, widthFrom: typedWidth ? 'typed' : sampleWidth ? 'sample' : '',
+    wale, autoStitches,
+    stitches: typedStitches || autoStitches || null,
+    stitchesFrom: typedStitches ? 'typed' : autoStitches ? 'auto' : '',
+  };
+};
+
+/**
+ * 루프장 (51코 기준) — 엑셀 'LOOP장/51C': 한 코스를 풀어낸 실 한 가닥 길이 ÷ 그 폭의 코 수 × 51 (cm)
+ *  원사마다 따로 (한 가닥 길이가 원사마다 달라서 — 플레이팅 스판 · 기모 파일사 · 인터록 두 실)
+ */
+export const loopFromStrand = (strandCm, stitches) => {
+  const l = posOf(strandCm); const n = posOf(stitches);
+  return l && n ? l / n * LOOP_STITCHES : null;
 };
 
 /**
@@ -215,25 +257,86 @@ export const isSpandexRow = (row, libYarn = null) => {
 /** 원사 줄 하나의 번수 (번수 칸 + 단위) */
 export const rowCountOf = (row) => parseYarnCount(row?.count, row?.countUnit || '');
 
+// 실측 번수 — 가닥 수 × 한 가닥 길이 ÷ 무게 · 시판 번수 · 적은 번수와 차이
+const measuredOf = (row, count) => {
+  const strands = posOf(row.measureStrands) || 1;
+  const lengthCm = posOf(row.measureLengthCm); const weightG = posOf(row.measureWeightG);
+  const denier = measuredDenier(lengthCm, weightG, strands);
+  if (!denier) return null;
+  const unit = count.ok && isCountUnit(count.unit) ? count.unit : isCountUnit(row.countUnit) ? row.countUnit : 'D';
+  const ply = count.ok ? count.ply : 1;
+  const standard = nearestStandardCount(denier, unit === 'dtex' || unit === 'tex' ? 'D' : unit, ply);
+  return {
+    denier, triple: countTriple(denier), strands, lengthCm, weightG, totalM: strands * lengthCm / 100, nm: 9000 / denier,
+    unit, text: formatCount(denier, unit), standard,
+    // 적은 번수와 차이 (+ 는 잰 실이 더 굵음)
+    diffPct: count.ok ? (denier / count.denier - 1) * 100 : null,
+    // 시판 번수가 적은 번수와 같으면 넣을 것 없음
+    sameAsTyped: !!(standard && count.ok && Math.abs(standard.denier / count.denier - 1) < 0.005),
+    insertText: standard ? standard.text : countTextOf(denier, unit),
+  };
+};
+
+// 코스 비율 글자 — 이 원사가 시료 코스의 몇 번에 들어가는지 (검산)
+const SHARE_MARKS = [
+  { v: 1, text: '모든 코스' }, { v: 1 / 2, text: '2코스에 1번' }, { v: 1 / 3, text: '3코스에 1번' },
+  { v: 1 / 4, text: '4코스에 1번' }, { v: 2 / 3, text: '3코스에 2번' }, { v: 3 / 4, text: '4코스에 3번' },
+];
+const shareLabel = (share) => {
+  const near = SHARE_MARKS.map(m => ({ ...m, gap: Math.abs(share / m.v - 1) })).sort((x, y) => x.gap - y.gap)[0];
+  if (near && near.gap <= 0.15) return { ok: true, text: near.text };
+  return { ok: false, text: share > 1.15 ? '시료 코스보다 많아요 — 잰 값 · 코 수(양면 조직) 확인' : '맞는 코스 비율이 없어요 — 잰 값 확인' };
+};
+
+/**
+ * 검산 — 사중량(시료에서 이 원사만 모은 무게)을 번수로 길이로 바꿔서, 한 코스 실 길이로 나누면 이 원사가 몇 코스에 들었는지
+ *  시료 코스 수(코스/1" ÷ 2.54 × 시료 세로)와 비교 — 100% 모든 코스 · 50% 2코스에 1번 … 크게 다르면 잰 값이 틀렸을 수 있음
+ *  스판은 늘어나서 길이가 안 맞아 안 함
+ */
+const courseCheckOf = (a, r, basis, spandex) => {
+  if (spandex) return null;
+  const weight = r.weightG; const denier = r.denier || r.measured?.denier; const strandCm = posOf(r.row.measureLengthCm);
+  const sampleW = posOf(a.sample?.lengthCm); const sampleH = posOf(a.sample?.widthCm); const course = posOf(a.fabric?.course);
+  if (!weight || !denier || !strandCm || !sampleW || !sampleH || !course || !basis.width) return null;
+  const perCourseM = strandCm / 100 * (sampleW / basis.width); // 시료 가로 한 코스의 실 길이
+  const yarnM = weight / (denier / 9000);
+  const courses = yarnM / perCourseM;
+  const sampleCourses = course / INCH_CM * sampleH;
+  const share = courses / sampleCourses;
+  return { weight, denier, yarnM, perCourseM, courses, sampleCourses, share, ...shareLabel(share) };
+};
+
 /**
  * 원사 표 계산
  *  사비률: 사중량(g)을 하나라도 적었으면 사중량으로(엑셀과 같음 — 모든 줄 합으로), 아니면 직접 쓴 사비률
- *  반환 { rows: [{ key, row, active, count, denier, weightG, pct, gyd, measured }], mode: 'weight'|'ratio'|'none',
- *        weightTotal, pctTotal, totalGyd, gsm, warnings: [글자] }
+ *  루프장: 직접 적은 값 → 비우면 실 풀어 잰 한 가닥 길이로 (원사마다)
+ *  반환 { rows: [{ key, row, active, count, denier, weightG, pct, gyd, measured, loop, loopAuto, loopFrom, spandex, check }],
+ *        mode: 'weight'|'ratio'|'none', weightTotal, pctTotal, totalGyd, gsm, weightFrom, basis, warnings: [글자] }
  */
 export const yarnTable = (analysis) => {
   const a = analysis || {};
-  // 중량은 g/yd가 먼저 — 비어 있으면 GSM × 폭으로 (GSM만 잰 스와치도 g/yd · 원사 무게가 나오게)
-  const totalGyd = posOf(a.fabric?.weightGyd) || gydFromGsm(a.fabric?.gsm, a.fabric?.widthInch);
-  const gsm = posOf(a.fabric?.gsm) || gsmFromGyd(totalGyd, a.fabric?.widthInch);
+  // 중량 — 원단 칸(g/yd ↔ GSM) → 비면 시료 무게로 (fabricWeightOf)
+  const weight = fabricWeightOf(a);
+  const totalGyd = weight.gyd;
+  const gsm = weight.gsm;
+  const basis = strandBasis(a);
+  // 스판 드래프트 추정의 기준 실 — 스판이 아닌 첫 원사 중 한 가닥 길이를 잰 것 (플레이팅이면 같이 짠 실)
+  const mainRow = (a.yarns || []).find(row => rowHasValue(row) && !isSpandexRow(row) && posOf(row.measureLengthCm)) || null;
   const base = (a.yarns || []).map(row => {
     const count = rowCountOf(row);
-    const md = measuredDenier(row.measureLengthCm, row.measureWeightG);
+    const spandex = isSpandexRow(row);
+    const loopTyped = posOf(row.loopCm);
+    // 스판은 늘려서 짜고 풀면 줄어들어서 한 가닥 길이로 루프장을 안 냄 → 대신 드래프트 추정 (같이 짠 실 ÷ 스판)
+    const loopAuto = spandex ? null : loopFromStrand(row.measureLengthCm, basis.stitches);
+    const strand = posOf(row.measureLengthCm);
+    const draftEst = spandex && strand && mainRow ? posOf(mainRow.measureLengthCm) / strand : null;
     return {
       key: row.key, row, active: rowHasValue(row),
       count, denier: count.ok ? count.denier : null,
       weightG: posOf(row.weightG), ratioIn: posOf(row.ratio),
-      measured: md ? { denier: md, triple: countTriple(md) } : null,
+      measured: measuredOf(row, count),
+      loop: loopTyped || loopAuto || null, loopAuto, loopFrom: loopTyped ? 'typed' : loopAuto ? 'measured' : '',
+      spandex, draftEst, draftBase: draftEst ? mainRow.key : '',
     };
   });
   const active = base.filter(r => r.active);
@@ -243,7 +346,7 @@ export const yarnTable = (analysis) => {
     const pct = !r.active ? null
       : mode === 'weight' ? (r.weightG || 0) / weightTotal * 100
         : mode === 'ratio' ? (r.ratioIn || 0) : null;
-    return { ...r, pct, gyd: pct != null && totalGyd ? totalGyd * pct / 100 : null };
+    return { ...r, pct, gyd: pct != null && totalGyd ? totalGyd * pct / 100 : null, check: r.active ? courseCheckOf(a, r, basis, r.spandex) : null };
   });
   const pctTotal = rows.reduce((s, r) => s + (r.pct || 0), 0);
   const warnings = [];
@@ -254,7 +357,13 @@ export const yarnTable = (analysis) => {
   if (mode === 'ratio' && Math.abs(pctTotal - 100) > 0.05) warnings.push(`사비률 합계가 ${round(pctTotal, 1)}%예요 — 100%가 되게 맞춰 주세요`);
   const badCount = active.filter(r => str(r.row.count) && !r.count.ok).map(r => r.key);
   if (badCount.length) warnings.push(`번수를 못 읽은 원사: ${badCount.join(' · ')} — 단위를 고르거나 150D · 2/48Nm · 30수처럼 써 주세요`);
-  return { rows, mode, weightTotal, pctTotal, totalGyd, gsm, warnings };
+  // 실측 번수가 적은 번수와 15% 넘게 다르면 (스판은 늘어나서 빼고)
+  rows.filter(r => r.active && !r.spandex && r.measured?.diffPct != null && Math.abs(r.measured.diffPct) > 15).forEach(r => {
+    warnings.push(`${r.key} 실측 번수(${r.measured.text})가 적은 번수(${str(r.row.count)})와 ${r.measured.diffPct > 0 ? '+' : ''}${round(r.measured.diffPct, 0)}% 달라요 — 가닥 수 · 한 가닥 길이 · 무게를 확인해 주세요`);
+  });
+  const lengthNoBasis = active.filter(r => !r.spandex && posOf(r.row.measureLengthCm) && !posOf(r.row.loopCm) && !basis.stitches).map(r => r.key);
+  if (lengthNoBasis.length) warnings.push(`루프장을 내려면 웨일/1"와 풀어낸 폭(또는 시료 가로)을 적어 주세요 (${lengthNoBasis.join(' · ')})`);
+  return { rows, mode, weightTotal, pctTotal, totalGyd, gsm, weightFrom: weight.from, sample: weight.sample, basis, warnings };
 };
 
 // 정수 % 로 — 합이 100이 되게 (나머지가 큰 것부터 1%씩) · 섬유 혼용률(fiberContent)과 같은 방식
@@ -306,6 +415,84 @@ export const analysisComposition = (analysis, table = yarnTable(analysis)) => {
 };
 
 // ------------------------------------------------------------
+// 4-A. 읽기 쉽게 — 한눈에 줄 · 계산 풀이 (넣은 숫자로 식 그대로 — 2026-12-20 2차 '직관적으로 · 읽기 쉽게')
+// ------------------------------------------------------------
+// 쉼표 숫자 ('1,234.5') — 빈 값은 ''
+const numText = (n, d = 1) => (n == null || !Number.isFinite(n) ? '' : Number(round(n, d)).toLocaleString('en-US', { maximumFractionDigits: d }));
+const signed = (n, d = 1) => `${n > 0 ? '+' : ''}${numText(n, d)}`;
+
+/** 한눈에 줄 — ['155 GSM', '208.8 g/yd', '58"', 'W40 × C60', '싱글 저지', '75%NYLON 25%PU'] (작성 창 머리) */
+export const analysisGlance = (analysis, table = yarnTable(analysis), comp = analysisComposition(analysis, table)) => {
+  const f = analysis?.fabric || {};
+  return [
+    table.gsm ? `${numText(table.gsm, 0)} GSM` : '',
+    table.totalGyd ? `${numText(table.totalGyd, 1)} g/yd` : '',
+    posOf(f.widthInch) ? `${str(f.widthInch)}"` : '',
+    posOf(f.wale) || posOf(f.course) ? `W${str(f.wale) || '—'} × C${str(f.course) || '—'}` : '',
+    str(f.structure),
+    comp.text,
+  ].filter(Boolean);
+};
+
+/**
+ * 계산 풀이 — 넣은 숫자로 식을 그대로 (계산이 맞는지 바로 보이게)
+ *  반환 [{ key, label, text, warn }] — warn: 확인할 것 (검산이 안 맞음 · 스판 실측)
+ */
+export const analysisWorkLines = (analysis, table = yarnTable(analysis)) => {
+  const a = analysis || {};
+  const lines = [];
+  const add = (key, label, text, warn = '') => lines.push({ key, label, text, warn });
+  const s = table.sample;
+  const widthIn = posOf(a.fabric?.widthInch);
+  if (s) add('gsm', '시료 → GSM', `${str(a.sample.weightG)}g ÷ (${str(a.sample.lengthCm)} × ${str(a.sample.widthCm)}cm) × 10,000 = ${numText(s.gsm, 1)} GSM${table.weightFrom === 'sample' ? ' — 원단 중량 칸이 비어 이 값을 써요' : ''}`);
+  if (table.gsm && table.totalGyd && widthIn) {
+    if (!posOf(a.fabric?.weightGyd)) add('gyd', 'GSM → g/yd', `${numText(table.gsm, 1)} GSM × 폭 ${str(a.fabric.widthInch)}" × 2.54 ÷ 100 × 0.9144 = ${numText(table.totalGyd, 1)} g/yd`);
+    else if (!posOf(a.fabric?.gsm)) add('gsm2', 'g/yd → GSM', `${numText(table.totalGyd, 1)} g/yd ÷ (폭 ${str(a.fabric.widthInch)}" × 2.54 ÷ 100 × 0.9144) = ${numText(table.gsm, 1)} GSM`);
+  }
+  const b = table.basis;
+  if (b.stitches) {
+    add('stitches', '코 수', b.stitchesFrom === 'typed'
+      ? `직접 적은 값 ${numText(b.stitches, 1)}코${b.width ? ` (풀어낸 폭 ${numText(b.width, 1)}cm)` : ''}`
+      : `웨일 ${numText(b.wale, 1)} ÷ 2.54 × 폭 ${numText(b.width, 1)}cm${b.widthFrom === 'sample' ? '(시료 가로)' : ''} = ${numText(b.stitches, 1)}코`);
+  }
+  table.rows.filter(r => r.active).forEach(r => {
+    const k = r.key;
+    const m = r.measured;
+    if (m) {
+      add(`${k}-count`, `${k} 실측 번수`,
+        `${m.strands}가닥 × ${numText(m.lengthCm, 2)}cm = ${numText(m.totalM, 3)}m ÷ ${str(r.row.measureWeightG)}g = ${numText(m.nm, 1)}Nm = ${formatCount(m.denier, 'D')}`
+        + (m.standard ? ` → 가까운 시판 ${m.standard.text} (${signed(m.standard.diffPct)}%)` : ' → 가까운 시판 번수 없음 (±12% 밖)'),
+        r.spandex ? '스판은 풀면 늘어나서 실측이 안 맞아요 — 투입 번수로' : '');
+    }
+    if (r.loopAuto) {
+      add(`${k}-loop`, `${k} 루프장`, `${numText(posOf(r.row.measureLengthCm), 2)}cm ÷ ${numText(b.stitches, 1)}코 × ${LOOP_STITCHES} = ${numText(r.loopAuto, 2)}cm`
+        + (r.loopFrom === 'typed' ? ` (표에는 직접 적은 ${str(r.row.loopCm)}cm를 써요)` : ''));
+    }
+    if (r.draftEst) {
+      const baseRow = table.rows.find(x => x.key === r.draftBase);
+      add(`${k}-draft`, `${k} 드래프트 추정`, `${r.draftBase}(같이 짠 실) 한 가닥 ${numText(posOf(baseRow?.row.measureLengthCm), 2)}cm ÷ 스판 한 가닥 ${numText(posOf(r.row.measureLengthCm), 2)}cm = ${numText(r.draftEst, 2)}배`
+        + ' — 스판은 늘려서 짜서 풀면 줄어들어요 (루프장 대신)');
+    }
+    if (table.mode === 'weight' && r.pct != null) add(`${k}-pct`, `${k} 사비률`, `${str(r.row.weightG) || '0'}g ÷ 합계 ${numText(table.weightTotal, 3)}g = ${numText(r.pct, 1)}%`);
+    if (r.gyd != null) add(`${k}-gyd`, `${k} 1yd당`, `${numText(table.totalGyd, 1)} g/yd × ${numText(r.pct, 1)}% = ${numText(r.gyd, 1)}g`);
+    if (r.check) {
+      const c = r.check;
+      add(`${k}-check`, `${k} 검산`,
+        `사중량 ${str(r.row.weightG)}g ÷ ${formatCount(c.denier, 'D')}(1m ${numText(c.denier / 9000, 5)}g) = 실 ${numText(c.yarnM, 1)}m ÷ 한 코스 ${numText(c.perCourseM, 3)}m = ${numText(c.courses, 0)}코스`
+        + ` · 시료 코스 ${numText(c.sampleCourses, 0)}개의 ${numText(c.share * 100, 0)}% → ${c.text}`,
+        c.ok ? '' : c.text);
+    }
+  });
+  return lines;
+};
+
+/** 검산 요약 — { total, ok } (접힌 풀이 칸 머리 글자) */
+export const courseCheckSummary = (table) => {
+  const checks = (table?.rows || []).filter(r => r.active && r.check);
+  return { total: checks.length, ok: checks.filter(r => r.check.ok).length };
+};
+
+// ------------------------------------------------------------
 // 5. 번수 바꿔보기 (설계안)
 //  원사마다: 설계 무게 = 분석 무게 × (설계 D ÷ 분석 D) × (설계 루프장 ÷ 분석 루프장) × (분석 드래프트 ÷ 설계 드래프트)
 //  비운 칸은 '그대로'(× 1). 대표님 예: 210g/yd 75D 75%(157.5g) → 150D = 315g · 25D 52.5g → 367.5g/yd · 25D 14.286%
@@ -341,10 +528,11 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
       if (r.denier) countFactor = newCount.denier / r.denier;
       else error = '분석 번수를 먼저 적어 주세요';
     }
-    const oldLoop = posOf(r.row.loopCm); const newLoop = posOf(p.loopCm);
+    const oldLoop = r.loop; const newLoop = posOf(p.loopCm); // 분석 루프장 = 원사 표 루프장 (적은 값 → 실 풀어 잰 값)
     const loopFactor = oldLoop && newLoop ? newLoop / oldLoop : 1;
-    if (newLoop && !oldLoop) error = error || '분석 루프장이 없어 루프장은 계산에 안 넣었어요';
-    const dFrom = posOf(p.draftFrom); const dTo = posOf(p.draftTo);
+    if (newLoop && !oldLoop) error = error || '분석 루프장이 없어 루프장은 계산에 안 넣었어요 (원사 표에서 실을 풀어 재거나 루프장을 적어 주세요)';
+    // 분석 드래프트: 적은 값 → 비우면 원사 표에서 추정한 값 (같이 짠 실 ÷ 스판 한 가닥 — 2026-12-20 2차)
+    const dFrom = posOf(p.draftFrom) || r.draftEst || null; const dTo = posOf(p.draftTo);
     const draftFactor = dFrom && dTo ? dFrom / dTo : 1;
     const factor = countFactor * loopFactor * draftFactor;
     const basis = r.gyd != null ? r.gyd : r.pct; // 중량을 모르면 비율로
@@ -353,6 +541,7 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
       oldCountText: str(r.row.count), oldDenier: r.denier, newDenier: newCount?.ok ? newCount.denier : r.denier,
       newCount, lib, factor, countFactor, loopFactor, draftFactor,
       oldLoop, newLoop: loopFactor !== 1 ? newLoop : null, draftFrom: draftFactor !== 1 ? dFrom : null, draftTo: draftFactor !== 1 ? dTo : null,
+      draftEst: r.draftEst, // 원사 표에서 추정한 분석 드래프트 (스판 — 설계안 '분석' 칸 회색 글자)
       basis, newBasis: basis * factor, oldGyd: r.gyd, oldPct: r.pct,
       changed: Math.abs(factor - 1) > 1e-9, spandex: isSpandexRow(r.row, lib), error,
     };

@@ -4,7 +4,7 @@ import { X, Microscope, Search, Maximize2, Save, Wand2, Plus, List, Check, Loade
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import {
   normalizeAnalysis, analysesForSheet, filterAnalyses, sortAnalyses, yarnTable, analysisComposition, analysisHeadline,
-  sheetFillItems, sheetYarnFillNote, cleanAnalysisForSave, sourceLabel, LOOP_STITCHES, loopLengthCalc, fmt, PLAN_DRAFT_LEAVE_TEXT,
+  sheetFillItems, sheetYarnFillNote, cleanAnalysisForSave, sourceLabel, LOOP_STITCHES, fmt, PLAN_DRAFT_LEAVE_TEXT,
 } from '../../utils/swatchAnalysisModel';
 import { countTriple } from '../../utils/yarnCount';
 import { AnalysisPlanPanel } from './AnalysisPlanPanel';
@@ -58,7 +58,9 @@ export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClo
   const dirty = !!(draft && current && draft.id === current.id && plansKey(draft.plans) !== plansKey(current.plans));
   const t = useMemo(() => (current ? yarnTable(current) : null), [current]);
   const comp = useMemo(() => (current ? analysisComposition(current, t) : null), [current, t]);
-  const loop = current ? loopLengthCalc(current.loop.totalLengthCm, current.loop.sampleWidthCm, current.fabric.wale) : null;
+  // 루프장 — 원사마다 (원사 표 루프장: 적은 값 → 실 풀어 잰 값 · 스판은 드래프트 추정 — 2026-12-20 2차)
+  const loopText = t ? t.rows.filter(r => r.active && (r.loop || r.draftEst))
+    .map(r => (r.loop ? `${r.key} ${fmt(r.loop, 2)}` : `${r.key} 드래프트 ${fmt(r.draftEst, 2)}`)).join(' · ') : '';
   // 보이는 설계안 번호 (설계안이 줄었으면 마지막 것) — 채우기 창도 화면에 보이는 설계안으로
   const planIdx = Math.min(planPick, Math.max(0, plans.length - 1));
 
@@ -174,14 +176,14 @@ export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClo
               </p>
               <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-0.5 text-[11px]">
                 <dt className="font-bold text-slate-500">중량</dt>
-                <dd className="font-mono text-slate-800">{[t.totalGyd ? `${fmt(t.totalGyd, 1)} g/yd` : '', t.gsm ? `${fmt(t.gsm, 0)} GSM` : '', current.fabric.widthInch ? `폭 ${current.fabric.widthInch}"` : ''].filter(Boolean).join(' · ') || '—'}</dd>
+                <dd className="font-mono text-slate-800">{[t.totalGyd ? `${fmt(t.totalGyd, 1)} g/yd` : '', t.gsm ? `${fmt(t.gsm, 0)} GSM` : '', current.fabric.widthInch ? `폭 ${current.fabric.widthInch}"` : '', t.weightFrom === 'sample' ? '(시료)' : ''].filter(Boolean).join(' · ') || '—'}</dd>
                 <dt className="font-bold text-slate-500">밀도</dt>
                 <dd className="font-mono text-slate-800">{current.fabric.wale || current.fabric.course ? `W ${current.fabric.wale || '—'} × C ${current.fabric.course || '—'} /인치` : '—'}</dd>
                 <dt className="font-bold text-slate-500">조직</dt>
                 <dd className="text-slate-800">{[current.fabric.structure, [current.fabric.machineType, current.fabric.gauge ? `${current.fabric.gauge}G` : '', current.fabric.machineInch ? `${current.fabric.machineInch}"` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || '—'}</dd>
                 <dt className="font-bold text-slate-500">혼용률</dt>
                 <dd className="text-slate-800 font-semibold">{comp.text || '—'}</dd>
-                {loop && <><dt className="font-bold text-slate-500">루프장</dt><dd className="font-mono text-slate-800">{fmt(loop, 2)} cm ({LOOP_STITCHES}코 기준)</dd></>}
+                {loopText && <><dt className="font-bold text-slate-500">루프장</dt><dd className="font-mono text-slate-800">{loopText} cm <span className="font-sans text-slate-500">({LOOP_STITCHES}코 기준)</span></dd></>}
               </dl>
               <table className="w-full text-[11px] border-t border-slate-100">
                 <tbody>

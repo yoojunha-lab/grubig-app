@@ -44,10 +44,13 @@ export const CountInput = ({ value, unit, onChange, onUnitChange, placeholder = 
   </div>
 );
 
-/** 표 안 숫자 칸 (작은 칸) */
-export const NumCell = ({ value, onChange, placeholder = '', className = '', step = 'any', title }) => (
+/**
+ * 표 안 숫자 칸 (작은 칸)
+ *  auto: 비운 칸에 계산한 값을 회색 대신 하늘색으로 (placeholder '= 14.28' — 비워 두면 이 값을 써요, 적으면 적은 값)
+ */
+export const NumCell = ({ value, onChange, placeholder = '', className = '', step = 'any', title, auto = false }) => (
   <input type="number" step={step} value={value ?? ''} onChange={e => onChange(e.target.value)} placeholder={placeholder} title={title}
-    className={`w-full h-7 px-1.5 text-xs font-semibold font-mono text-right border border-slate-200 rounded outline-none focus:ring-1 ring-blue-400 placeholder-slate-400 placeholder:font-normal ${className}`} />
+    className={`w-full h-7 px-1.5 text-xs font-semibold font-mono text-right border rounded outline-none focus:ring-1 ring-blue-400 ${auto ? 'border-sky-200 bg-sky-50 placeholder-sky-700 placeholder:font-bold' : 'border-slate-200 placeholder-slate-400 placeholder:font-normal'} ${className}`} />
 );
 
 /** 표 안 글자 칸 (작은 칸) */

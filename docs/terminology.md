@@ -554,7 +554,12 @@
 | **분석 번호** | 분석일-순번 `20261220-001` (고객 상담 번호와 같은 모양) | `analysisNo` · 문서 id `sa_<번호>` |
 | **바이어 스와치 / 참고 스와치** | 분석한 스와치가 바이어가 준 것 / 개발할 때 참고로 본 것 | `source` 'buyer' · 'reference' |
 | **사중량 · 사비률** | 풀어낸 원사 무게(g) · 그 원사 비율(사중량 ÷ 모든 줄 사중량 합 — 사중량이 없으면 직접 쓴 %) | `yarns[].weightG` · `ratio` |
-| **루프장 (51코 기준)** | 한 코스를 풀어낸 실 길이를 51코로 환산한 길이 (cm) — 엑셀 'LOOP장/51C' | `loop` · `yarns[].loopCm` |
+| **루프장 (51코 기준)** | 한 코스를 풀어낸 실 길이를 51코로 환산한 길이 (cm) — 엑셀 'LOOP장/51C'. **원사마다** (한 가닥 길이 ÷ 코 수 × 51 — 적으면 그 값) | `yarns[].loopCm` · `loop{ sampleWidthCm, stitches }` |
+| **실 풀어 재기 · 한 가닥 · 가닥 수** | 한 코스를 풀어 편 실 — 한 가닥 길이(cm) · 같이 잰 가닥 수 · 가닥 전부 무게 → 실측 번수 · 루프장 | `yarns[].measureLengthCm` · `measureStrands` · `measureWeightG` |
+| **실측 번수 · 가까운 시판 번수** | 잰 실로 계산한 번수 · 그와 가장 가까운 시판 번수(±12% — 합사는 합 수 그대로 2/48Nm) | `measuredDenier` · `nearestStandardCount` |
+| **검산** | 사중량 · 번수 · 한 가닥으로 그 원사가 몇 코스에 한 번 들어가는지 ('2코스에 1번') — 숫자가 서로 맞는지 확인 | `courseCheckSummary` |
+| **계산 풀이** | 분석표 창에서 넣은 숫자로 식을 그대로 보여 주는 접는 칸 | `analysisWorkLines` |
+| **드래프트 추정** | 스판 — 같이 짠 실 한 가닥 ÷ 스판 한 가닥 (번수 바꿔보기 드래프트 '분석' 칸) | `yarnTable` `draftEst` |
 | **번수 D · Nm · Ne** | 데니어 · 미터 번수 · 영국식 면 번수 ('30수 · 30S' = Ne). 합사 2/48Nm = 24Nm. 화면은 늘 'D · Nm · Ne' 셋 다 | `utils/yarnCount` |
 | **번수 바꿔보기 · 설계안 (안 1~3)** | 분석한 원사 번수를 다른 번수(또는 원사 라이브러리 원사)로 바꿨을 때 무게 · 혼용률 % 예상 | `plans[]` · `AnalysisPlanPanel` |
 | **목표 중량** | 설계안에서 원하는 g/yd — 고른 원사가 몇 번수면 되는지 거꾸로 찾음 | `plans[].target` · `solveTargetCount` |
@@ -734,7 +739,7 @@
 - **생지 러닝 아이템은 설계서 '단가' 탭 [생지 러닝 아이템] 체크 한 곳에서만 켜고 끔** (2026-12-18 — 설계서 저장 때 원단으로, `costFields.greigeRunningOf`. 원단 관리 목록은 칩 · MOQ '없음'만, 예전엔 목록 체크). 단가 칸 합치기는 `quoteModel.itemTierCells` · 가격 구간은 `quotePriceTierKey` 한 곳 — 견적서 화면 · PDF가 같이 씀. 글자(내수 한글 · 수출 영문)는 `greigeRunningLabels` · 칩은 `QuoteParts.GreigeRunningBadge` (원단 관리 · 견적서 기준 견적 · 별도 견적 줄 · 소량 견적 창) — 2026-12-13 (`docs/costing-model.md` §5-E 7차). 숫자(2,000 · 1,000)와 마우스 설명은 `constants/quote`의 `GREIGE_RUNNING_START_QTY` · `GREIGE_RUNNING_TEST_SEPARATE_MAX` · `GREIGE_RUNNING_HELP` 한 곳 — 화면 글자에 '2,000'을 따로 적지 말 것 (2026-12-14)
 - **성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄는 `components/testReport/useReportFdsActions` 한 곳** — 생산 ▾ 시험성적서 화면 · 설계서 '성적서 · FDS' 칸이 같이 씀 (2026-12-13). A4 종이 인쇄(body.printing-sheet)는 `hooks/useSheetPrint`.
   FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
-- **원사 번수 읽기 · 바꾸기(D · Nm · Ne · tex · dtex · 합사 · 필라멘트 · '수')는 `utils/yarnCount.js` 한 곳** (2026-12-20 — 분석표 · 번수 바꿔보기 · 실측 번수). 번수 칸은 `components/analysis/AnalysisParts`의 `CountInput`(글자 + 단위 고르기) · `CountMeaning`(읽은 뜻 · D · Nm · Ne 줄). 분석표 줄 버튼은 `DevRowParts.AnalysisButton`, 분석표 보관함 · 작성 창은 `AnalysisHub` 하나 (개발/설계 현황 · 설계서 옆 칸).
+- **원사 번수 읽기 · 바꾸기(D · Nm · Ne · tex · dtex · 합사 · 필라멘트 · '수')는 `utils/yarnCount.js` 한 곳** (2026-12-20 — 분석표 · 번수 바꿔보기 · 실측 번수 · 가까운 시판 번수 `nearestStandardCount`). 계산한 값 칸은 하늘색(`AnalysisParts.NumCell auto` — 비워 두면 이 값) · 반쪽 네모 칸 머리 줄은 `GroupRow span={4}`. 번수 칸은 `components/analysis/AnalysisParts`의 `CountInput`(글자 + 단위 고르기) · `CountMeaning`(읽은 뜻 · D · Nm · Ne 줄). 분석표 줄 버튼은 `DevRowParts.AnalysisButton`, 분석표 보관함 · 작성 창은 `AnalysisHub` 하나 (개발/설계 현황 · 설계서 옆 칸).
 - **개발 의뢰 아이템(설계서) 목록은 `devFlowModel.liveSheetsOfDev` 한 곳** (만든 차례 · Drop 빼고 — 첫 아이템만 필요하면 `liveSheetOfDev`), 몇 번째는 `devItemNo`. 아이템이 바뀐 뒤 의뢰 상태(아이템화 완료 · 다시 개발 확정 · 가리키는 설계서)는 **`devDocAfterItems` 한 곳** (설계서 훅 `syncDevWithItems`) — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결이 같이 씀. 칩 · 버튼은 `DevRowParts.ItemChip` · `AddItemButton` (2026-12-18). 확인 창에 "의뢰는 '아이템화 완료'로 닫혀요"를 붙일지는 `devClosesWith`, 아이템 목록 글자는 `devItemListText`, '의뢰 전체'로 같이 Drop된 설계서는 `droppedSheetsOfDev` (복원은 어느 화면에서든 같이 — `restoreFromDrop`).
 - **연장(사유 쓰고 날짜 미루기) 창은 `components/common/ExtendDateDialog` 하나** (홈 · 비축사 — 2026-12-20). 날짜 규칙은 `dueExtension.extendDateError`(개발 의뢰 연장과 같은 규칙), 오더 날짜 읽기 · 바꾸기는 `orderTargetDate` · `applyOrderTargetDate`, 기록은 `applyOrderExtension` · `applyLabdipExtension`. 기록 한 줄 글자는 `devFlowModel.extensionLine`.
 - **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.

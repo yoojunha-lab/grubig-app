@@ -137,7 +137,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                         <CountInput value={p.count} unit={p.countUnit} onChange={v => setRow(r.key, { count: v })} onUnitChange={u => setRow(r.key, { countUnit: u })}
                           placeholder={r.lib ? '고른 원사 이름에서' : '설계 번수'} />
                         <SearchableSelect size="small" value={p.yarnId || ''} options={yarnOptions} onChange={id => setRow(r.key, { yarnId: id })} placeholder="원사 라이브러리에서 (선택)" />
-                        {showExtra && <ExtraInputs row={r} planRow={p} oldLoop={(analysis.yarns || []).find(y => y.key === r.key)?.loopCm} onChange={patch => setRow(r.key, patch)} />}
+                        {showExtra && <ExtraInputs row={r} planRow={p} oldLoop={r.oldLoop ? fmt(r.oldLoop, 2) : ''} onChange={patch => setRow(r.key, patch)} />}
                         {r.newCount && <CountMeaning parsed={r.newCount} showTriple={false} />}
                         {r.error && <p className="text-[10px] font-bold text-amber-700">{r.error}</p>}
                       </div>
@@ -191,7 +191,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                         </td>
                         {showExtra && (
                           <td className="px-2 py-1.5">
-                            <ExtraInputs row={r} planRow={p} oldLoop={(analysis.yarns || []).find(y => y.key === r.key)?.loopCm} onChange={patch => setRow(r.key, patch)} />
+                            <ExtraInputs row={r} planRow={p} oldLoop={r.oldLoop ? fmt(r.oldLoop, 2) : ''} onChange={patch => setRow(r.key, patch)} />
                           </td>
                         )}
                         <td className={`px-2 py-1.5 font-mono text-right font-black ${r.changed ? 'text-sky-700' : 'text-slate-700'}`}>{gText(r.newGyd)}</td>
@@ -256,16 +256,16 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
 // 루프장 (분석 → 설계) · 스판 줄만 드래프트 (분석 → 설계)
 const ExtraInputs = ({ row, planRow, oldLoop, onChange }) => (
   <div className="space-y-1">
-    <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500" title="설계 루프장 ÷ 분석 루프장 만큼 이 원사 무게가 바뀌어요 (분석 루프장은 원사 표 '루프장' 칸)">
+    <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500" title="설계 루프장 ÷ 분석 루프장 만큼 이 원사 무게가 바뀌어요 (분석 루프장은 원사 표 '루프장' 칸 — 적은 값, 비우면 실 풀어 잰 값)">
       <span className="w-10 shrink-0">루프장</span>
       <span className="font-mono text-slate-600 w-10 text-right">{oldLoop || '—'}</span>
       <ArrowRight className="w-3 h-3 shrink-0" />
       <NumCell value={planRow.loopCm} onChange={v => onChange({ loopCm: v })} placeholder="cm" />
     </div>
     {row.spandex && (
-      <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500" title="스판은 드래프트(늘리는 배수)에 반비례 — 분석 드래프트 → 설계 드래프트 (둘 다 적어야 계산)">
+      <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500" title="스판은 드래프트(늘리는 배수)에 반비례 — 분석 드래프트 → 설계 드래프트 (분석 칸을 비우면 원사 표에서 추정한 값 · 설계 칸을 적어야 계산)">
         <span className="w-10 shrink-0">드래프트</span>
-        <NumCell value={planRow.draftFrom} onChange={v => onChange({ draftFrom: v })} placeholder="분석" />
+        <NumCell value={planRow.draftFrom} onChange={v => onChange({ draftFrom: v })} placeholder={row.draftEst ? `= ${fmt(row.draftEst, 2)}` : '분석'} auto={!!row.draftEst && !String(planRow.draftFrom || '').trim()} />
         <ArrowRight className="w-3 h-3 shrink-0" />
         <NumCell value={planRow.draftTo} onChange={v => onChange({ draftTo: v })} placeholder="설계" />
       </div>

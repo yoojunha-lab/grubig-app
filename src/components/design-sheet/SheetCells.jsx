@@ -20,8 +20,9 @@ export const Td = ({ children, className = "", span = 1, sm }) => (
   </div>
 );
 // 칸 묶음 안 작은 머리 줄 ('기계 · 조직' · '스판 · 생지 목표' …) — 한 줄 다 (PC 8칸 · 폰 4칸)
-export const GroupRow = ({ children }) => (
-  <div className="sheet-cell bg-slate-100/70 border-r border-b border-slate-200 px-2 py-1.5 text-[11px] font-extrabold text-slate-600 tracking-tight" style={cellSpan(8, 4)}>
+//  span · sm: 칸 수가 다른 묶음 (반쪽 네모 칸은 4칸 — 분석표 창, 2026-12-20)
+export const GroupRow = ({ children, span = 8, sm = 4 }) => (
+  <div className="sheet-cell bg-slate-100/70 border-r border-b border-slate-200 px-2 py-1.5 text-[11px] font-extrabold text-slate-600 tracking-tight" style={cellSpan(span, sm)}>
     {children}
   </div>
 );
