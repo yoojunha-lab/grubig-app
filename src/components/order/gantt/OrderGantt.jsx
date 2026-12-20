@@ -83,7 +83,7 @@ const LEGEND = [
   { key: 'presetting', label: '프리세팅' },
   { key: 'greige', label: '생지출고' },
   { key: 'dyeing', label: '염가공 LOT' },
-  { key: 'test', label: '시험성적서' },
+  { key: 'test', label: '시험성적서 KC · GB' },
   { key: 'confirm', label: '브랜드 컨펌' },
   { key: 'inspection', label: '외관검사' },
   { key: 'ship', label: '출고' },
@@ -350,13 +350,13 @@ const describeBar = (order, color, bar, metaOf = getStepMeta) => {
   }
   if (bar.kind === 'confirm' || bar.kind === 'test') {
     const isTest = bar.kind === 'test';
-    const status = bar.dashed ? '발행 예상일' : bar.open ? '결과 기다리는 중' : bar.status === 'done' ? '끝 (합격·컨펌)' : bar.status === 'issue' ? '불합격·리젝' : '진행중';
+    const status = bar.dashed ? '발행 예상일' : bar.open ? '결과 기다리는 중' : bar.status === 'done' ? '끝 (합격·바이어 승인·컨펌)' : bar.status === 'issue' ? '불합격·리젝' : '진행중';
     return {
       ...base,
       status,
       vendorLabel: isTest ? '' : 'buyer',
       vendor: isTest ? '' : order.customer,
-      hint: '누르면 시험성적서 · 브랜드 컨펌 기록 수정',
+      hint: '누르면 시험성적서(KC · GB) · 브랜드 컨펌 기록 수정',
     };
   }
   if (bar.kind === 'greige') {
@@ -1051,6 +1051,7 @@ export const OrderGantt = ({
           onSave={patch => actions.setColorTracks(popOrder.id, popColor.id, patch)}
           prefill={popover.prefill || null}
           onSetSkip={actions.setSkip ? (skip => actions.setSkip(popOrder.id, { confirm: skip })) : undefined}
+          onSetTestSkip={actions.setSkip ? ((k, on) => actions.setSkip(popOrder.id, { [k]: on })) : undefined}
         />
       )}
       {popover?.kind === 'greige' && popOrder && (popColor || !popover.colorId) && (

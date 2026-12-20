@@ -358,12 +358,16 @@ export const ORDER_KIND_TODOS = {
 
 // 진행 안 함 (오더 전체 — 대표님 요청 2026-10-19): ⋯ 메뉴 · 상세창 체크 목록 (orderModel.isSkipOn · useOrder.setSkipItem)
 //  knit = 편직 [재고 사용] — 생지 재고로 진행 (원사 · 사가공 · 원사염색 · 편직 앞 추가 공정까지 건너뜀)
-//  confirm = 브랜드 컨펌 · 시험성적서 둘 다 / inspection = 외관검사
+//  confirm = 브랜드 컨펌 · 시험성적서(KC · GB) 모두 / kc · gb = 그 시험성적서만 (엑셀 'X' — 2026-12-20 엑셀 정리표 2차) /
+//  inspection = 외관검사 / repair = 수선감 (2026-12-20 2차)
 //  이미 넣은 기록은 지우지 않고 진행 계산 · 가납기 · 남은 일에서만 빼요 (체크를 풀면 그대로 다시)
 export const SKIP_ITEMS = [
   { key: 'knit',       label: '편직 재고 사용 (생지 재고)', title: '생지 재고로 진행 — 원사 · 사가공 · 원사염색 · 편직을 안 해요' },
-  { key: 'confirm',    label: '컨펌 · 성적서 안 함',        title: '이 오더는 브랜드 컨펌 · 시험성적서를 안 해요 (모든 컬러)' },
+  { key: 'confirm',    label: '컨펌 · 성적서 안 함',        title: '이 오더는 브랜드 컨펌 · 시험성적서(KC · GB)를 안 해요 (모든 컬러)' },
+  { key: 'kc',         label: 'KC 성적서 안 함',            title: '이 오더는 KC(국내) 시험성적서를 안 해요 (모든 컬러) — 브랜드 컨펌 · GB 는 그대로' },
+  { key: 'gb',         label: 'GB 성적서 안 함',            title: '이 오더는 GB(중국) 시험성적서를 안 해요 (모든 컬러) — 브랜드 컨펌 · KC 는 그대로' },
   { key: 'inspection', label: '외관검사 안 함',             title: '이 오더는 외관검사를 안 해요 (모든 컬러)' },
+  { key: 'repair',     label: '수선감 안 함',               title: '이 오더는 수선감(수선용 여분 원단)을 안 줘요 (모든 컬러)' },
 ];
 
 export const detectOrderType = (orderNumber) => {
@@ -426,14 +430,30 @@ export const CLOSING_SINCE = '2026-10-14';
 //  startsRound: 이 상태로 새 차수가 시작됨 (간트 막대 = 시작 ~ 결과)
 //  끝(done) 상태는 회색 (DONE_TONE — 2026-10-14 '종결된 건 회색')
 // ============================================================
-// 시험성적서 (컨펌 칸 — '시험성적서'를 체크한 컬러만)
+// 시험성적서 (컨펌 칸 — KC · GB 줄마다, 그 시험을 체크한 컬러만)
+//  '바이어 승인' = 불합격인데 바이어가 받아 줌 (엑셀 'FAIL → override' — 2026-12-20 엑셀 정리표 2차 ⑦). 진행은 합격처럼 끝,
+//   성적서 기록 · FDS · 아이템별 결과에는 실제 판정(불합격)이 그대로 남음 (생산 현황 진행에만)
 export const TEST_REPORT_STATUSES = [
   { key: 'issuing',  label: '발행중', phase: 'active', startsRound: true,  cls: 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-300' },
   { key: 'pass',     label: '합격',   phase: 'done',   startsRound: false, cls: DONE_TONE.chip },
   { key: 'fail',     label: '불합격', phase: 'issue',  startsRound: false, cls: 'bg-rose-100 text-rose-700 border-rose-300' },
   { key: 'resubmit', label: '재투입', phase: 'active', startsRound: true,  cls: 'bg-amber-100 text-amber-800 border-amber-300' },
   { key: 'repass',   label: '재합격', phase: 'done',   startsRound: false, cls: DONE_TONE.chip },
+  { key: 'override', label: '바이어 승인', phase: 'done', startsRound: false, cls: DONE_TONE.chip, title: '불합격이지만 바이어가 받아 줬어요 — 진행은 끝, 성적서 기록은 불합격 그대로' },
 ];
+// 합격으로 보는 상태 (진행 끝 — 합격 · 재합격 · 바이어 승인)
+export const TEST_PASSED_STATUSES = ['pass', 'repass', 'override'];
+
+// 시험성적서 줄 (컬러마다 — 대표님 결정 2026-12-20 엑셀 정리표 2차 ⑦ 'test 접수 KC · GB')
+//  key = 컬러 문서 칸 이름 · skip = 진행 안 함 목록(SKIP_ITEMS) 키 · skipField = 오더 문서 칸
+//  KC = 국내 시험성적서 (KC 안전요건 · KS — 2026-12-20 전 '시험성적서' 기록이 모두 이 줄), GB = 중국 GB
+//  시험 줄을 더할 때는 이 목록에 한 줄만 (현황표 · 상세창 · 간트 · 홈 · 연장 · 생산 ▾ 시험성적서가 이 목록을 돌려 씀)
+export const TEST_TRACKS = [
+  { key: 'testReport',   code: 'KC', label: 'KC 성적서', skip: 'kc', skipField: 'skipKc', title: '국내 시험성적서 — KC 안전요건 · KS 시험' },
+  { key: 'testReportGb', code: 'GB', label: 'GB 성적서', skip: 'gb', skipField: 'skipGb', title: '중국 GB 시험성적서' },
+];
+export const TEST_TRACK_KEYS = TEST_TRACKS.map(t => t.key);
+export const findTestTrack = (key) => TEST_TRACKS.find(t => t.key === key) || TEST_TRACKS[0];
 
 // 브랜드 컨펌 (가공지를 브랜드에 보내 승인받기)
 export const BRAND_CONFIRM_STATUSES = [

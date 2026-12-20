@@ -604,9 +604,10 @@ const App = () => {
   // 생산 ▾ 시험성적서 — 의뢰 · 성적서 저장 + 생산 현황 컬러 '시험성적서' 기록 · FDS 저장 (2026-11-29)
   const testReportHook = useTestReport({ saveDocToCloud, deleteDocFromCloud, showToast, user, orderActions, orders: productionOrders });
   // 생산 현황 컬러 '시험성적서' 창 [시험 의뢰서 만들기] → 시험성적서 화면으로 (그 오더 · 컬러로 의뢰서 창)
-  const openTestRequestFromOrder = (order, color) => {
+  //  testTrack: 누른 줄 (KC = 'testReport' · GB = 'testReportGb' — 2026-12-20 엑셀 정리표 2차, 의뢰서 시험 기준이 그 줄로)
+  const openTestRequestFromOrder = (order, color, testTrack = '') => {
     if (!order?.id) return;
-    setPendingTestRequest({ orderId: order.id, colorIds: color?.id ? [color.id] : [], nonce: Date.now() });
+    setPendingTestRequest({ orderId: order.id, colorIds: color?.id ? [color.id] : [], testTrack, nonce: Date.now() });
     setActiveTab('testReport');
   };
 

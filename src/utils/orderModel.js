@@ -20,6 +20,7 @@
 //     yarnStock: 원사 [재고 사용] (오더 전체 — 체크하면 원사 발주는 끝난 것으로 봄, 2026-10-14 v11)
 //     skipConfirm: 컨펌 · 성적서 '안 함' (오더 전체 — 브랜드 컨펌 · 시험성적서 둘 다, 2026-10-19 v12)
 //     skipInspection: 외관검사 '안 함' (오더 전체, 2026-10-19 v12) — 둘 다 이미 넣은 기록은 지우지 않고 진행 계산에서만 뺌
+//     skipKc · skipGb: 그 시험성적서만 '안 함' (엑셀 'X') · skipRepair: 수선감 '안 함' (오더 전체 — 2026-12-20 v15 엑셀 정리표 2차)
 //     yarnOrders: [{ id, name(사종), vendor(원사처), expectedDate(입고 예정일), events: [{ id, status, date }], notes,
 //                    stockYarnId?(비축사 연결 — 있으면 원사처 · 입고 예정일 · 상태가 비축사를 따라옴), stockKg?(이 오더에 쓸 kg) }]
 //       (원사 사종 줄 — 상태 발주대기·발주완료·입고완료·중지, 드롭다운을 바꿀 때마다 그날 날짜로 기록. 기록이 없으면 발주대기)
@@ -38,7 +39,9 @@
 //                         dyeKg(배색량 — 염색소에 배색할 생지 kg, 2026-10-14),
 //                         inspections: [{ id, startDate(예상 시작일), endDate(예상 종료일), events: [{ id, status, date }], notes }] }]
 //                  (외관검사 — LOT별 1차·2차… [0] = 1차. 탕·수량·롤은 예전 값만 남음)
-//                testReport: { needed(시험성적서 체크), expectedDate(발행 예상일), events: [{ id, status, date }] }
+//                testReport: { needed(시험성적서 체크), expectedDate(발행 예상일), events: [{ id, status, date }] }  (= KC 줄 — 국내 시험성적서)
+//                testReportGb: 같은 모양 (GB 줄 — 중국 시험성적서, 2026-12-20 v15) — 줄 목록은 constants TEST_TRACKS
+//                ppSample: { yd, addYd(추가 sample YD — 엑셀 '7+3'), sentDate } · repairYd(수선감 YD) · bulkSwatch: { sentDate }  (2026-12-20 v15)
 //                brandConfirm: { events: [{ id, status('sent'|'confirmed'|'rejected'), date }] }
 //                  (상태 드롭다운을 바꿀 때마다 그날 날짜로 한 줄 — 마지막 줄 = 지금 상태. 예전 confirmRounds 는 자동 변환)
 //                shipDate, shipDone, notes, legacyYd? }]
@@ -61,6 +64,7 @@ import {
   ORDER_KINDS, SAMPLE_KIND_KEYS, UNKNOWN_ORDER_KIND,
   PROVISIONAL_DUE_STEPS, PROVISIONAL_DUE_KEYS, PROCESS_THEME, isCustomStepKey,
   TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES, INSPECTION_STATUSES, YARN_ORDER_STATUSES, findStatusMeta,
+  TEST_TRACKS, TEST_TRACK_KEYS, TEST_PASSED_STATUSES,
   DEFAULT_DYE_METHOD, DYE_METHODS, CLOSING_ITEMS, CLOSING_KEYS, CLOSING_SINCE, KG_CONVERSION_COEFFICIENT, PRESETTING_KEY, YARN_DYEING_KEY,
 } from '../constants/production';
 import { addDaysYmd, diffDaysYmd, todayYmd, toYmd, round1, calcKgFromYd, shortDate, fmtKg } from './orderCalculations';
@@ -77,8 +81,10 @@ import { addDaysYmd, diffDaysYmd, todayYmd, toYmd, round1, calcKgFromYd, shortDa
 //                   (예전 화면이 새 규칙 표시를 모른 채 저장하지 않게 버전을 올림 — 예전 화면은 새로고침 안내)
 // v14 (2026-12-20): 원사 사종 줄 비축사 연결 (stockYarnId · stockKg — 생산 ▾ 비축사) + 연장 기록 extensions (홈 대시보드 [연장])
 //                   (예전 화면은 사종 줄 칸을 골라 저장해서 비축사 연결이 지워지므로 버전을 올림)
+// v15 (2026-12-20): 엑셀 정리표 2차 — 시험성적서 KC · GB 두 줄(testReportGb) · '바이어 승인' 상태 · pp sample · 수선감 · bulk swatch ·
+//                   진행 안 함 skipKc · skipGb · skipRepair (예전 화면은 '바이어 승인' 기록과 GB 줄을 몰라 저장하면 지워질 수 있어서 버전을 올림)
 //  예전 문서는 읽을 때 자동으로 맞춤 (오더 단위 외관검사 → 컬러별 → LOT별, 예전 컨펌 라운드 → 상태 기록)
-export const ORDER_SCHEMA_VERSION = 14;
+export const ORDER_SCHEMA_VERSION = 15;
 
 // 공정 목록 기본값 (추가 공정이 없을 때 — 프리세팅은 LOT 창에서 관리하므로 빠짐)
 const DEFAULT_STEP_DEFS = getStepDefs([]);
@@ -111,6 +117,7 @@ const COLOR_DEFAULTS = {
   greigeOutDone: false,  // ↑ 에서 계산 (전체 출고 끝)
   lots: [],
   confirmRounds: [],     // 예전 브랜드 컨펌 라운드 (읽기 전용 — brandConfirm 으로 변환)
+  repairYd: null,        // 수선감 YD (2026-12-20 v15 — 3차에서 재요척 × 0.7% 자동)
   shipDate: '',
   shipDone: false,
   notes: '',
@@ -119,10 +126,14 @@ const COLOR_DEFAULTS = {
 // 시험성적서 · 브랜드 컨펌 빈 값 (컬러마다 새 객체)
 export const createTestReport = () => ({ needed: false, expectedDate: '', events: [] });
 export const createBrandConfirm = () => ({ events: [] });
+// pp sample · bulk swatch 빈 값 (2026-12-20 v15 엑셀 정리표 2차)
+export const createPpSample = () => ({ yd: null, addYd: null, sentDate: '' });
+export const createBulkSwatch = () => ({ sentDate: '' });
 
 export const createColor = (name = '') => ({
   ...COLOR_DEFAULTS, id: uid('col'), name, greigeOuts: [], lots: [], confirmRounds: [],
-  testReport: createTestReport(), brandConfirm: createBrandConfirm(),
+  testReport: createTestReport(), testReportGb: createTestReport(), brandConfirm: createBrandConfirm(),
+  ppSample: createPpSample(), bulkSwatch: createBulkSwatch(),
 });
 
 // 상태 기록 한 줄 (드롭다운을 바꾼 날 — 고칠 수 있음)
@@ -131,6 +142,7 @@ export const createStatusEvent = (status, date = todayYmd()) => ({ id: uid('ev')
 // 상태 기록 종류별 상태 목록 (칸 이름 → 상태 목록). inspection = LOT 외관검사 차수의 기록
 export const TRACK_STATUSES = {
   testReport: TEST_REPORT_STATUSES,
+  testReportGb: TEST_REPORT_STATUSES,
   brandConfirm: BRAND_CONFIRM_STATUSES,
   inspection: INSPECTION_STATUSES,
   yarnOrder: YARN_ORDER_STATUSES,
@@ -195,6 +207,9 @@ export const createEmptyOrder = (userEmail = '', kind = 'main') => {
     yarnStock: false,
     skipConfirm: false,
     skipInspection: false,
+    skipKc: false,
+    skipGb: false,
+    skipRepair: false,
     yarnOrders: [],
     steps: createSteps(),
     colors: [createColor('')],
@@ -427,10 +442,23 @@ const withGreigeSummary = (color) => {
   return { ...color, greigeOutDate: st.lastDate, greigeOutDone: st.fullDone };
 };
 
+// 시험성적서 한 줄 (KC · GB 같은 모양) — idBase 는 줄마다 달라야 기록 id 가 겹치지 않음 (KC = 컬러 id · GB = 컬러 id + '_g')
 const normalizeTestReport = (raw, idBase) => {
   const t = raw && typeof raw === 'object' ? raw : {};
   return { needed: !!t.needed, expectedDate: str(t.expectedDate), events: normalizeEvents(t.events, 'testReport', `${idBase}_t`) };
 };
+const testIdBase = (colorId, track) => (track === 'testReport' ? colorId : `${colorId}_g`);
+
+// pp sample · bulk swatch (2026-12-20 v15) — YD 는 0 보다 큰 수만
+const posOrNull = (v) => {
+  const n = numOrNull(v);
+  return n !== null && n > 0 ? n : null;
+};
+const normalizePpSample = (raw) => {
+  const t = raw && typeof raw === 'object' ? raw : {};
+  return { yd: posOrNull(t.yd), addYd: posOrNull(t.addYd), sentDate: str(t.sentDate) };
+};
+const normalizeBulkSwatch = (raw) => ({ sentDate: str(raw && typeof raw === 'object' ? raw.sentDate : '') });
 
 // 브랜드 컨펌 — 예전 1차·2차 라운드(발송일·결과일·합격/불합격)는 전달 → 컨펌/리젝 기록으로
 const normalizeBrandConfirm = (raw, c, idBase) => {
@@ -528,8 +556,12 @@ const normalizeColor = (raw, fallbackId) => {
       resultDate: str(r?.resultDate),
       result: r?.result === 'pass' || r?.result === 'fail' ? r.result : '',
     })),
-    testReport: normalizeTestReport(c.testReport, id),
+    testReport: normalizeTestReport(c.testReport, testIdBase(id, 'testReport')),
+    testReportGb: normalizeTestReport(c.testReportGb, testIdBase(id, 'testReportGb')),
     brandConfirm: normalizeBrandConfirm(c.brandConfirm, c, id),
+    ppSample: normalizePpSample(c.ppSample),
+    repairYd: posOrNull(c.repairYd),
+    bulkSwatch: normalizeBulkSwatch(c.bulkSwatch),
     inspection: normalizeInspection(c.inspection, id),
     shipDate: str(c.shipDate),
     shipDone: !!c.shipDone,
@@ -677,6 +709,10 @@ const normalizeV8 = (raw) => {
     // 컨펌 · 성적서 / 외관검사 '안 함' (오더 전체 — 2026-10-19)
     skipConfirm: !!raw.skipConfirm,
     skipInspection: !!raw.skipInspection,
+    // 그 시험성적서만 · 수선감 '안 함' (오더 전체 — 2026-12-20 v15)
+    skipKc: !!raw.skipKc,
+    skipGb: !!raw.skipGb,
+    skipRepair: !!raw.skipRepair,
     yarnOrders: Array.isArray(raw.yarnOrders) || schema >= 11
       ? normalizeYarnOrders(raw.yarnOrders, id)
       : legacyYarnOrders(steps.yarn, id),
@@ -981,24 +1017,34 @@ export const greigeRoute = (order) => (
 export const isConfirmSkipped = (order) => !!order?.skipConfirm;
 export const isInspectionSkipped = (order) => !!order?.skipInspection;
 
-// '안 함' 켜고 끄기 — patch: { confirm?: boolean, inspection?: boolean } (주는 것만)
+// 수선감 '안 함' (오더 전체 — 2026-12-20 v15)
+export const isRepairSkipped = (order) => !!order?.skipRepair;
+
+// '안 함' 켜고 끄기 — patch: { confirm?, inspection?, kc?, gb?, repair?: boolean } (주는 것만)
+const SKIP_FIELDS = { confirm: 'skipConfirm', inspection: 'skipInspection', kc: 'skipKc', gb: 'skipGb', repair: 'skipRepair' };
 export const applySkip = (order, patch) => {
   const next = { ...order };
-  if (patch && 'confirm' in patch) next.skipConfirm = !!patch.confirm;
-  if (patch && 'inspection' in patch) next.skipInspection = !!patch.inspection;
+  Object.entries(SKIP_FIELDS).forEach(([k, field]) => {
+    if (patch && k in patch) next[field] = !!patch[k];
+  });
   return next;
 };
 
-// '진행 안 함' 체크 묶음 (constants/production SKIP_ITEMS — knit · confirm · inspection)이 켜져 있는지
+// '진행 안 함' 체크 묶음 (constants/production SKIP_ITEMS — knit · confirm · kc · gb · inspection · repair)이 켜져 있는지
 export const isSkipOn = (order, key) => (
-  key === 'knit' ? isKnitStock(order) : key === 'confirm' ? isConfirmSkipped(order) : key === 'inspection' ? isInspectionSkipped(order) : false
+  key === 'knit' ? isKnitStock(order) : SKIP_FIELDS[key] ? !!order?.[SKIP_FIELDS[key]] : false
 );
 
 // '안 함'으로 진행 계산에서 빠진 기록 수 (오더 전체 — '넣어 둔 기록 N줄은 그대로')
-//  컨펌: 모든 컬러의 시험성적서 · 브랜드 컨펌 기록 줄 / 외관검사: 모든 컬러 LOT 의 검사 차수 중 입력이 있는 것 (자동으로 생긴 빈 차수는 빼고)
+//  컨펌: 모든 컬러의 시험성적서(KC · GB) · 브랜드 컨펌 기록 줄 / kc · gb: 그 시험성적서 기록 줄 /
+//  외관검사: 모든 컬러 LOT 의 검사 차수 중 입력이 있는 것 (자동으로 생긴 빈 차수는 빼고) / 수선감: 수선감 YD 를 적은 컬러
 export const countSkippedRecords = (order, key) => (order?.colors || []).reduce((n, c) => {
-  if (key === 'confirm') return n + (c.testReport?.events || []).length + (c.brandConfirm?.events || []).length;
+  const testEvents = (track) => (c[track]?.events || []).length;
+  if (key === 'confirm') return n + TEST_TRACK_KEYS.reduce((m, k) => m + testEvents(k), 0) + (c.brandConfirm?.events || []).length;
+  const line = TEST_TRACKS.find(t => t.skip === key);
+  if (line) return n + testEvents(line.key);
   if (key === 'inspection') return n + (c.lots || []).reduce((m, l) => m + (l.inspections || []).filter(roundHasData).length, 0);
+  if (key === 'repair') return n + (c.repairYd ? 1 : 0);
   return n;
 }, 0);
 
@@ -1318,12 +1364,33 @@ export const getTrackRounds = (events, track) => {
   return rounds.map((r, i) => ({ ...r, no: i + 1 }));
 };
 
-// 시험성적서 합격(재합격 포함)인지 — 체크 안 한 컬러는 성적서가 필요 없으니 true
-export const isTestReportPassed = (color) => {
-  if (!color?.testReport?.needed) return true;
-  const s = getTrackStatus(color, 'testReport');
-  return s === 'pass' || s === 'repass';
+// ---------- 시험성적서 줄 (KC · GB — 대표님 결정 2026-12-20 엑셀 정리표 2차 ⑦) ----------
+// 이 오더에서 그 줄을 안 하는지 — 컨펌 · 성적서 '안 함'(전체) 또는 그 시험만 '안 함'(skipKc · skipGb)
+export const isTestLineSkipped = (order, track) => {
+  if (isConfirmSkipped(order)) return true;
+  const meta = TEST_TRACKS.find(t => t.key === track);
+  return !!(meta && order?.[meta.skipField]);
 };
+/**
+ * 컬러의 시험성적서 줄 (TEST_TRACKS 순서 — KC · GB)
+ *  [{ ...줄 정보(key · code · label · skip · title), needed(그 컬러 체크), skipped(오더 '안 함'), active(체크 + 안 함 아님),
+ *     event(지금 기록), status, passed(합격 · 재합격 · 바이어 승인), expectedDate, events }]
+ *  order 가 없으면 '안 함'은 모름 (컬러만으로 판단)
+ */
+export const getTestLines = (order, color) => TEST_TRACKS.map(t => {
+  const rec = color?.[t.key] || {};
+  const skipped = isTestLineSkipped(order, t.key);
+  const needed = !!rec.needed;
+  const event = getTrackEvent(color, t.key);
+  const status = event?.status || '';
+  return {
+    ...t, needed, skipped, active: needed && !skipped, event, status,
+    passed: TEST_PASSED_STATUSES.includes(status), expectedDate: str(rec.expectedDate), events: rec.events || [],
+  };
+});
+// 시험성적서 합격인지 — 해야 하는 줄(체크했고 '안 함' 아님)이 모두 합격 · 재합격 · 바이어 승인. 해야 하는 줄이 없으면 true
+//  (order 를 주면 KC · GB '안 함'도 봄 — 2026-12-20 v15)
+export const isTestReportPassed = (color, order = null) => getTestLines(order, color).every(l => !l.active || l.passed);
 
 // ---------- 컬러 줄 현재 단계 (COLOR_STAGES 키) ----------
 // 컬러별 사실(출고·컨펌·LOT·생지출고) 우선 → 오더 공통 공정(편직·원사) 순으로 판단
@@ -1343,14 +1410,16 @@ export const getColorStage = (order, color) => {
   const insp = getEffectiveInspection(order, color);
   const skipConfirm = isConfirmSkipped(order);
   const brand = skipConfirm ? '' : getTrackStatus(color, 'brandConfirm');
-  const testNeeded = !skipConfirm && !!color.testReport?.needed;
-  const test = testNeeded ? getTrackStatus(color, 'testReport') : '';
-  const testPassed = skipConfirm || isTestReportPassed(color);
-  const confirmActive = brand === 'sent' || test === 'issuing' || test === 'resubmit'; // 컨펌·성적서 진행 중
+  // 시험성적서 줄 (KC · GB — 해야 하는 줄만, 2026-12-20 v15)
+  const tests = getTestLines(order, color).filter(l => l.active);
+  const testPassed = tests.every(l => l.passed);
+  const testActive = tests.some(l => l.status === 'issuing' || l.status === 'resubmit');
+  const testFail = tests.some(l => l.status === 'fail');
+  const confirmActive = brand === 'sent' || testActive; // 컨펌·성적서 진행 중
 
   // 대표님이 추가한 공정(cs_…)이 '문제'면 그 오더 컬러 모두 문제 (언제든)
   const customIssue = Object.keys(steps).some(k => isCustomStepKey(k) && st(k) === 'issue');
-  if (lotSt.includes('issue') || brand === 'rejected' || test === 'fail' || customIssue) return 'issue';
+  if (lotSt.includes('issue') || brand === 'rejected' || testFail || customIssue) return 'issue';
   // 외관검사 (LOT별 지금 차수) — 불량컨펌중 > 재가공 > (모두 끝) > 검사중
   if (insp.anyDefect) return 'defect';
   if (insp.anyRedye) return 'redye';
@@ -1756,7 +1825,8 @@ export const getOrderTimeline = (order, stepDefs = DEFAULT_STEP_DEFS) => {
       if (!skipInspection) bars.push(...lotInspectionBars(lot, today));
     });
     // 브랜드 컨펌 · 시험성적서 — 차수마다 막대 (시작 ~ 결과, 결과 전이면 오늘까지)
-    const trackBars = (track, kind, theme, name) => {
+    //  idPrefix: 막대 id 앞 글자 (KC = 'test' 예전 그대로 · GB = 'testgb' — kind 는 둘 다 'test')
+    const trackBars = (track, kind, theme, name, idPrefix = kind) => {
       const list = TRACK_STATUSES[track];
       getTrackRounds(color[track]?.events, track).forEach(r => {
         const open = !r.result;
@@ -1766,7 +1836,7 @@ export const getOrderTimeline = (order, stepDefs = DEFAULT_STEP_DEFS) => {
         const result = findStatusMeta(list, r.result);
         const startMeta = findStatusMeta(list, r.startStatus);
         bars.push({
-          id: `${kind}_${color.id}_${r.no}`, kind, theme, round: r.no,
+          id: `${idPrefix}_${color.id}_${r.no}`, kind, theme, round: r.no, track,
           label: `${name} ${r.no > 1 ? `${r.no}차 ` : ''}${result ? result.label : (startMeta?.label || '진행')}${open ? ' (결과 전)' : ''}`,
           status: result ? (result.phase === 'done' ? 'done' : result.phase === 'issue' ? 'issue' : 'in_progress') : 'in_progress',
           open,
@@ -1774,19 +1844,21 @@ export const getOrderTimeline = (order, stepDefs = DEFAULT_STEP_DEFS) => {
         });
       });
     };
-    // 컨펌 · 성적서 '안 함'이면 브랜드 · 성적서 막대 없음
+    // 컨펌 · 성적서 '안 함'이면 브랜드 · 성적서 막대 없음 / 시험성적서는 KC · GB 줄마다 (그 줄 '안 함'이면 없음 — 2026-12-20 v15)
     if (!skipConfirm) trackBars('brandConfirm', 'confirm', 'confirm', '브랜드');
-    if (!skipConfirm && color.testReport?.needed) {
-      trackBars('testReport', 'test', 'test', '성적서');
+    getTestLines(order, color).filter(l => l.active).forEach(l => {
+      // KC 막대 id 는 예전 그대로 (test_컬러_차수) — 간트에서 고른 막대가 그대로 이어지게
+      const idPrefix = l.key === 'testReport' ? 'test' : `test${l.code.toLowerCase()}`;
+      trackBars(l.key, 'test', 'test', l.code, idPrefix);
       // 발행 예상일 (아직 합격 전이면 점선 하루짜리)
-      if (color.testReport.expectedDate && !isTestReportPassed(color)) {
+      if (l.expectedDate && !l.passed) {
         bars.push({
-          id: `testdue_${color.id}`, kind: 'test', theme: 'test', dashed: true,
-          label: '성적서 발행예정', status: 'pending',
-          start: color.testReport.expectedDate, end: color.testReport.expectedDate,
+          id: `${idPrefix}due_${color.id}`, kind: 'test', track: l.key, theme: 'test', dashed: true,
+          label: `${l.code} 발행예정`, status: 'pending',
+          start: l.expectedDate, end: l.expectedDate,
         });
       }
-    }
+    });
     if (color.shipDate) {
       bars.push({
         id: `ship_${color.id}`, kind: 'ship', theme: 'ship',
@@ -2092,6 +2164,44 @@ export const applyFabric = (order, fabric) => {
 };
 
 // 컬러 필드 patch
+// ---------- pp sample · 수선감 · bulk swatch (대표님 결정 2026-12-20 엑셀 정리표 2차 ⑧) ----------
+// pp YD 글자 — '7+3' (추가 sample 이 있으면) · '7' · '' (없음)
+export const ppYdText = (pp) => {
+  const yd = posOrNull(pp?.yd);
+  const add = posOrNull(pp?.addYd);
+  if (yd === null && add === null) return '';
+  return add === null ? fmtKg(yd) : `${yd === null ? '0' : fmtKg(yd)}+${fmtKg(add)}`;
+};
+// pp · 수선감 · 스와치 중 입력이 있는지
+export const hasPpSwatchData = (color) => !!(color && (
+  ppYdText(color.ppSample) || color.ppSample?.sentDate || posOrNull(color.repairYd) !== null || color.bulkSwatch?.sentDate
+));
+/**
+ * pp · 수선감 · 스와치 바꾸기 — patch: { ppSample?: { yd?, addYd?, sentDate? }, repairYd?, bulkSwatch?: { sentDate? } } (주는 칸만)
+ *  opts.fillEmptyDates: 보낸 날을 날짜가 빈 다른 컬러에도 (pp · 스와치 따로 — 이미 날짜가 있는 컬러는 그대로)
+ */
+export const applyColorSamples = (order, colorId, patch, { fillEmptyDates = false } = {}) => {
+  const ppDate = patch?.ppSample && 'sentDate' in patch.ppSample ? str(patch.ppSample.sentDate) : '';
+  const swDate = patch?.bulkSwatch && 'sentDate' in patch.bulkSwatch ? str(patch.bulkSwatch.sentDate) : '';
+  return {
+    ...order,
+    colors: (order.colors || []).map(c => {
+      if (c.id === colorId) {
+        const next = { ...c };
+        if (patch?.ppSample) next.ppSample = normalizePpSample({ ...(c.ppSample || {}), ...patch.ppSample });
+        if (patch && 'repairYd' in patch) next.repairYd = posOrNull(patch.repairYd);
+        if (patch?.bulkSwatch) next.bulkSwatch = normalizeBulkSwatch({ ...(c.bulkSwatch || {}), ...patch.bulkSwatch });
+        return next;
+      }
+      if (!fillEmptyDates) return c;
+      const next = { ...c };
+      if (ppDate && !c.ppSample?.sentDate) next.ppSample = normalizePpSample({ ...(c.ppSample || {}), sentDate: ppDate });
+      if (swDate && !c.bulkSwatch?.sentDate) next.bulkSwatch = normalizeBulkSwatch({ ...(c.bulkSwatch || {}), sentDate: swDate });
+      return next;
+    }),
+  };
+};
+
 export const applyColorPatch = (order, colorId, patch) => ({
   ...order,
   colors: (order.colors || []).map(c => {
@@ -2125,8 +2235,8 @@ export const removeColorRow = (order, colorId) => {
 export const colorHasData = (color) => !!(color && (
   color.name || numOrNull(color.orderKg) !== null || numOrNull(color.workKg) !== null ||
   (color.greigeOuts || []).length || color.greigeOutDate || (color.lots || []).length ||
-  color.testReport?.needed || (color.testReport?.events || []).length || (color.brandConfirm?.events || []).length ||
-  isInspectionUsed(color) || color.shipDate || color.notes
+  TEST_TRACK_KEYS.some(k => color[k]?.needed || (color[k]?.events || []).length) || (color.brandConfirm?.events || []).length ||
+  hasPpSwatchData(color) || isInspectionUsed(color) || color.shipDate || color.notes
 ));
 
 // 공정 patch — 상태 '완료'로 바뀌면 완료일 오늘 자동, 완료가 풀리면 완료일 비움
@@ -2204,22 +2314,24 @@ const mergeTrackPatch = (cur, patch) => {
   return next;
 };
 
-// 컬러 상태 기록 칸 바꾸기 — patch: { testReport?, brandConfirm? } (주는 칸만 — 안의 값은 합쳐서)
+// 컬러 상태 기록 칸 바꾸기 — patch: { testReport?(KC), testReportGb?(GB), brandConfirm? } (주는 칸만 — 안의 값은 합쳐서)
 //  외관검사는 LOT 별 (applyLotInspections)
 export const applyColorTracks = (order, colorId, patch) => ({
   ...order,
   colors: (order.colors || []).map(c => {
     if (c.id !== colorId) return c;
     const next = { ...c };
-    if (patch?.testReport) next.testReport = normalizeTestReport(mergeTrackPatch(c.testReport, patch.testReport), c.id);
+    TEST_TRACK_KEYS.forEach(k => {
+      if (patch?.[k]) next[k] = normalizeTestReport(mergeTrackPatch(c[k], patch[k]), testIdBase(c.id, k));
+    });
     if (patch?.brandConfirm) next.brandConfirm = normalizeBrandConfirm(mergeTrackPatch(c.brandConfirm, patch.brandConfirm), c, c.id);
     return next;
   }),
 });
 
-// 상태 드롭다운을 바꿈 → 그날 날짜로 기록 한 줄 (지금 상태와 같으면 그대로) — 시험성적서 · 브랜드 컨펌
+// 상태 드롭다운을 바꿈 → 그날 날짜로 기록 한 줄 (지금 상태와 같으면 그대로) — 시험성적서(KC · GB) · 브랜드 컨펌
 export const addColorTrackEvent = (order, colorId, track, status, date = todayYmd()) => {
-  if (track !== 'testReport' && track !== 'brandConfirm') return order;
+  if (!TEST_TRACK_KEYS.includes(track) && track !== 'brandConfirm') return order;
   const color = (order.colors || []).find(c => c.id === colorId);
   if (!color || !findStatusMeta(TRACK_STATUSES[track], status)) return order;
   if (getTrackStatus(color, track) === status) return order;
@@ -2558,6 +2670,10 @@ export const summarizeOrderChange = (prev, next, stepDefs = DEFAULT_STEP_DEFS) =
   // 컨펌 · 성적서 / 외관검사 '안 함' (오더 전체 — 2026-10-19)
   if (!!prev.skipConfirm !== !!next.skipConfirm) out.push(next.skipConfirm ? '컨펌 · 성적서 안 함' : '컨펌 · 성적서 다시 진행');
   if (!!prev.skipInspection !== !!next.skipInspection) out.push(next.skipInspection ? '외관검사 안 함' : '외관검사 다시 진행');
+  TEST_TRACKS.forEach(t => {
+    if (!!prev[t.skipField] !== !!next[t.skipField]) out.push(next[t.skipField] ? `${t.label} 안 함` : `${t.label} 다시 진행`);
+  });
+  if (!!prev.skipRepair !== !!next.skipRepair) out.push(next.skipRepair ? '수선감 안 함' : '수선감 다시 진행');
   diffYarnOrders(prev, next, out);
 
   // 원단 보관함 연결 (article# 글자가 이미 같아도 연결·해제는 변경으로 기록)
@@ -2634,15 +2750,30 @@ export const summarizeOrderChange = (prev, next, stepDefs = DEFAULT_STEP_DEFS) =
       // 외관검사 (LOT별 차수 — 예상 일정 · 메모 · 상태)
       diffLotInspections(ol, l, `${cName} LOT${l.no}`, out);
     });
-    // 시험성적서 (체크 · 발행 예상일 · 상태) / 브랜드 컨펌 (상태)
-    if (!!old.testReport?.needed !== !!c.testReport?.needed) {
-      out.push(`${cName} 시험성적서 ${c.testReport?.needed ? '체크' : '체크 해제'}`);
-    }
-    if (str(old.testReport?.expectedDate) !== str(c.testReport?.expectedDate)) {
-      out.push(`${cName} 성적서 발행예정 ${fmtVal('dueDate', old.testReport?.expectedDate)}→${fmtVal('dueDate', c.testReport?.expectedDate)}`);
-    }
-    diffTrack(old, c, 'testReport', '시험성적서', cName, out);
+    // 시험성적서 KC · GB (체크 · 발행 예상일 · 상태) / 브랜드 컨펌 (상태)
+    TEST_TRACKS.forEach(t => {
+      const a = old[t.key];
+      const b = c[t.key];
+      if (!!a?.needed !== !!b?.needed) out.push(`${cName} ${t.label} ${b?.needed ? '체크' : '체크 해제'}`);
+      if (str(a?.expectedDate) !== str(b?.expectedDate)) {
+        out.push(`${cName} ${t.code} 발행예정 ${fmtVal('dueDate', a?.expectedDate)}→${fmtVal('dueDate', b?.expectedDate)}`);
+      }
+      diffTrack(old, c, t.key, t.label, cName, out);
+    });
     diffTrack(old, c, 'brandConfirm', '브랜드 컨펌', cName, out);
+    // pp · 수선감 · 스와치 (2026-12-20 v15)
+    const ppA = ppYdText(old.ppSample);
+    const ppB = ppYdText(c.ppSample);
+    if (ppA !== ppB) out.push(`${cName} pp ${ppA || '-'}→${ppB || '-'}yd`);
+    if (str(old.ppSample?.sentDate) !== str(c.ppSample?.sentDate)) {
+      out.push(`${cName} pp 보낸 날 ${fmtVal('sentDate', old.ppSample?.sentDate)}→${fmtVal('sentDate', c.ppSample?.sentDate)}`);
+    }
+    if (posOrNull(old.repairYd) !== posOrNull(c.repairYd)) {
+      out.push(`${cName} 수선감 ${old.repairYd ? fmtKg(old.repairYd) : '-'}→${c.repairYd ? fmtKg(c.repairYd) : '-'}yd`);
+    }
+    if (str(old.bulkSwatch?.sentDate) !== str(c.bulkSwatch?.sentDate)) {
+      out.push(`${cName} 스와치 보낸 날 ${fmtVal('sentDate', old.bulkSwatch?.sentDate)}→${fmtVal('sentDate', c.bulkSwatch?.sentDate)}`);
+    }
   });
   prevColors.forEach(p => {
     if (!nextColors.some(c => c.id === p.id)) out.push(`컬러 삭제${p.name ? ` (${p.name})` : ''}`);
@@ -2822,8 +2953,11 @@ export const getOpenWork = (order, stepDefs = DEFAULT_STEP_DEFS) => {
   if (openLots.length) out.push(`염가공 LOT ${openLots.length}개`);
   // 컨펌 · 성적서 / 외관검사 '안 함'(오더 전체 — 2026-10-19)이면 빼요
   const skipConfirm = isConfirmSkipped(order);
-  const testOpen = skipConfirm ? 0 : colors.filter(c => c.testReport?.needed && !isTestReportPassed(c)).length;
-  if (testOpen) out.push(`시험성적서 ${testOpen}건`);
+  // 시험성적서는 줄마다 (KC · GB — 그 줄 '안 함'이면 빼요)
+  TEST_TRACKS.forEach(t => {
+    const open = colors.filter(c => getTestLines(order, c).some(l => l.key === t.key && l.active && !l.passed)).length;
+    if (open) out.push(`${t.label} ${open}건`);
+  });
   const brandOpen = skipConfirm ? 0 : colors.filter(c => {
     const st = getTrackStatus(c, 'brandConfirm');
     return st && st !== 'confirmed';

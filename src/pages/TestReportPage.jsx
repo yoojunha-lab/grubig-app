@@ -8,6 +8,7 @@ import {
   makeBlankTestRecord, worstResultsOf,
   groupRecordsByArticle, resolveTestSettings, articleKey, fabricOfArticle, byRecentRecord,
   requestLinkColors, requestTestCount, makeRetestRecord, retestSourcesForColors, fabricOfRecord,
+  testTracksOfRecord, standardsForTestTrack,
 } from '../utils/testReportModel';
 import { fdsIdOf } from '../utils/fdsModel';
 import { printSafeName } from '../hooks/useSheetPrint';
@@ -71,10 +72,16 @@ export const TestReportPage = ({
     const fabric = fabricOfArticle(fabrics, order?.articleNo);
     //  고른 컬러가 모두 지금 '불합격'이고 그 불합격 성적서가 있으면 → 재투입 의뢰 (불합격 항목만 — 2026-11-30)
     //  컬러마다 다른 성적서에서 불합격했으면 그 성적서들을 모두 합침 (retestSourcesForColors — 리팩토링 · 디버깅 2026-11-30)
-    const allFail = colors.length > 0 && colors.every(c => getTrackStatus(c, 'testReport') === 'fail');
-    const sources = allFail ? retestSourcesForColors(records, order?.id, ids) : [];
+    //  줄(KC · GB)은 생산 현황에서 누른 줄 — 그 줄의 불합격 · 그 줄로 가는 성적서만, 새 의뢰는 그 줄 시험 기준으로 (2026-12-20 엑셀 정리표 2차)
+    const track = pendingRequest.testTrack || 'testReport';
+    const allFail = colors.length > 0 && colors.every(c => getTrackStatus(c, track) === 'fail');
+    const sources = allFail ? retestSourcesForColors(records, order?.id, ids).filter(r => testTracksOfRecord(r).includes(track)) : [];
     if (sources.length) return { rec: makeRetestRecord({ sources, orders, fabrics, yarnLibrary, records, user, colorIds: ids }), isNew: true };
-    return { rec: makeBlankTestRecord({ order, colors, fabric, yarnLibrary, records, user }), isNew: true };
+    const blank = makeBlankTestRecord({ order, colors, fabric, yarnLibrary, records, user });
+    if (pendingRequest.testTrack && blank.request) {
+      blank.request = { ...blank.request, standards: standardsForTestTrack(blank.request.standards, track) };
+    }
+    return { rec: blank, isNew: true };
   });
   const [settingsOpen, setSettingsOpen] = useState(false);
   //  성적서 올리기 · 보기 · FDS 창 · 인쇄 — 설계서 '성적서 · FDS' 칸과 같은 훅 (MOQ · MCQ 는 원단 원가 엔진 값)

@@ -199,7 +199,7 @@ export const GanttDateMenu = ({
                 <button type="button" onClick={() => onPick('confirm', { testExpected: true })} className={ITEM}>
                   <span className={`w-2 h-2 rounded-full shrink-0 ${PROCESS_THEME.test.dot}`} />
                   <FileCheck2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  시험성적서 발행 예상일
+                  KC 성적서 발행 예상일
                 </button>
               </>
             )}

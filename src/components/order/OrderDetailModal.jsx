@@ -12,7 +12,7 @@ import {
 } from '../../constants/production';
 import {
   getWorkKg, isWorkKgManual, getLossRate, getOrderTotals, isStepUsed, getKnittingEstimatedEnd, getEndShift,
-  getLotOverview, getLotsStatus, getTrackEvent, isTestReportPassed, getDyeRemain, explainDyeRemain, getGreigeBalance,
+  getLotOverview, getLotsStatus, getTrackEvent, getTestLines, hasPpSwatchData, isRepairSkipped, getDyeRemain, explainDyeRemain, getGreigeBalance,
   getColorStage, getDday, colorHasData, collectVendorOptions,
   getProvisionalDueInfo, describeProvisionalDue, describeStepCurrent, isDropClosed, getGreigeState,
   getEffectiveInspection, getRoundStatusDate, getDyeYield, isPieceDyed, getClosingState, isClosingPending,
@@ -610,7 +610,7 @@ const SkippedBox = ({ label }) => (
 const ColorCard = ({
   order, color, index, lossRate, single, autoFocusName, yieldSpec = null,
   onPatch, onRemove, onOpenLots, onOpenConfirm, onOpenGreige, onGreigeDone, onTracks, onTrackEvent, onOpenInspection,
-  onLotInspection,
+  onLotInspection, onSamples,
 }) => {
   const stageMeta = COLOR_STAGES[getColorStage(order, color)] || COLOR_STAGES.waiting;
   const piece = isPieceDyed(order); // 후염 — 생지 출고는 오더 전체 (컬러 카드 위 '생지 출고 (오더 전체)')
@@ -625,11 +625,11 @@ const ColorCard = ({
   const lotStatus = getLotsStatus(lots);
   const lotYield = lotOv.dyeKg ? getDyeYield(lotOv.dyeKg, lossRate, yieldSpec) : null;
   const dyeRemain = getDyeRemain(workKg, lotOv.dyeKg); // 배색 bal. = 배색 합계 − 생지kg
-  const testNeeded = !!color.testReport?.needed;
-  const testEv = getTrackEvent(color, 'testReport');
+  // 시험성적서 KC · GB 줄 (2026-12-20 엑셀 정리표 2차 — 현황표 컨펌 칸과 같은 getTestLines)
+  const testLines = getTestLines(order, color);
+  const anyTestNeeded = testLines.some(l => l.active);
   const brandEv = getTrackEvent(color, 'brandConfirm');
-  const expected = color.testReport?.expectedDate || '';
-  const expectedLate = testNeeded && expected && !isTestReportPassed(color) && expected < todayYmd();
+  const repairSkipped = isRepairSkipped(order);
   const insp = getEffectiveInspection(order, color); // 외관검사 '안 함'이면 검사 기록이 없는 것처럼
 
   // 생지kg (예전 이름 '작지kg'): 자동값 그대로면 저장 안 함, 비우면 자동으로 되돌림
@@ -799,46 +799,47 @@ const ColorCard = ({
           )}
         </div>
 
-        {/* 컨펌 — 시험성적서(체크 + 상태) · 브랜드 컨펌(상태). 드롭다운 = 바로 저장(그날 날짜로 기록), 날짜·기록은 [기록 편집]
-            '안 함'(오더 전체 — 2026-10-19)이면 회색 한 줄 (컬러 목록 위 '진행 안 함'에서 풀어요) */}
+        {/* pp · 수선감 · 스와치 (2026-12-20 엑셀 정리표 2차 — 현황표 'pp · 스와치' 칸과 같은 값) — 칸마다 바로 저장
+            수선감 '안 함'(오더 전체)이면 수선감 칸 자리에 회색 한 줄 (컬러 목록 위 '진행 안 함'에서 풀어요) */}
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1.5 ${hasPpSwatchData(color) ? 'bg-slate-50/60 border-slate-200' : 'border-dashed border-slate-200'}`}>
+          <div className="text-[11px] font-bold text-slate-500">pp · 수선감 · 스와치</div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <Field label="pp YD">
+              <NumberInput value={color.ppSample?.yd} onCommit={n => onSamples({ ppSample: { yd: n } })} placeholder="예: 7" suffix="yd" />
+            </Field>
+            <Field label="추가 YD" hint="'7+3' 의 3">
+              <NumberInput value={color.ppSample?.addYd} onCommit={n => onSamples({ ppSample: { addYd: n } })} placeholder="예: 3" suffix="yd" />
+            </Field>
+            <Field label="pp 보낸 날">
+              <DateInput value={color.ppSample?.sentDate || ''} onCommit={v => onSamples({ ppSample: { sentDate: v } })} />
+            </Field>
+            {repairSkipped ? (
+              <div className={`rounded-lg border px-2 py-1.5 self-end ${SKIP_TONE.box}`}>
+                <span className="text-[11px] font-bold">수선감</span>
+                <SkipChip label="안 함" className="ml-1.5" />
+              </div>
+            ) : (
+              <Field label="수선감 YD">
+                <NumberInput value={color.repairYd} onCommit={n => onSamples({ repairYd: n })} placeholder="예: 10" suffix="yd" />
+              </Field>
+            )}
+            <Field label="스와치 보낸 날" hint="bulk cfm swatch">
+              <DateInput value={color.bulkSwatch?.sentDate || ''} onCommit={v => onSamples({ bulkSwatch: { sentDate: v } })} />
+            </Field>
+          </div>
+        </div>
+
+        {/* 컨펌 — 브랜드 컨펌(상태) · 시험성적서 KC · GB(줄마다 체크 + 상태). 드롭다운 = 바로 저장(그날 날짜로 기록), 날짜·기록은 [기록 편집]
+            '안 함'(오더 전체 — 2026-10-19)이면 회색 한 줄 (컬러 목록 위 '진행 안 함'에서 풀어요) · KC · GB 만 '안 함'이면 그 줄만 회색 */}
         {isConfirmSkipped(order) ? (
           <SkippedBox label="컨펌 · 성적서" />
         ) : (
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1.5 ${testNeeded || brandEv ? 'bg-sky-50/50 border-sky-200' : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1.5 ${anyTestNeeded || brandEv ? 'bg-sky-50/50 border-sky-200' : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500">컨펌 · 시험성적서</div>
             <button type="button" onClick={onOpenConfirm} className={BTN_SUB}>
               <Pencil className="w-3 h-3" /> 기록 편집
             </button>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={testNeeded}
-                onChange={e => onTracks({ testReport: { needed: e.target.checked } })}
-                className="w-4 h-4 accent-fuchsia-600"
-              />
-              시험성적서
-            </label>
-            {testNeeded && (
-              <>
-                <StatusSelect
-                  value={testEv?.status || ''}
-                  options={TEST_REPORT_STATUSES}
-                  onChange={st => onTrackEvent('testReport', st)}
-                  size="md"
-                  placeholder="상태"
-                  ariaLabel="시험성적서 상태"
-                />
-                {testEv?.date && <span className="font-mono text-[11px] text-slate-500">{shortDate(testEv.date)}</span>}
-                {expected && (
-                  <span className={`text-[11px] ${expectedLate ? 'font-bold text-red-600' : 'text-slate-500'}`}>
-                    발행 예정 {shortDate(expected)}
-                  </span>
-                )}
-              </>
-            )}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold text-slate-600 w-[74px]">브랜드 컨펌</span>
@@ -852,7 +853,50 @@ const ColorCard = ({
             />
             {brandEv?.date && <span className="font-mono text-[11px] text-slate-500">{shortDate(brandEv.date)}</span>}
           </div>
-          <p className="text-[10px] text-slate-400">상태를 바꾸면 오늘 날짜로 기록돼요. 날짜·발행 예상일은 [기록 편집].</p>
+          {testLines.map(l => {
+            if (l.skipped) {
+              return (
+                <div key={l.key} className={`rounded-md border px-2 py-1 ${SKIP_TONE.box}`}>
+                  <span className="text-[11px] font-bold">{l.label}</span>
+                  <SkipChip label="안 함" className="ml-1.5" />
+                  <span className="ml-1.5 text-[10px] text-white/85">이 오더 전체</span>
+                </div>
+              );
+            }
+            const late = l.needed && l.expectedDate && !l.passed && l.expectedDate < todayYmd();
+            return (
+              <div key={l.key} className="flex items-center gap-2 flex-wrap">
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 cursor-pointer select-none w-[74px]" title={l.title}>
+                  <input
+                    type="checkbox"
+                    checked={l.needed}
+                    onChange={e => onTracks({ [l.key]: { needed: e.target.checked } })}
+                    className="w-4 h-4 accent-fuchsia-600"
+                  />
+                  {l.label}
+                </label>
+                {l.needed && (
+                  <>
+                    <StatusSelect
+                      value={l.status}
+                      options={TEST_REPORT_STATUSES}
+                      onChange={st => onTrackEvent(l.key, st)}
+                      size="md"
+                      placeholder="상태"
+                      ariaLabel={`${l.label} 상태`}
+                    />
+                    {l.event?.date && <span className="font-mono text-[11px] text-slate-500">{shortDate(l.event.date)}</span>}
+                    {l.expectedDate && !l.passed && (
+                      <span className={`text-[11px] ${late ? 'font-bold text-red-600' : 'text-slate-500'}`}>
+                        발행 예정 {shortDate(l.expectedDate)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
+          <p className="text-[10px] text-slate-500">상태를 바꾸면 오늘 날짜로 기록돼요. 날짜·발행 예상일은 [기록 편집].</p>
         </div>
         )}
 
@@ -1669,6 +1713,7 @@ const OrderDetailBody = ({
                   onTrackEvent={(track, st) => actions.addTrackEvent(order.id, c.id, track, st)}
                   onOpenInspection={() => setInspectionColorId(c.id)}
                   onLotInspection={(lotId, st) => actions.addLotInspection(order.id, c.id, lotId, st)}
+                  onSamples={patch => actions.setColorSamples(order.id, c.id, patch)}
                 />
               ))}
             </div>
@@ -1721,6 +1766,7 @@ const OrderDetailBody = ({
           onClose={() => setConfirmColorId(null)}
           onSave={patch => actions.setColorTracks(order.id, confirmColor.id, patch)}
           onSetSkip={actions.setSkip ? (skip => actions.setSkip(order.id, { confirm: skip })) : undefined}
+          onSetTestSkip={actions.setSkip ? ((k, on) => actions.setSkip(order.id, { [k]: on })) : undefined}
         />
       )}
       {inspectionColor && (

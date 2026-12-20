@@ -4,7 +4,7 @@ import {
   normalizeOrder, createEmptyOrder,
   applyOrderField, applyFabric, applyColorPatch, addColorRow, removeColorRow, colorHasData,
   applyStepPatch, applyLots, applyDailyNote, applyProvisionalDue, applyGreigeOuts, fillOrderFromSheet,
-  applyColorTracks, addColorTrackEvent,
+  applyColorTracks, addColorTrackEvent, applyColorSamples,
   applyDyeMethod, applyOrderGreigeOuts, applyOrderSpec, applyLotInspections, addLotInspectionEvent, applyClosing,
   applyYarn, addYarnOrderEvent,
   applyOrderKind, getOrderKind, getOrderKindMeta, isKindLocked, getCompleteCheck, completeHeldResample, applySkip,
@@ -479,6 +479,9 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
   const setOrderField = (id, field, value) => updateOrder(id, o => applyOrderField(o, field, value));
   const setFabric = (id, fabric) => updateOrder(id, o => applyFabric(o, fabric));
   const setColorField = (id, colorId, patch) => updateOrder(id, o => applyColorPatch(o, colorId, patch));
+  // pp sample · 수선감 · bulk swatch (2026-12-20 엑셀 정리표 2차) — patch: { ppSample?, repairYd?, bulkSwatch? } (주는 칸만)
+  //  opts.fillEmptyDates: 보낸 날을 날짜가 빈 다른 컬러에도
+  const setColorSamples = (id, colorId, patch, opts) => updateOrder(id, o => applyColorSamples(o, colorId, patch, opts));
   const setStep = (id, stepKey, patch) => updateOrder(id, o => applyStepPatch(o, stepKey, patch));
   const setLots = (id, colorId, lots) => updateOrder(id, o => applyLots(o, colorId, lots));
   // 생지가 모자란데 '전체' 출고를 새로 체크하면 한 번 묻기 (대표님 OK 2026-12-20 — 잘못 눌러 생지 출고가 끝난 것으로 넘어가지 않게)
@@ -599,10 +602,10 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
     return { done, skipped, failed };
   };
 
-  // 컨펌 · 성적서 / 외관검사 '안 함' (오더 전체 — 대표님 요청 2026-10-19) { confirm?, inspection? } — 바로 저장
+  // 컨펌 · 성적서 / 외관검사 '안 함' (오더 전체 — 대표님 요청 2026-10-19) { confirm?, inspection?, kc?, gb?, repair? } — 바로 저장
   //  편직 [재고 사용](생지 재고)은 편직 공정 칸 값 → setStep(id, 'knitting', { stock })
   const setSkip = (id, patch) => updateOrder(id, o => applySkip(o, patch));
-  // '진행 안 함' 체크 한 칸 (⋯ 메뉴 · 상세창 — constants/production SKIP_ITEMS 의 key: 'knit' | 'confirm' | 'inspection')
+  // '진행 안 함' 체크 한 칸 (⋯ 메뉴 · 상세창 — constants/production SKIP_ITEMS 의 key: 'knit' | 'confirm' | 'kc' | 'gb' | 'inspection' | 'repair')
   const setSkipItem = (id, key, on) => (key === 'knit'
     ? updateOrder(id, o => applyStepPatch(o, 'knitting', { stock: !!on }))
     : updateOrder(id, o => applySkip(o, { [key]: !!on })));
@@ -710,7 +713,7 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
     orderActions: {
       updateOrder,
       setOrderField, setFabric,
-      setColorField, addColor, removeColor,
+      setColorField, setColorSamples, addColor, removeColor,
       setStep, setLots, setGreigeOuts, setGreigeOutDone, setDailyNote, setProvisionalDue,
       setColorTracks, addTrackEvent,
       setDyeMethod, setOrderGreigeOuts, setOrderGreigeOutDone, setOrderSpec,

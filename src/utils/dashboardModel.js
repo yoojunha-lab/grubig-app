@@ -17,7 +17,7 @@ import {
 import {
   getYarnState, getYarnOrderStatus, getStepEnd, getKnittingPlan, isKnitStock, isStepSkippedByStock, isStepUsed,
   getColorStage, getGreigeStateFor, isPieceDyed, getEffectiveInspection, applyLots,
-  getRoundStatus, getRoundStatusDate, getTrackEvent, isTestReportPassed, isConfirmSkipped, isDropClosed,
+  getRoundStatus, getRoundStatusDate, getTrackEvent, getTestLines, ppYdText, isConfirmSkipped, isDropClosed,
   isClosingOutstanding, getOrderTotals,
 } from './orderModel';
 import { diffDaysYmd, addDaysYmd, todayYmd, fmtKg, shortDate } from './orderCalculations';
@@ -35,7 +35,7 @@ export const DASH_LANES = [
   { key: 'knit',    label: '편직',        hint: '편직 · 생지 출고 대기',                 dot: PROCESS_THEME.knitting.dot,   bar: 'border-l-yellow-400' },
   { key: 'labdip',  label: 'L/D',         hint: '공장 진행중 · L/D 도착 · 컨펌대기 · 리젝', dot: 'bg-rose-400',             bar: 'border-l-rose-400' },
   { key: 'dye',     label: '염가공',      hint: '프리세팅 · LOT · 재가공 · 후가공',        dot: PROCESS_THEME.dyeing.dot,     bar: 'border-l-orange-400' },
-  { key: 'confirm', label: '컨펌·성적서', hint: '브랜드 컨펌 · 시험성적서 · 이화학검사',  dot: PROCESS_THEME.confirm.dot,    bar: 'border-l-sky-400' },
+  { key: 'confirm', label: '컨펌·성적서', hint: '브랜드 컨펌 · 시험성적서(KC · GB) · 이화학검사 · pp sample · bulk swatch 보내기',  dot: PROCESS_THEME.confirm.dot,    bar: 'border-l-sky-400' },
   { key: 'inspect', label: '외관검사',    hint: 'LOT별 검사 (재가공은 염가공 칸)',        dot: PROCESS_THEME.inspection.dot, bar: 'border-l-violet-500' },
   { key: 'ship',    label: '출고',        hint: '출고대기',                               dot: PROCESS_THEME.ship.dot,       bar: 'border-l-blue-500' },
 ];
@@ -296,6 +296,8 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
       });
     }
 
+    // 의뢰 전 · 보내기 전 줄은 염가공 LOT 가 다 끝난 컬러만 (이른 단계에서 줄이 쌓이지 않게)
+    const lotsAllDone = lots.length > 0 && lots.every(l => normalizeStatus(l.status) === 'done');
     // ── 컨펌 · 성적서 ('안 함'이면 없음) ──
     if (!skipConfirm) {
       const brand = getTrackEvent(color, 'brandConfirm');
@@ -314,26 +316,44 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
           issue: brand.status === 'rejected',
         });
       }
-      const test = color.testReport;
-      if (test?.needed && !isTestReportPassed(color)) {
-        const ev = getTrackEvent(color, 'testReport');
-        const status = ev?.status || '';
-        // 의뢰 전은 염가공 LOT 가 다 끝난 컬러만 (이른 단계에서 줄이 쌓이지 않게)
-        const lotsDone = lots.length > 0 && lots.every(l => normalizeStatus(l.status) === 'done');
-        if (status || lotsDone) {
-          const meta = findStatusMeta(TEST_REPORT_STATUSES, status);
-          const target = { kind: 'test', colorId: color.id };
-          push({
-            id: `${order.id}:test:${color.id}`, lane: 'confirm', kind: 'test',
-            status: meta ? chip(meta.label, meta.cls) : chip('의뢰 전', 'bg-white text-slate-500 border-slate-300 border-dashed'),
-            edit: { type: 'track', colorId: color.id, track: 'testReport', options: TEST_REPORT_STATUSES, value: status },
-            vendor: '', what: `${cName} · 시험성적서`, qty: '',
-            date: str(test.expectedDate), dateLabel: test.expectedDate ? '발행 예정' : '',
-            issue: status === 'fail',
-            waiting: !status, // 의뢰 전
-            extend: test.expectedDate ? target : null, extCount: extCountOf(target),
-          });
-        }
+      // 시험성적서 — KC · GB 줄마다 (그 줄 '안 함'이면 없음 — 2026-12-20 엑셀 정리표 2차)
+      getTestLines(order, color).filter(l => l.active && !l.passed).forEach(l => {
+        const status = l.status;
+        if (!status && !lotsAllDone) return;
+        const meta = findStatusMeta(TEST_REPORT_STATUSES, status);
+        // KC 연장 대상은 예전 모양 그대로 ({ kind: 'test', colorId } — 예전 연장 기록이 이어지게), GB 는 key 로 줄 구분
+        const target = l.key === 'testReport' ? { kind: 'test', colorId: color.id } : { kind: 'test', colorId: color.id, key: l.key };
+        push({
+          id: `${order.id}:${l.key === 'testReport' ? 'test' : l.key}:${color.id}`, lane: 'confirm', kind: 'test',
+          status: meta ? chip(meta.label, meta.cls) : chip('의뢰 전', 'bg-white text-slate-500 border-slate-300 border-dashed'),
+          edit: { type: 'track', colorId: color.id, track: l.key, options: TEST_REPORT_STATUSES, value: status },
+          vendor: '', what: `${cName} · ${l.label}`, qty: '',
+          date: l.expectedDate, dateLabel: l.expectedDate ? '발행 예정' : '',
+          issue: status === 'fail',
+          waiting: !status, // 의뢰 전
+          extend: l.expectedDate ? target : null, extCount: extCountOf(target),
+        });
+      });
+    }
+    // ── pp sample · bulk swatch 보내기 (2026-12-20 엑셀 정리표 2차 — 놓치기 쉬운 것) ──
+    //  pp: pp YD 를 적었는데 보낸 날이 없음 / 스와치: pp 를 적은 컬러(바이어 진행 오더)인데 스와치 보낸 날이 없음
+    //  염가공 LOT 가 다 끝난 컬러 · 출고 전만 (이른 단계에서 줄이 쌓이지 않게 — 시험성적서 '의뢰 전'과 같은 규칙)
+    const ppText = ppYdText(color.ppSample);
+    if (ppText && lotsAllDone && !color.shipDone) {
+      const sendChip = chip('보내기 전', 'bg-white text-amber-800 border-amber-300 border-dashed');
+      if (!color.ppSample?.sentDate) {
+        push({
+          id: `${order.id}:pp:${color.id}`, lane: 'confirm', kind: 'pp',
+          status: sendChip, vendor: '', what: `${cName} · pp sample`, qty: `${ppText}yd`,
+          date: '', dateLabel: '', waiting: true,
+        });
+      }
+      if (!color.bulkSwatch?.sentDate) {
+        push({
+          id: `${order.id}:swatch:${color.id}`, lane: 'confirm', kind: 'swatch',
+          status: sendChip, vendor: '', what: `${cName} · bulk swatch`, qty: '',
+          date: '', dateLabel: '', waiting: true,
+        });
       }
     }
 

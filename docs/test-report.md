@@ -50,7 +50,7 @@
 | Firestore `testReports` | `{ id, status: 'requested' \| 'received', articleNo, fabricId, orderId, orderNo, buyerName, samples: [{ key: 'A'~'E'(바이어 양식 'A'~'H'), colorId, colorName, reportColor, verdict, formRow?(바이어 양식 시료 줄 칸 — §8) }], request: { form('kotiti' \| 'kolonSport' \| 'other' — 없으면 KOTITI), buyerForm?, formName?, lab?, retestOf?, requestDate, sampleName, brandName, styleNo, composition, standards[], kolas, speed, originals[], copies{}, resultBy, returnSample, kcTarget, kcItems[], conformity, items: { [항목 key]: { on, count, method, option } }, extraItems[], fromLast } \| null, report: { institute, reportNo, receivedDate, issuedDate, overall, sampleName, buyer, styleNo, colorText, composition, summary: [{ name, verdict, remark }], sections: [{ name, unit, method, samples[], rows: [{ label, values: { A, B \| result }, standard }], notes[] }], fileName, readAt } \| null, memo, createdAt, createdBy, updatedAt, updatedBy }` |
 | Firestore `fabricDataSheets` | `{ id: 'fds_<ARTICLE>', articleNo, fabricId, general: { fiberContent, description, width, weight, certifications, origin, minQty }, generalRemarks, colorGroup, rows: [{ id, key, method('이름\n(방법)'), detail, result, remark }], care[], note, updatedAt, updatedBy }` — 2026-12-13 칸 추가는 §9 |
 | `settings/general.testRequestSettings` | `{ company: { name, ceo, manager, hp, tel, fax, email, address(바이어 양식 '주소' 칸 — 2026-11-30) }, invoice: { name, bizNo, manager, email, hp } }` — 기본값 ㈜그루빅통상 · 031-389-2312 · 031-389-2315 |
-| 생산 현황 오더 | 컬러 `testReport.needed` · `events` (발행중 · 재투입 · 합격 · 불합격 · 재합격) — 원래 있던 칸 그대로 |
+| 생산 현황 오더 | 컬러 `testReport.needed` · `events` (발행중 · 재투입 · 합격 · 불합격 · 재합격) — 원래 있던 칸 그대로 = **KC 줄**. 2026-12-20부터 같은 모양 `testReportGb` = **GB 줄** + 생산 현황에서만 쓰는 상태 '바이어 승인'(`override`) — §10 |
 
 ## 5. PDF 읽기 규칙 (`utils/kotitiReport.js` — 순수 함수, 브라우저 · node 둘 다)
 
@@ -223,3 +223,18 @@
 ### 남은 것
 
 - **성적서 PDF 파일 저장 (Firebase Storage)** — 대표님이 Firebase 콘솔에서 Blaze 요금제로 바꾸신 뒤: 올릴 때 파일도 저장 · [PDF 보기] · 예전 기록 줄 [PDF 붙이기] · 바이어 양식 FDS 파일 첨부 · Storage 규칙(로그인한 사람만)
+
+## 10. 생산 현황 KC · GB 두 줄 (2026-12-20 — 생산 현황 엑셀 정리표 2차, 상세는 `docs/production-schedule-plan.md` '엑셀 정리표 개편 — 10가지' 2차)
+
+- 생산 현황 컬러 시험성적서가 **KC(국내 — 예전 기록 모두) · GB(중국) 두 줄**. 이 화면에서 의뢰 · 성적서를 저장하면 **의뢰서 '시험 기준'으로 줄**을 고름 (`testReportModel.testTracksOfRecord`):
+
+| 의뢰서 시험 기준 | 가는 줄 |
+|---|---|
+| GB 만 | GB 줄 |
+| GB 없음 (KS · ISO … · 의뢰서 없음) | KC 줄 (예전과 같음) |
+| GB + 다른 기준 · 또는 KC 안전요건 항목 | KC · GB 두 줄 다 |
+
+- 저장 알림: '생산 현황 F-26M020 **GB 성적서** — 컬러 1개 '발행중'.'
+- 생산 현황 [KC 시험 의뢰서 만들기] · [GB 시험 의뢰서 만들기] → 이 화면 의뢰서가 그 줄 기준으로 채워 열림 (GB = 'GB' 하나 · KC = 같은 바이어 지난 의뢰 기준에서 GB 뺀 것, 비면 KS — `standardsForTestTrack`). 그 줄이 '불합격'이면 **그 줄로 가는 불합격 성적서만** 모아 재투입 의뢰
+- '바이어 승인'(불합격인데 바이어가 받아 줌)은 생산 현황에서 손으로만 고름 — 이 화면 성적서 기록 · 아이템별 결과 · FDS 는 실제 판정 그대로 (`worstResultsOf` 안 바뀜)
+- 시험 15개(기준 → 줄 5 · 기준 고르기 3 · GB 의뢰/불합격/재투입/재합격 · KC 기본 그대로 · 알림 글자) 통과 · DEV: WHITE [GB 시험 의뢰서 만들기] → 시험규격 GB 만

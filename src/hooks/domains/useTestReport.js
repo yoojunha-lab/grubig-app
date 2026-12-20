@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import {
-  testRecordError, applyTestRequestToOrder, applyTestResultToOrder, articleKey,
+  testRecordError, applyTestRequestToOrder, applyTestResultToOrder, articleKey, testTracksOfRecord, testTrackLabel,
 } from '../../utils/testReportModel';
 
 // ============================================================
@@ -10,6 +10,7 @@ import {
 //   · 의뢰 저장 → 그 컬러 '시험성적서' 체크 + '발행중'(불합격 다음이면 '재투입') — 이미 발행중이면 그대로
 //   · 성적서 저장 → 시료마다 고른 컬러에 '합격'(전에 불합격이 있었으면 '재합격') · '불합격' (발행일로)
 //   · 다시 저장할 때는 새로 고른 · 판정이 바뀐 컬러만 (창이 정해서 넘김 — linkRequest: [colorId] · linkResult: { colorId: verdict })
+//   · 어느 줄(KC · GB)인지는 의뢰서 시험 기준으로 (testReportModel.testTracksOfRecord — 2026-12-20 엑셀 정리표 2차)
 //     (리팩토링 · 디버깅 2026-11-30 — 예전엔 다시 저장할 때마다 모든 컬러에 '발행중' · '불합격'이 또 쌓여 새 차수가 닫히거나 '재합격'이 잘못 남았음)
 //  저장 규약: 저장이 끝나고 성공했을 때만 알림 · 처리 중 잠금(useRef)
 // ============================================================
@@ -26,10 +27,11 @@ export const useTestReport = ({ saveDocToCloud, deleteDocFromCloud, showToast, u
     const reqIds = (request || []).filter(alive);
     const resPairs = Object.entries(result || {}).filter(([id, v]) => alive(id) && (v === 'pass' || v === 'fail'));
     if (!reqIds.length && !resPairs.length) return '';
+    const tracks = testTracksOfRecord(rec);
     const ok = await orderActions.updateOrder(rec.orderId, o => {
       let next = o;
-      if (reqIds.length) next = applyTestRequestToOrder(next, reqIds, rec.request?.requestDate);
-      if (resPairs.length) next = applyTestResultToOrder(next, Object.fromEntries(resPairs), rec.report?.issuedDate);
+      if (reqIds.length) next = applyTestRequestToOrder(next, reqIds, rec.request?.requestDate, tracks);
+      if (resPairs.length) next = applyTestResultToOrder(next, Object.fromEntries(resPairs), rec.report?.issuedDate, tracks);
       return next;
     }, { note: resPairs.length ? `시험성적서 ${rec.report?.reportNo || ''}`.trim() : `시험 의뢰서 (${rec.articleNo || ''})` });
     if (ok === false) return ' (생산 현황 기록은 저장하지 못했어요)';
@@ -39,7 +41,7 @@ export const useTestReport = ({ saveDocToCloud, deleteDocFromCloud, showToast, u
       const fails = resPairs.filter(([, v]) => v === 'fail').length;
       parts.push(`합격 ${resPairs.length - fails} · 불합격 ${fails}`);
     }
-    return ` 생산 현황 ${rec.orderNo || ''} — ${parts.join(' · ')}.`;
+    return ` 생산 현황 ${rec.orderNo || ''} ${testTrackLabel(tracks)} 성적서 — ${parts.join(' · ')}.`;
   };
 
   /**

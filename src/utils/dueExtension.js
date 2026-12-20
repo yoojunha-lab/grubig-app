@@ -13,6 +13,7 @@ import {
   applyStepPatch, applyColorPatch, applyOrderField, getStepEnd, getLotRounds,
 } from './orderModel';
 import { currentRound, roundFactoryDue, realColors, colorStage, normalizeLdNo, roundLdNo } from './labdipModel';
+import { TEST_TRACK_KEYS } from '../constants/production';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 const newId = (prefix) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -32,9 +33,13 @@ export const extendDateError = ({ from, to, reason, today, word = '날짜' }) =>
 
 // ── 오더 연장 대상 ──
 //  { kind: 'yarn', yarnId } 사종 입고 예정일 · { kind: 'step', key } 공정 예상 종료일 · { kind: 'lot', colorId, lotId } LOT 완료예정 ·
-//  { kind: 'round', colorId, lotId, roundId } 외관검사 차수 예상 종료일 · { kind: 'test', colorId } 성적서 발행 예정 ·
+//  { kind: 'round', colorId, lotId, roundId } 외관검사 차수 예상 종료일 · { kind: 'test', colorId, key? } 성적서 발행 예정
+//   (key 없음 = KC 줄 testReport — 예전 기록 그대로 · key 'testReportGb' = GB 줄, 2026-12-20 엑셀 정리표 2차) ·
 //  { kind: 'ship', colorId } 출고 예정일 · { kind: 'finalDue' } 오더 납기
 export const targetKey = (t) => [t?.kind, t?.key, t?.yarnId, t?.colorId, t?.lotId, t?.roundId].filter(Boolean).join(':');
+
+// 성적서 연장 대상의 줄 (KC · GB) — 모르는 key 는 KC
+const testTrackOf = (t) => (TEST_TRACK_KEYS.includes(t?.key) ? t.key : 'testReport');
 
 const colorOf = (order, colorId) => (order?.colors || []).find(c => c.id === colorId) || null;
 const lotOf = (order, colorId, lotId) => (colorOf(order, colorId)?.lots || []).find(l => l.id === lotId) || null;
@@ -47,7 +52,7 @@ export const orderTargetDate = (order, t) => {
     case 'step': return str(getStepEnd(order, t.key));
     case 'lot': return str(lotOf(order, t.colorId, t.lotId)?.endDate);
     case 'round': return str(getLotRounds(lotOf(order, t.colorId, t.lotId)).find(r => r.id === t.roundId)?.endDate);
-    case 'test': return str(colorOf(order, t.colorId)?.testReport?.expectedDate);
+    case 'test': return str(colorOf(order, t.colorId)?.[testTrackOf(t)]?.expectedDate);
     case 'ship': return str(colorOf(order, t.colorId)?.shipDate);
     case 'finalDue': return str(order.finalDueDate);
     default: return '';
@@ -78,8 +83,10 @@ export const applyOrderTargetDate = (order, t, to) => {
         ...l,
         inspections: (l.inspections || []).map(r => (r.id === t.roundId ? { ...r, endDate: to } : r)),
       }));
-    case 'test':
-      return mapColor(order, t.colorId, c => ({ ...c, testReport: { ...(c.testReport || {}), expectedDate: to } }));
+    case 'test': {
+      const track = testTrackOf(t);
+      return mapColor(order, t.colorId, c => ({ ...c, [track]: { ...(c[track] || {}), expectedDate: to } }));
+    }
     case 'ship':
       return applyColorPatch(order, t.colorId, { shipDate: to });
     case 'finalDue':

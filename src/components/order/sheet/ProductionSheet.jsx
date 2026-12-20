@@ -7,10 +7,12 @@ import {
   DEFAULT_LOSS_RATE, PROVISIONAL_DUE_STEPS, PROVISIONAL_STATES, GREIGE_OUT_KINDS,
   TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES, INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS, PRESETTING_KEY,
   YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE, buildFlowOrder, findStepMeta, getStepDefs, isCustomStepKey,
+  TEST_TRACK_KEYS,
 } from '../../../constants/production';
 import {
   getWorkKg, isWorkKgManual, getLossRate, isStepUsed, getKnittingEstimatedEnd, getEndShift, colorHasData,
-  getLotOverview, getLotsStatus, getColorStage, getDday, getTrackEvent, isTestReportPassed,
+  getLotOverview, getLotsStatus, getColorStage, getDday, getTrackEvent, isTestReportPassed, getTestLines,
+  ppYdText, hasPpSwatchData, isRepairSkipped,
   isInspectionUsed, getColorInspection, getEffectiveInspection, getRoundStatusDate, getDyeYield, getColorDyeRemain, explainDyeRemain,
   getProvisionalDueInfo, describeProvisionalDue, describeStepCurrent, isDropClosed, getGreigeState, collectVendorOptions,
   getGreigeBalance,
@@ -23,6 +25,7 @@ import { CellText, CellNumber, CellDate, CellCheck, CellAction } from './SheetCe
 import { OrderMenuPopover } from './OrderMenuPopover';
 import { ProcessPopover } from './ProcessPopover';
 import { ConfirmPopover } from './ColorPopovers';
+import { PpSwatchPopover } from './PpSwatchPopover';
 import { ProvisionalDuePopover } from './ProvisionalDuePopover';
 import { GreigeOutPopover } from './GreigeOutPopover';
 import { InspectionPopover } from './InspectionPopover';
@@ -80,9 +83,14 @@ const QTY_COLS = [
   { key: 'workKg',      label: '생지kg', width: 78, align: 'right' },
 ];
 // 칸 순서 (대표님 결정 2026-12-20 엑셀 정리표 ① — 놓치기 쉬운 것을 왼쪽):
-//  [고정 5칸] → 납기 · 가납기 → 컨펌 · 성적서 → 오더kg · 생지kg → 공정 칸(원사 … 출고 · 마무리) → 상태 → 메모(맨 끝)
+//  [고정 5칸] → 납기 · 가납기 → pp · 스와치 → 컨펌 · 성적서 → 오더kg · 생지kg → 공정 칸(원사 … 출고 · 마무리) → 상태 → 메모(맨 끝)
 //  컨펌 · 성적서는 공정 흐름(FLOW_ORDER)에서 빼서 납기 바로 뒤에 (추가 공정은 '#confirm' 뒤에 붙지 않아서 흐름은 그대로)
-const FRONT_FLOW_KEYS = ['confirm'];
+//  pp · 스와치는 공정이 아니라 흐름(FLOW_ORDER · 간트 · 상세창 공정 순서)에 없음 — 현황표 칸 목록 맨 앞에만 (2026-12-20 2차)
+const FRONT_FLOW_KEYS = ['pp', 'confirm'];
+const PP_COL = {
+  key: 'pp', label: 'pp · 스와치', width: 132,
+  title: 'pp sample(+ 추가 sample) YD · 보낸 날 / 수선감 YD / bulk cfm swatch 보낸 날 (엑셀 정리표 — 2026-12-20)',
+};
 
 // 공정/컬러 칸 (보이기/숨기기 가능). step = 오더 단위 공정 칸(rowSpan)
 //  순서는 constants FLOW_ORDER + 대표님이 추가한 공정 (buildFlowOrder). '#' 칸 = 컬러별 칸
@@ -94,7 +102,7 @@ const COLOR_COLS = {
   '#yarn':    { key: 'yarn',    label: '원사',       width: 190 },
   '#greige':  { key: 'greige',  label: '생지출고',   width: 132 },
   '#dyeing':  { key: 'dyeing',  label: '염가공 LOT', width: 170 },
-  '#confirm': { key: 'confirm', label: '컨펌 · 성적서', width: 172 },
+  '#confirm': { key: 'confirm', label: '컨펌 · 성적서', width: 172, title: '브랜드 컨펌(color submit) · 시험성적서 KC(국내) · GB(중국)' },
   '#inspection': { key: 'inspection', label: '외관검사 (LOT)', width: 196 },
   '#ship':    { key: 'ship',    label: '출고',       width: 116 },
   '#closing': { key: 'closing', label: '마무리',     width: 150 },
@@ -108,6 +116,7 @@ const MEMO_COL = { key: 'memo', label: '메모', width: 180 };
 const CLOSING_VIEW_COLS = ['ship', 'closing', 'stage'];
 
 const buildFlowCols = (customSteps, stepDefs) => [
+  PP_COL,
   ...buildFlowOrder(customSteps).map(tok => {
     if (tok.startsWith('#')) return COLOR_COLS[tok] || null;
     const meta = findStepMeta(stepDefs, tok);
@@ -543,11 +552,69 @@ const LotCell = ({ order, color, last, bg, ctx }) => {
   );
 };
 
-// 컨펌 칸 (컬러 단위) — 시험성적서(체크 + 상태) · 브랜드 컨펌(상태). 드롭다운 = 바로 저장(그날 날짜로 기록)
-//  '☐성적서 11/4 ……… [합격 ▾]' / '브랜드 11/4 ……… [컨펌 ▾]' (상태 = 오른쪽 끝 — 2026-12-20 ⑨)
+// 컨펌 칸 (컬러 단위) — 브랜드 컨펌(상태) · 시험성적서 KC · GB(줄마다 체크 + 상태). 드롭다운 = 바로 저장(그날 날짜로 기록)
+//  '브랜드 11/2 ……… [컨펌 ▾]' / '☑KC 10/22 ……… [합격 ▾]' / 'GB ……… 안 함'(진한 회색 줄 — 그 시험만 '안 함', 오더 전체)
+//  순서 = 엑셀 color submit → test KC · GB (대표님 결정 2026-12-20 엑셀 정리표 2차 ⑦ · ⑧) · 상태 = 오른쪽 끝 (⑨)
 //  칸을 누르면 ConfirmPopover (발행 예상일 · 날짜 · 기록 고치기)
 const TEST_OPTIONS = TEST_REPORT_STATUSES;
 const BRAND_OPTIONS = BRAND_CONFIRM_STATUSES;
+// 칸 안 '안 함' 한 줄 (진한 회색 띠 — 칸 전체가 아니라 그 줄만)
+const SkipStrip = ({ label, title }) => (
+  <div className={`-mx-1 px-1 py-px rounded ${SKIP_TONE.cell}`} title={title}>
+    <SkipLine label={label} chip={<SkipChip label="안 함" title={title} />} />
+  </div>
+);
+// 시험성적서 한 줄 (KC · GB — orderModel.getTestLines 한 줄)
+const TestLine = ({ order, color, line, ctx }) => {
+  if (line.skipped) {
+    return <SkipStrip label={line.code} title={`이 오더는 ${line.label}를 안 해요 (오더 전체 — ⋯ 메뉴 '진행 안 함'에서 풀어요)`} />;
+  }
+  const expectedLate = line.needed && line.expectedDate && !line.passed && line.expectedDate < todayYmd();
+  return (
+    <div className="space-y-0.5">
+      <CellLine
+        left={(
+          <>
+            <label
+              onClick={e => e.stopPropagation()}
+              className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-600 cursor-pointer select-none"
+              title={`이 컬러는 ${line.label}가 필요해요 — ${line.title} (체크 = 바로 저장)`}
+            >
+              <input
+                type="checkbox"
+                tabIndex={-1}
+                checked={line.needed}
+                onChange={e => ctx.actions.setColorTracks(order.id, color.id, { [line.key]: { needed: e.target.checked } })}
+                className="w-3 h-3 accent-fuchsia-600 cursor-pointer"
+              />
+              {line.code}
+            </label>
+            {line.needed && line.event?.date && <span className="shrink-0 font-mono text-[10px] text-slate-500">{shortDate(line.event.date)}</span>}
+          </>
+        )}
+        right={line.needed ? (
+          <StatusSelect
+            value={line.status}
+            options={TEST_OPTIONS}
+            onChange={st => ctx.actions.addTrackEvent(order.id, color.id, line.key, st)}
+            placeholder="상태"
+            tabIndex={-1}
+            title={`${line.label} 상태 (바꾸면 오늘 날짜로 기록)`}
+          />
+        ) : null}
+      />
+      {line.needed && line.expectedDate && !line.passed && (
+        <CellSub
+          mono
+          className={expectedLate ? 'text-red-600 font-bold' : 'text-slate-500'}
+          title={expectedLate ? '발행 예상일이 지났어요' : '발행 예상일'}
+        >
+          예정 {shortDate(line.expectedDate)}
+        </CellSub>
+      )}
+    </div>
+  );
+};
 const ConfirmCell = ({ order, color, last, bg, ctx }) => {
   const open = (el) => ctx.openConfirm(order.id, color.id, el);
   // 컨펌 · 성적서 '안 함' (오더 전체 — 2026-10-19) — 진한 회색 '안 함', 누르면 입력 창에서 [다시 진행]
@@ -555,72 +622,24 @@ const ConfirmCell = ({ order, color, last, bg, ctx }) => {
     return (
       <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${SKIP_TONE.cell}` })}>
         <CellAction navKey="confirm" onActivate={open} title="컨펌 · 성적서 안 함 (이 오더 전체) — 누르면 [다시 진행]">
-          <SkipLine label="컨펌 · 성적서" chip={<SkipChip label="안 함" title="이 오더는 브랜드 컨펌 · 시험성적서를 안 해요" />} />
+          <SkipLine label="컨펌 · 성적서" chip={<SkipChip label="안 함" title="이 오더는 브랜드 컨펌 · 시험성적서(KC · GB)를 안 해요" />} />
         </CellAction>
       </td>
     );
   }
-  const needed = !!color.testReport?.needed;
-  const testEv = getTrackEvent(color, 'testReport');
+  const lines = getTestLines(order, color);
   const brandEv = getTrackEvent(color, 'brandConfirm');
-  const passed = isTestReportPassed(color);
-  const expected = color.testReport?.expectedDate || '';
-  const expectedLate = needed && expected && !passed && expected < todayYmd();
-  const addEvent = (track) => (status) => ctx.actions.addTrackEvent(order.id, color.id, track, status);
-  // 끝 = 브랜드 컨펌 + (체크한 컬러는) 성적서 합격 · 또는 그 컬러 출고 완료 → 회색
-  const confirmDone = brandEv?.status === 'confirmed' && passed;
+  // 끝 = 브랜드 컨펌 + 해야 하는 성적서(KC · GB) 모두 합격 · 바이어 승인 · 또는 그 컬러 출고 완료 → 회색
+  const confirmDone = brandEv?.status === 'confirmed' && isTestReportPassed(color, order);
   return (
     <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${doneTone(order, confirmDone || color.shipDone, bg)}` })}>
-      <CellAction navKey="confirm" onActivate={open} title="시험성적서 · 브랜드 컨펌 — 누르면 날짜·기록 수정 (드롭다운은 바로 저장)">
+      <CellAction navKey="confirm" onActivate={open} title="브랜드 컨펌 · 시험성적서(KC · GB) — 누르면 날짜·기록 수정 (드롭다운은 바로 저장)">
         <div className="space-y-1">
-          {/* 시험성적서 */}
-          <div className="space-y-0.5">
-            <CellLine
-              left={(
-                <>
-                  <label
-                    onClick={e => e.stopPropagation()}
-                    className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-600 cursor-pointer select-none"
-                    title="이 컬러는 시험성적서가 필요해요 (체크 = 바로 저장)"
-                  >
-                    <input
-                      type="checkbox"
-                      tabIndex={-1}
-                      checked={needed}
-                      onChange={e => ctx.actions.setColorTracks(order.id, color.id, { testReport: { needed: e.target.checked } })}
-                      className="w-3 h-3 accent-fuchsia-600 cursor-pointer"
-                    />
-                    성적서
-                  </label>
-                  {needed && testEv?.date && <span className="shrink-0 font-mono text-[10px] text-slate-500">{shortDate(testEv.date)}</span>}
-                </>
-              )}
-              right={needed ? (
-                <StatusSelect
-                  value={testEv?.status || ''}
-                  options={TEST_OPTIONS}
-                  onChange={addEvent('testReport')}
-                  placeholder="상태"
-                  tabIndex={-1}
-                  title="시험성적서 상태 (바꾸면 오늘 날짜로 기록)"
-                />
-              ) : null}
-            />
-            {needed && expected && !passed && (
-              <CellSub
-                mono
-                className={expectedLate ? 'text-red-600 font-bold' : 'text-slate-500'}
-                title={expectedLate ? '발행 예상일이 지났어요' : '발행 예상일'}
-              >
-                예정 {shortDate(expected)}
-              </CellSub>
-            )}
-          </div>
-          {/* 브랜드 컨펌 */}
+          {/* 브랜드 컨펌 (엑셀 'color submit') */}
           <CellLine
             left={(
               <>
-                <span className="shrink-0 text-[10px] font-bold text-slate-600">브랜드</span>
+                <span className="shrink-0 text-[10px] font-bold text-slate-600" title="브랜드 컨펌 (color submit)">브랜드</span>
                 {brandEv?.date && <span className="shrink-0 font-mono text-[10px] text-slate-500">{shortDate(brandEv.date)}</span>}
               </>
             )}
@@ -628,13 +647,72 @@ const ConfirmCell = ({ order, color, last, bg, ctx }) => {
               <StatusSelect
                 value={brandEv?.status || ''}
                 options={BRAND_OPTIONS}
-                onChange={addEvent('brandConfirm')}
+                onChange={st => ctx.actions.addTrackEvent(order.id, color.id, 'brandConfirm', st)}
                 placeholder="상태"
                 tabIndex={-1}
                 title="브랜드 컨펌 상태 (바꾸면 오늘 날짜로 기록)"
               />
             )}
           />
+          {/* 시험성적서 KC · GB (엑셀 'test 접수') */}
+          {lines.map(l => <TestLine key={l.key} order={order} color={color} line={l} ctx={ctx} />)}
+        </div>
+      </CellAction>
+    </td>
+  );
+};
+
+// pp · 스와치 칸 (컬러 단위 — 대표님 결정 2026-12-20 엑셀 정리표 2차 ⑧ · 엑셀 'pp sample /yds · 수선감 /yds · bulk cfm swatch')
+//  'pp 7+3yd ……… [보냄 11/4]' / '수선감 10yd' ('안 함'이면 진한 회색 줄 — 오더 전체) / '스와치 ……… [보냄 11/4]'
+//  아무것도 없으면 '+ pp · 스와치' 한 줄. 칸을 누르면 PpSwatchPopover (pp YD · 추가 YD · 보낸 날 · 수선감 YD · 스와치 보낸 날)
+const SentChip = ({ date, title }) => (date ? (
+  <span className={`shrink-0 px-1 py-px rounded border text-[10px] font-bold whitespace-nowrap ${DONE_TONE.chip}`} title={title}>
+    보냄 {shortDate(date)}
+  </span>
+) : null);
+const PpLabel = ({ children }) => <span className="shrink-0 text-[10px] font-bold text-slate-600">{children}</span>;
+const PpCell = ({ order, color, last, bg, ctx }) => {
+  const open = (el) => ctx.openPp(order.id, color.id, el);
+  const pp = ppYdText(color.ppSample);
+  const ppSent = color.ppSample?.sentDate || '';
+  const swSent = color.bulkSwatch?.sentDate || '';
+  const repairSkipped = isRepairSkipped(order);
+  const empty = !hasPpSwatchData(color);
+  return (
+    <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${doneTone(order, color.shipDone, bg)}` })}>
+      <CellAction navKey="pp" onActivate={open} title="pp sample · 수선감 · bulk swatch — 누르면 수량 · 보낸 날 수정">
+        <div className="space-y-0.5">
+          {empty ? (
+            <div className="text-[10px] text-slate-400">+ pp · 스와치</div>
+          ) : (
+            <>
+              <CellLine
+                left={(
+                  <>
+                    <PpLabel>pp</PpLabel>
+                    {pp
+                      ? <span className="shrink-0 font-mono text-[11px] font-bold text-slate-800" title="pp sample + 추가 sample YD">{pp}<span className="text-[10px] font-normal text-slate-500">yd</span></span>
+                      : <span className="text-[10px] text-slate-400">-</span>}
+                  </>
+                )}
+                right={<SentChip date={ppSent} title="pp sample 보낸 날" />}
+              />
+              {!repairSkipped && (
+                <CellLine
+                  left={(
+                    <>
+                      <PpLabel>수선감</PpLabel>
+                      {color.repairYd
+                        ? <span className="shrink-0 font-mono text-[11px] font-bold text-slate-800">{fmtKg(color.repairYd)}<span className="text-[10px] font-normal text-slate-500">yd</span></span>
+                        : <span className="text-[10px] text-slate-400">-</span>}
+                    </>
+                  )}
+                />
+              )}
+              <CellLine left={<PpLabel>스와치</PpLabel>} right={<SentChip date={swSent} title="bulk cfm swatch 보낸 날" />} />
+            </>
+          )}
+          {repairSkipped && <SkipStrip label="수선감" title="이 오더는 수선감을 안 줘요 (오더 전체 — ⋯ 메뉴 '진행 안 함'에서 풀어요)" />}
         </div>
       </CellAction>
     </td>
@@ -922,6 +1000,8 @@ const OrderGroup = ({ order, isDraft, frontFlow, restFlow, ctx }) => {
           : <ClosingCell key="closing" order={order} span={span} bg={plainBg} ctx={ctx} />;
       case 'dyeing':
         return <LotCell key="dyeing" order={order} color={color} last={last} bg={plainBg} ctx={ctx} />;
+      case 'pp':
+        return <PpCell key="pp" order={order} color={color} last={last} bg={plainBg} ctx={ctx} />;
       case 'confirm':
         return <ConfirmCell key="confirm" order={order} color={color} last={last} bg={plainBg} ctx={ctx} />;
       case 'inspection':
@@ -1405,7 +1485,8 @@ export const ProductionSheet = ({
       const cs = o.colors || [];
       if ((o.greigeOuts || []).length || cs.some(c => (c.greigeOuts || []).length)) bump('greige');
       if (cs.some(c => (c.lots || []).length) || isStepUsed(o.steps?.[PRESETTING_KEY])) bump('dyeing');
-      if (cs.some(c => c.testReport?.needed || (c.brandConfirm?.events || []).length)) bump('confirm');
+      if (cs.some(c => TEST_TRACK_KEYS.some(k => c[k]?.needed) || (c.brandConfirm?.events || []).length)) bump('confirm');
+      if (cs.some(hasPpSwatchData)) bump('pp');
       if (cs.some(isInspectionUsed)) bump('inspection');
       if (cs.some(c => c.shipDate || c.shipDone)) bump('ship');
       if (getClosingState(o).done > 0) bump('closing');
@@ -1550,6 +1631,9 @@ export const ProductionSheet = ({
     openConfirm: (orderId, colorId, cell) => openPopover(
       'confirm', orderId, cell.getBoundingClientRect(), { colorId, returnFocus: cellFocusTarget(cell) }
     ),
+    openPp: (orderId, colorId, cell) => openPopover(
+      'pp', orderId, cell.getBoundingClientRect(), { colorId, returnFocus: cellFocusTarget(cell) }
+    ),
     openProvisional: (orderId, cell) => openPopover(
       'provisional', orderId, cell.getBoundingClientRect(), { returnFocus: cellFocusTarget(cell) }
     ),
@@ -1580,7 +1664,7 @@ export const ProductionSheet = ({
   const flowHeadsOf = (cols) => cols.map(c => {
     const theme = PROCESS_THEME[c.key] || (c.custom ? PROCESS_THEME.custom : null);
     return (
-      <th key={c.key} className={`${TH} border-r border-r-slate-200`}>
+      <th key={c.key} className={`${TH} border-r border-r-slate-200`} title={c.title || undefined}>
         <span className="inline-flex items-center gap-1">
           {theme && <span className={`w-2 h-2 rounded-full ${theme.dot}`} />}
           {c.label}
@@ -1824,7 +1908,19 @@ export const ProductionSheet = ({
           onClose={closePopover}
           onSave={patch => actions.setColorTracks(popOrder.id, popColor.id, patch)}
           onSetSkip={actions.setSkip ? (skip => actions.setSkip(popOrder.id, { confirm: skip })) : undefined}
-          onMakeTestRequest={actions.makeTestRequest ? () => { closePopover(); actions.makeTestRequest(popOrder, popColor); } : undefined}
+          onSetTestSkip={actions.setSkip ? ((k, on) => actions.setSkip(popOrder.id, { [k]: on })) : undefined}
+          onMakeTestRequest={actions.makeTestRequest ? (track) => { closePopover(); actions.makeTestRequest(popOrder, popColor, track); } : undefined}
+        />
+      )}
+      {popover?.kind === 'pp' && popOrder && popColor && (
+        <PpSwatchPopover
+          key={`pp_${popOrder.id}_${popColor.id}`}
+          order={popOrder}
+          color={popColor}
+          anchorRect={popover.anchorRect}
+          onClose={closePopover}
+          onSave={(patch, opts) => actions.setColorSamples(popOrder.id, popColor.id, patch, opts)}
+          onSetRepairSkip={actions.setSkip ? (skip => actions.setSkip(popOrder.id, { repair: skip })) : undefined}
         />
       )}
       {popover?.kind === 'greige' && popOrder && (popColor || !popover.colorId) && (

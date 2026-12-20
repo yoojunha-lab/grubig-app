@@ -1,4 +1,5 @@
 import { addColorTrackEvent, applyColorTracks, getTrackStatus } from './orderModel';
+import { TEST_TRACKS } from '../constants/production';
 import { fabricFiberBlend } from './fiberContent';
 import { todayLocalISO } from './helpers';
 import {
@@ -343,37 +344,66 @@ export const recordForUploadedReport = ({ parsed, fileName, records = [], orders
 };
 
 // ── 생산 현황 컬러 '시험성적서' 기록 (useOrder.updateOrder 안에서) ──
-/** 의뢰 → 그 컬러들 '발행중'(불합격 다음이면 '재투입') — 이미 발행중 · 재투입이면 그대로. 체크 안 된 컬러는 시험성적서 체크도 */
-export const applyTestRequestToOrder = (order, colorIds, dateIn = '') => {
+//  줄 = KC(국내 — testReport) · GB(중국 — testReportGb) (대표님 결정 2026-12-20 엑셀 정리표 2차 ③ — 의뢰서 '시험 기준'으로 자동)
+const KC_TRACK = 'testReport';
+const GB_TRACK = 'testReportGb';
+/**
+ * 이 기록이 생산 현황 어느 시험성적서 줄로 가는지 — 의뢰서 시험 기준에 GB 가 있으면 GB 줄,
+ *  GB 말고 다른 기준(KS · ISO …)이나 KC 안전요건 항목이 있으면 KC 줄 (둘 다면 두 줄). 의뢰서가 없거나 기준을 모르면 KC 줄
+ */
+export const testTracksOfRecord = (rec) => {
+  const rq = rec?.request || null;
+  const standards = Array.isArray(rq?.standards) ? rq.standards.map(str) : [];
+  const gb = standards.includes('GB');
+  const other = standards.some(x => x && x !== 'GB') || (Array.isArray(rq?.kcItems) && rq.kcItems.length > 0);
+  if (gb && !other) return [GB_TRACK];
+  if (gb) return [KC_TRACK, GB_TRACK];
+  return [KC_TRACK];
+};
+/** 생산 현황 [시험 의뢰서 만들기]에서 고른 줄에 맞게 시험 기준 — GB 줄 = ['GB'] · KC 줄 = GB 를 뺀 기준 (없으면 ['KS']) */
+export const standardsForTestTrack = (standards, track) => {
+  if (track === GB_TRACK) return ['GB'];
+  const rest = (Array.isArray(standards) ? standards : []).filter(x => x && x !== 'GB');
+  return rest.length ? rest : ['KS'];
+};
+/** 줄 목록 → 'KC' · 'GB' · 'KC · GB' (알림 글자) */
+export const testTrackLabel = (tracks) => (tracks || []).map(k => (TEST_TRACKS.find(t => t.key === k) || TEST_TRACKS[0]).code).join(' · ');
+
+const ensureNeeded = (order, cid, track) => {
+  const color = (order.colors || []).find(c => c.id === cid);
+  if (!color || color[track]?.needed) return order;
+  return applyColorTracks(order, cid, { [track]: { needed: true } });
+};
+/** 의뢰 → 그 컬러들 '발행중'(불합격 다음이면 '재투입') — 이미 발행중 · 재투입이면 그대로. 체크 안 된 컬러는 그 줄 체크도
+ *  tracks: 줄 목록 (testTracksOfRecord — 안 주면 KC) */
+export const applyTestRequestToOrder = (order, colorIds, dateIn = '', tracks = [KC_TRACK]) => {
   const date = str(dateIn) || todayLocalISO(); // 빈 날짜('')도 오늘로 (기본값은 undefined 일 때만 들어감)
   let next = order;
   (colorIds || []).filter(Boolean).forEach(cid => {
-    let color = (next.colors || []).find(c => c.id === cid);
-    if (!color) return;
-    if (!color.testReport?.needed) {
-      next = applyColorTracks(next, cid, { testReport: { needed: true } });
-      color = next.colors.find(c => c.id === cid);
-    }
-    const cur = getTrackStatus(color, 'testReport');
-    if (cur === 'issuing' || cur === 'resubmit') return;
-    next = addColorTrackEvent(next, cid, 'testReport', cur === 'fail' ? 'resubmit' : 'issuing', date);
+    (tracks || [KC_TRACK]).forEach(track => {
+      if (!(next.colors || []).some(c => c.id === cid)) return;
+      next = ensureNeeded(next, cid, track);
+      const color = next.colors.find(c => c.id === cid);
+      const cur = getTrackStatus(color, track);
+      if (cur === 'issuing' || cur === 'resubmit') return;
+      next = addColorTrackEvent(next, cid, track, cur === 'fail' ? 'resubmit' : 'issuing', date);
+    });
   });
   return next;
 };
-/** 성적서 → 컬러마다 '합격'(전에 불합격이 있었으면 '재합격') · '불합격' — verdictByColor: { colorId: 'pass' | 'fail' } */
-export const applyTestResultToOrder = (order, verdictByColor, dateIn = '') => {
+/** 성적서 → 컬러마다 '합격'(전에 불합격이 있었으면 '재합격') · '불합격' — verdictByColor: { colorId: 'pass' | 'fail' } · tracks: 줄 목록 */
+export const applyTestResultToOrder = (order, verdictByColor, dateIn = '', tracks = [KC_TRACK]) => {
   const date = str(dateIn) || todayLocalISO();
   let next = order;
   Object.entries(verdictByColor || {}).forEach(([cid, verdict]) => {
     if (verdict !== 'pass' && verdict !== 'fail') return;
-    let color = (next.colors || []).find(c => c.id === cid);
-    if (!color) return;
-    if (!color.testReport?.needed) {
-      next = applyColorTracks(next, cid, { testReport: { needed: true } });
-      color = next.colors.find(c => c.id === cid);
-    }
-    const hadFail = (color.testReport?.events || []).some(e => e.status === 'fail');
-    next = addColorTrackEvent(next, cid, 'testReport', verdict === 'fail' ? 'fail' : (hadFail ? 'repass' : 'pass'), date);
+    (tracks || [KC_TRACK]).forEach(track => {
+      if (!(next.colors || []).some(c => c.id === cid)) return;
+      next = ensureNeeded(next, cid, track);
+      const color = next.colors.find(c => c.id === cid);
+      const hadFail = (color[track]?.events || []).some(e => e.status === 'fail');
+      next = addColorTrackEvent(next, cid, track, verdict === 'fail' ? 'fail' : (hadFail ? 'repass' : 'pass'), date);
+    });
   });
   return next;
 };

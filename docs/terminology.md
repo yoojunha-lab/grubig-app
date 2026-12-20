@@ -267,7 +267,13 @@
 | **기준일 · 일수** (가납기) | 가납기 = 앞 공정 가납기(첫 공정은 기준일) + 일수. 기준일은 처음엔 오더 등록일 | 오더 `provisionalPlan { base, days }` |
 | **전체 출고 · 부분 출고** (생지) | 생지 출고 한 줄의 종류 — 전체 = 남은 생지 전부(체크하면 생지 출고 끝) / 부분 = 일부(메모에 어떤 분인지) | color `greigeOuts[].kind` |
 | **생지 부분출고** | 부분 출고만 나간 컬러의 단계 | `COLOR_STAGES.greige_partial` |
-| **시험성적서** | 컨펌 칸의 체크 + 발행 예상일 + 상태 **발행중·합격·불합격·재투입·재합격** | color `testReport` |
+| **시험성적서** | 컨펌 칸의 체크 + 발행 예상일 + 상태 **발행중·합격·불합격·재투입·재합격·바이어 승인** — 2026-12-20부터 컬러마다 **KC · GB 두 줄** (아래 줄) | color `testReport` · `testReportGb` |
+| **KC 성적서 · GB 성적서** | KC = 국내 시험성적서(KC 안전요건 · KS — 2026-12-20 전 '시험성적서' 기록이 모두 이 줄), GB = 중국 GB 시험성적서. 줄마다 체크 · 상태 · 발행 예상일 · 기록 · [연장]. 줄 목록은 `TEST_TRACKS` 한 곳 (엑셀 'test 접수 KC · GB') | `constants/production.TEST_TRACKS` · `orderModel.getTestLines` |
+| **바이어 승인** | 불합격인데 바이어가 받아 줌 (엑셀 'FAIL → override'). 생산 현황 진행에서만 합격처럼 끝 — **성적서 기록 · FDS · 아이템별 결과는 불합격 그대로** | 상태 `override`, `TEST_PASSED_STATUSES` |
+| **pp sample · 추가 YD** | 바이어에 보내는 pp 샘플 — pp YD + 추가 YD('7+3yd') · 보낸 날. **오더 YD 와 따로 셈** | color `ppSample { yd, addYd, sentDate }`, `ppYdText` |
+| **수선감** | 바이어에게 같이 보내는 수선용 원단 YD (이번엔 직접 — 3차에 재요척 × 0.7% 자동 예정) · '수선감 안 함'(오더 전체) | color `repairYd`, 오더 `skipRepair` |
+| **bulk swatch** | 본 생산 원단 컨펌 스와치(엑셀 'bulk cfm swatch') — 보낸 날 한 칸 | color `bulkSwatch { sentDate }` |
+| **pp · 스와치** (칸) | 현황표 납기 · 가납기 바로 뒤 칸 — pp · 수선감 · 스와치 세 줄, 누르면 입력 창(보낸 날을 날짜가 빈 다른 컬러에도) | `ProductionSheet.PpCell` · `sheet/PpSwatchPopover` |
 | **브랜드 컨펌 — 전달 · 컨펌 · 리젝** | 가공지를 브랜드에 보내 승인받기 (예전 '발송·합격·불합격') | color `brandConfirm.events` |
 | **상태 기록** | 상태 드롭다운을 바꿀 때마다 그날 날짜로 남는 줄 (날짜 고치기·지우기 가능). 마지막 줄 = 지금 상태 | `events: [{ status, date }]`, `common/TrackEditor` |
 | **외관검사** | (2026-10-14부터 **LOT별 1차·2차**) 차수마다 예상 시작일 · 예상 종료일 · 상태 · 메모 · 검사처(오더 공통). 컬러 LOT가 모두 '출고완료' = 출고 칸도 완료 | lot `inspections[]`, 오더 `inspectVendor` |
@@ -321,12 +327,12 @@
 | 색 | 뜻 | 위치 |
 |---|---|---|
 | **회색** | 끝남 — 완료된 오더(마무리 끝 · Drop)는 줄 전체, 진행 중 오더는 끝난 칸 · 막대 · 상태(완료 · 입고완료 · 출고완료 · 합격 · 재합격 · 컨펌 · 배색 끝 · 가납기 완료) | `constants/production.DONE_TONE` (cell · bar · chip · dot) |
-| **진한 회색** (흰 글자) | **진행 안 함** (2026-12-20 대표님 '완료된 건지 안 하는 건지 헷갈림') — 컨펌 · 성적서 / 외관검사 '안 함', 편직 '재고 사용', 원사 · 사가공 '생지 재고', 원사 '재고 사용'(원사염색도 안 할 때). 완료된 오더 줄 회색 안에서도 진하게 남음 | `constants/production.SKIP_TONE` (cell · chip · box) · 칩 `order/common/SkipChip` |
+| **진한 회색** (흰 글자) | **진행 안 함** (2026-12-20 대표님 '완료된 건지 안 하는 건지 헷갈림') — 컨펌 · 성적서 / 외관검사 '안 함', KC · GB 성적서 · 수선감 '안 함'(그 줄만 띠), 편직 '재고 사용', 원사 · 사가공 '생지 재고', 원사 '재고 사용'(원사염색도 안 할 때). 완료된 오더 줄 회색 안에서도 진하게 남음 | `constants/production.SKIP_TONE` (cell · chip · box) · 칩 `order/common/SkipChip` |
 | **흰색** | 시작 전 — 대기 · 발주대기 · 투입 전 · 컬러 단계 '대기' · 보류(점선) | `PROGRESS_STATUS_COLORS.pending` 등 |
 | **공정 색** | 진행 중 — 원사 · 사가공(초록), 편직(노랑), 프리세팅(청록), 생지(연두), 염가공(주황), 원사염색(분홍) … | `PROCESS_THEME` |
 | **파랑 / 빨강** | 진행중 상태 / 문제 · 늦음 (출고준비완료는 아직 출고 전이라 파랑) | |
 
-- 끝난 칸: 원사 끝 · 공정 '완료' · 생지 전체 출고 · LOT 모두 완료(재가공 중 제외) · 브랜드 컨펌 + 성적서 합격 · LOT 모두 출고완료 · 출고 완료 · 마무리 3개 — **출고 완료한 컬러는 그 컬러 칸 모두**
+- 끝난 칸: 원사 끝 · 공정 '완료' · 생지 전체 출고 · LOT 모두 완료(재가공 중 제외) · 브랜드 컨펌 + 해야 하는 성적서(KC · GB) 합격 · 바이어 승인 · LOT 모두 출고완료 · 출고 완료 · 마무리 3개 — **출고 완료한 컬러는 그 컬러 칸 모두**
 - 완료된 오더: 현황표 줄 전체 회색 배경 + 칸 안 배지·드롭다운도 회색(grayscale) / 간트 막대 · 깃발 · 이름 줄 회색, 문제 빨간 테두리 없음
 - **예외 — 완료된 오더에 남은 할 일** (대표님 결정 2026-10-19 검토 ④·②): 마무리가 남았으면(**마무리 안 됨**) 마무리 칸만 노랑 + '마무리 안 됨' / 재샘플 아이템 연결이 빠졌으면 빨간 '아이템 선택' — 줄 회색(grayscale)에서 이 둘만 빼요
 - **bal. = 실적 − 목표** (2026-12-20 엑셀 정리표 — 모든 bal. 부호 하나로): 모자라면 **'−120kg'**(주황) · 넘치면 **'+7.8kg OVER'**(빨강) · 딱 맞으면 회색('배색 끝' · 'bal. 0').
@@ -363,9 +369,9 @@
 |---|---|---|
 | **재고 사용** (편직) | 생지 재고로 진행 — 편직 · 사가공 · 원사염색 · 원사 · **편직 앞(원사 다음 등)에 둔 추가 공정**을 모두 안 함 (오더 전체 — 추가 공정은 2026-10-19 검토). 편직 칸 회색 '재고 사용', 컬러는 바로 '생지출고대기' | 편직 칸 `steps.knitting.stock`, 편직 입력 창 · ⋯ 메뉴 · 상세창 |
 | **생지 재고** | 편직 재고 사용 때문에 건너뛴 칸 — 원사 칸 · 사가공 칸 · 편직 앞 추가 공정에 회색으로, **가납기 '원사'도 '생지 재고'** (원사 [재고 사용]의 '재고 사용'과 구분). 생지 출고 경로는 '생지 재고 → 킹텍스' | `getYarnState().greige`, `stockSkipLabel` · `common/SkipChip.StockSkipChip`, `greigeRoute` |
-| **안 함** (컨펌 · 성적서 / 외관검사) | 이 오더는 그 일을 안 함 (모든 컬러). 컨펌 '안 함' = 브랜드 컨펌 + 시험성적서 둘 다. 칸은 회색 '안 함', 진행 계산 · 남은 일 · 간트에서 빠짐 (외관검사는 가납기 · 출고 칸 연동에서도 — 2026-10-19 검토. 기록은 남음) | 오더 `skipConfirm` · `skipInspection`, 입력 창 [이 오더는 … 안 함], `getEffectiveInspection` |
+| **안 함** (컨펌 · 성적서 / 외관검사) | 이 오더는 그 일을 안 함 (모든 컬러). 컨펌 '안 함' = 브랜드 컨펌 + 시험성적서(KC · GB) 모두. **KC 성적서 안 함 · GB 성적서 안 함** = 그 시험만 (엑셀 'X' — 칸 안 그 줄만 진한 회색 띠, 2026-12-20) · **수선감 안 함** (2026-12-20). 칸은 회색 '안 함', 진행 계산 · 남은 일 · 간트에서 빠짐 (외관검사는 가납기 · 출고 칸 연동에서도 — 2026-10-19 검토. 기록은 남음) | 오더 `skipConfirm` · `skipInspection`, 입력 창 [이 오더는 … 안 함], `getEffectiveInspection` |
 | **다시 진행** | '안 함'을 푸는 버튼 ('안 함'인 칸을 누르면 뜨는 입력 창 — 넣어 둔 기록 N줄은 오더 전체 기준) | `common/SkipBar.jsx` (`SkippedPopover`) |
-| **진행 안 함 (오더 전체)** | ⋯ 메뉴 · 상세창의 같은 체크 묶음 3개 (편직 재고 사용 · 컨펌 · 성적서 안 함 · 외관검사 안 함) | `constants SKIP_ITEMS`, `OrderMenuPopover` · `OrderDetailModal` |
+| **진행 안 함 (오더 전체)** | ⋯ 메뉴 · 상세창의 같은 체크 묶음 6개 (편직 재고 사용 · 컨펌 · 성적서 안 함 · KC 성적서 안 함 · GB 성적서 안 함 · 외관검사 안 함 · 수선감 안 함 — 2026-12-20 3개 더) | `constants SKIP_ITEMS`, `OrderMenuPopover` · `OrderDetailModal` |
 | **마무리 안 됨** | 출고가 다 끝났거나 완료된 오더 중 마무리 3개가 남은 것 (10/14 전에 완료한 예전 오더는 뺌 — 완료한 날은 한국 날짜, Drop 샘플 포함). 생산 현황 툴바 버튼 → 그 오더만 + 공정 칸 접고 출고 · 마무리 · 상태 칸을 color 옆에 ([메인 · 샘플] 숫자도 이 목록 기준). 완료된 오더의 마무리 칸은 노랑 | `orderModel.isClosingOutstanding`, `CLOSING_SINCE` |
 | **메모** (칸) | 오더 메모 — color 다음 · 오더kg 바로 앞 (예전엔 맨 끝) | 현황표 `MEMO_COL` |
 
@@ -480,7 +486,8 @@
 | **모든 줄** | 바이어 양식 시료 줄에서 한 번 적으면 모든 시료에 들어가는 칸 (줄마다 다르면 그 줄에) | `buyerForm.common` · `samples[].formRow` |
 | **재투입** | 불합격 컬러 · 불합격 항목만으로 다시 의뢰 — 생산 현황 '재투입' 상태와 같은 말 (코오롱 양식은 '재검사' 체크) | `request.retestOf`, `makeRetestRecord` |
 
-> ⚠️ 생산 현황 '시험성적서' 상태(발행중 · 합격 · 불합격 · 재투입 · 재합격)는 원래 쓰던 말 그대로 — 의뢰 저장 = 발행중, 성적서 저장 = 합격/불합격(앞에 불합격이 있었으면 재합격).
+> ⚠️ 생산 현황 '시험성적서' 상태(발행중 · 합격 · 불합격 · 재투입 · 재합격)는 원래 쓰던 말 그대로 — 의뢰 저장 = 발행중, 성적서 저장 = 합격/불합격(앞에 불합격이 있었으면 재합격). '바이어 승인'은 생산 현황에서 손으로만 (성적서 기록엔 없음).
+> ⚠️ 어느 줄(KC · GB)로 가는지는 **의뢰서 '시험 기준'** — GB 만 → GB 줄 · GB 없음 → KC 줄 · GB + 다른 기준이나 KC 안전요건 항목 → 두 줄 (`testReportModel.testTracksOfRecord` — 2026-12-20).
 
 ---
 
@@ -742,6 +749,9 @@
 - **원사 번수 읽기 · 바꾸기(D · Nm · Ne · tex · dtex · 합사 · 필라멘트 · '수')는 `utils/yarnCount.js` 한 곳** (2026-12-20 — 분석표 · 번수 바꿔보기 · 실측 번수 · 가까운 시판 번수 `nearestStandardCount`). 계산한 값 칸은 하늘색(`AnalysisParts.NumCell auto` — 비워 두면 이 값) · 반쪽 네모 칸 머리 줄은 `GroupRow span={4}`. 번수 칸은 `components/analysis/AnalysisParts`의 `CountInput`(글자 + 단위 고르기) · `CountMeaning`(읽은 뜻 · D · Nm · Ne 줄). 분석표 줄 버튼은 `DevRowParts.AnalysisButton`, 분석표 보관함 · 작성 창은 `AnalysisHub` 하나 (개발/설계 현황 · 설계서 옆 칸).
 - **개발 의뢰 아이템(설계서) 목록은 `devFlowModel.liveSheetsOfDev` 한 곳** (만든 차례 · Drop 빼고 — 첫 아이템만 필요하면 `liveSheetOfDev`), 몇 번째는 `devItemNo`. 아이템이 바뀐 뒤 의뢰 상태(아이템화 완료 · 다시 개발 확정 · 가리키는 설계서)는 **`devDocAfterItems` 한 곳** (설계서 훅 `syncDevWithItems`) — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결이 같이 씀. 칩 · 버튼은 `DevRowParts.ItemChip` · `AddItemButton` (2026-12-18). 확인 창에 "의뢰는 '아이템화 완료'로 닫혀요"를 붙일지는 `devClosesWith`, 아이템 목록 글자는 `devItemListText`, '의뢰 전체'로 같이 Drop된 설계서는 `droppedSheetsOfDev` (복원은 어느 화면에서든 같이 — `restoreFromDrop`).
 - **연장(사유 쓰고 날짜 미루기) 창은 `components/common/ExtendDateDialog` 하나** (홈 · 비축사 — 2026-12-20). 날짜 규칙은 `dueExtension.extendDateError`(개발 의뢰 연장과 같은 규칙), 오더 날짜 읽기 · 바꾸기는 `orderTargetDate` · `applyOrderTargetDate`, 기록은 `applyOrderExtension` · `applyLabdipExtension`. 기록 한 줄 글자는 `devFlowModel.extensionLine`.
+- **시험성적서 줄(KC · GB)은 `constants/production.TEST_TRACKS` 한 목록** — 현황표 · 상세창 · 컨펌 입력 창 · 간트 · 홈 · 연장 · 남은 일 · 변경 이력이 이 목록을 돌려 씀 (2026-12-20). 한 컬러의 줄 상태는 `orderModel.getTestLines(order, color)`(체크 · '안 함' · 지금 상태 · 합격인지), 다 끝났는지는 `isTestReportPassed(color, order)` — **order 를 꼭 넘길 것**(그 줄 '안 함'을 봄). 합격으로 보는 상태는 `TEST_PASSED_STATUSES`(합격 · 재합격 · 바이어 승인). 기록 → 줄은 `testReportModel.testTracksOfRecord`.
+- **pp · 수선감 · 스와치 저장은 `orderModel.applyColorSamples` 한 곳** (`useOrder.setColorSamples` — 현황표 입력 창 · 상세창 컬러 카드), pp 글자 '7+3'은 `ppYdText` (2026-12-20).
+- 칸 안 '그 줄만 안 함'(진한 회색 띠)은 `ProductionSheet.SkipStrip` — 칸 전체 '안 함'은 예전처럼 `SKIP_TONE.cell` (2026-12-20).
 - **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.
 - **비축사 ↔ 오더 사종 줄은 비축사가 기준** — 줄 만들기 `stockYarnModel.yarnRowFromStock` · 따라오기 `applyStockToOrder` · 나눔/남음 `stockAllocation` (2026-12-20).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.
