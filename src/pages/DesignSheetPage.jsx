@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History, Tag } from 'lucide-react';
+import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope } from 'lucide-react';
 import { DesignStepper } from '../components/design/DesignStepper';
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
@@ -13,6 +13,8 @@ import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
 import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabricRowModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
+import { SheetAnalysisPanel } from '../components/analysis/SheetAnalysisPanel';
+import { analysesForSheet } from '../utils/swatchAnalysisModel';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
 import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrderPanel';
 import { SheetTestFdsPanel } from '../components/design-sheet/SheetTestFdsPanel';
@@ -35,48 +37,9 @@ import { tagItemFromSheet } from '../utils/tagInfo';
 // 편직 조직도 관련 부호
 const KNIT_SYMBOLS = ['︹', '︺', '︿', '﹀', '━', '┃', '╋', '○', '●', '◎', '△', '▽'];
 
-// 서식용 컴포넌트
-//  span: PC 칸 수 · sm: 폰 칸 수 (안 주면 PC와 같음 — 설계서 탭 칸 묶음은 폰 4칸 · PC 8칸, index.css .sheet-cell, 2026-12-18)
-//  가독성 (2026-12-18 대표님 '가독성만 올려줘'): 값 12px 조금 굵게 · 이름 칸 진하게 · 빈 칸 안내 slate-400 · 칸 높이 32px
-const cellSpan = (span, sm) => ({ '--span': span, ...(sm ? { '--span-sm': sm } : {}) });
-const Th = ({ children, className = "", span = 1, sm, title }) => (
-  <div title={title} className={`sheet-cell bg-slate-50 border-r border-b border-slate-200 px-2 py-2 font-bold text-slate-700 text-[11px] tracking-tight flex items-center ${className}`} style={cellSpan(span, sm)}>
-    {children}
-  </div>
-);
-const Td = ({ children, className = "", span = 1, sm }) => (
-  <div className={`sheet-cell bg-white border-r border-b border-slate-200 relative group ${className}`} style={cellSpan(span, sm)}>
-    {children}
-  </div>
-);
-// 칸 묶음 안 작은 머리 줄 ('기계 · 조직' · '스판 · 생지 목표' …) — 한 줄 다 (PC 8칸 · 폰 4칸)
-const GroupRow = ({ children }) => (
-  <div className="sheet-cell bg-slate-100/70 border-r border-b border-slate-200 px-2 py-1.5 text-[11px] font-extrabold text-slate-600 tracking-tight" style={cellSpan(8, 4)}>
-    {children}
-  </div>
-);
-// 칸 짝이 모자란 줄의 남는 자리 — 회색 설명 한 줄
-const NoteCell = ({ children, span = 2, sm = 4 }) => (
-  <div className="sheet-cell bg-white border-r border-b border-slate-200 px-2 py-1 text-[10px] text-slate-500 flex items-center leading-snug" style={cellSpan(span, sm)}>
-    {children}
-  </div>
-);
-// 값 칸 기본 글자 (12px · 조금 굵게) — 칸마다 크기 · 굵기를 따로 주면 (원단명 text-sm · 숫자 font-black …) 기본값은 빼요
-//  (Tailwind 는 같은 속성 클래스 둘이면 어느 쪽이 이길지 순서를 못 믿어서 — 2026-12-18)
-const TEXT_SIZE_CLS = /(^|\s)text-(xs|sm|base|lg|xl|\[\d+px\])(?=\s|$)/;
-const FONT_WEIGHT_CLS = /(^|\s)font-(normal|medium|semibold|bold|extrabold|black)(?=\s|$)/;
-const valueText = (cls = '') => `${TEXT_SIZE_CLS.test(cls) ? '' : 'text-xs'} ${FONT_WEIGHT_CLS.test(cls) ? '' : 'font-semibold'}`;
-const TInput = ({ ...props }) => (
-  <input {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} transition-colors ${props.className || ''}`} />
-);
-const TTextarea = ({ ...props }) => (
-  <textarea {...props} className={`w-full h-full min-h-[44px] resize-none bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} leading-relaxed transition-colors ${props.className || ''}`} />
-);
-const TSelect = ({ children, ...props }) => (
-  <select {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-1.5 py-1 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${valueText(props.className)} cursor-pointer ${props.className || ''}`}>
-    {children}
-  </select>
-);
+// 서식용 칸 — 이름 칸 · 값 칸 · 입력 칸 · 칸 묶음 제목은 공용 파일로 옮김 (분석표도 같은 모양 — 2026-12-20)
+import { Th, Td, GroupRow, NoteCell, TInput, TTextarea, TSelect, SectionBar, SectionEn } from '../components/design-sheet/SheetCells';
+import { cellSpan, SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_DANGER } from '../components/design-sheet/sheetCellStyle';
 
 /**
  * 설계서 스펙 칸 (대표님 요청 2026-11-30 — 담당자 확인칸(초록/노랑 체크) 없앰)
@@ -108,16 +71,7 @@ const SpecCell = ({ span = 1, sm, className = "", bg = 'bg-white', plain, field,
   );
 };
 
-// 머리판 버튼 — 보조는 흰 버튼(아이콘만 색) · 저장만 색 버튼 (2026-12-18 화면 정리)
-const HEAD_BTN = 'h-9 px-3.5 text-xs font-bold rounded-lg border transition-colors flex items-center gap-1.5';
-const HEAD_BTN_PLAIN = 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 shadow-sm';
-const HEAD_BTN_DANGER = 'bg-white border-red-200 text-red-600 hover:bg-red-50 shadow-sm';
 
-// 칸 묶음 제목 — 왼쪽 색 막대 + 한국어 제목 + 회색 영어 (설계서 · 단가 탭 같은 모양)
-//  묶음 사이를 조금 띄움 (mt-4 — 맨 처음 제목은 0, 2026-12-18 가독성)
-const SECTION_TITLE = 'text-sm font-extrabold text-slate-800 mt-4 first:mt-0 mb-2 flex items-center gap-2 flex-wrap';
-const SectionBar = ({ temp }) => <span className={`w-1 h-4 rounded-full shrink-0 ${temp ? 'bg-amber-500' : 'bg-indigo-500'}`} />;
-const SectionEn = ({ children }) => <span className="text-[11px] font-semibold text-slate-400">{children}</span>;
 
 // 편직/염색 섹션 제목 옆 '칸 이력' 안내 배지 (편직·염색 공용 — 2026-11-30 담당자 확인칸 대신)
 const SpecHint = () => (
@@ -193,7 +147,9 @@ export const DesignSheetPage = ({
   onDownloadSwatch,             // (아이템) => SWATCH TAG 엑셀 (지금 화면 값)
   onDownloadHanger,             // (아이템) => 헹거 스티커 엑셀 (지금 화면 값)
   // === 성적서 · FDS 칸 (아이템화된 설계서 — 2026-12-13, docs/test-report.md §9) ===
-  testBag = null                // { records, fdsDocs, orders, buyers, saveRecord, saveFds, showToast, fdsSettings, onSaveFdsSettings } (App)
+  testBag = null,               // { records, fdsDocs, orders, buyers, saveRecord, saveFds, showToast, fdsSettings, onSaveFdsSettings } (App)
+  // === 분석표 — 설계서 옆 칸 (2026-12-20, docs/dev-flow.md '분석표') ===
+  analysisBag = null            // { analyses, saveAnalysis, saveAnalysisPlans, deleteAnalysis, yarnLibrary, devRequests … } (App)
 }) => {
   const isSelfDesignSheet = !sheetInput.devRequestId;
   const isDevOrderLocked = true; // 현재 시스템에서 자체설계서는 빈칸 유지(Lock), 의뢰 연결건은 자동 부여 후 Lock
@@ -302,6 +258,10 @@ export const DesignSheetPage = ({
   const canLoadIntoSheet = !isTempMode && !editingSheetId && !isNewFromFabric;
   const canLoadDesignSheet = canLoadIntoSheet && typeof onLoadDesignSheet === 'function'
     && (designSheets || []).some(s => s && s.status !== 'dropped');
+  // 분석표 옆 칸 (2026-12-20) — 정식 설계서만. 이 설계서의 개발 의뢰 분석표 수 · 새 설계서를 분석표 있는 의뢰에서 시작하면 처음부터 열림
+  const sheetAnalyses = analysisBag && !isTempMode ? analysesForSheet(analysisBag.analyses, sheetInput) : [];
+  const [analysisPanelOpen, setAnalysisPanelOpen] = React.useState(() => !!analysisBag && !isTempMode && !editingSheetId && sheetAnalyses.length > 0);
+  const showAnalysisPanel = !!analysisBag && !isTempMode && analysisPanelOpen;
   // [요청3] 소요 중량(kg) 간이 계산기 — 입력 YD수 (저장 안 함, 화면 계산용)
   const [calcYd, setCalcYd] = React.useState('');
   // [편직 사양] 조직/기종 선택 모달 — 칩 나열 대신 버튼 클릭 → 창에서 선택
@@ -560,7 +520,9 @@ export const DesignSheetPage = ({
   };
 
   return (
-    <div ref={pageRef} className="max-w-[1200px] mx-auto pb-20 px-0 md:px-4">
+    // 분석표 칸을 열면 넓은 화면에서는 설계서 오른쪽에 붙어요 (좁은 화면은 오른쪽에서 나오는 칸 — SheetAnalysisPanel)
+    <div className={showAnalysisPanel ? 'flex items-start justify-center gap-3' : ''}>
+    <div ref={pageRef} className={`max-w-[1200px] mx-auto pb-20 px-0 md:px-4 ${showAnalysisPanel ? 'flex-1 min-w-0' : ''}`}>
 
       {/* ── 머리판 (늘 위에 붙어 있음): 제목 · 버튼 / 탭 · 단계 (2026-12-18 대표님 "ui ux 좀 예쁘게" —
             예전엔 반투명 제목 줄 · 큰 단계 바 · 탭 줄이 따로 떠 있었음 → 흰 판 하나). 휴대폰은 판이 높아 안 붙임 ── */}
@@ -646,6 +608,15 @@ export const DesignSheetPage = ({
                   </>
                 )}
               </div>
+            )}
+            {/* 분석표 옆 칸 — 받은 스와치 분석 · 번수 바꿔보기 · 분석표 값으로 채우기 (2026-12-20) */}
+            {analysisBag && !isTempMode && (
+              <button onClick={() => setAnalysisPanelOpen(o => !o)}
+                title={analysisPanelOpen ? '분석표 칸 닫기' : '분석표를 설계서 옆에 띄워요 — 번수 바꿔보기 · 새 설계서는 분석표 값으로 채우기'}
+                className={`${HEAD_BTN} ${analysisPanelOpen ? 'bg-sky-50 border-sky-300 text-sky-700 shadow-sm' : HEAD_BTN_PLAIN}`}>
+                <Microscope className="w-3.5 h-3.5 text-sky-600" /> 분석표
+                {sheetAnalyses.length > 0 && <span className="font-mono text-[10px] font-extrabold bg-sky-600 text-white rounded px-1">{sheetAnalyses.length}</span>}
+              </button>
             )}
             {/* 설계서 인쇄 — 편직처용 / 염색소용 (원가 없이, 제 N판) */}
             {editingSheetId && !isTempMode && (
@@ -1580,6 +1551,12 @@ export const DesignSheetPage = ({
       {/* 설계서 인쇄 시트 — body 직속 포털 (인쇄할 때만 보임) */}
       {printJob && <DesignSheetPrintSheet sheet={printJob.sheet} mode={printJob.mode} yarnNameOf={yarnNameOf} printedAt={todayLocalISO()}
         fiberLabel={fabricFiberBlend(printJob.sheet?.yarns, yarnLibrary).label} />}
+    </div>
+    {showAnalysisPanel && (
+      <SheetAnalysisPanel bag={analysisBag} sheet={sheetInput} canFill={canLoadIntoSheet}
+        onApply={(items) => setSheetInput(prev => items.reduce((sh, it) => it.apply(sh), prev))}
+        onClose={() => setAnalysisPanelOpen(false)} />
+    )}
     </div>
   );
 };

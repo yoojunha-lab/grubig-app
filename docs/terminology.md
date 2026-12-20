@@ -542,6 +542,22 @@
 
 > ⚠️ '아이템'은 원래 **아이템화(Article 붙은 원단)** 의 아이템과 같은 뜻 — 개발 중인 아이템 = 아직 Article이 없는 설계서. 이걸 '설계서 2'처럼 따로 부르지 말 것.
 
+## 2-T. 분석표 · 번수 바꿔보기 (2026-12-20 — 상세는 `docs/dev-flow.md` '분석표' 절)
+
+| 표준 용어 | 뜻 | 필드 / 위치 |
+|---|---|---|
+| **분석표** | 바이어 · 참고 스와치를 풀어 본 기록 (원단 · 시료 · 루프장 · 원사 표 · 특기사항) — 개발 의뢰에 붙음, 의뢰 없이도 | Firestore `swatchAnalyses` · `devRequestId` |
+| **분석 번호** | 분석일-순번 `20261220-001` (고객 상담 번호와 같은 모양) | `analysisNo` · 문서 id `sa_<번호>` |
+| **바이어 스와치 / 참고 스와치** | 분석한 스와치가 바이어가 준 것 / 개발할 때 참고로 본 것 | `source` 'buyer' · 'reference' |
+| **사중량 · 사비률** | 풀어낸 원사 무게(g) · 그 원사 비율(사중량 ÷ 모든 줄 사중량 합 — 사중량이 없으면 직접 쓴 %) | `yarns[].weightG` · `ratio` |
+| **루프장 (51코 기준)** | 한 코스를 풀어낸 실 길이를 51코로 환산한 길이 (cm) — 엑셀 'LOOP장/51C' | `loop` · `yarns[].loopCm` |
+| **번수 D · Nm · Ne** | 데니어 · 미터 번수 · 영국식 면 번수 ('30수 · 30S' = Ne). 합사 2/48Nm = 24Nm. 화면은 늘 'D · Nm · Ne' 셋 다 | `utils/yarnCount` |
+| **번수 바꿔보기 · 설계안 (안 1~3)** | 분석한 원사 번수를 다른 번수(또는 원사 라이브러리 원사)로 바꿨을 때 무게 · 혼용률 % 예상 | `plans[]` · `AnalysisPlanPanel` |
+| **목표 중량** | 설계안에서 원하는 g/yd — 고른 원사가 몇 번수면 되는지 거꾸로 찾음 | `plans[].target` · `solveTargetCount` |
+| **분석표 값으로 채우기** | 새 설계서의 빈 칸에 분석표(설계안) 값 넣기 — 기계 칸은 안 채움 | `sheetFillItems` |
+
+> ⚠️ '분석 중'(개발 의뢰 단계)과 '분석표'는 다른 것 — 분석표는 해도 되고 안 해도 됨. '의뢰 접수' 의뢰에 처음 저장하면 '분석 중'으로만 넘어감.
+
 ## 3. 저장 규약 (데이터 유실 방지)
 
 - 폼 저장 핸들러는 `saveDocToCloud(...)`(App.jsx)를 **`await`** 하고, **성공(`true`)했을 때만** 폼 리셋·성공 토스트·모달 닫기를 수행합니다. 실패 시 입력값을 보존하고 에러를 표면화합니다.
@@ -660,6 +676,7 @@
 - **머리 버튼**: 높이 `h-9` · `rounded-lg` · 보조 버튼은 모두 흰 버튼(`bg-white border-slate-200 text-slate-700` — 아이콘만 색), 색 버튼은 그 화면의 주 동작 하나(저장 · [+ 새 원단]), 삭제는 흰 바탕 빨간 글자.
   설계서 창 `HEAD_BTN` · 원단 관리 머리 줄이 같은 모양.
 - **칸 묶음 제목**: 왼쪽 색 막대(`w-1 h-4 rounded-full` — 정식 남색 · 가설계서 호박색) + 13px 한국어 제목 + 11px 회색 영어 (설계서 · 단가 탭 `SECTION_TITLE` · `SectionBar` · `SectionEn`).
+  **설계서 서식 칸 부품은 공용** (2026-12-20 — 분석표 창도 같은 칸): 칸 `components/design-sheet/SheetCells.jsx`(`Th` · `Td` · `GroupRow` · `NoteCell` · `TInput` · `TTextarea` · `TSelect` · `SectionBar` · `SectionEn`) · 글자 · 폭 규칙 `sheetCellStyle.js`(`cellSpan` · `valueText` · `SECTION_TITLE` · `HEAD_BTN` · `HEAD_BTN_PLAIN` · `HEAD_BTN_DANGER`). 새 입력 서식 칸 화면은 이걸 가져다 씀.
 - 입력 서식 칸(설계서 표): 이름 칸 11px 굵게 `text-slate-700` · `bg-slate-50`, 선은 `border-slate-200` 1px (예전 검정 굵은 선 · 종이 위 검정 띠 없앰 — 인쇄 양식은 따로 `DesignSheetPrintSheet`라 그대로).
   **가독성 (2026-12-18 대표님 '가독성만 올려줘')**: 값 칸 12px 조금 굵게(`font-semibold`) · 칸 높이 32px · 빈 칸 안내(placeholder) `slate-400` · 칸 묶음 제목 14px · 묶음 사이 `mt-4`.
   칸마다 글자 크기 · 굵기를 따로 주면(원단명 `text-sm` · 숫자 `font-black` …) 기본값은 빠짐 (설계서 `valueText` — Tailwind 같은 속성 클래스 둘은 어느 쪽이 이길지 못 믿어서).
@@ -697,5 +714,6 @@
 - **생지 러닝 아이템은 설계서 '단가' 탭 [생지 러닝 아이템] 체크 한 곳에서만 켜고 끔** (2026-12-18 — 설계서 저장 때 원단으로, `costFields.greigeRunningOf`. 원단 관리 목록은 칩 · MOQ '없음'만, 예전엔 목록 체크). 단가 칸 합치기는 `quoteModel.itemTierCells` · 가격 구간은 `quotePriceTierKey` 한 곳 — 견적서 화면 · PDF가 같이 씀. 글자(내수 한글 · 수출 영문)는 `greigeRunningLabels` · 칩은 `QuoteParts.GreigeRunningBadge` (원단 관리 · 견적서 기준 견적 · 별도 견적 줄 · 소량 견적 창) — 2026-12-13 (`docs/costing-model.md` §5-E 7차). 숫자(2,000 · 1,000)와 마우스 설명은 `constants/quote`의 `GREIGE_RUNNING_START_QTY` · `GREIGE_RUNNING_TEST_SEPARATE_MAX` · `GREIGE_RUNNING_HELP` 한 곳 — 화면 글자에 '2,000'을 따로 적지 말 것 (2026-12-14)
 - **성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄는 `components/testReport/useReportFdsActions` 한 곳** — 생산 ▾ 시험성적서 화면 · 설계서 '성적서 · FDS' 칸이 같이 씀 (2026-12-13). A4 종이 인쇄(body.printing-sheet)는 `hooks/useSheetPrint`.
   FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
+- **원사 번수 읽기 · 바꾸기(D · Nm · Ne · tex · dtex · 합사 · 필라멘트 · '수')는 `utils/yarnCount.js` 한 곳** (2026-12-20 — 분석표 · 번수 바꿔보기 · 실측 번수). 번수 칸은 `components/analysis/AnalysisParts`의 `CountInput`(글자 + 단위 고르기) · `CountMeaning`(읽은 뜻 · D · Nm · Ne 줄). 분석표 줄 버튼은 `DevRowParts.AnalysisButton`, 분석표 보관함 · 작성 창은 `AnalysisHub` 하나 (개발/설계 현황 · 설계서 옆 칸).
 - **개발 의뢰 아이템(설계서) 목록은 `devFlowModel.liveSheetsOfDev` 한 곳** (만든 차례 · Drop 빼고 — 첫 아이템만 필요하면 `liveSheetOfDev`), 몇 번째는 `devItemNo`. 아이템이 바뀐 뒤 의뢰 상태(아이템화 완료 · 다시 개발 확정 · 가리키는 설계서)는 **`devDocAfterItems` 한 곳** (설계서 훅 `syncDevWithItems`) — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결이 같이 씀. 칩 · 버튼은 `DevRowParts.ItemChip` · `AddItemButton` (2026-12-18). 확인 창에 "의뢰는 '아이템화 완료'로 닫혀요"를 붙일지는 `devClosesWith`, 아이템 목록 글자는 `devItemListText`, '의뢰 전체'로 같이 Drop된 설계서는 `droppedSheetsOfDev` (복원은 어느 화면에서든 같이 — `restoreFromDrop`).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

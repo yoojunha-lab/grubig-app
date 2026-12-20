@@ -1,0 +1,48 @@
+import React from 'react';
+import { cellSpan, valueText } from './sheetCellStyle';
+
+// ============================================================
+// 설계서 서식 칸 — 이름 칸 · 값 칸 · 묶음 머리 줄 · 입력 칸 · 칸 묶음 제목 (공용 — 2026-12-20)
+//  예전엔 DesignSheetPage 안에만 있었음 → 분석표(components/analysis)도 같은 칸 모양을 쓰려고 옮김 (CLAUDE.md §8 통일)
+//  칸 폭 규칙: 한 줄 '이름 | 값' 4쌍 (PC grid-cols-8 · 휴대폰 grid-cols-4) — index.css .sheet-cell + --span · --span-sm
+//  (docs/terminology.md §5-C '입력 서식 칸')
+// ============================================================
+
+//  가독성 (2026-12-18 대표님 '가독성만 올려줘'): 값 12px 조금 굵게 · 이름 칸 진하게 · 빈 칸 안내 slate-400 · 칸 높이 32px
+export const Th = ({ children, className = "", span = 1, sm, title }) => (
+  <div title={title} className={`sheet-cell bg-slate-50 border-r border-b border-slate-200 px-2 py-2 font-bold text-slate-700 text-[11px] tracking-tight flex items-center ${className}`} style={cellSpan(span, sm)}>
+    {children}
+  </div>
+);
+export const Td = ({ children, className = "", span = 1, sm }) => (
+  <div className={`sheet-cell bg-white border-r border-b border-slate-200 relative group ${className}`} style={cellSpan(span, sm)}>
+    {children}
+  </div>
+);
+// 칸 묶음 안 작은 머리 줄 ('기계 · 조직' · '스판 · 생지 목표' …) — 한 줄 다 (PC 8칸 · 폰 4칸)
+export const GroupRow = ({ children }) => (
+  <div className="sheet-cell bg-slate-100/70 border-r border-b border-slate-200 px-2 py-1.5 text-[11px] font-extrabold text-slate-600 tracking-tight" style={cellSpan(8, 4)}>
+    {children}
+  </div>
+);
+// 칸 짝이 모자란 줄의 남는 자리 — 회색 설명 한 줄
+export const NoteCell = ({ children, span = 2, sm = 4 }) => (
+  <div className="sheet-cell bg-white border-r border-b border-slate-200 px-2 py-1 text-[10px] text-slate-500 flex items-center leading-snug" style={cellSpan(span, sm)}>
+    {children}
+  </div>
+);
+export const TInput = ({ ...props }) => (
+  <input {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} transition-colors ${props.className || ''}`} />
+);
+export const TTextarea = ({ ...props }) => (
+  <textarea {...props} className={`w-full h-full min-h-[44px] resize-none bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} leading-relaxed transition-colors ${props.className || ''}`} />
+);
+export const TSelect = ({ children, ...props }) => (
+  <select {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-1.5 py-1 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${valueText(props.className)} cursor-pointer ${props.className || ''}`}>
+    {children}
+  </select>
+);
+
+// 칸 묶음 제목 막대 · 영어 (제목 글자 모양 SECTION_TITLE 은 sheetCellStyle.js)
+export const SectionBar = ({ temp }) => <span className={`w-1 h-4 rounded-full shrink-0 ${temp ? 'bg-amber-500' : 'bg-indigo-500'}`} />;
+export const SectionEn = ({ children }) => <span className="text-[11px] font-semibold text-slate-400">{children}</span>;

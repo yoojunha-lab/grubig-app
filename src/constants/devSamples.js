@@ -632,3 +632,65 @@ export const DEV_SAMPLE_COUNSELS = [
     favoriteBy: [], authorName: 'DEV 검증용', createdAt: '2026-12-08T05:51:00.000Z', updatedAt: '2026-12-08T05:51:00.000Z',
   },
 ];
+
+// ── [DEV 검증 전용] 개발 ▾ 분석표 샘플 (2026-12-20 — docs/dev-flow.md '분석표') ─────────────
+//  F-26D011(설계서 작성 중 — 설계서 옆 분석표 칸) · F-26D013(분석 중) · 의뢰 없는 참고 스와치(대표님 예시 210g/yd 75D 75% · 25D 25%)
+//  F-26D012(의뢰 접수)는 일부러 비워 둠 — 분석표를 처음 저장하면 '분석 중'으로 넘어가는지 보려고
+const devYarnRow = (key, v = {}) => ({
+  key, type: '', color: '', count: '', countUnit: '', twist: '', weightG: '', ratio: '', loopCm: '', memo: '', measureLengthCm: '', measureWeightG: '', ...v,
+});
+const devFabric = (v = {}) => ({
+  composition: '', weightGyd: '', gsm: '', widthInch: '', wale: '', course: '', structure: '', knitFactory: '', machineType: '', gauge: '', machineInch: '', needleCount: '', ...v,
+});
+export const DEV_SAMPLE_ANALYSES = [
+  {
+    schema: 1, id: 'sa_20261218-001', analysisNo: '20261218-001', analysisDate: '2026-12-18',
+    devRequestId: 'dr_dev_2', devOrderNo: 'F-26D011', buyerName: '피플앤네이쳐', artNo: 'PN-KT2407',
+    source: 'buyer', sampleNote: '바이어 원본 스와치 (오리지널 샘플) 15×15cm', analyst: 'DEV 검증용',
+    fabric: devFabric({ weightGyd: '323.3', gsm: '240', widthInch: '58', wale: '38', course: '52', structure: '변형 인터록', machineType: '더블', gauge: '24', machineInch: '34' }),
+    sample: { lengthCm: '15', widthCm: '15', weightG: '5.4' },
+    loop: { totalLengthCm: '182', sampleWidthCm: '15' },
+    yarns: [
+      devYarnRow('A', { type: 'WOOL', color: 'NAVY', count: '2/48', countUnit: 'Nm', twist: 'S 520', weightG: '2.31', loopCm: '31.5', measureLengthCm: '180', measureWeightG: '0.075' }),
+      devYarnRow('B', { type: 'TENCEL', color: 'NAVY', count: '40수', twist: 'Z 780', weightG: '2.83', loopCm: '30.8', measureLengthCm: '180', measureWeightG: '0.0455' }),
+      devYarnRow('C'), devYarnRow('D'), devYarnRow('E'),
+    ],
+    notes: '앞뒤 같은 조직 · 텐셀 쪽 광택 있음. 바이어 요청: 중량 조금 가볍게',
+    plans: [
+      { id: 'plan_dev_1', name: '안 1', memo: '울을 1/60Nm로 가볍게', rows: { A: { yarnId: '', count: '1/60Nm', countUnit: '', loopCm: '', draftFrom: '', draftTo: '' } }, target: { gyd: '', key: '' } },
+    ],
+    authorName: 'DEV 검증용', createdAt: '2026-12-18T02:00:00.000Z', updatedAt: '2026-12-18T02:00:00.000Z',
+  },
+  {
+    schema: 1, id: 'sa_20261219-001', analysisNo: '20261219-001', analysisDate: '2026-12-19',
+    devRequestId: 'dr_dev_4', devOrderNo: 'F-26D013', buyerName: '한세실업', artNo: '',
+    source: 'buyer', sampleNote: '', analyst: 'DEV 검증용',
+    fabric: devFabric({ weightGyd: '190', widthInch: '60', wale: '42', course: '58', structure: '인터록' }),
+    sample: { lengthCm: '', widthCm: '', weightG: '' },
+    loop: { totalLengthCm: '', sampleWidthCm: '' },
+    yarns: [
+      devYarnRow('A', { type: 'POLYESTER', color: 'WHITE', count: '75D/72F', ratio: '100' }),
+      devYarnRow('B'), devYarnRow('C'), devYarnRow('D'), devYarnRow('E'),
+    ],
+    notes: '', plans: [],
+    authorName: 'DEV 검증용', createdAt: '2026-12-19T02:00:00.000Z', updatedAt: '2026-12-19T02:00:00.000Z',
+  },
+  {
+    schema: 1, id: 'sa_20261220-001', analysisNo: '20261220-001', analysisDate: '2026-12-20',
+    devRequestId: null, devOrderNo: '', buyerName: '', artNo: '',
+    source: 'reference', sampleNote: '참고 스와치 — 나일론 스판 싱글', analyst: 'DEV 검증용',
+    fabric: devFabric({ weightGyd: '210', widthInch: '58', wale: '40', course: '60', structure: '싱글 저지' }),
+    sample: { lengthCm: '', widthCm: '', weightG: '' },
+    loop: { totalLengthCm: '', sampleWidthCm: '' },
+    yarns: [
+      devYarnRow('A', { type: 'NYLON', count: '75D', ratio: '75' }),
+      devYarnRow('B', { type: 'PU', count: '25D', ratio: '25' }),
+      devYarnRow('C'), devYarnRow('D'), devYarnRow('E'),
+    ],
+    notes: '',
+    plans: [
+      { id: 'plan_dev_2', name: '안 1', memo: '나일론만 150D로', rows: { A: { yarnId: '', count: '150D', countUnit: '', loopCm: '', draftFrom: '', draftTo: '' } }, target: { gyd: '', key: '' } },
+    ],
+    authorName: 'DEV 검증용', createdAt: '2026-12-20T02:00:00.000Z', updatedAt: '2026-12-20T02:00:00.000Z',
+  },
+];

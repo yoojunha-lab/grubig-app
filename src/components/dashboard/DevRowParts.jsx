@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageSquareMore, Plus } from 'lucide-react';
+import { MessageSquareMore, Plus, Microscope } from 'lucide-react';
 import { DEV_REQUEST_STATUS_LABELS } from '../../constants/common';
 import { replyWaitOf, REPLY_WAIT_CLS, devItemLabel } from '../../utils/devFlowModel';
 import { DEV_T, DEV_CARD } from './devTableStyle';
@@ -77,6 +77,23 @@ export const AddItemButton = ({ dev, onClick, size = 'sm' }) => (onClick && dev 
       ? `${DEV_CARD.btn} bg-teal-50 text-teal-700 border border-teal-200`
       : `${DEV_T.btn} bg-teal-50 text-teal-700 hover:bg-teal-100 border border-teal-200`}>
     <Plus className="w-3 h-3" /> 아이템
+  </button>
+) : null);
+
+/**
+ * [분석표] 버튼 — 개발 의뢰 줄 관리 칸 (대표님 2026-12-20 — 분석표는 개발 의뢰(F-26D…)에 붙음)
+ *  count: 이 의뢰의 분석표 수 — 0이면 '+ 분석표'(새로 쓰기) · 있으면 '분석표 N'(목록) · size 'md' = 휴대폰 카드
+ *  분석표는 해도 되고 안 해도 돼요 — 단계를 막지 않음 (의뢰 접수 의뢰에 처음 저장하면 '분석 중'으로만)
+ */
+export const AnalysisButton = ({ dev, count = 0, onClick, size = 'sm' }) => (onClick && dev ? (
+  <button type="button" onClick={() => onClick(dev)}
+    title={count
+      ? `이 의뢰의 분석표 ${count}개 — 보기 · 인쇄 · 번수 바꿔보기 · 새로 쓰기`
+      : `받은 스와치를 풀어 본 분석표 쓰기 (해도 되고 안 해도 돼요${dev.status === 'pending' ? " — 저장하면 '분석 중'으로 넘어가요" : ''})`}
+    className={size === 'md'
+      ? `${DEV_CARD.btn} ${count ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-white text-sky-700 border border-dashed border-sky-300'}`
+      : `${DEV_T.btn} ${count ? 'bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200' : 'bg-white text-sky-700 hover:bg-sky-50 border border-dashed border-sky-300'}`}>
+    {count ? <Microscope className="w-3 h-3" /> : <Plus className="w-3 h-3" />} 분석표{count ? ` ${count}` : ''}
   </button>
 ) : null);
 

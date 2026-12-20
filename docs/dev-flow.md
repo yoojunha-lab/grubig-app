@@ -546,6 +546,70 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 - ✎ 로 열면 늘 '설계서' 탭부터 — 대표님 결정 2026-12-18 "지금처럼 설계서 탭" (단가 탭부터 열지 않음)
 - 휴대폰에서 설계서 칸이 좁은 건 예전과 같음 (탭은 한 줄) → 2차에서 한 줄 2쌍으로 (원사 배합 · 조직도 표는 그대로 넓음)
 
+## 분석표 (대표님 요청 2026-12-20 "개발/설계 현황 개발 의뢰 쪽에 분석표 — 바이어 · 참고 스와치 실을 풀고 중량 · 디테일 확인 · 인쇄 · 설계할 때 옆에 · 저장해 두고 참고 · 번수를 바꿔 넣으면 혼용률 %와 무게" → 브리핑 → "응 · 더 나은 논리 있으면")
+
+양식은 대표님 `분석표.xls` (Sheet1 — 분석일 · O/No. · Art No. · BUYER · Wale/Course · 혼용률 · 샘플 총 길이 · 폭 · 중량 · LOOP장/51C · 사종 A~E · 번수 · 연수 · 사중량 · 사비률 · 특기사항 · 아래 g/yd · SQC · 원사 길이/중량 → 번수 계산 칸).
+
+### 정한 것
+- **분석표는 개발 의뢰(F-26D…)에 붙음** (`devRequestId`) — 의뢰 줄 관리 칸 [+ 분석표] / [분석표 N]. 의뢰 없이 '참고 스와치'로도 (머리 [분석표] → [새 분석표]), 나중에 의뢰를 골라 붙일 수 있음.
+- **해도 되고 안 해도 됨** — 단계를 막지 않음. '의뢰 접수' 의뢰에 분석표를 **처음 저장하면 '분석 중'으로** (고쳐 저장할 때는 단계 안 건드림 · 줄에 '← 의뢰 접수에서').
+- 분석 번호 = 분석일-순번 `20261220-001` (고객 상담 번호와 같은 모양 — 문서 id `sa_<번호>`, '없을 때만 만들기'로 두 PC가 같은 번호로 저장해도 안 겹침).
+- 인쇄 제목 **'GRUBIG 분석표'** · A4 한 장 · 스와치 붙이는 칸 · [인쇄 ▾] 분석표만 / 설계안도 같이.
+- 루프장은 엑셀 그대로 **51코 기준** (화면 · 인쇄에 '51코 기준').
+- 사진은 안 올림 (Firebase Storage 꺼져 있음) — 인쇄 종이 '스와치 붙이는 곳'.
+
+### 화면
+- **개발/설계 현황**: 머리 [🔬 분석표 N] (전체 보관함 — 찾기 · 열기 · 인쇄 · 🗑 확인) · 의뢰 줄 관리 칸 (인쇄 옆) [+ 분석표](점선 — 없을 때 바로 새로 쓰기) / [🔬 분석표 N](그 의뢰 것 목록 · '것만/전체') · 휴대폰 카드도 같은 버튼. '분석 중' 단계 안내에 분석표 한 줄.
+- **분석표 작성 창** (`AnalysisEditorModal` — '저장할까요?' · 저장 중 잠금): 기본 정보(분석일 · 구분 바이어/참고 스와치 · 개발 의뢰 찾기 · 바이어 · Art No. · 분석자 · 스와치) → 원단(혼용률 — 비우면 원사 표로 자동 · 중량 g/yd ↔ GSM(폭으로 서로 계산) · 폭 · Wale · Course · 조직 · 기계(짐작) · 예상 침수 · 게이지) → 시료 재기(가로 × 세로 × 무게 → GSM · g/yd [중량에 넣기]) · 루프장 51코 기준([원사 줄에 넣기]) → 원사 표 A~H(사종 · 색상 · 번수(+ 단위) · 연수 · 사중량 · 사비률 · 1yd당 g · 루프장 · 비고 · [재기] 실 풀어서 번수 재기 → [번수에 넣기]) → 특기사항 → **번수 바꿔보기**.
+- **번수 바꿔보기 (설계안 안 1 · 2 · 3)** (`AnalysisPlanPanel` — 작성 창 · 설계서 옆 칸 공용): 원사마다 설계 원사(원사 라이브러리 — 선택) · 설계 번수(75D · 2/48Nm · 30수 · 167dtex …) → 설계 g/yd · % · 합계 중량 · GSM · 혼용률(옛 → 새, +/- %). [루프장 · 드래프트도] 켜면 원사마다 루프장 → · 스판 줄만 드래프트 →. **목표 중량** g/yd + 바꿀 원사 → 몇 번수인지 + [설계 번수에 넣기].
+- **설계서 옆 분석표 칸** (`SheetAnalysisPanel` — 설계서 창 머리 [🔬 분석표 N]): 넓은 화면(1280px~)은 설계서 오른쪽에 붙어서 같이 스크롤, 좁으면 오른쪽에서 나오는 칸. 그 설계서 개발 의뢰 분석표가 먼저 · [찾기]로 다른 분석표 · [크게 열기](작성 창) · 요약(중량 · 밀도 · 조직 · 혼용률 · 루프장 · 원사 · 특기사항) · 번수 바꿔보기 [설계안 저장](분석표의 다른 칸은 그대로) · **[분석표 값으로 채우기]**(새 설계서만 — 확인 창에서 칸 고르기).
+  분석표 있는 의뢰에서 새 설계서를 시작하면 이 칸이 처음부터 열림.
+
+### 계산 (`utils/swatchAnalysisModel.js` · `utils/yarnCount.js`)
+- 번수: D = 9000 ÷ Nm · Nm = Ne × 1.6934 (→ D = 5315 ÷ Ne) · D = 9 × tex = 0.9 × dtex. 합사 Nm · Ne는 합 수로 나눔(2/48Nm = 24Nm = 375D), D · tex는 곱함(2/75D = 150D). 75D/72F의 F는 필라멘트. '30수 · 30S · 30's'는 Ne. 단위를 안 쓰면 단위 고르기(사종 분류로 짐작하지 않음 — 원사 라이브러리 원사만 분류로: 소모 · 방모 · 린넨 Nm · 면 Ne · 화섬 · 스판 D).
+- 사비률: 사중량을 하나라도 적으면 **사중량 ÷ 모든 줄 사중량 합** (엑셀 `J36 = J21 + J24`는 A+B만 더해서 C~E가 빠지던 것 고침), 아니면 직접 쓴 사비률(합 100% 확인).
+- 1yd당 원사 g = 원단 g/yd × 사비률. g/yd가 비면 GSM × 폭으로.
+- 시료: GSM = 무게 ÷ (가로 × 세로) × 10000 · g/yd = GSM × 폭"×2.54/100 × 0.9144 (엑셀 E55/A55/D55 × 폭 × 2.54 × 91.44 와 같음 — 엑셀은 계산 칸 폭(G53=56)이 위 폭과 따로였던 것 하나로).
+- 루프장(51코) = 샘플 총 길이 ÷ ((Wale/1" ÷ 2.54) × 샘플 폭 cm) × 51. 실측 번수 Nm = 실 길이(m) ÷ 무게(g).
+- **설계안**: 원사 무게 = 분석 무게 × (설계 D ÷ 분석 D) × (설계 루프장 ÷ 분석 루프장) × (분석 드래프트 ÷ 설계 드래프트) — 빈 칸은 '그대로'(× 1). 같은 조직 · 같은 밀도라고 볼 때의 예상(창에 적어 둠).
+  대표님 예: 210g/yd · 75D 75%(157.5g) · 25D 25%(52.5g) → 75D를 150D로 = 315g · 합 367.5g/yd · 25D 14.286% ✔
+- 목표 중량 → 번수: 다른 원사는 그 설계안대로 두고, 고른 원사가 (목표 − 다른 원사 합) g이 되는 D.
+- 혼용률 글자 '75%NYLON 25%PU' (정수 % 합 100 — 섬유 혼용률과 같은 방식). 설계안에서 원사 라이브러리 원사를 고르면 그 원사 섬유 조성 → 없으면 이름에서 추측(CM 30S → Cotton) → 그래도 모르면 원사 이름.
+- **분석표 값으로 채우기**: 새 설계서(설계서 불러오기와 같은 규칙 `canLoadIntoSheet`)의 **빈 칸만** — GSM(설계안을 고르면 설계안 GSM) · 외폭 · 가공 후 코스 · 웨일 · 조직 · 원사 배합(설계서 원사 칸이 비었고 설계안 원사를 모두 원사 라이브러리에서 골랐을 때 — 비율은 소수 한 자리 합 100.0). **기계 칸은 안 채움** (설계서 기계는 우리 편직처 '기계 현황에서 고르기').
+
+### 더 넣은 것 (대표님 '더 나은 논리 있으면' — 브리핑 a~d + 검토하며)
+a. 설계안 3개까지 나란히 (안 1 · 2 · 3 — 이름 · 메모, 분석표와 같이 저장) · b. 목표 중량 → 번수 거꾸로 찾기 · c. 루프장 · 드래프트 비율(스판은 드래프트) · d. '같은 조직 · 같은 밀도' 가정 안내 ·
+엑셀 사비률 A+B만 더하던 것 고침 · 폭 칸 하나로 · 예상 침수 · 게이지(Wale × 폭 → 30 · 32 · 34") · 풀어낸 사중량 합 vs 잰 시료 무게 참고 줄 · 실측 번수 주의(염색 · 가공 · 수분 · 늘어남 — 가까운 시판 번수로, 스판은 투입 번수로) · g/yd만 · GSM만 적어도 서로 계산.
+
+### 데이터
+- Firestore `swatchAnalyses` — `{ schema, id: 'sa_<번호>', analysisNo, analysisDate, devRequestId, devOrderNo, buyerName, artNo, source: 'buyer'|'reference', sampleNote, analyst, fabric{ composition, weightGyd, gsm, widthInch, wale, course, structure, knitFactory, machineType, gauge, machineInch, needleCount }, sample{ lengthCm, widthCm, weightG }, loop{ totalLengthCm, sampleWidthCm }, yarns[{ key A~H, type, color, count, countUnit, twist, weightG, ratio, loopCm, memo, measureLengthCm, measureWeightG }], notes, plans[{ id, name, memo, rows{ A: { yarnId, count, countUnit, loopCm, draftFrom, draftTo } }, target{ gyd, key } }], authorName, createdAt, updatedAt, updatedBy }`
+- 개발 의뢰 → 분석표는 한쪽만 (`devRequestId`). 의뢰를 지워도 분석표는 남음 (번호 · 바이어 글자 남김 — '지운 의뢰').
+- DEV 샘플 `DEV_SAMPLE_ANALYSES` 3개 (F-26D011 바이어 스와치 · F-26D013 · 의뢰 없는 참고 스와치 — 대표님 예시). F-26D012(의뢰 접수)는 일부러 비워 둠 (처음 저장 → '분석 중' 확인용).
+
+### 통일 확인
+- 팝업 `ModalBackdrop` · `useGuardedModal` + `UnsavedChangesDialog` · A4 인쇄 `useSheetPrint`(.sheet-print-root — 설계서 · FDS와 같음) · 번호 붙이기 = 고객 상담(`useCounsel`) 방식 · 저장 규약 §3(끝까지 기다리고 성공일 때만 알림).
+- **설계서 서식 칸을 공용으로 옮김** — `components/design-sheet/SheetCells.jsx`(`Th` · `Td` · `GroupRow` · `NoteCell` · `TInput` · `TTextarea` · `TSelect` · `SectionBar` · `SectionEn`) + `sheetCellStyle.js`(`cellSpan` · `valueText` · `SECTION_TITLE` · 머리 버튼 `HEAD_BTN` …) — 분석표 창이 설계서와 같은 칸 모양(한 줄 4쌍).
+- 줄 버튼 `DevRowParts.AnalysisButton` (PC 표 · 휴대폰 카드 같은 부품 — `AddItemButton`과 같은 모양 규칙). 혼용률 글자는 섬유 혼용률(`fiberContent`)과 같은 모양 · 같은 정수 % 방식.
+- 번수 읽기 · 바꾸기는 `utils/yarnCount.js` 한 곳 (분석표 · 설계안 · 실측 — 다음에 원사 라이브러리 번수 칸에도 쓸 수 있게).
+
+### 파일
+| 역할 | 파일 |
+|---|---|
+| 순수 함수 | `utils/yarnCount.js` (번수 읽기 `parseYarnCount` · 바꾸기 `toDenier` · `fromDenier` · `countTriple` · 실측 `measuredDenier` · 원사 라이브러리 원사 번수 `yarnCountOfLibraryYarn`) · `utils/swatchAnalysisModel.js` (빈 양식 · 정리 · 번호 · 원사 표 `yarnTable` · 시료 · 루프장 · 침수 · 설계안 `planResult` · 목표 `solveTargetCount` · 채우기 `sheetFillItems` · 목록) |
+| 훅 | `hooks/domains/useSwatchAnalysis.js` (저장 — 번호 · '분석 중' · 설계안만 저장 · 삭제) |
+| 화면 | `components/analysis/` — `AnalysisEditorModal` · `AnalysisPlanPanel` · `AnalysisPrintSheet` · `AnalysisHub`(보관함 + 작성 창, body 포털) · `SheetAnalysisPanel`(설계서 옆 칸 · 채우기 창) · `AnalysisParts`(번수 칸 · 뜻 줄 · 인쇄 고르기 · 의뢰 칩) / `DevStatusPage`(머리 · 줄 버튼) · `DesignSheetPage`(머리 버튼 · 옆 칸) |
+| 연결 | `apps/App.jsx` — `swatchAnalyses` 구독 · `analysisHook` · `analysisBag` (개발/설계 현황 · 설계서 창 같은 묶음) |
+
+### 확인한 것 (2026-12-20 — DEV, 빌드 · lint 통과)
+- 계산 node 시험: 대표님 예 그대로(315g · 367.5g/yd · 14.286% · GSM 155.9 → 272.8 · 86%NYLON 14%PU) · 2/48Nm → 375D · 30수 177D · 167dtex 150D · 목표 300g/yd → 118D · 시료 10×10cm 2.5g → 250GSM · 루프장 38.86cm · 사중량 빠진 줄 경고 · 채우기 칸.
+- 화면: F-26D012 [+ 분석표] → 의뢰 · 바이어 채워진 새 창 → 저장 "분석표 20261220-002 새로 저장했어요 · F-26D012 '분석 중'으로 넘겼어요" · [인쇄 ▾ 설계안도 같이] 'GRUBIG 분석표 20261220-002 F-26D012' · 설계안 표.
+- F-26D011 [+ 아이템] → 새 설계서 · 분석표 칸 자동으로 열림 (좁은 화면 오른쪽 칸 · 1680px 나란히) · 설계안 원사 라이브러리 고르기 → 혼용률 80%Cotton 17%Merino Wool 3%Nylon · [분석표 값으로 채우기] 6칸 (GSM 219 · 외폭 58 · 코스 52 · 웨일 38 · 조직 · 원사 배합 19.7% · 80.3%) · [설계안 저장] · 보관함 목록 · 휴대폰 카드 버튼.
+
+### 남긴 것
+- 분석표 사진(스와치 · 확대 사진) — Firebase Storage 켜면.
+- 원사 라이브러리 번수 칸(D · Nm · Ne 따로 적기) — 지금은 원사 이름에서 읽음 (`yarnCountOfLibraryYarn`). 이름에 번수가 없는 원사는 설계 번수 칸에 직접.
+- 설계서 저장 때 '분석표 몇 번을 보고 만들었는지' 기록(설계서 `fromAnalysis`) — 필요하면 다음에.
+
 ## 4단계 후보 (제안만)
 - **설계서 고도화 후보** (2026-11-29 — ②생지 규격 · ⑤혼용률 표기 자동은 위 '설계서 보강'으로 했음. ①목표 품질 기준은 대표님 결정으로 시험 의뢰서 → 성적서 → FDS 흐름(B)으로):
   ① 목표 품질 기준(수축률 폭·장 허용치 · 토킹 · 필링/견뢰도 등급 → QC 실측과 자동 비교 · 염색소용 인쇄) ·

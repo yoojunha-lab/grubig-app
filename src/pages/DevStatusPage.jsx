@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Activity, Edit2, FileText, Plus, Search, Printer, Archive, ArrowRight, XCircle, Flame, Hourglass, Sparkles, ClipboardList, Info, ChevronDown, ChevronUp, ChevronRight, CalendarClock, Link2, Unlink, Trash2, PackageCheck, Factory, MessageSquareMore } from 'lucide-react';
+import { Activity, Edit2, FileText, Plus, Search, Printer, Archive, ArrowRight, XCircle, Flame, Hourglass, Sparkles, ClipboardList, Info, ChevronDown, ChevronUp, ChevronRight, CalendarClock, Link2, Unlink, Trash2, PackageCheck, Factory, MessageSquareMore, Microscope } from 'lucide-react';
 import { DEV_REQUEST_STATUS_LABELS, DEV_REQUEST_STATUS_BADGE_CLS } from '../constants/common';
 import { PendingProgressBar } from '../components/design-sheet/PendingProgressBar';
 import { DevRequestFormModal } from '../components/dashboard/DevRequestFormModal';
@@ -11,7 +11,9 @@ import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
 import { DevStageBar } from '../components/dashboard/DevStageBar';
 import { DevExtendDueModal } from '../components/dashboard/DevExtendDueModal';
 import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, devItemsMap, devItemNo, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extendTargetsOf, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
-import { RowBuyer, LabdipChip, ReplyWaitChip, ItemChip, AddItemButton } from '../components/dashboard/DevRowParts';
+import { RowBuyer, LabdipChip, ReplyWaitChip, ItemChip, AddItemButton, AnalysisButton } from '../components/dashboard/DevRowParts';
+import { AnalysisHub } from '../components/analysis/AnalysisHub';
+import { analysesOfDev } from '../utils/swatchAnalysisModel';
 import { DEV_TABLE_CLS, DEV_COL, DEV_T, DEV_CARD } from '../components/dashboard/devTableStyle';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
@@ -25,7 +27,7 @@ import { sheetKnitAlarm, resolveKnitConfig } from '../utils/knitFactoryModel';
 // 개발 의뢰 단계 설명 (바이어 의뢰 접수~개발 가능 여부 확인까지)
 const DEV_REQ_STAGE_GUIDE = [
   { key: 'pending',   label: '의뢰 접수', desc: '바이어로부터 개발 의뢰서 접수 완료, 분석 전 상태', dot: 'bg-amber-400' },
-  { key: 'analyzing', label: '분석 중',   desc: '의뢰 내용 분석 (맞는 원사·편직기·단가 검토 진행)', dot: 'bg-blue-400' },
+  { key: 'analyzing', label: '분석 중',   desc: '의뢰 내용 분석 (맞는 원사·편직기·단가 검토 진행) — 스와치를 받았으면 줄의 [+ 분석표]로 풀어 본 결과를 적어 두세요 (해도 되고 안 해도 돼요 · 의뢰 접수 의뢰에 저장하면 여기로)', dot: 'bg-blue-400' },
   { key: 'hold',      label: '대기 중',   desc: '분석 완료, 개발 진행 여부 최종 결정 대기', dot: 'bg-purple-400' }
 ];
 
@@ -262,6 +264,7 @@ export const DevStatusPage = ({
   onNewSelfSheet,                         // [자체 설계서] — 의뢰 없이 새 설계서 (자체개발 줄)
   labdips = [],                           // L/D — 개발 건에 연결된 L/D 요약 배지 (2026-11-24)
   extendDevDeadline,                      // (줄, { kind, from, to, reason, targets }) => 저장됐으면 true — 납기 연장 (App, 2026-11-28)
+  analysisBag = null,                     // 분석표 묶음 (App — 목록 · 저장 · 삭제 · 원사 라이브러리, 2026-12-20)
 }) => {
 
   // 설계서 편직 사양이 편직처 기계 현황에 없으면 알람 글자 (없으면 '')
@@ -289,6 +292,18 @@ export const DevStatusPage = ({
   const [assigneeFilter, setAssigneeFilter] = useState(''); // 담당자 거르기 ('' 전체 · '__none' 담당자 없음 — 2026-11-24)
   const [linkTargetSheet, setLinkTargetSheet] = useState(null); // '의뢰 연결' 모달 대상 설계서
   const [linkSearch, setLinkSearch] = useState('');
+  // 분석표 (2026-12-20) — { list, dev, row } · 의뢰 줄 [분석표] = 그 의뢰 것 / 머리 [분석표] = 전체
+  const [analysisOpen, setAnalysisOpen] = useState(null);
+  const analysisCountOf = (d) => (analysisBag && d ? analysesOfDev(analysisBag.analyses, d.id).length : 0);
+  const openDevAnalysis = (row) => (d) => {
+    const n = analysisCountOf(d);
+    setAnalysisOpen(n ? { list: true, dev: d, row } : { list: false, dev: d, row, analysis: null });
+  };
+  // 새 분석표를 '의뢰 접수' 의뢰에 저장하면 App 이 '분석 중'으로 넘김 → 줄에 '← 의뢰 접수에서' 표시
+  const onAnalysisSaved = (saved, wasNew) => {
+    const o = analysisOpen;
+    if (wasNew && o?.row && o.dev?.status === 'pending' && String(saved?.devRequestId || '') === String(o.dev.id)) markMove(o.row, 'analyzing');
+  };
 
   const statusLabels = DEV_REQUEST_STATUS_LABELS;
   const statusCls = DEV_REQUEST_STATUS_BADGE_CLS;
@@ -754,6 +769,14 @@ export const DevStatusPage = ({
               <Archive className="w-3.5 h-3.5" /> 보관함
               {archiveCount > 0 && <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[10px]">{archiveCount}</span>}
             </button>
+            {analysisBag && (
+              <button onClick={() => setAnalysisOpen({ list: true, dev: null })}
+                className="flex items-center gap-1.5 px-3 py-2 border border-sky-200 bg-sky-50 text-sky-700 text-xs font-bold rounded-lg hover:bg-sky-100 transition-colors"
+                title="바이어 · 참고 스와치 분석표 전체 — 찾기 · 인쇄 · 번수 바꿔보기 · 의뢰 없는 참고 스와치 분석표 쓰기">
+                <Microscope className="w-3.5 h-3.5" /> 분석표
+                {analysisBag.analyses.length > 0 && <span className="bg-white text-sky-700 px-1.5 py-0.5 rounded text-[10px]">{analysisBag.analyses.length}</span>}
+              </button>
+            )}
             {onNewSelfSheet && (
               <button onClick={onNewSelfSheet}
                 className="flex items-center gap-1.5 px-3 py-2 border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-lg hover:bg-indigo-100 transition-colors"
@@ -1064,6 +1087,7 @@ export const DevStatusPage = ({
                                   )}
                                 </div>
                               )}
+                              {d && analysisBag && <AnalysisButton dev={d} count={analysisCountOf(d)} onClick={openDevAnalysis(row)} />}
                               {d && (
                                 <button onClick={() => openEditModal(d)}
                                   className={`${DEV_T.btn} bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200`}
@@ -1220,6 +1244,7 @@ export const DevStatusPage = ({
                             )}
                           </div>
                         )}
+                        {d && analysisBag && <AnalysisButton dev={d} count={analysisCountOf(d)} onClick={openDevAnalysis(row)} size="md" />}
                         {d && (
                           <button onClick={() => openEditModal(d)} className={`${DEV_CARD.btn} bg-blue-50 text-blue-600 border border-blue-200`}>
                             <Edit2 className="w-3 h-3"/> {s ? '의뢰 수정' : '수정'}
@@ -1354,6 +1379,9 @@ export const DevStatusPage = ({
 
         {/* 통합 보관함 모달 — 열 때마다 새로 그림 (탭·검색·Drop 사유 필터가 지난번 상태로 남지 않게)
             '샘플 진행 (생산 현황)' = EZ-TEX 를 등록해 생산 현황 샘플 오더로 넘어간 의뢰 (2026-10-10) */}
+        {analysisOpen && analysisBag && (
+          <AnalysisHub state={analysisOpen} bag={analysisBag} onClose={() => setAnalysisOpen(null)} onSaved={onAnalysisSaved} />
+        )}
         {isArchiveOpen && (
           <DevArchiveModal
             isOpen={isArchiveOpen}
