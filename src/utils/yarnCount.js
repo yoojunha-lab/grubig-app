@@ -194,13 +194,14 @@ export const parseYarnCount = (text, defaultUnit = '') => {
   return { ok: false, error: '번수를 읽지 못했어요 — 예: 150D · 2/48Nm · 30수' };
 };
 
-/** 원사 분류 → 단위가 안 적힌 번수의 단위 (소모 · 방모 → Nm · 화섬 · 스판 → D · 면방 → Ne · 린넨방 → Nm) */
+/** 원사 분류(또는 섬유 이름) → 단위가 안 적힌 번수의 단위 (소모 · 방모 · 울 → Nm · 화섬 · 스판 · 나일론 · 폴리 → D · 면방 · 면 → Ne · 린넨 → Nm)
+ *  섬유 이름도 받아요 — 'Merino Wool' → Nm · 'Cotton' → Ne · 'Nylon' → D (번수 바꿔보기 직접 적은 원사, 2026-12-20 디버깅) */
 export const unitOfYarnCategory = (category) => {
   const c = str(category).toUpperCase();
   if (!c) return '';
-  if (/소모|방모|울|WOOL/.test(c)) return 'Nm';
-  if (/화섬|SPAN|스판|POLY|NYLON|나일론|폴리/.test(c)) return 'D';
-  if (/면/.test(c)) return 'Ne';
+  if (/소모|방모|울|WOOL|CASHMERE|캐시미어|ALPACA|MOHAIR|ANGORA|CAMEL|YAK/.test(c)) return 'Nm';
+  if (/화섬|SPAN|스판|POLY|NYLON|나일론|폴리|ELASTANE|LYCRA|CREORA|ROICA|(^|[^A-Z])PU([^A-Z]|$)/.test(c)) return 'D';
+  if (/면|COTTON/.test(c)) return 'Ne';
   if (/린넨|LINEN/.test(c)) return 'Nm';
   return '';
 };
@@ -223,6 +224,21 @@ export const yarnCountOfLibraryYarn = (yarn, fallbackUnit = '') => {
     if (p && !p.unsure) return result({ unit, ...p, source: 'default' });
   }
   return { ok: false, error: '이름에서 번수를 못 읽었어요 — 번수 칸에 직접 써 주세요' };
+};
+
+/**
+ * 직접 적은 원사 이름 → 번수 (번수 바꿔보기 설계 원사 — 원사 라이브러리에 없는 원사)
+ *  원사 라이브러리 원사처럼 읽고('MERINO 1/60Nm' · 'CASHMERE 2/60'), 못 읽으면 이름에 숫자가 하나뿐일 때 그 숫자를 번수로
+ *  ('NYLON 40' · 'ROICA 30' — 단위는 fallbackUnit). '87/13' 같은 비율 · '%'가 붙은 숫자는 번수로 안 읽음 (2026-12-20 디버깅)
+ *  원사 라이브러리 원사는 이 규칙을 안 씀 ('SUPER 120' 같은 품질 이름을 번수로 읽지 않게)
+ */
+export const yarnCountOfTypedName = (name, fallbackUnit = '') => {
+  const c = yarnCountOfLibraryYarn({ name }, fallbackUnit);
+  if (c.ok || !isCountUnit(fallbackUnit)) return c;
+  const nums = str(name).match(/\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?\s*%?/g) || [];
+  if (nums.length !== 1 || /[/%]/.test(nums[0])) return c;
+  const lone = parseYarnCount(nums[0].trim(), fallbackUnit);
+  return lone.ok ? lone : c;
 };
 
 /**

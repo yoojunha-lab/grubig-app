@@ -1,5 +1,5 @@
 import { todayLocalISO } from './helpers';
-import { parseYarnCount, yarnCountOfLibraryYarn, measuredDenier, countTriple, countTextOf, formatCount, nearestStandardCount, isCountUnit, countLabelOf } from './yarnCount';
+import { parseYarnCount, yarnCountOfLibraryYarn, yarnCountOfTypedName, unitOfYarnCategory, unitAutoLabel, measuredDenier, countTriple, countTextOf, formatCount, nearestStandardCount, isCountUnit, countLabelOf } from './yarnCount';
 import { normalizeFibers, fibersError, fiberKey, isSpandexFiber, spandexKindOfYarn, guessFibersFromYarnName } from './fiberContent';
 
 // ============================================================
@@ -203,6 +203,18 @@ export const fabricWeightOf = (analysis) => {
   if (gyd || gsm) return { gyd: gyd || gydFromGsm(gsm, f.widthInch), gsm: gsm || gsmFromGyd(gyd, f.widthInch), from: 'fabric', sample };
   if (sample) return { gyd: sample.gyd, gsm: sample.gsm, from: 'sample', sample };
   return { gyd: null, gsm: null, from: '', sample };
+};
+
+/**
+ * 중량 칸 자동 값 — '이 칸을 비우면 얼마' (자동 계산 칸 하늘색 · 적은 값과 다르면 '자동 240' — 2026-12-20, 리팩토링으로 작성 창에서 옮김)
+ *  g/yd ↔ GSM은 서로(폭으로) · 둘 다 비면 ③ 시료 무게로
+ *  반환 { gyd, gydFrom, gsm, gsmFrom } — from: 'fabric'(다른 칸) · 'sample'(시료) · ''
+ */
+export const fabricWeightAutoOf = (analysis) => {
+  const f = analysis?.fabric || {};
+  const g = fabricWeightOf({ ...analysis, fabric: { ...f, weightGyd: '' } });
+  const s = fabricWeightOf({ ...analysis, fabric: { ...f, gsm: '' } });
+  return { gyd: g.gyd, gydFrom: g.from, gsm: s.gsm, gsmFrom: s.from };
 };
 
 /**
@@ -502,11 +514,40 @@ export const courseCheckSummary = (table) => {
 // ------------------------------------------------------------
 const libYarnOf = (yarnLibrary, id) => (str(id) ? (yarnLibrary || []).find(y => str(y.id) === str(id).split('::')[0]) || null : null);
 
-/** 설계 번수에 단위를 안 썼을 때 따라오는 단위 — 고른 단위 → 분석 번수 단위 */
-export const planInheritUnit = (planRow, analysisRow) => str(planRow?.countUnit) || str(analysisRow?.countUnit) || rowCountOf(analysisRow).unit || '';
-
 /** 직접 적은 원사 이름 (원사 라이브러리에서 골랐으면 '') */
 export const planTypedName = (planRow) => (str(planRow?.yarnId) ? '' : str(planRow?.yarnName));
+
+// 원사 이름에서 단위 짐작 — 이름에 적힌 단위('1/60Nm') → 섬유(MERINO → Nm · COTTON → Ne · NYLON · SPAN → D)
+const unitOfYarnName = (name) => {
+  const direct = parseYarnCount(name, '');
+  if (direct.ok) return direct.unit;
+  const first = guessFibersFromYarnName(name)[0];
+  return first ? unitOfYarnCategory(first.name) : '';
+};
+
+/**
+ * 설계 번수에 단위를 안 썼을 때 따라오는 단위 + 어디서 왔는지
+ *  고른 단위 → 고른 원사(분류 · 이름) → 직접 적은 이름(단위 · 섬유) → 분석 번수 단위
+ *  (2026-12-20 디버깅 — 예전엔 고른 단위 → 분석 번수 단위뿐이라 분석 나일론 70D에 소모 원사를 고르고 '1/60'을 쓰면 60D로 읽었음)
+ *  반환 { unit, tag } — tag: 단위 칸 빈 글자 '(원사)' · '(이름)' · '(분석)' ('' = 단위를 직접 고름)
+ */
+export const planUnitSource = (planRow, analysisRow, libYarn = null) => {
+  const picked = str(planRow?.countUnit);
+  if (picked) return { unit: picked, tag: '' };
+  if (libYarn) {
+    const u = unitOfYarnCategory(libYarn.category) || unitOfYarnName(libYarn.name);
+    if (u) return { unit: u, tag: '원사' };
+  }
+  const typed = planTypedName(planRow);
+  if (typed) {
+    const u = unitOfYarnName(typed);
+    if (u) return { unit: u, tag: '이름' };
+  }
+  const a = str(analysisRow?.countUnit) || rowCountOf(analysisRow).unit || '';
+  return { unit: a, tag: a ? '분석' : '' };
+};
+/** 설계 번수에 단위를 안 썼을 때 따라오는 단위 (planUnitSource 의 unit) */
+export const planInheritUnit = (planRow, analysisRow, libYarn = null) => planUnitSource(planRow, analysisRow, libYarn).unit;
 
 //  직접 적은 원사 → 혼용률용 가짜 원사 (이름에서 섬유를 읽을 수 있을 때만 — 못 읽으면 분석 사종으로)
 const typedYarnOf = (name) => {
@@ -514,22 +555,41 @@ const typedYarnOf = (name) => {
   return fibers.length ? { id: '', name, fibers } : null;
 };
 
-/** 설계안 줄의 설계 번수 — 직접 쓴 번수가 먼저, 없으면 고른 원사 이름 → 직접 적은 원사 이름에서 */
+/** 설계안 줄의 설계 번수 — 직접 쓴 번수가 먼저, 없으면 고른 원사 이름 → 직접 적은 원사 이름에서 (단위가 없으면 planUnitSource) */
 export const planRowCount = (planRow, analysisRow, libYarn) => {
-  if (str(planRow?.count)) return parseYarnCount(planRow.count, planInheritUnit(planRow, analysisRow));
-  if (libYarn) return yarnCountOfLibraryYarn(libYarn);
+  const unit = planInheritUnit(planRow, analysisRow, libYarn);
+  if (str(planRow?.count)) return parseYarnCount(planRow.count, unit);
+  if (libYarn) return yarnCountOfLibraryYarn(libYarn, unit);
   const typed = planTypedName(planRow);
   if (typed) {
-    const c = yarnCountOfLibraryYarn({ name: typed }, planInheritUnit(planRow, analysisRow)); // 'CASHMERE 2/60' — 단위가 없으면 분석 번수 단위로
+    const c = yarnCountOfTypedName(typed, unit); // 'CASHMERE 2/60' · 'NYLON 40' — 단위가 없으면 위 순서로
     return c.ok ? c : { ok: false, error: '적은 이름에서 번수를 못 읽었어요 — 설계 번수 칸에 써 주세요', soft: true };
   }
   return null;
 };
 
+// 이름에서 읽은 번수 짧은 글자 — '2/60Ne' · '60Nm' · '75D' (설계 번수 칸 하늘색 '= 2/60Ne')
+const countShortText = (c) => `${c.ply > 1 ? `${fmt(c.ply, 0)}/` : ''}${fmt(c.count, 1)}${c.unit}`;
+
+/**
+ * 설계 번수 칸 모양 (표 · 설계서 옆 칸 같은 값 — 2026-12-20 리팩토링, 예전엔 화면 부품 안에서 따로)
+ *  countAuto: 칸이 비어 이름에서 읽은 번수를 쓰는지 (자동 계산 칸 — 하늘색) · countAutoText: '2/60Ne'
+ *  unitLabel: 단위 칸이 비었을 때 글자 — 적은 번수의 단위 'Ne' · 'Nm (원사)' · 'Ne (분석)' · 이름에서 읽었으면 'Nm (이름)'
+ */
+const planCountView = (planRow, newCount, unitSrc, hasYarn) => {
+  const typedCount = str(planRow?.count);
+  const countAuto = !typedCount && !!newCount?.ok && hasYarn;
+  const unitLabel = typedCount ? unitAutoLabel(typedCount, unitSrc.unit, unitSrc.tag)
+    : countAuto ? `${newCount.unit} (${newCount.source === 'unit' ? '이름' : unitSrc.tag || '분석'})`
+      : unitAutoLabel('', unitSrc.unit, unitSrc.tag);
+  return { countAuto, countAutoText: countAuto ? countShortText(newCount) : '', unitLabel };
+};
+
 /**
  * 설계안 계산
  *  반환 { rows: [{ key, type, oldDenier, newDenier, newCount, lib, factor, countFactor, loopFactor, draftFactor,
- *                  oldGyd, newGyd, oldPct, newPct, changed, spandex, error }],
+ *                  oldGyd, newGyd, oldPct, newPct, changed, spandex, error,
+ *                  inheritUnit · inheritTag(단위가 따라온 곳) · countAuto · countAutoText · unitLabel(설계 번수 칸 모양) }],
  *        oldTotal, newTotal, oldGsm, newGsm, oldComposition, newComposition, ready, warnings }
  *  원단 중량(g/yd)을 모르면 비율만 (무게 칸은 빈 값)
  */
@@ -543,6 +603,7 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
     const typedName = planTypedName(p);
     const typedYarn = typedName ? typedYarnOf(typedName) : null;
     const newCount = planRowCount(p, r.row, lib);
+    const unitSrc = planUnitSource(p, r.row, lib);
     let error = '';
     let countFactor = 1;
     if (newCount && !newCount.ok) error = newCount.error || '설계 번수를 못 읽었어요';
@@ -563,7 +624,8 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
       key: r.key, type: str(r.row.type) || str(lib?.name), color: str(r.row.color),
       oldCountText: str(r.row.count), oldCountLabel: oldLabel.text, oldUnit: oldLabel.unit,
       oldDenier: r.denier, newDenier: newCount?.ok ? newCount.denier : r.denier,
-      newCount, lib, typedName, newName: str(lib?.name) || typedName, inheritUnit: planInheritUnit(p, r.row),
+      newCount, lib, typedName, newName: str(lib?.name) || typedName, inheritUnit: unitSrc.unit, inheritTag: unitSrc.tag,
+      ...planCountView(p, newCount, unitSrc, !!(lib || typedName)),
       factor, countFactor, loopFactor, draftFactor,
       oldLoop, newLoop: loopFactor !== 1 ? newLoop : null, draftFrom: draftFactor !== 1 ? dFrom : null, draftTo: draftFactor !== 1 ? dTo : null,
       draftEst: r.draftEst, // 원사 표에서 추정한 분석 드래프트 (스판 — 설계안 '분석' 칸 회색 글자)

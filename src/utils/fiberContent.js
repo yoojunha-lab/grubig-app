@@ -100,7 +100,7 @@ const SINGLE_WORDS = [
   [/MERINO/, 'Merino Wool'],
   [/\bWOOL\b/, 'Wool'],
   [/\bNYLON\b|\bNY\b/, 'Nylon'],
-  [/\bSPAN(DEX)?\b|\bPU\b|\bOP\b|\bLYCRA\b|\bCREORA\b|스판/, 'PU'],
+  [/\bSPAN(DEX)?\b|\bPU\b|\bOP\b|\bLYCRA\b|\bCREORA\b|\bROICA\b|\bELASTANE\b|스판/, 'PU'],
   [/\bPOLY(ESTER)?\b|\bPES\b|\bPE\b/, 'Polyester'],
   [/\bCOTTON\b|\bCM\b|\bCD\b/, 'Cotton'],
   [/\bTENCEL\b|\bLYOCELL\b/, 'Tencel'],

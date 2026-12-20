@@ -12,7 +12,7 @@ import { sheetPatchFromFabric, greigeRunningOf } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
 import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabricRowModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
-import { autoGapText } from '../components/common/autoCellStyle';
+import { autoGapText, AUTO_CALC_BG } from '../components/common/autoCellStyle';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { SheetAnalysisPanel } from '../components/analysis/SheetAnalysisPanel';
 import { analysesForSheet, PLAN_DRAFT_LEAVE_TEXT } from '../utils/swatchAnalysisModel';
@@ -365,13 +365,14 @@ export const DesignSheetPage = ({
   const repeatInfo = feederRepeatInfo(kn);
 
   // 편직처 · 기종 · 게이지 · 인치 · 침수 · 피더 칸 — 글자만 보이고 누르면 고르기 창
+  //  estimated: 게이지 · 인치로 계산한 값 (침수) — 자동 계산 칸 하늘색 (common/autoCellStyle, 2026-12-20)
   const knitPickCell = (value, empty, { mono = false, estimated = false } = {}) => (
     <button type="button" disabled={isFullyLocked} onClick={() => setKnitPickerOpen(true)}
-      title="기계 현황에서 골라요 (직접 칠 수 없어요)"
-      className="w-full h-full min-h-[32px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-xs disabled:cursor-not-allowed hover:bg-violet-50/60 transition-colors text-left">
-      <span className={`truncate ${value ? `font-bold text-slate-800 ${mono ? 'font-mono' : ''}` : 'text-slate-400'}`}>
+      title={value && estimated ? '고른 기계에 침수가 안 적혀 있어 게이지 × 인치로 계산한 값이에요 — 기계 현황에 그 기계 침수를 적고 다시 고르면 그 값으로' : '기계 현황에서 골라요 (직접 칠 수 없어요)'}
+      className={`w-full h-full min-h-[32px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-xs disabled:cursor-not-allowed hover:bg-violet-50/60 transition-colors text-left ${value && estimated ? 'bg-sky-50/70' : ''}`}>
+      <span className={`truncate ${value ? `font-bold ${estimated ? 'text-sky-800' : 'text-slate-800'} ${mono ? 'font-mono' : ''}` : 'text-slate-400'}`}>
+        {/* 계산 값은 하늘색 칸 + '≈' 로 (예전 '계산 값' 글자는 좁은 칸에서 잘려서 뺌 — 뜻은 칸에 마우스) */}
         {value ? `${estimated ? '≈' : ''}${value}` : empty}
-        {value && estimated && <span className="ml-1 font-sans text-[10px] font-normal text-slate-500">계산 값</span>}
       </span>
       {!isFullyLocked && <Factory className="w-3 h-3 text-violet-300 shrink-0" />}
     </button>
@@ -816,7 +817,8 @@ export const DesignSheetPage = ({
               <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[10px] font-mono font-bold text-slate-400">Yarn #{idx + 1}</span></Td>
               <SpecCell {...specProps(`yarns.${idx}.yarnId`, isTempMode ? 6 : 8, isTempMode ? 'p-1' : 'p-1 pr-6')}>
                 {/* 원사 고르는 창 (2026-12-20 — 검색 고르기 → 창 · 번수 바꿔보기와 같은 창, 설계서는 원사 라이브러리에서만 · 잠긴 설계서는 보기만) */}
-                <YarnPickField yarns={yarnLibrary} value={sheetInput.yarns?.[idx]?.yarnId || ''} onPick={(y) => pickYarn(idx, y ? String(y.id) : '')} disabled={isFullyLocked} showSupplier />
+                <YarnPickField yarns={yarnLibrary} value={sheetInput.yarns?.[idx]?.yarnId || ''} onPick={(y) => pickYarn(idx, y ? String(y.id) : '')} disabled={isFullyLocked} showSupplier
+                  missingName={sheetInput.yarns?.[idx]?.tempName} />
               </SpecCell>
               <SpecCell {...specProps(`yarns.${idx}.ratio`, 2)}>
                 <TInput type="number" value={sheetInput.yarns?.[idx]?.ratio || ''} onChange={(e) => handleSheetYarnChange(idx, 'ratio', e.target.value)} readOnly={isFullyLocked} min="0" max="100" className="text-center font-bold font-mono text-blue-700 text-sm" placeholder="0" />
@@ -857,10 +859,11 @@ export const DesignSheetPage = ({
 
           {/* 섬유 혼용률 (자동 — 원사 라이브러리 섬유 조성 × 원사 비율, 2026-11-29) */}
           <Th span={2} className="justify-center text-center leading-tight">섬유 혼용률<br />(자동)</Th>
-          <Td span={10} className="px-2 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-h-[28px]">
+          {/* 계산만 보여 주는 칸 — 계산이 되면 하늘색 (자동 계산 칸 규칙 common/autoCellStyle, 2026-12-20) */}
+          <Td span={10} className={`px-2 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 min-h-[28px] ${fiberBlend.complete ? AUTO_CALC_BG : ''}`}>
             {fiberBlend.complete ? (
               <>
-                <span className="font-mono font-extrabold text-slate-800 text-[12px]">{fiberBlend.label}</span>
+                <span className="font-mono font-extrabold text-sky-800 text-[12px]">{fiberBlend.label}</span>
                 <span className="text-[10px] text-slate-500">원사 섬유 조성 × 비율</span>
               </>
             ) : fiberBlend.parts.length === 0 && fiberBlend.missing.length === 0 ? (

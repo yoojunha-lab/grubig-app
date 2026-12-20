@@ -4,7 +4,6 @@ import { YarnPickField } from '../yarn/YarnPickerModal';
 import {
   planResult, solveTargetCount, makeBlankPlan, MAX_PLANS, PLAN_ASSUMPTION, rowCountOf, yarnRowFilled, fmt,
 } from '../../utils/swatchAnalysisModel';
-import { unitAutoLabel } from '../../utils/yarnCount';
 import { CountInput, CountMeaning, CountLabel, NumCell } from './AnalysisParts';
 
 // ============================================================
@@ -25,17 +24,8 @@ const deltaText = (oldV, newV) => {
 const deltaTone = (oldV, newV) => (!oldV || newV == null || Math.abs(newV / oldV - 1) < 0.0005 ? 'text-slate-500'
   : newV > oldV ? 'text-rose-600' : 'text-blue-600');
 
-// 설계 번수 단위 칸 빈 칸 글자 — 적은 글자에서 읽은 단위 · 비었으면 고른 · 적은 원사 이름에서 읽은 단위 · 아니면 분석 번수 단위 (2026-12-20 3차)
-const planUnitLabel = (r, p) => {
-  if (String(p.count || '').trim()) return unitAutoLabel(p.count, r.inheritUnit, '분석');
-  // 원사 이름에 단위가 있으면 '(이름)', 이름에 단위가 없어서 분석 번수 단위로 읽었으면 '(분석)'
-  if (r.newCount?.ok && r.newName) return `${r.newCount.unit} (${r.newCount.source === 'unit' ? '이름' : '분석'})`;
-  return unitAutoLabel('', r.inheritUnit, '분석');
-};
-// 설계 번수 칸이 비었을 때 — 고른 · 적은 원사 이름에서 읽은 번수를 쓰면 자동 계산 칸 (하늘색 '= 60Nm' — common/autoCellStyle, 2026-12-20)
-const planCountAuto = (r, p) => !String(p.count || '').trim() && !!r.newCount?.ok && !!(r.lib || r.typedName);
-const nameCountText = (c) => `${c.ply > 1 ? `${c.ply}/` : ''}${fmt(c.count, 1)}${c.unit}`;
-const planCountPh = (r, p, short = false) => (planCountAuto(r, p) ? `= ${nameCountText(r.newCount)}`
+// 설계 번수 칸 — 자동(하늘색 '= 2/60Ne') · 단위 칸 빈 글자는 계산 파일이 줄마다 같이 줘요 (planResult — r.countAuto · countAutoText · unitLabel, 2026-12-20 리팩토링)
+const planCountPh = (r, short = false) => (r.countAuto ? `= ${r.countAutoText}`
   : r.lib ? '고른 원사 이름에서' : r.typedName ? '적은 이름에서' : short ? '설계 번수' : '예: 150D · 1/60');
 // 원사 고르는 창에서 비교할 분석 원사 (굵기 · 같은 섬유)
 const basisOf = (r) => ({ label: [r.key, r.type, r.oldCountLabel].filter(Boolean).join(' '), denier: r.oldDenier, type: r.type });
@@ -84,7 +74,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
   const targetKey = (res?.rows.some(r => r.key === target.key) ? target.key : res?.rows[0]?.key) || '';
   const solved = plan && target.gyd ? solveTargetCount(analysis, plan, targetKey, target.gyd, yarnLibrary) : null;
   const targetRow = res?.rows.find(r => r.key === targetKey);
-  const targetUnit = plan?.rows?.[targetKey]?.countUnit || targetRow?.newCount?.unit || rowCountOf((analysis.yarns || []).find(y => y.key === targetKey)).unit || 'D';
+  const targetUnit = plan?.rows?.[targetKey]?.countUnit || targetRow?.newCount?.unit || targetRow?.inheritUnit || rowCountOf((analysis.yarns || []).find(y => y.key === targetKey)).unit || 'D';
 
   return (
     <div className="space-y-2">
@@ -152,7 +142,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                         <YarnPickField yarns={yarnLibrary} value={p.yarnId || ''} typed={p.yarnName || ''} basis={basisOf(r)}
                           onPick={y => pickYarn(r.key, y)} onTyped={name => typeYarn(r.key, name)} placeholder="설계 원사 (직접 · 고르기)" />
                         <CountInput value={p.count} unit={p.countUnit} onChange={v => setRow(r.key, { count: v })} onUnitChange={u => setRow(r.key, { countUnit: u })}
-                          placeholder={planCountPh(r, p, true)} autoLabel={planUnitLabel(r, p)} auto={planCountAuto(r, p)} />
+                          placeholder={planCountPh(r, true)} autoLabel={r.unitLabel} auto={r.countAuto} />
                         {showExtra && <ExtraInputs row={r} planRow={p} oldLoop={r.oldLoop ? fmt(r.oldLoop, 2) : ''} onChange={patch => setRow(r.key, patch)} />}
                         {r.newCount?.ok && <CountMeaning parsed={r.newCount} showTriple={false} />}
                         {r.error && <p className="text-[10px] font-bold text-amber-700">{r.error}</p>}
@@ -201,7 +191,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                         </td>
                         <td className="px-2 py-1.5">
                           <CountInput value={p.count} unit={p.countUnit} onChange={v => setRow(r.key, { count: v })} onUnitChange={u => setRow(r.key, { countUnit: u })}
-                            placeholder={planCountPh(r, p)} autoLabel={planUnitLabel(r, p)} auto={planCountAuto(r, p)} />
+                            placeholder={planCountPh(r)} autoLabel={r.unitLabel} auto={r.countAuto} />
                           {r.newCount?.ok && <CountMeaning parsed={r.newCount} className="mt-0.5" />}
                           {r.error && <p className="mt-0.5 text-[10px] font-bold text-amber-700">{r.error}</p>}
                         </td>

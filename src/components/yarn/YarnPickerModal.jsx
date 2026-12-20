@@ -106,7 +106,7 @@ export const YarnPickerModal = ({ yarns = [], value = '', onPick, onClose, onTyp
                     <span className={`text-sm font-bold break-all md:truncate ${on ? 'text-sky-800' : 'text-slate-800'}`}>{r.name}</span>
                     {r.category && <span className={`shrink-0 px-1.5 py-px text-[10px] font-bold rounded border uppercase ${getCategoryColor(r.category)}`}>{r.category}</span>}
                   </p>
-                  <YarnFiberLine fibers={r.fibers} className="mt-0.5" />
+                  <YarnFiberLine fibers={r.fibers} guessed={r.fibersGuessed} className="mt-0.5" />
                 </div>
                 <div className="w-full md:w-[190px] shrink-0 flex md:block flex-wrap items-center gap-x-2">
                   {r.triple ? <p className="font-mono text-[11px] font-semibold text-slate-700">{r.triple}</p> : <p className="text-[11px] text-slate-400">이름에서 번수를 못 읽었어요</p>}
@@ -159,11 +159,13 @@ export const YarnPickerModal = ({ yarns = [], value = '', onPick, onClose, onTyp
  * 원사 칸 — 고른 원사 이름표(누르면 다시 고르기 · ✕ 빼기) / 직접 적는 칸 + [고르기] / [원사 고르기…] 버튼
  *  value: 고른 원사 id · onPick(yarn | null) · onTyped(이름): 주면 직접 적기도 (번수 바꿔보기) — 안 주면 원사 라이브러리에서만 (설계서)
  *  typed: 직접 적은 이름 · basis: 창에서 비교할 분석 원사 · disabled: 잠긴 설계서 (보기만)
+ *  missingName: 원사 라이브러리에 없는 원사의 이름 (엑셀로 들어온 원사 tempName — 'UNREGISTERED_TENCEL 40S' 대신 'TENCEL 40S', 2026-12-20 디버깅)
  */
-export const YarnPickField = ({ yarns = [], value = '', typed = '', onPick, onTyped, basis = null, disabled = false, placeholder, showSupplier = false, className = '' }) => {
+export const YarnPickField = ({ yarns = [], value = '', typed = '', onPick, onTyped, basis = null, disabled = false, placeholder, showSupplier = false, className = '', missingName = '' }) => {
   const [open, setOpen] = useState(false);
   const id = String(value || '').split('::')[0];
   const lib = id ? (yarns || []).find(y => String(y.id) === id) || null : null;
+  const goneName = String(missingName || '').trim() || id.replace(/^UNREGISTERED_/, '');
   const allowTyped = typeof onTyped === 'function';
   const supplier = lib && showSupplier ? (lib.suppliers?.find(s => s.isDefault) || lib.suppliers?.[0] || {}).name : '';
 
@@ -171,9 +173,11 @@ export const YarnPickField = ({ yarns = [], value = '', typed = '', onPick, onTy
   if (id) {
     body = (
       <div className="flex items-center gap-1 min-w-0 w-full">
-        <button type="button" disabled={disabled} onClick={() => setOpen(true)} title={disabled ? '' : '눌러서 다른 원사 고르기'}
+        <button type="button" disabled={disabled} onClick={() => setOpen(true)}
+          title={lib ? (disabled ? '' : '눌러서 다른 원사 고르기') : `'${goneName}'은(는) 원사 라이브러리에 없어요 — 원가 · 섬유 혼용률을 못 셈${disabled ? '' : ' · 눌러서 원사 라이브러리 원사로 바꾸기'}`}
           className={`min-w-0 flex-1 h-7 px-2 flex items-center gap-1 text-left text-xs font-bold rounded border uppercase print:border-transparent print:bg-transparent print:px-0 ${lib ? 'border-sky-200 bg-sky-50 text-sky-800' : 'border-amber-200 bg-amber-50 text-amber-800'} ${disabled ? 'cursor-default' : 'hover:bg-sky-100'}`}>
-          <span className="truncate">{lib ? lib.name : `(원사 라이브러리에 없는 원사 ${id})`}</span>
+          <span className="truncate">{lib ? lib.name : goneName}</span>
+          {!lib && <span className="shrink-0 text-[10px] font-bold text-amber-700 normal-case">원사 라이브러리에 없음</span>}
           {supplier && <span className="shrink-0 text-[10px] font-semibold text-slate-500 normal-case">[{supplier}]</span>}
         </button>
         {!disabled && (

@@ -11,9 +11,9 @@ import { Th, Td, GroupRow, NoteCell, TInput, TTextarea, TSelect, SectionBar, Sec
 import { SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_DANGER } from '../design-sheet/sheetCellStyle';
 import {
   makeBlankAnalysis, normalizeAnalysis, makeBlankYarnRow, yarnTable, analysisComposition, analysisGlance, analysisWorkLines,
-  courseCheckSummary, needleEstimate, printablePlans, yarnRowFilled, ANALYSIS_SOURCES, YARN_KEYS, LOOP_STITCHES, fmt, fabricWeightOf,
+  courseCheckSummary, needleEstimate, printablePlans, yarnRowFilled, ANALYSIS_SOURCES, YARN_KEYS, LOOP_STITCHES, fmt, fabricWeightAutoOf,
 } from '../../utils/swatchAnalysisModel';
-import { autoGapText, AUTO_GAP_TEXT } from '../common/autoCellStyle';
+import { autoGapText, AUTO_GAP_TEXT, AUTO_CALC_BG } from '../common/autoCellStyle';
 import { formatCount, unitAutoLabel } from '../../utils/yarnCount';
 import { AnalysisPlanPanel } from './AnalysisPlanPanel';
 import { AnalysisPrintSheet } from './AnalysisPrintSheet';
@@ -44,9 +44,9 @@ const Card = ({ title, en, note, children, tone = 'slate' }) => (
   </section>
 );
 
-// 계산한 값 칸 (하늘색 — 적는 칸과 구분)
+// 계산한 값 칸 (하늘색 — 적는 칸과 구분 · 자동 계산 칸 규칙 common/autoCellStyle)
 const CalcCell = ({ children, span = 1, sm }) => (
-  <Td span={span} sm={sm} className="!bg-sky-50/70">
+  <Td span={span} sm={sm} className={AUTO_CALC_BG}>
     <div className="h-full min-h-[32px] px-2 py-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">{children}</div>
   </Td>
 );
@@ -86,13 +86,13 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
   const linkedDev = v.devRequestId ? devRequests.find(d => String(d.id) === String(v.devRequestId)) : null;
 
   // 자동 계산 칸 (2026-12-20 대표님 '입력한 값으로 자동 계산할 수 있는 칸은 파랑' — common/autoCellStyle)
-  //  칸이 비면 하늘색 + 계산한 값('= 240') · 직접 적으면 흰 칸 · 적은 값이 계산과 3% 넘게 다르면 오른쪽에 '자동 240'
-  //  중량: '이 칸을 비우면 얼마' — g/yd ↔ GSM은 서로(폭으로) · 둘 다 비면 ③ 시료 무게로
-  const fromTag = t.weightFrom === 'sample' ? ' (시료)' : '';
-  const gydAuto = fabricWeightOf({ ...v, fabric: { ...v.fabric, weightGyd: '' } }).gyd;
-  const gsmAuto = fabricWeightOf({ ...v, fabric: { ...v.fabric, gsm: '' } }).gsm;
-  const gydPh = gydAuto ? `= ${fmt(gydAuto, 1)}${fromTag}` : 'g/yd';
-  const gsmPh = gsmAuto ? `= ${fmt(gsmAuto, 1)}${fromTag}` : 'g/㎡';
+  //  칸이 비면 하늘색 + 계산한 값('= 240') · 직접 적으면 흰 칸 · 적은 값이 계산과 3% 넘게 다르면 오른쪽 아래 '자동 240'
+  //  중량: '이 칸을 비우면 얼마' (swatchAnalysisModel.fabricWeightAutoOf — g/yd ↔ GSM은 서로 · 둘 다 비면 ③ 시료)
+  const wAuto = fabricWeightAutoOf(v);
+  const gydAuto = wAuto.gyd;
+  const gsmAuto = wAuto.gsm;
+  const gydPh = gydAuto ? `= ${fmt(gydAuto, 1)}${wAuto.gydFrom === 'sample' ? ' (시료)' : ''}` : 'g/yd';
+  const gsmPh = gsmAuto ? `= ${fmt(gsmAuto, 1)}${wAuto.gsmFrom === 'sample' ? ' (시료)' : ''}` : 'g/㎡';
   const sampleWidth = Number(v.sample.lengthCm) > 0 ? Number(v.sample.lengthCm) : null;
   // 시료 값과 원단 칸 비교 (원단 칸을 적었을 때)
   const sampleGap = sample && t.weightFrom === 'fabric' && t.gsm ? (sample.gsm / t.gsm - 1) * 100 : null;
