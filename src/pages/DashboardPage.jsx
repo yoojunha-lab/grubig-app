@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Home, Search, X, Layers, ClipboardList } from 'lucide-react';
+import { Home, Search, X, Layers, ClipboardList, PlayCircle } from 'lucide-react';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { ExtendDateDialog } from '../components/common/ExtendDateDialog';
@@ -23,10 +23,12 @@ import { todayYmd } from '../utils/orderCalculations';
 //  · 상태는 줄에서 바로 바꿈 (생산 현황 칸과 같은 저장 — 오늘 날짜로 기록)
 //  · 늦은 줄 [연장] → 새 날짜 + 사유 (연장 기록 · 변경 이력)
 //  · 줄을 누르면 생산 현황(그 오더) · LAB-DIP · 비축사로
+//  · [진행중만 보기] — 아직 시작 안 한 '대기' 줄을 숨김 (늦음 · 납기 지남 · 멈춤·주의 · 불량 줄은 대기여도 보임 — 이 컴퓨터가 기억)
 //  · 계산은 utils/dashboardModel.js (생산 현황과 같은 orderModel 함수)
 // ============================================================
 const LS_TYPE = 'grubig.dashboard.type';
 const LS_VENDOR = 'grubig.dashboard.byVendor';
+const LS_ACTIVE = 'grubig.dashboard.activeOnly';
 const TYPE_TABS = [
   { key: 'all', label: '전체' },
   { key: 'main', label: '메인' },
@@ -71,16 +73,18 @@ export const DashboardPage = ({
   const [laneKey, setLaneKey] = useState('');
   const [search, setSearch] = useState('');
   const [byVendor, setByVendorState] = useState(() => { try { return localStorage.getItem(LS_VENDOR) === '1'; } catch { return false; } });
+  const [activeOnly, setActiveOnlyState] = useState(() => { try { return localStorage.getItem(LS_ACTIVE) === '1'; } catch { return false; } });
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.dashboard.zoom', 'large');
   const [extendRow, setExtendRow] = useState(null);
   const userName = user?.displayName || user?.email?.split('@')[0] || '';
 
   const setTypeFilter = (k) => { setTypeFilterState(k); savePref(LS_TYPE, k); };
   const setByVendor = (v) => { setByVendorState(v); savePref(LS_VENDOR, v ? '1' : '0'); };
+  const setActiveOnly = (v) => { setActiveOnlyState(v); savePref(LS_ACTIVE, v ? '1' : '0'); };
 
   const dash = useMemo(
-    () => buildDashboard({ orders, labdips, stockYarns, stepDefs, today, typeFilter }),
-    [orders, labdips, stockYarns, stepDefs, today, typeFilter],
+    () => buildDashboard({ orders, labdips, stockYarns, stepDefs, today, typeFilter, activeOnly }),
+    [orders, labdips, stockYarns, stepDefs, today, typeFilter, activeOnly],
   );
   // 칩 · 찾기까지 거른 줄 (칸 바로 가기 숫자) → 칸까지 거른 줄 (표)
   const filtered = useMemo(() => filterDashRows(dash.rows, { chip: chipKey, term: search }), [dash.rows, chipKey, search]);
@@ -235,6 +239,22 @@ export const DashboardPage = ({
               </button>
             )}
           </div>
+          <button
+            type="button"
+            onClick={() => setActiveOnly(!activeOnly)}
+            aria-pressed={activeOnly}
+            title={"아직 시작 안 한 '대기' 줄(발주대기 · ○○ 대기 · 생지출고대기 · 염색대기 · 성적서 의뢰 전 · 외관검사 대기 · 출고대기)을 숨겨요.\n늦음 · 오더 납기 지남 · 멈춤·주의 · 불량·리젝 줄은 대기여도 그대로 보여요. (이 컴퓨터가 기억해요)"}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold select-none ${activeOnly
+              ? 'bg-teal-600 text-white border-teal-600 shadow-sm hover:bg-teal-700'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+          >
+            <PlayCircle className="w-3.5 h-3.5" /> 진행중만 보기
+            {dash.quietWaiting > 0 && (
+              <span className={`font-mono text-[11px] px-1 rounded ${activeOnly ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                {activeOnly ? `대기 ${dash.quietWaiting} 숨김` : `대기 ${dash.quietWaiting}`}
+              </span>
+            )}
+          </button>
           <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer select-none hover:bg-slate-50">
             <input type="checkbox" checked={byVendor} onChange={e => setByVendor(e.target.checked)} className="accent-teal-600" />
             <Layers className="w-3.5 h-3.5" /> 업체별로 묶기
@@ -315,6 +335,12 @@ export const DashboardPage = ({
           </table>
           {filtering && filtered.length === 0 && (
             <p className="px-4 py-10 text-center text-sm text-slate-500">맞는 줄이 없어요 — 거르기를 풀거나 찾는 글자를 바꿔 보세요.</p>
+          )}
+          {activeOnly && dash.quietWaiting > 0 && (
+            <p className="px-4 py-2 text-center text-xs text-slate-500 border-t border-slate-100">
+              '대기' 줄 {dash.quietWaiting}개를 숨겼어요 —{' '}
+              <button type="button" onClick={() => setActiveOnly(false)} className="font-bold text-teal-700 underline hover:text-teal-800">대기까지 다 보기</button>
+            </p>
           )}
         </div>
       </div>

@@ -125,7 +125,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
 
   const push = (row) => {
     const late = row.late ?? lateDaysOf(row.lateDate ?? row.date, today);
-    rows.push({ ...base, stall: 0, stallText: '', warn: '', issue: false, edit: null, extend: null, extCount: 0, qty: '', vendor: '', what: '', ...row, late });
+    rows.push({ ...base, stall: 0, stallText: '', warn: '', issue: false, waiting: false, edit: null, extend: null, extCount: 0, qty: '', vendor: '', what: '', ...row, late });
   };
 
   // 편직이 곧 시작인데 원사 입고 전 (원사 재고 사용 · 생지 재고는 빼고)
@@ -149,6 +149,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         edit: { type: 'yarn', yarnId: y.id, options: YARN_ORDER_STATUSES, value: status },
         vendor: str(y.vendor), what: str(y.name) || '사종?', qty: '',
         date: str(y.expectedDate), dateLabel: '입고 예정',
+        waiting: status === 'waiting', // 발주대기
         warn: knitYarnWarn,
         extend: y.expectedDate ? target : null, extCount: extCountOf(target),
       });
@@ -200,6 +201,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
       lateDate: end,
       stall: startLate, stallText: startLate ? `시작 ${startLate}일 지남` : '',
       issue: st === 'issue',
+      waiting: st === 'pending', // ○○ 대기
       warn: key === 'knitting' && knitYarnWarn ? '원사 입고 전' : '',
       extend: end ? target : null, extCount: extCountOf(target),
     });
@@ -235,6 +237,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
           late: 0,
           stall: since >= STALL_DAYS.greige ? since : 0,
           stallText: since >= STALL_DAYS.greige ? `편직 끝 ${since}일째` : '',
+          waiting: true, // 생지출고대기
         });
       }
     }
@@ -278,6 +281,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         dateLabel: lot.endDate ? '완료 예정' : lot.startDate ? '투입 예정' : '',
         lateDate: str(lot.endDate),
         issue: st === 'issue',
+        waiting: st === 'pending', // 염색대기
         extend: lot.endDate ? target : null, extCount: extCountOf(target),
       });
     });
@@ -288,6 +292,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         status: chip('염색대기', COLOR_STAGES.dye_wait.cls),
         vendor: str(order.dyeVendor), what: `${cName} · LOT 아직 없음`, qty: kgText(color.orderKg),
         date: '', dateLabel: '',
+        waiting: true, // 염색대기
       });
     }
 
@@ -325,6 +330,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
             vendor: '', what: `${cName} · 시험성적서`, qty: '',
             date: str(test.expectedDate), dateLabel: test.expectedDate ? '발행 예정' : '',
             issue: status === 'fail',
+            waiting: !status, // 의뢰 전
             extend: test.expectedDate ? target : null, extCount: extCountOf(target),
           });
         }
@@ -353,6 +359,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         lateDate: str(round?.endDate),
         stall: startLate, stallText: startLate ? `투입 ${startLate}일 지남` : '',
         issue: status === 'defect',
+        waiting: status === 'waiting', // 외관검사 대기 (투입 전)
         extend: round?.endDate ? target : null, extCount: target ? extCountOf(target) : 0,
       });
     });
@@ -372,6 +379,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         qty: kgText(color.orderKg),
         date: str(color.shipDate), dateLabel: color.shipDate ? '출고 예정' : '',
         stall: stalled ? since : 0, stallText: stalled ? `준비완료 ${since}일째` : '',
+        waiting: true, // 출고대기
         extend: color.shipDate ? target : null, extCount: extCountOf(target),
       });
     }
@@ -485,6 +493,7 @@ export const stockRows = (stock, { orders = [], today = todayYmd() } = {}) => {
     qty: stockQtyText(stock),
     date, dateLabel: date ? '입고 예정' : '',
     late: lateDaysOf(date, today), stall: 0, stallText: '', warn: '', issue: false,
+    waiting: status === 'waiting' && !partial, // 발주대기
     due: '', dueDays: null,
     extend: date ? { stock: true } : null, extCount: (stock.expectHistory || []).length,
     statusDate: stockStatusDate(stock),
@@ -515,19 +524,31 @@ export const rowFlags = (row, today = todayYmd()) => {
 };
 
 /**
+ * [진행중만 보기]에서 빠지는 줄 — 아직 시작 안 한 '대기' 줄 중 문제가 없는 것
+ *  (발주대기 · ○○ 대기 · 생지출고대기 · 염색대기 · 성적서 의뢰 전 · 외관검사 대기 · 출고대기 · 비축사 발주대기)
+ *  늦음(예정일 지남) · 오더 납기 지남 · 멈춤·주의(⚠ 포함) · 불량·리젝 줄은 대기여도 늘 보임 (대표님 요청 2026-12-20)
+ */
+export const isQuietWaiting = (r) => !!r?.waiting && !(r.late > 0) && !(r.stall > 0) && !r.warn && !r.issue
+  && !(r.dueDays !== null && r.dueDays !== undefined && r.dueDays < 0);
+
+/**
  * 대시보드 전체
  *  typeFilter: 'all' | 'main' | 'sample' (오더 줄만 — L/D · 비축사는 늘 보임)
- *  반환: { rows(정렬 · 거르기 이름 붙음), counts{ late, stall, issue, soon, dueSoon }, laneCounts{ [lane]: { count, late } },
+ *  activeOnly: true 면 [진행중만 보기] — isQuietWaiting 줄을 뺌 (quietWaiting = 뺄 수 있는 줄 수 — 켜든 끄든 같이 줌)
+ *  반환: { rows(정렬 · 거르기 이름 붙음), counts{ late, stall, issue, soon, dueSoon }, laneCounts{ [lane]: { count, late } }, quietWaiting,
  *          onHold(보류 오더 수), closing(마무리 안 됨 오더 수) }
  */
-export const buildDashboard = ({ orders = [], labdips = [], stockYarns = [], stepDefs = [], today = todayYmd(), typeFilter = 'all' } = {}) => {
+export const buildDashboard = ({ orders = [], labdips = [], stockYarns = [], stepDefs = [], today = todayYmd(), typeFilter = 'all', activeOnly = false } = {}) => {
   const typeOk = (o) => typeFilter === 'all' || (typeFilter === 'sample' ? o.type === 'sample' : o.type !== 'sample');
   const list = (orders || []).filter(o => o && typeOk(o));
-  const rows = [
+  const all = [
     ...list.flatMap(o => orderRows(o, { stepDefs, today })),
     ...(stockYarns || []).flatMap(s => stockRows(s, { orders, today })),
     ...(labdips || []).flatMap(ld => labdipRows(ld, { today })),
   ].map(r => ({ ...r, flags: rowFlags(r, today) })).sort(compareDashRows);
+  // [진행중만 보기] — 조용한 '대기' 줄을 뺌 (숫자 · 칸 · 칩 모두 뺀 뒤로 셈)
+  const quietWaiting = all.filter(isQuietWaiting).length;
+  const rows = activeOnly ? all.filter(r => !isQuietWaiting(r)) : all;
   const counts = Object.fromEntries(DASH_CHIPS.map(c => [c.key, 0]));
   rows.forEach(r => r.flags.forEach(f => { counts[f] = (counts[f] || 0) + 1; }));
   const laneCounts = Object.fromEntries(DASH_LANES.map(l => [l.key, { count: 0, late: 0 }]));
@@ -541,6 +562,7 @@ export const buildDashboard = ({ orders = [], labdips = [], stockYarns = [], ste
     rows,
     counts,
     laneCounts,
+    quietWaiting,
     onHold: list.filter(o => o.status === 'on_hold').length,
     closing: (orders || []).filter(o => typeOk(o) && isClosingOutstanding(o)).length,
   };
