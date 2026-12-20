@@ -27,6 +27,15 @@ export const DONE_TONE = {
   dot: 'bg-slate-400',
 };
 
+// 진행 안 함 = 진한 회색 (대표님 요청 2026-12-20 엑셀 정리표 ⑤ '완료된 건지 안 하는 건지 헷갈림')
+//  컨펌·성적서 / 외관검사 '안 함' · 편직 '재고 사용' · 원사·사가공 '생지 재고' · 원사 '재고 사용' — 끝남(DONE_TONE 옅은 회색)과 구분
+//  cell: 표 칸 배경+글자 / chip: '안 함' 칩 / box: 상세창 상자
+export const SKIP_TONE = {
+  cell: 'bg-slate-500 text-white',
+  chip: 'bg-slate-700 text-white border-slate-800',
+  box: 'bg-slate-500 text-white border-slate-600',
+};
+
 //  대기 = 흰 바탕(아직 시작 전) / 완료 = 회색(끝남 — DONE_TONE) — 둘 다 회색이면 헷갈려서 대기는 흰색
 export const PROGRESS_STATUS_COLORS = {
   pending:     { bg: 'bg-white',       text: 'text-slate-600',   border: 'border-slate-300',   dot: 'bg-slate-300'   },
@@ -369,14 +378,16 @@ export const detectOrderType = (orderNumber) => {
 // 생지kg = 오더수량 × (1 + 로스율/100). 엑셀 실측 대부분 10%
 export const DEFAULT_LOSS_RATE = 10;
 
-// 남은 배색량 (생지kg − 배색량 합계 — 대표님 요청 2026-10-14) 색
-//  left = 더 배색할 게 남음(주황) / done = 딱 맞음(회색 — 끝남) / over = 생지kg 보다 더 배색(빨강)
-//  text = 칸 안 글자, badge = LOT 창 배지
-export const DYE_REMAIN_STATES = {
-  left: { text: 'text-orange-700', badge: 'bg-orange-100 text-orange-800 border-orange-300' },
-  done: { text: 'text-slate-500', badge: DONE_TONE.chip },
-  over: { text: 'text-red-600', badge: 'bg-red-50 text-red-700 border-red-300' },
+// bal. (실적 − 목표 — 대표님 결정 2026-12-20 엑셀 정리표, orderModel.getBalance) 색
+//  short = 모자람 '−120kg'(주황) / even = 딱 맞음(회색 — 끝남) / over = 넘침 '+7.8kg OVER'(빨강)
+//  text = 칸 안 글자, badge = LOT 창 · 생지 출고 창 배지. 배색 bal.(예전 '남은 배색량') · 생지 출고 bal. 공용
+export const BAL_STATES = {
+  short: { text: 'text-orange-700', badge: 'bg-orange-100 text-orange-800 border-orange-300' },
+  even:  { text: 'text-slate-500', badge: DONE_TONE.chip },
+  over:  { text: 'text-red-600', badge: 'bg-red-50 text-red-700 border-red-300' },
 };
+// 예전 이름 (배색 bal. — 같은 색)
+export const DYE_REMAIN_STATES = BAL_STATES;
 
 // 생지 출고 종류 (출고 기록 한 줄마다 — 대표님 요청 2026-10-11)
 //  전체 = 남은 생지 전부 (체크하면 생지 출고 끝) / 부분 = 일부만 (메모에 어떤 분인지). 줄마다 kg (2026-10-14)

@@ -388,6 +388,39 @@ export const isPieceDyed = (order) => order?.dyeMethod === 'piece';
 // 그 컬러의 생지 출고 상태 — 후염 오더는 오더 전체 출고 기록, 그 밖(선염·안 고름)은 컬러 기록
 export const getGreigeStateFor = (order, color) => getGreigeState(isPieceDyed(order) ? order : color);
 
+// 생지 출고 목표 kg — 후염은 오더 전체 생지kg 합계, 그 밖은 그 컬러 생지kg (color 가 없으면 오더 합계)
+export const getGreigeTargetKg = (order, color = null) => (
+  isPieceDyed(order) || !color ? getOrderTotals(order).workKg : getWorkKg(color, getLossRate(order))
+);
+
+/**
+ * 생지 출고 bal. (대표님 요청 2026-12-20 엑셀 정리표 ⑧) — 출고 kg − 생지kg
+ *  { done: 체크한 출고만 getBalance | null, planned: 체크 안 한 줄(예상)까지 더한 값 | null(예상 줄 kg 이 없으면) } — 둘 다 없으면 null
+ *  holderState: getGreigeState 결과 (입력 창은 편집 중인 줄로 부름)
+ */
+export const getGreigeBalance = (order, color = null, holderState = null) => {
+  const st = holderState || getGreigeState(isPieceDyed(order) || !color ? order : color);
+  const target = getGreigeTargetKg(order, color);
+  const done = getBalance(target, st.doneKg);
+  const planned = st.totalKg !== null && st.totalKg !== st.doneKg ? getBalance(target, st.totalKg) : null;
+  return done || planned ? { done, planned } : null;
+};
+
+/**
+ * 생지가 모자란데 '전체' 출고를 새로 체크하는지 (대표님 OK 2026-12-20 — 잘못 눌러 생지 출고가 끝난 것으로 넘어가지 않게 한 번 묻기)
+ *  colorId: 컬러 출고(선염 · 안 고름) / null: 후염 오더 출고. nextEntries: 저장하려는 출고 줄 목록
+ *  → 모자라면 getBalance 결과(state 'short'), 아니면 null (kg 을 안 적었으면 묻지 않음)
+ */
+export const getGreigeFullShort = (order, colorId, nextEntries) => {
+  const color = colorId ? (order?.colors || []).find(c => c.id === colorId) : null;
+  if (colorId && !color) return null;
+  const before = getGreigeState(color || order);
+  const after = getGreigeState({ greigeOuts: nextEntries || [] });
+  if (!after.fullDone || before.fullDone) return null;
+  const b = getBalance(getGreigeTargetKg(order, color), after.doneKg);
+  return b && b.state === 'short' ? b : null;
+};
+
 // greigeOuts → 예전 칸(greigeOutDate · greigeOutDone) 맞추기
 const withGreigeSummary = (color) => {
   const st = getGreigeState(color);
@@ -1099,34 +1132,56 @@ export const getDyeYield = (dyeKg, lossRate, spec) => {
   return { dyeKg: kg, finishedKg: round1(finished), yd: g ? Math.round((finished * 1000) / g) : null };
 };
 
-// ---------- 남은 배색량 (대표님 요청 2026-10-14) ----------
-//  남은 배색량 = 생지kg − 배색량 합계 (컬러마다). 배색량을 하나도 안 넣었거나 생지kg 이 없으면 null
-//  state: 'left'(더 배색할 게 남음) | 'done'(딱 맞음) | 'over'(생지kg 보다 더 배색)
+// ---------- bal. = 실적 − 목표 (대표님 결정 2026-12-20 엑셀 정리표 — 모든 bal. 부호 하나로) ----------
+//  모자라면 −(short) · 딱 맞으면 0(even) · 넘치면 +(over → 'OVER'). 글자는 숫자만 간단히 ('−120kg' · '+7.8kg OVER')
+//  쓰는 곳: 배색(생지kg 대비 LOT 배색 합계) · 생지 출고(생지kg 대비 출고 kg) — 나중에 검사소 · 염색처 YD 도 같은 함수
+//  색은 constants/production.BAL_STATES (short 주황 · even 회색 · over 빨강)
+
+/** { target, actual, bal(실적 − 목표), state: 'short'|'even'|'over' } — 목표나 실적이 없으면(0 이하) null */
+export const getBalance = (target, actual) => {
+  const t = positiveOrNull(target);
+  const a = positiveOrNull(actual);
+  if (t === null || a === null) return null;
+  const bal = round1(a - t);
+  return { target: t, actual: a, bal, state: bal < 0 ? 'short' : bal > 0 ? 'over' : 'even' };
+};
+
+// bal. 글자 — '−120kg' / '+7.8kg OVER' / even(딱 맞음)은 evenText ('배색 끝' 등)
+export const describeBalance = (b, { unit = 'kg', evenText = '0' } = {}) => {
+  if (!b) return '';
+  if (b.state === 'short') return `−${fmtKg(-b.bal)}${unit}`;
+  if (b.state === 'over') return `+${fmtKg(b.bal)}${unit} OVER`;
+  return evenText;
+};
+
+// ---------- 배색 bal. (예전 이름 '남은 배색량' — 대표님 요청 2026-10-14 → 글자 2026-12-20) ----------
+//  배색 bal. = 배색량 합계 − 생지kg (컬러마다). 배색량을 하나도 안 넣었거나 생지kg 이 없으면 null
 
 /**
- * { greigeKg(생지kg), dyeKg(배색량 합계), remain(+ = 더 배색할 kg, − = 넘게 배색한 kg), state } — 계산할 수 없으면 null
+ * { greigeKg(생지kg), dyeKg(배색량 합계), bal(배색 − 생지: − = 더 배색할 kg, + = 넘게 배색한 kg), state } — 계산할 수 없으면 null
  *  LOT 창은 편집 중인 배색 합계를 넣어서 부름 (입력하는 동안 바로 바뀌게)
  */
 export const getDyeRemain = (greigeKg, dyeKg) => {
-  const g = positiveOrNull(greigeKg);
-  const d = positiveOrNull(dyeKg);
-  if (g === null || d === null) return null;
-  const remain = round1(g - d);
-  return { greigeKg: g, dyeKg: d, remain, state: remain > 0 ? 'left' : remain < 0 ? 'over' : 'done' };
+  const b = getBalance(greigeKg, dyeKg);
+  return b ? { ...b, greigeKg: b.target, dyeKg: b.actual } : null;
 };
 
-// 저장된 컬러 기준 남은 배색량 (현황표 LOT 칸 · 상세창 · 간트)
+// 저장된 컬러 기준 배색 bal. (현황표 LOT 칸 · 상세창 · 간트)
 export const getColorDyeRemain = (order, color) => getDyeRemain(
   getWorkKg(color, getLossRate(order)),
   getLotOverview(color?.lots || []).dyeKg,
 );
 
-// 남은 배색량 글자 — '남은 배색 120kg' / '배색 끝' / '20kg 더 배색'
-export const describeDyeRemain = (r) => {
+// 배색 bal. 글자 — '−120kg' / '배색 끝' / '+7.8kg OVER'
+export const describeDyeRemain = (r) => describeBalance(r, { evenText: '배색 끝' });
+
+// 배색 bal. 설명 (마우스 올리면) — '생지 533kg − 배색 49.8kg → 483.2kg 더 배색해야 해요'
+export const explainDyeRemain = (r) => {
   if (!r) return '';
-  if (r.state === 'left') return `남은 배색 ${fmtKg(r.remain)}kg`;
-  if (r.state === 'over') return `${fmtKg(-r.remain)}kg 더 배색`;
-  return '배색 끝';
+  const head = `생지 ${fmtKg(r.greigeKg)}kg · 배색 ${fmtKg(r.dyeKg)}kg`;
+  if (r.state === 'short') return `${head} → ${fmtKg(-r.bal)}kg 더 배색해야 해요`;
+  if (r.state === 'over') return `${head} → 생지보다 ${fmtKg(r.bal)}kg 더 배색했어요`;
+  return `${head} → 배색 끝`;
 };
 
 /**

@@ -9,11 +9,11 @@ import {
   applyYarn, addYarnOrderEvent,
   applyOrderKind, getOrderKind, getOrderKindMeta, isKindLocked, getCompleteCheck, completeHeldResample, applySkip,
   applyShipComplete, completeByShipping, isShippingDone, getClosingState,
-  applySheetFields, sheetFieldDiffs,
+  applySheetFields, sheetFieldDiffs, getGreigeFullShort,
   summarizeOrderChange, isSameOrderContent, ORDER_SCHEMA_VERSION,
 } from '../../utils/orderModel';
 import { makeChangeLogEntry, appendChangeLog } from '../../utils/auditLog';
-import { todayYmd } from '../../utils/orderCalculations';
+import { todayYmd, fmtKg } from '../../utils/orderCalculations';
 
 // GRUBIG ERP - 생산 오더 훅 (v8: 엑셀형 현황표)
 // 컬렉션: orders
@@ -481,16 +481,34 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
   const setColorField = (id, colorId, patch) => updateOrder(id, o => applyColorPatch(o, colorId, patch));
   const setStep = (id, stepKey, patch) => updateOrder(id, o => applyStepPatch(o, stepKey, patch));
   const setLots = (id, colorId, lots) => updateOrder(id, o => applyLots(o, colorId, lots));
+  // 생지가 모자란데 '전체' 출고를 새로 체크하면 한 번 묻기 (대표님 OK 2026-12-20 — 잘못 눌러 생지 출고가 끝난 것으로 넘어가지 않게)
+  //  colorId: 컬러 출고(선염 · 안 고름) / null: 후염 오더 출고. 취소 = 저장 안 함 (false)
+  const confirmGreigeFull = (id, colorId, nextEntries) => {
+    const o = findDraft(id) || findLatest(id);
+    const short = o ? getGreigeFullShort(o, colorId, nextEntries(o)) : null;
+    if (!short) return true;
+    return window.confirm(
+      `생지가 ${fmtKg(-short.bal)}kg 모자라요 (생지 ${fmtKg(short.target)}kg · 출고 체크 ${fmtKg(short.actual)}kg).\n\n`
+      + "'전체' 출고로 체크하면 생지 출고가 끝난 것으로 봐요. 이대로 할까요?\n(나머지를 나중에 보낼 거면 취소하고 '부분'으로 바꿔 주세요)"
+    );
+  };
+  const markGreigeDone = (list, entryId, done) => (list || []).map(g => (
+    g.id === entryId ? { ...g, done, date: done && !g.date ? todayYmd() : g.date } : g
+  ));
   // 생지 출고 기록 (입력 창 — base: 열 때 목록, 지금 저장된 목록과 합침) / 한 줄만 출고 체크 (현황표·상세창 칸 — 날짜가 비었으면 오늘)
-  const setGreigeOuts = (id, colorId, entries, base = undefined) => updateOrder(id, o => applyGreigeOuts(o, colorId, entries, base));
-  const setGreigeOutDone = (id, colorId, entryId, done) => updateOrder(id, o => {
-    const color = (o.colors || []).find(c => c.id === colorId);
-    if (!color) return o;
-    const entries = (color.greigeOuts || []).map(g => (
-      g.id === entryId ? { ...g, done, date: done && !g.date ? todayYmd() : g.date } : g
-    ));
-    return applyGreigeOuts(o, colorId, entries);
-  });
+  const setGreigeOuts = async (id, colorId, entries, base = undefined) => {
+    if (!confirmGreigeFull(id, colorId, () => entries)) return false;
+    return updateOrder(id, o => applyGreigeOuts(o, colorId, entries, base));
+  };
+  const setGreigeOutDone = async (id, colorId, entryId, done) => {
+    const colorOf = (o) => (o.colors || []).find(c => c.id === colorId);
+    if (done && !confirmGreigeFull(id, colorId, o => markGreigeDone(colorOf(o)?.greigeOuts, entryId, done))) return false;
+    return updateOrder(id, o => {
+      const color = colorOf(o);
+      if (!color) return o;
+      return applyGreigeOuts(o, colorId, markGreigeDone(color.greigeOuts, entryId, done));
+    });
+  };
   const setDailyNote = (id, note) => updateOrder(id, o => applyDailyNote(o, note));
   // 컬러 상태 기록 (시험성적서 · 브랜드 컨펌) — 입력 창은 통째로 / 표 칸 드롭다운은 그날 날짜로 한 줄 더함
   const setColorTracks = (id, colorId, patch) => updateOrder(id, o => applyColorTracks(o, colorId, patch));
@@ -502,10 +520,14 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
   // 염색 방식 (선염 / 후염) — 후염으로 바꾸면 컬러별 출고 기록을 같은 날짜끼리 합쳐 오더 출고로
   const setDyeMethod = (id, method) => updateOrder(id, o => applyDyeMethod(o, method));
   // 후염 오더 생지 출고 (오더 전체) — 입력 창은 base 와 합침 / 표 칸 체크는 한 줄만 (날짜가 비었으면 오늘)
-  const setOrderGreigeOuts = (id, entries, base = undefined) => updateOrder(id, o => applyOrderGreigeOuts(o, entries, base));
-  const setOrderGreigeOutDone = (id, entryId, done) => updateOrder(id, o => applyOrderGreigeOuts(o, (o.greigeOuts || []).map(g => (
-    g.id === entryId ? { ...g, done, date: done && !g.date ? todayYmd() : g.date } : g
-  ))));
+  const setOrderGreigeOuts = async (id, entries, base = undefined) => {
+    if (!confirmGreigeFull(id, null, () => entries)) return false;
+    return updateOrder(id, o => applyOrderGreigeOuts(o, entries, base));
+  };
+  const setOrderGreigeOutDone = async (id, entryId, done) => {
+    if (done && !confirmGreigeFull(id, null, o => markGreigeDone(o.greigeOuts, entryId, done))) return false;
+    return updateOrder(id, o => applyOrderGreigeOuts(o, markGreigeDone(o.greigeOuts, entryId, done)));
+  };
   // 원단 스펙 직접 넣기 (LOT 창 — 예상 YD 환산용) { gsm?, widthFull? }
   const setOrderSpec = (id, spec) => updateOrder(id, o => applyOrderSpec(o, spec));
   // LOT 외관검사 — 입력 창 { [lotId]: { rounds, base } } / 표 칸 드롭다운은 지금 차수에 그날 날짜로 한 줄 ('재가공'이면 다음 차수)

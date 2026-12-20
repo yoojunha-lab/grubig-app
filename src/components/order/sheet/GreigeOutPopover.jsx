@@ -3,7 +3,8 @@ import { Info, Plus, Trash2 } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { usePopoverSave } from '../common/usePopoverSave';
 import { GREIGE_OUT_KINDS, DYE_METHODS } from '../../../constants/production';
-import { createGreigeOut, getGreigeState, isPieceDyed, getOrderTotals, getWorkKg, getLossRate, greigeRoute } from '../../../utils/orderModel';
+import { createGreigeOut, getGreigeState, isPieceDyed, getOrderTotals, getWorkKg, getLossRate, greigeRoute, getGreigeBalance } from '../../../utils/orderModel';
+import { GreigeBalText } from '../common/CellLine';
 import { fmtKg, shortDate, todayYmd, toNumberOrNull } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -312,7 +313,9 @@ export const GreigeOutPopover = ({ order, color = null, anchorRect = null, onClo
         {(st.totalKg || needKg) ? (
           <p className="text-[11px] text-slate-600">
             {st.totalKg ? <>출고 kg 합계 <b className="font-mono">{fmtKg(st.totalKg)}kg</b>{st.doneKg !== null && st.doneKg !== st.totalKg ? ` (체크한 출고 ${fmtKg(st.doneKg)}kg)` : ''}</> : '출고 kg 미입력'}
-            {needKg ? <span className="text-slate-400"> · 생지 {piece ? '합계 ' : ''}{fmtKg(needKg)}kg</span> : null}
+            {needKg ? <span className="text-slate-500"> · 생지 {piece ? '합계 ' : ''}{fmtKg(needKg)}kg</span> : null}
+            {/* 생지 출고 bal. = 체크한 출고 − 생지kg (현황표 칸 · 상세창과 같은 값 — 2026-12-20 ⑧, 입력하는 동안 바로) */}
+            <GreigeBalText bal={getGreigeBalance(order, piece ? null : color, st)} className="ml-1.5" />
           </p>
         ) : null}
 

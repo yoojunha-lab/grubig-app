@@ -6,13 +6,14 @@ import {
   PROCESS_THEME, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, COLOR_STAGES,
   DEFAULT_LOSS_RATE, PROVISIONAL_DUE_STEPS, PROVISIONAL_STATES, GREIGE_OUT_KINDS,
   TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES, INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS, PRESETTING_KEY,
-  DYE_REMAIN_STATES, YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, buildFlowOrder, findStepMeta, getStepDefs, isCustomStepKey,
+  YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE, buildFlowOrder, findStepMeta, getStepDefs, isCustomStepKey,
 } from '../../../constants/production';
 import {
   getWorkKg, isWorkKgManual, getLossRate, isStepUsed, getKnittingEstimatedEnd, getEndShift, colorHasData,
   getLotOverview, getLotsStatus, getColorStage, getDday, getTrackEvent, isTestReportPassed,
-  isInspectionUsed, getColorInspection, getEffectiveInspection, getRoundStatusDate, getDyeYield, getColorDyeRemain, describeDyeRemain,
+  isInspectionUsed, getColorInspection, getEffectiveInspection, getRoundStatusDate, getDyeYield, getColorDyeRemain, explainDyeRemain,
   getProvisionalDueInfo, describeProvisionalDue, describeStepCurrent, isDropClosed, getGreigeState, collectVendorOptions,
+  getGreigeBalance,
   isPieceDyed, getClosingState, isClosingPending, isClosingOutstanding, isShippingDone,
   getYarnState, getYarnRowInfo, canUseYarnDyeing,
   isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, FABRIC_SPEC_SOURCE_LABELS,
@@ -33,6 +34,7 @@ import { SheetLinkChips } from '../common/SheetLinkChips';
 import { StatusSelect } from '../common/StatusSelect';
 import { OrderKindChip, OrderKindTodoChip } from '../common/OrderKindChip';
 import { SkipChip, StockSkipChip } from '../common/SkipChip';
+import { CellLine, CellSub, BalText, GreigeBalText } from '../common/CellLine';
 import { AddOrderMenu } from '../common/AddOrderMenu';
 import { StepManagerPopover } from './StepManagerPopover';
 import { PartnerPickerModal } from '../../common/PartnerPickerModal';
@@ -66,13 +68,21 @@ const LEFT_COLS = [
   { key: 'color',       label: 'color',    width: 84 },
 ];
 
-// 수량·납기·가납기 (항상 표시)
+// 납기 · 가납기 한 칸 (항상 표시 — 대표님 요청 2026-12-20 엑셀 정리표 ⑩ '가납기 → 납기란 아래')
+//  위 = 납기 날짜(바로 입력) + D-day / 아래 = 가납기 줄 (누르면 가납기 창) — 예전엔 가납기가 따로 150px 칸
+const DUE_COL = {
+  key: 'due', label: '납기 · 가납기', width: 164,
+  title: '납기 + 가납기(원사·편직·염가공·외관검사 대략적인 목표 날짜 — 지금 일정과 비교)',
+};
+// 수량 (항상 표시) — 3차(YD 수량)에서 검사소 · 염색처 YD · 염색 kg 묶음으로 넓어질 자리
 const QTY_COLS = [
   { key: 'orderKg',     label: '오더kg', width: 70, align: 'right' },
   { key: 'workKg',      label: '생지kg', width: 78, align: 'right' },
-  { key: 'due',         label: '납기',   width: 96 },
-  { key: 'provisional', label: '가납기', width: 150, title: '원사·편직·염가공·외관검사 대략적인 목표 날짜 — 지금 일정과 비교' },
 ];
+// 칸 순서 (대표님 결정 2026-12-20 엑셀 정리표 ① — 놓치기 쉬운 것을 왼쪽):
+//  [고정 5칸] → 납기 · 가납기 → 컨펌 · 성적서 → 오더kg · 생지kg → 공정 칸(원사 … 출고 · 마무리) → 상태 → 메모(맨 끝)
+//  컨펌 · 성적서는 공정 흐름(FLOW_ORDER)에서 빼서 납기 바로 뒤에 (추가 공정은 '#confirm' 뒤에 붙지 않아서 흐름은 그대로)
+const FRONT_FLOW_KEYS = ['confirm'];
 
 // 공정/컬러 칸 (보이기/숨기기 가능). step = 오더 단위 공정 칸(rowSpan)
 //  순서는 constants FLOW_ORDER + 대표님이 추가한 공정 (buildFlowOrder). '#' 칸 = 컬러별 칸
@@ -92,7 +102,7 @@ const COLOR_COLS = {
 const TAIL_COLS = [
   { key: 'stage', label: '상태', width: 84 },
 ];
-// 메모 (오더 단위) — color 다음 · 오더kg 바로 앞 (대표님 요청 2026-10-19 — 예전엔 맨 끝). 칸 보이기/숨기기는 그대로
+// 메모 (오더 단위) — 맨 끝 (대표님 결정 2026-12-20 엑셀 정리표 ① — 2026-10-19 ~ 12-20 은 color 다음 · 오더kg 앞). 칸 보이기/숨기기는 그대로
 const MEMO_COL = { key: 'memo', label: '메모', width: 180 };
 // '마무리 안 됨' 보기 (대표님 요청 2026-10-19)에서는 공정 칸을 접고 이 칸만, color 바로 옆으로 — 가로로 안 넘겨도 바로 체크
 const CLOSING_VIEW_COLS = ['ship', 'closing', 'stage'];
@@ -230,16 +240,23 @@ const EndShiftBadge = ({ step }) => {
   const cls = d > 0 ? 'text-red-600' : d < 0 ? 'text-emerald-700' : 'text-slate-500';
   const tail = d > 0 ? ` +${d}일` : d < 0 ? ` ${d}일` : '';
   return (
-    <div
-      className={`font-mono text-[9px] font-bold ${cls}`}
+    <CellSub
+      mono
+      className={`font-bold ${cls}`}
       title={`예상 종료일을 ${shift.count}번 바꿨어요 — 최초 예상 ${shift.first}${shift.current ? ` → 지금 ${shift.current}` : ''}`}
     >
       최초 {shortDate(shift.first)}{tail}
-    </div>
+    </CellSub>
   );
 };
 
-// 공정 칸 내용: 외주처 / 예상 일정 (+ 최초 예상 대비) / 상태 드롭다운 / (편직) 하루 생산량 / 메모
+// 진행 안 함 칸 한 줄 — 왼쪽 무엇(공정 이름) · 오른쪽 끝 '안 함' · '재고 사용' · '생지 재고' 칩 (칸은 진한 회색 SKIP_TONE — 2026-12-20 ⑤ ⑨)
+const SkipLine = ({ label, chip }) => (
+  <CellLine left={<span className="truncate text-[10px] font-bold">{label}</span>} right={chip} />
+);
+
+// 공정 칸 내용 (상태는 오른쪽 끝 — 대표님 요청 2026-12-20 ⑨): '외주처 ……… [상태 ▾]'
+//  아래 줄: 예상 일정(+ 완료일) / 최초 예상 대비 / (편직) 하루 생산량 / 메모
 const StepSummary = ({ order, stepKey, step, onStatus }) => {
   const status = step.status || 'pending';
   const estimated = stepKey === 'knitting' && !step.endDate ? getKnittingEstimatedEnd(order) : '';
@@ -248,38 +265,41 @@ const StepSummary = ({ order, stepKey, step, onStatus }) => {
   // 완료(또는 Drop)로 닫힌 오더는 '지연' 빨간색 안 씀 — 끝난 오더에 남은 공정 일정은 늦은 게 아님
   const overdue = !!end && status !== 'done' && order.status !== 'completed' && end < todayYmd();
   const machines = stepKey === 'knitting' ? (step.machines || []).filter(m => m.dailyKg) : [];
+  const doneDate = status === 'done' && step.doneDate ? shortDate(step.doneDate) : '';
   return (
     <div className="space-y-0.5">
-      {step.vendor && <div className="font-bold break-words [overflow-wrap:anywhere]">{step.vendor}</div>}
-      {range && (
-        <div
-          className={`font-mono text-[10px] ${overdue ? 'text-red-600 font-bold' : ''}`}
-          title={overdue ? '예상 종료일이 지났는데 완료되지 않았어요' : `예상 ${range}${estimated ? ' (종료일은 생산량 계산)' : ''}`}
+      <CellLine
+        left={step.vendor ? <span className="min-w-0 font-bold leading-tight break-words [overflow-wrap:anywhere]">{step.vendor}</span> : null}
+        right={(
+          <StatusSelect
+            value={status}
+            options={PROGRESS_STATUS_OPTIONS}
+            onChange={onStatus}
+            tabIndex={-1}
+            title="상태 바꾸기 (바로 저장)"
+          />
+        )}
+      />
+      {(range || doneDate) && (
+        <CellSub
+          mono
+          className={overdue ? 'text-red-600 font-bold' : ''}
+          title={overdue ? '예상 종료일이 지났는데 완료되지 않았어요' : `예상 ${range || '-'}${estimated ? ' (종료일은 생산량 계산)' : ''}${doneDate ? ` · 완료 ${step.doneDate}` : ''}`}
         >
-          {range}{estimated ? ' 계산' : ''}
-        </div>
+          {range}{estimated ? ' 계산' : ''}{doneDate ? `${range ? ' · ' : ''}완료 ${doneDate}` : ''}
+        </CellSub>
       )}
       <EndShiftBadge step={step} />
-      <div className="flex items-center gap-1 flex-wrap">
-        <StatusSelect
-          value={status}
-          options={PROGRESS_STATUS_OPTIONS}
-          onChange={onStatus}
-          tabIndex={-1}
-          title="상태 바꾸기 (바로 저장)"
-        />
-        {status === 'done' && step.doneDate && <span className="font-mono text-[9px] opacity-70">{shortDate(step.doneDate)}</span>}
-        {stepKey === 'knitting' && step.dailyKg ? (
-          <span
-            className="text-[9px] opacity-70"
-            title={machines.map(m => `${m.name || '기계'} ${fmtKg(m.dailyKg)}kg/일`).join('\n') || undefined}
-          >
-            {fmtKg(step.dailyKg)}kg/일{machines.length > 1 ? ` · ${machines.length}대` : ''}
-          </span>
-        ) : null}
-      </div>
+      {stepKey === 'knitting' && step.dailyKg ? (
+        <CellSub
+          className="opacity-80"
+          title={machines.map(m => `${m.name || '기계'} ${fmtKg(m.dailyKg)}kg/일`).join('\n') || undefined}
+        >
+          {fmtKg(step.dailyKg)}kg/일{machines.length > 1 ? ` · ${machines.length}대` : ''}
+        </CellSub>
+      ) : null}
       {step.notes && (
-        <div className="text-[10px] opacity-75 whitespace-pre-wrap line-clamp-2" title={step.notes}>{step.notes}</div>
+        <CellSub className="opacity-75 whitespace-pre-wrap line-clamp-2" title={step.notes}>{step.notes}</CellSub>
       )}
     </div>
   );
@@ -293,9 +313,9 @@ const StepCell = ({ order, stepKey, span, bg, ctx }) => {
   const label = meta?.label || '';
   const theme = PROCESS_THEME[stepKey] || PROCESS_THEME.custom;
   const open = (el) => ctx.openProcess(order.id, stepKey, el);
-  // 편직 [재고 사용](생지 재고 — 2026-10-19)이면 편직 = '재고 사용', 사가공 · 편직 앞 추가 공정 = '생지 재고' (회색 — 진행 안 함)
+  // 편직 [재고 사용](생지 재고 — 2026-10-19)이면 편직 = '재고 사용', 사가공 · 편직 앞 추가 공정 = '생지 재고' (진한 회색 — 진행 안 함)
   const stockSkipped = isStepSkippedByStock(order, stepKey, ctx.stepDefs);
-  const tone = stockSkipped ? DONE_TONE.cell : used ? doneTone(order, step.status === 'done', theme.cell) : bg;
+  const tone = stockSkipped ? SKIP_TONE.cell : used ? doneTone(order, step.status === 'done', theme.cell) : bg;
   return (
     <td
       rowSpan={span}
@@ -304,7 +324,7 @@ const StepCell = ({ order, stepKey, span, bg, ctx }) => {
     >
       <CellAction navKey={`step_${stepKey}`} onActivate={open} title={`${label} 일정 입력 (클릭 또는 Enter)`}>
         {stockSkipped ? (
-          <StockSkipChip stepKey={stepKey} />
+          <SkipLine label={label} chip={<StockSkipChip stepKey={stepKey} />} />
         ) : used
           ? <StepSummary order={order} stepKey={stepKey} step={step} onStatus={s => ctx.actions.setStep(order.id, stepKey, { status: s })} />
           : <span className="text-slate-400">+ 입력</span>}
@@ -313,49 +333,54 @@ const StepCell = ({ order, stepKey, span, bg, ctx }) => {
   );
 };
 
-// 가납기 칸 (오더 단위, rowSpan) — 넣은 공정만 한 줄씩 '편직 10/25 [3일 늦음]', 클릭하면 ProvisionalDuePopover
-const ProvisionalCell = ({ order, span, bg, ctx }) => {
+// 가납기 줄 (납기 칸 아래 — 대표님 요청 2026-12-20 ⑩ '가납기 → 납기란 아래', 예전엔 따로 칸)
+//  넣은 공정만 한 줄씩 '편직 10/25 7일 ……… [3일 늦음]' — 누르면 ProvisionalDuePopover (위치는 납기 칸 전체)
+const ProvisionalLines = ({ order, ctx }) => {
   const lines = PROVISIONAL_DUE_STEPS
     .map(s => ({ meta: s, info: getProvisionalDueInfo(order, s.key) }))
     .filter(x => x.info.due);
   const open = (el) => ctx.openProvisional(order.id, el);
   return (
-    <td rowSpan={span} onClick={e => open(e.currentTarget)} className={cellCls({ thick: true, extra: `${CLICKABLE} ${bg}` })}>
+    <div
+      onClick={e => { e.stopPropagation(); open(e.currentTarget.closest('td') || e.currentTarget); }}
+      className="mt-1 pt-1 border-t border-dashed border-slate-200 rounded-sm cursor-pointer hover:bg-teal-50/80"
+    >
       <CellAction navKey="provisional" onActivate={open} title="가납기 입력 (클릭 또는 Enter)">
         {lines.length ? (
           <div className="space-y-0.5">
             {lines.map(({ meta, info }) => {
               const desc = describeProvisionalDue(info);
               const st = PROVISIONAL_STATES[info.state] || PROVISIONAL_STATES.none;
+              const days = order.provisionalPlan?.days?.[meta.key];
               return (
-                <div
+                <CellLine
                   key={meta.key}
-                  className="flex items-center gap-1 min-w-0"
                   title={`${meta.label} 가납기 ${info.due} · 현재 ${describeStepCurrent(info)}${desc.text ? ` → ${desc.text}` : ''}`}
-                >
-                  <span className="w-8 shrink-0 text-[10px] font-bold text-slate-500">{meta.short}</span>
-                  <span className="shrink-0 font-mono text-[10px] text-slate-700">{shortDate(info.due)}</span>
-                  {order.provisionalPlan?.days?.[meta.key] !== null && order.provisionalPlan?.days?.[meta.key] !== undefined && (
-                    <span className="shrink-0 text-[9px] text-slate-400" title="앞 공정 가납기(첫 공정은 기준일)부터 일수">
-                      {order.provisionalPlan.days[meta.key]}일
-                    </span>
+                  left={(
+                    <>
+                      <span className="w-8 shrink-0 text-[10px] font-bold text-slate-500">{meta.short}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-slate-700">{shortDate(info.due)}</span>
+                      {days !== null && days !== undefined && (
+                        <span className="shrink-0 text-[10px] text-slate-400" title="앞 공정 가납기(첫 공정은 기준일)부터 일수">{days}일</span>
+                      )}
+                    </>
                   )}
-                  {desc.text && (
-                    <span className={`min-w-0 truncate px-1 py-px rounded-full border text-[9px] font-bold ${st.chip}`}>{desc.text}</span>
-                  )}
-                </div>
+                  right={desc.text ? (
+                    <span className={`max-w-[76px] truncate px-1 py-px rounded-full border text-[10px] font-bold ${st.chip}`}>{desc.text}</span>
+                  ) : null}
+                />
               );
             })}
           </div>
         ) : (
-          <span className="text-slate-400">+ 가납기</span>
+          <span className="text-[10px] text-slate-400">+ 가납기</span>
         )}
       </CellAction>
-    </td>
+    </div>
   );
 };
 
-// 생지 출고 줄 목록 (현황표 칸 공용) — 출고마다 한 줄 (체크 · 전체/부분 · 날짜 · kg · 메모)
+// 생지 출고 줄 목록 (현황표 칸 공용) — 출고마다 한 줄 '10/1 111.7kg 메모 ……… [부분] ☐' (상태 = 오른쪽 끝 — 2026-12-20 ⑨)
 const GreigeLines = ({ entries, onDone, max = 3 }) => {
   const shown = entries.slice(0, max);
   return (
@@ -363,31 +388,42 @@ const GreigeLines = ({ entries, onDone, max = 3 }) => {
       {shown.map(g => {
         const kind = GREIGE_OUT_KINDS.find(k => k.key === g.kind) || GREIGE_OUT_KINDS[0];
         return (
-          <div key={g.id} className="flex items-center gap-1 min-w-0" title={`${kind.label} ${g.date || '날짜 미입력'}${g.kg ? ` ${fmtKg(g.kg)}kg` : ''}${g.memo ? ` — ${g.memo}` : ''}`}>
-            <input
-              type="checkbox"
-              checked={!!g.done}
-              tabIndex={-1}
-              onClick={e => e.stopPropagation()}
-              onChange={e => onDone(g.id, e.target.checked)}
-              className="w-3 h-3 shrink-0 accent-lime-600 cursor-pointer"
-              title="출고 체크 (바로 저장 — 날짜가 비었으면 오늘)"
-              aria-label={`${kind.label} 출고 체크`}
-            />
-            <span className={`shrink-0 px-1 rounded border text-[9px] font-bold ${g.done ? DONE_TONE.chip : kind.cls}`}>{kind.short}</span>
-            <span className="shrink-0 font-mono text-[10px]">{g.date ? shortDate(g.date) : '날짜?'}</span>
-            {g.kg ? <span className="shrink-0 font-mono text-[9px] opacity-80">{fmtKg(g.kg)}kg</span> : null}
-            {g.memo && <span className="min-w-0 truncate text-[9px] opacity-70">{g.memo}</span>}
-          </div>
+          <CellLine
+            key={g.id}
+            title={`${kind.label} ${g.date || '날짜 미입력'}${g.kg ? ` ${fmtKg(g.kg)}kg` : ''}${g.memo ? ` — ${g.memo}` : ''}${g.done ? ' (출고 체크)' : ' (예상 — 아직 체크 안 함)'}`}
+            left={(
+              <>
+                <span className={`shrink-0 font-mono text-[10px] ${g.date ? '' : 'text-slate-400'}`}>{g.date ? shortDate(g.date) : '날짜?'}</span>
+                {g.kg ? <span className="shrink-0 font-mono text-[10px] opacity-80">{fmtKg(g.kg)}kg</span> : null}
+                {g.memo && <span className="min-w-0 truncate text-[10px] opacity-70">{g.memo}</span>}
+              </>
+            )}
+            right={(
+              <>
+                <span className={`px-1 rounded border text-[10px] font-bold ${g.done ? DONE_TONE.chip : kind.cls}`}>{kind.short}</span>
+                <input
+                  type="checkbox"
+                  checked={!!g.done}
+                  tabIndex={-1}
+                  onClick={e => e.stopPropagation()}
+                  onChange={e => onDone(g.id, e.target.checked)}
+                  className="w-3 h-3 shrink-0 accent-lime-600 cursor-pointer"
+                  title="출고 체크 (바로 저장 — 날짜가 비었으면 오늘)"
+                  aria-label={`${kind.label} 출고 체크`}
+                />
+              </>
+            )}
+          />
         );
       })}
-      {entries.length > shown.length && <div className="text-[9px] opacity-70">+{entries.length - shown.length}건 더</div>}
+      {entries.length > shown.length && <CellSub className="opacity-70">+{entries.length - shown.length}건 더</CellSub>}
     </div>
   );
 };
 
 // 생지 출고 칸 — 선염(·안 고름)은 컬러마다, 후염은 오더에 한 번 (rowSpan — 대표님 요청 2026-10-14)
 //  체크 = 바로 저장 / 칸을 누르면 생지 출고 창 (선염·후염 고르기 포함)
+//  아래 줄: '출고 637.7kg bal. −12.3kg (예상 포함 −2kg)' — 생지 출고 bal. (대표님 요청 2026-12-20 ⑧, 후염은 오더 전체 생지kg)
 const GreigeCell = ({ order, color, last, bg, ctx, span = 1 }) => {
   const piece = isPieceDyed(order);
   const st = getGreigeState(piece ? order : color);
@@ -399,6 +435,7 @@ const GreigeCell = ({ order, color, last, bg, ctx, span = 1 }) => {
   const onDone = (entryId, done) => (piece
     ? ctx.actions.setOrderGreigeOutDone(order.id, entryId, done)
     : ctx.actions.setGreigeOutDone(order.id, color.id, entryId, done));
+  const bal = getGreigeBalance(order, piece ? null : color, st);
   return (
     <td
       rowSpan={piece ? span : undefined}
@@ -406,18 +443,28 @@ const GreigeCell = ({ order, color, last, bg, ctx, span = 1 }) => {
       className={cellCls({ thick: piece || last, extra: `${CLICKABLE} ${tone}` })}
     >
       <CellAction navKey="greige" onActivate={open} title={`생지 출고 — ${piece ? '후염: 오더 전체 한 번에' : '컬러마다'} · 전체/부분 (클릭 또는 Enter)`}>
-        {piece && <div className="mb-0.5 text-[9px] font-extrabold text-sky-700">후염 · 오더 전체</div>}
+        {piece && <CellSub className="mb-0.5 font-extrabold text-sky-700">후염 · 오더 전체</CellSub>}
         {entries.length === 0
           ? <span className="text-slate-400">+ 생지 출고</span>
           : <GreigeLines entries={entries} onDone={onDone} max={piece ? 5 : 3} />}
-        {st.doneKg ? <div className="text-[9px] font-mono opacity-70">출고 {fmtKg(st.doneKg)}kg</div> : null}
+        {(st.doneKg || bal) ? (
+          <CellSub className="mt-0.5 flex flex-wrap items-center gap-x-1">
+            {st.doneKg ? <span className="font-mono opacity-80">출고 {fmtKg(st.doneKg)}kg</span> : null}
+            <GreigeBalText bal={bal} />
+          </CellSub>
+        ) : null}
       </CellAction>
     </td>
   );
 };
 
+// LOT 메모 첫 줄 (칸 안 '참고 사항' — 2026-12-20 ⑥)
+const firstLine = (text) => String(text || '').trim().split('\n')[0];
+
 // 염가공 LOT 칸 (컬러 단위) — onOpenLots 가 있을 때만 클릭 가능
-//  LOT 개수 · 완료 · 투입~완료예정 · 배색량 합계 → 예상 YD (LOSS 뺀) · 남은 배색량(생지kg − 배색 합계) · 프리세팅(오더 공통)
+//  'LOT 2개 · 완료 1 ……… [진행중]' (상태 = 오른쪽 끝 — 2026-12-20 ⑨) · 투입~완료예정 · 배색량 합계 → 예상 YD (LOSS 뺀)
+//  · 배색 bal.(배색 − 생지kg — '−120kg' · '+7.8kg OVER' — 2026-12-20 ⑥) · LOT 메모 첫 줄 · 프리세팅(오더 공통)
+const LOT_NOTE_LINES = 2;
 const LotCell = ({ order, color, last, bg, ctx }) => {
   const lots = color.lots || [];
   const has = lots.length > 0;
@@ -426,9 +473,11 @@ const LotCell = ({ order, color, last, bg, ctx }) => {
 
   const ov = getLotOverview(lots);
   const status = getLotsStatus(lots);
+  const statusTone = PROGRESS_STATUS_COLORS[status] || PROGRESS_STATUS_COLORS.pending;
   const range = fmtRange(ov.start, ov.end);
   const y = ov.dyeKg ? getDyeYield(ov.dyeKg, getLossRate(order), ctx.yieldSpecOf?.(order) || null) : null;
   const remain = getColorDyeRemain(order, color);
+  const noteLots = lots.filter(l => firstLine(l.notes));
   // 끝 = LOT 모두 완료(재가공 중이면 아님 — 외관검사 '안 함'이면 남은 재가공 기록은 안 봄) · 또는 그 컬러 출고 완료 → 회색
   const lotsDone = status === 'done' && !getEffectiveInspection(order, color).anyRedye;
   const tooltip = has
@@ -444,39 +493,50 @@ const LotCell = ({ order, color, last, bg, ctx }) => {
         <PresettingChip order={order} className="mb-0.5" />
         {has ? (
           <div className="space-y-0.5">
-            <div className="flex items-center gap-1 min-w-0">
-              {status && (
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${PROGRESS_STATUS_COLORS[status]?.dot || 'bg-slate-400'}`}
-                  title={getStatusLabel(status)}
-                />
+            <CellLine
+              left={(
+                <>
+                  <span className="shrink-0 font-bold text-[10px]">LOT {ov.count}개</span>
+                  <span className="min-w-0 truncate text-[10px] opacity-80">· 완료 {ov.done}</span>
+                </>
               )}
-              <span className="font-bold text-[10px]">LOT {ov.count}개</span>
-              <span className="text-[10px] opacity-80">· 완료 {ov.done}</span>
-            </div>
+              right={status ? (
+                <span
+                  className={`${BADGE} ${statusTone.bg} ${statusTone.text} ${statusTone.border}`}
+                  title={`LOT ${ov.count}개 중 ${ov.done}개 완료 — LOT 상태는 칸을 눌러 LOT 창에서`}
+                >
+                  {getStatusLabel(status)}
+                </span>
+              ) : null}
+            />
             {(ov.inProgress > 0 || ov.issue > 0) && (
-              <div className="text-[10px] opacity-80">
+              <CellSub className="opacity-80">
                 {ov.inProgress > 0 ? `진행 ${ov.inProgress}` : ''}{ov.inProgress > 0 && ov.issue > 0 ? ' · ' : ''}
                 {ov.issue > 0 ? <b className="text-red-600">문제 {ov.issue}</b> : null}
-              </div>
+              </CellSub>
             )}
-            {range && <div className="font-mono text-[10px] opacity-70">{range}</div>}
+            {range && <CellSub mono className="opacity-70">{range}</CellSub>}
             {y && (
-              <div className="font-mono text-[9px] leading-tight" title={`배색량 합계 ${fmtKg(ov.dyeKg)}kg → LOSS ${fmtKg(getLossRate(order))}% 뺀 예상 가공지 ${fmtKg(y.finishedKg)}kg${y.yd !== null ? ` · ${y.yd.toLocaleString()}YD` : ' (원단 스펙이 없어 YD 계산 전)'}`}>
+              <CellSub mono title={`배색량 합계 ${fmtKg(ov.dyeKg)}kg → LOSS ${fmtKg(getLossRate(order))}% 뺀 예상 가공지 ${fmtKg(y.finishedKg)}kg${y.yd !== null ? ` · ${y.yd.toLocaleString()}YD` : ' (원단 스펙이 없어 YD 계산 전)'}`}>
                 배색 {fmtKg(ov.dyeKg)}kg → {y.yd !== null ? `${y.yd.toLocaleString()}YD` : `${fmtKg(y.finishedKg)}kg`}
-              </div>
+              </CellSub>
             )}
             {remain && (
-              <div
-                className={`text-[10px] font-bold leading-tight ${DYE_REMAIN_STATES[remain.state].text}`}
-                title={`생지 ${fmtKg(remain.greigeKg)}kg − 배색 ${fmtKg(remain.dyeKg)}kg`}
-              >
-                {describeDyeRemain(remain)}
-              </div>
+              <CellSub>
+                <BalText bal={remain} evenText="배색 끝" title={explainDyeRemain(remain)} />
+              </CellSub>
+            )}
+            {noteLots.slice(0, LOT_NOTE_LINES).map(l => (
+              <CellSub key={l.id} className="truncate text-slate-500" title={`LOT${l.no} 메모: ${l.notes}`}>
+                <b className="font-bold text-orange-700">LOT{l.no}</b> {firstLine(l.notes)}
+              </CellSub>
+            ))}
+            {noteLots.length > LOT_NOTE_LINES && (
+              <CellSub className="text-slate-500">메모 +{noteLots.length - LOT_NOTE_LINES}개 더</CellSub>
             )}
           </div>
         ) : (
-          <span className="text-slate-400">{canOpen ? '+ LOT 계획' : '-'}</span>
+          <div className="text-slate-400">{canOpen ? '+ LOT 계획' : '-'}</div>
         )}
       </CellAction>
     </td>
@@ -484,17 +544,18 @@ const LotCell = ({ order, color, last, bg, ctx }) => {
 };
 
 // 컨펌 칸 (컬러 단위) — 시험성적서(체크 + 상태) · 브랜드 컨펌(상태). 드롭다운 = 바로 저장(그날 날짜로 기록)
+//  '☐성적서 11/4 ……… [합격 ▾]' / '브랜드 11/4 ……… [컨펌 ▾]' (상태 = 오른쪽 끝 — 2026-12-20 ⑨)
 //  칸을 누르면 ConfirmPopover (발행 예상일 · 날짜 · 기록 고치기)
 const TEST_OPTIONS = TEST_REPORT_STATUSES;
 const BRAND_OPTIONS = BRAND_CONFIRM_STATUSES;
 const ConfirmCell = ({ order, color, last, bg, ctx }) => {
   const open = (el) => ctx.openConfirm(order.id, color.id, el);
-  // 컨펌 · 성적서 '안 함' (오더 전체 — 2026-10-19) — 회색 '안 함', 누르면 입력 창에서 [다시 진행]
+  // 컨펌 · 성적서 '안 함' (오더 전체 — 2026-10-19) — 진한 회색 '안 함', 누르면 입력 창에서 [다시 진행]
   if (isConfirmSkipped(order)) {
     return (
-      <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${DONE_TONE.cell}` })}>
+      <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${SKIP_TONE.cell}` })}>
         <CellAction navKey="confirm" onActivate={open} title="컨펌 · 성적서 안 함 (이 오더 전체) — 누르면 [다시 진행]">
-          <SkipChip label="안 함" title="이 오더는 브랜드 컨펌 · 시험성적서를 안 해요" />
+          <SkipLine label="컨펌 · 성적서" chip={<SkipChip label="안 함" title="이 오더는 브랜드 컨펌 · 시험성적서를 안 해요" />} />
         </CellAction>
       </td>
     );
@@ -502,65 +563,78 @@ const ConfirmCell = ({ order, color, last, bg, ctx }) => {
   const needed = !!color.testReport?.needed;
   const testEv = getTrackEvent(color, 'testReport');
   const brandEv = getTrackEvent(color, 'brandConfirm');
+  const passed = isTestReportPassed(color);
   const expected = color.testReport?.expectedDate || '';
-  const expectedLate = needed && expected && !isTestReportPassed(color) && expected < todayYmd();
+  const expectedLate = needed && expected && !passed && expected < todayYmd();
   const addEvent = (track) => (status) => ctx.actions.addTrackEvent(order.id, color.id, track, status);
   // 끝 = 브랜드 컨펌 + (체크한 컬러는) 성적서 합격 · 또는 그 컬러 출고 완료 → 회색
-  const confirmDone = brandEv?.status === 'confirmed' && isTestReportPassed(color);
+  const confirmDone = brandEv?.status === 'confirmed' && passed;
   return (
     <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${doneTone(order, confirmDone || color.shipDone, bg)}` })}>
       <CellAction navKey="confirm" onActivate={open} title="시험성적서 · 브랜드 컨펌 — 누르면 날짜·기록 수정 (드롭다운은 바로 저장)">
         <div className="space-y-1">
           {/* 시험성적서 */}
-          <div className="flex items-center gap-1 flex-wrap">
-            <label
-              onClick={e => e.stopPropagation()}
-              className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-600 cursor-pointer select-none"
-              title="이 컬러는 시험성적서가 필요해요 (체크 = 바로 저장)"
-            >
-              <input
-                type="checkbox"
-                tabIndex={-1}
-                checked={needed}
-                onChange={e => ctx.actions.setColorTracks(order.id, color.id, { testReport: { needed: e.target.checked } })}
-                className="w-3 h-3 accent-fuchsia-600 cursor-pointer"
-              />
-              성적서
-            </label>
-            {needed && (
-              <StatusSelect
-                value={testEv?.status || ''}
-                options={TEST_OPTIONS}
-                onChange={addEvent('testReport')}
-                placeholder="상태"
-                tabIndex={-1}
-                title="시험성적서 상태 (바꾸면 오늘 날짜로 기록)"
-              />
+          <div className="space-y-0.5">
+            <CellLine
+              left={(
+                <>
+                  <label
+                    onClick={e => e.stopPropagation()}
+                    className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-600 cursor-pointer select-none"
+                    title="이 컬러는 시험성적서가 필요해요 (체크 = 바로 저장)"
+                  >
+                    <input
+                      type="checkbox"
+                      tabIndex={-1}
+                      checked={needed}
+                      onChange={e => ctx.actions.setColorTracks(order.id, color.id, { testReport: { needed: e.target.checked } })}
+                      className="w-3 h-3 accent-fuchsia-600 cursor-pointer"
+                    />
+                    성적서
+                  </label>
+                  {needed && testEv?.date && <span className="shrink-0 font-mono text-[10px] text-slate-500">{shortDate(testEv.date)}</span>}
+                </>
+              )}
+              right={needed ? (
+                <StatusSelect
+                  value={testEv?.status || ''}
+                  options={TEST_OPTIONS}
+                  onChange={addEvent('testReport')}
+                  placeholder="상태"
+                  tabIndex={-1}
+                  title="시험성적서 상태 (바꾸면 오늘 날짜로 기록)"
+                />
+              ) : null}
+            />
+            {needed && expected && !passed && (
+              <CellSub
+                mono
+                className={expectedLate ? 'text-red-600 font-bold' : 'text-slate-500'}
+                title={expectedLate ? '발행 예상일이 지났어요' : '발행 예상일'}
+              >
+                예정 {shortDate(expected)}
+              </CellSub>
             )}
           </div>
-          {needed && (testEv?.date || expected) && (
-            <div className="font-mono text-[9px] text-slate-500">
-              {testEv?.date ? shortDate(testEv.date) : ''}
-              {expected && (
-                <span className={expectedLate ? 'text-red-600 font-bold' : ''} title={expectedLate ? '발행 예상일이 지났어요' : '발행 예상일'}>
-                  {testEv?.date ? ' · ' : ''}예정 {shortDate(expected)}
-                </span>
-              )}
-            </div>
-          )}
           {/* 브랜드 컨펌 */}
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[10px] font-bold text-slate-600">브랜드</span>
-            <StatusSelect
-              value={brandEv?.status || ''}
-              options={BRAND_OPTIONS}
-              onChange={addEvent('brandConfirm')}
-              placeholder="상태"
-              tabIndex={-1}
-              title="브랜드 컨펌 상태 (바꾸면 오늘 날짜로 기록)"
-            />
-            {brandEv?.date && <span className="font-mono text-[9px] text-slate-500">{shortDate(brandEv.date)}</span>}
-          </div>
+          <CellLine
+            left={(
+              <>
+                <span className="shrink-0 text-[10px] font-bold text-slate-600">브랜드</span>
+                {brandEv?.date && <span className="shrink-0 font-mono text-[10px] text-slate-500">{shortDate(brandEv.date)}</span>}
+              </>
+            )}
+            right={(
+              <StatusSelect
+                value={brandEv?.status || ''}
+                options={BRAND_OPTIONS}
+                onChange={addEvent('brandConfirm')}
+                placeholder="상태"
+                tabIndex={-1}
+                title="브랜드 컨펌 상태 (바꾸면 오늘 날짜로 기록)"
+              />
+            )}
+          />
         </div>
       </CellAction>
     </td>
@@ -568,20 +642,20 @@ const ConfirmCell = ({ order, color, last, bg, ctx }) => {
 };
 
 // 외관검사 칸 (컬러 단위 · LOT 마다 한 줄 — 대표님 요청 2026-10-14)
-//  'LOT1 2차 [검사중 ▾] 10/12' — 드롭다운 = 바로 저장 (지금 차수에 오늘 날짜로 기록, '투입 전'으로 되돌리기,
-//  '재가공'이면 다음 차수 줄 자동, LOT 가 모두 출고완료면 출고 칸도 완료)
+//  'LOT1 2차 10/12 ……… [검사중 ▾]' (상태 = 오른쪽 끝 — 2026-12-20 ⑨) — 드롭다운 = 바로 저장
+//  (지금 차수에 오늘 날짜로 기록, '투입 전'으로 되돌리기, '재가공'이면 다음 차수 줄 자동, LOT 가 모두 출고완료면 출고 칸도 완료)
 //  칸을 누르면 InspectionPopover (검사처 · 차수마다 예상 시작/종료일 · 상태 · 메모 · 기록)
 const INSPECTION_MAX_LINES = 4;
 const InspectionCell = ({ order, color, last, bg, ctx }) => {
   const insp = getColorInspection(color);
   const lots = color.lots || [];
   const open = (el) => ctx.openInspection(order.id, color.id, el);
-  // 외관검사 '안 함' (오더 전체 — 2026-10-19) — 회색 '안 함', 누르면 입력 창에서 [다시 진행]
+  // 외관검사 '안 함' (오더 전체 — 2026-10-19) — 진한 회색 '안 함', 누르면 입력 창에서 [다시 진행]
   if (isInspectionSkipped(order)) {
     return (
-      <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${DONE_TONE.cell}` })}>
+      <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${SKIP_TONE.cell}` })}>
         <CellAction navKey="inspection" onActivate={open} title="외관검사 안 함 (이 오더 전체) — 누르면 [다시 진행]">
-          <SkipChip label="안 함" title="이 오더는 외관검사를 안 해요" />
+          <SkipLine label="외관검사" chip={<SkipChip label="안 함" title="이 오더는 외관검사를 안 해요" />} />
         </CellAction>
       </td>
     );
@@ -604,33 +678,40 @@ const InspectionCell = ({ order, color, last, bg, ctx }) => {
               const planned = round ? fmtRange(round.startDate, round.endDate) : '';
               const overdue = !!round?.endDate && !r.done && order.status !== 'completed' && round.endDate < today;
               return (
-                <div key={r.lot.id} className="flex items-center gap-1 min-w-0">
-                  <span className="shrink-0 w-7 text-[9px] font-extrabold text-orange-700">LOT{r.lot.no}</span>
-                  {r.roundNo > 1 && <span className="shrink-0 text-[9px] font-bold text-violet-700">{r.roundNo}차</span>}
-                  <StatusSelect
-                    value={r.status || 'waiting'}
-                    options={INSPECTION_STATUSES}
-                    onChange={st => ctx.actions.addLotInspection(order.id, color.id, r.lot.id, st)}
-                    tabIndex={-1}
-                    title={`LOT${r.lot.no} ${r.roundNo || 1}차 외관검사 상태 (바꾸면 오늘 날짜로 기록 · 재가공이면 다음 차수 · 모두 출고완료면 출고 칸도 완료)`}
-                  />
-                  {statusDate && r.status !== 'waiting' ? (
-                    <span className="shrink-0 font-mono text-[9px] opacity-70">{shortDate(statusDate)}</span>
-                  ) : planned ? (
-                    <span
-                      className={`shrink-0 font-mono text-[9px] ${overdue ? 'text-red-600 font-bold' : 'opacity-60'}`}
-                      title={overdue ? '예상 종료일이 지났는데 아직 출고준비 전이에요' : '예상 시작~종료'}
-                    >
-                      {planned}
-                    </span>
-                  ) : null}
-                  {r.redyeing && r.status !== 'redye' && (
-                    <span className="shrink-0 text-[9px] font-bold text-orange-700" title="앞 차수에서 재가공 — 염가공소에 다시 들어감">재가공</span>
+                <CellLine
+                  key={r.lot.id}
+                  left={(
+                    <>
+                      <span className="shrink-0 text-[10px] font-extrabold text-orange-700">LOT{r.lot.no}</span>
+                      {r.roundNo > 1 && <span className="shrink-0 text-[10px] font-bold text-violet-700">{r.roundNo}차</span>}
+                      {statusDate && r.status !== 'waiting' ? (
+                        <span className="shrink-0 font-mono text-[10px] opacity-70">{shortDate(statusDate)}</span>
+                      ) : planned ? (
+                        <span
+                          className={`min-w-0 truncate font-mono text-[10px] ${overdue ? 'text-red-600 font-bold' : 'opacity-70'}`}
+                          title={overdue ? '예상 종료일이 지났는데 아직 출고준비 전이에요' : '예상 시작~종료'}
+                        >
+                          {planned}
+                        </span>
+                      ) : null}
+                      {r.redyeing && r.status !== 'redye' && (
+                        <span className="shrink-0 text-[10px] font-bold text-orange-700" title="앞 차수에서 재가공 — 염가공소에 다시 들어감">재가공</span>
+                      )}
+                    </>
                   )}
-                </div>
+                  right={(
+                    <StatusSelect
+                      value={r.status || 'waiting'}
+                      options={INSPECTION_STATUSES}
+                      onChange={st => ctx.actions.addLotInspection(order.id, color.id, r.lot.id, st)}
+                      tabIndex={-1}
+                      title={`LOT${r.lot.no} ${r.roundNo || 1}차 외관검사 상태 (바꾸면 오늘 날짜로 기록 · 재가공이면 다음 차수 · 모두 출고완료면 출고 칸도 완료)`}
+                    />
+                  )}
+                />
               );
             })}
-            {insp.rows.length > shown.length && <div className="text-[9px] opacity-70">+LOT {insp.rows.length - shown.length}개 더</div>}
+            {insp.rows.length > shown.length && <CellSub className="opacity-70">+LOT {insp.rows.length - shown.length}개 더</CellSub>}
           </div>
         )}
       </CellAction>
@@ -639,15 +720,17 @@ const InspectionCell = ({ order, color, last, bg, ctx }) => {
 };
 
 // 원사 칸 (오더 단위, rowSpan — 대표님 요청 2026-10-14 v11)
-//  사종마다 '면 30s [발주완료 ▾] 입고 10/20' — 드롭다운 = 바로 저장 (오늘 날짜로 기록)
+//  사종마다 '면 30s 입고 10/20 ……… [발주완료 ▾]' (상태 = 오른쪽 끝 — 2026-12-20 ⑨) — 드롭다운 = 바로 저장 (오늘 날짜로 기록)
 //  [재고 사용]이면 '재고 사용' 한 줄 (사종 줄은 창에서만) / 원사염색(선염)은 아래 한 줄
+//  진행 안 함(편직 재고 사용 = 생지 재고 · 원사 재고 사용(원사염색도 안 함))은 진한 회색 (2026-12-20 ⑤)
 //  칸을 누르면 원사 창 (재고 사용 · 사종 줄 · 원사염색)
 const YARN_MAX_LINES = 4;
 const YarnCell = ({ order, span, bg, ctx }) => {
   const y = getYarnState(order);
   const open = (el) => ctx.openYarn(order.id, el);
   const today = todayYmd();
-  const tone = doneTone(order, y.done, y.used ? PROCESS_THEME.yarn.cell : bg); // 원사 끝 = 회색
+  const skipped = y.greige || (y.stock && !y.dyeUsed);
+  const tone = skipped ? SKIP_TONE.cell : doneTone(order, y.done, y.used ? PROCESS_THEME.yarn.cell : bg); // 원사 끝 = 회색
   const shown = y.items.slice(0, YARN_MAX_LINES);
   return (
     <td rowSpan={span} onClick={e => open(e.currentTarget)} className={cellCls({ thick: true, extra: `${CLICKABLE} ${tone}` })}>
@@ -655,40 +738,48 @@ const YarnCell = ({ order, span, bg, ctx }) => {
         <div className="space-y-0.5">
           {y.greige ? (
             // 편직 [재고 사용] — 생지 재고라 원사가 필요 없음 (2026-10-19)
-            <StockSkipChip stepKey="yarn" />
+            <SkipLine label="원사" chip={<StockSkipChip stepKey="yarn" />} />
           ) : y.stock ? (
-            <SkipChip label="재고 사용" title="재고 원사 사용 — 원사 발주는 끝난 것으로 봐요" />
+            <SkipLine label="원사" chip={<SkipChip label="재고 사용" title="재고 원사 사용 — 원사 발주는 끝난 것으로 봐요" />} />
           ) : shown.map(row => {
             const { status, statusDate, late, stopped, arrived } = getYarnRowInfo(order, row, today);
             return (
-              <div key={row.id} className={`flex items-center gap-1 min-w-0 ${stopped ? 'opacity-60' : ''}`}>
-                <span
-                  className={`min-w-0 flex-1 truncate text-[10px] font-bold ${row.name ? '' : 'text-slate-400'} ${stopped ? 'line-through' : ''}`}
-                  title={[row.name || '사종 미입력', row.vendor, row.notes].filter(Boolean).join(' · ')}
-                >
-                  {row.name || '사종?'}
-                </span>
-                <StatusSelect
-                  value={status}
-                  options={YARN_ORDER_STATUSES}
-                  onChange={st => ctx.actions.addYarnEvent(order.id, row.id, st)}
-                  tabIndex={-1}
-                  title={`${row.name || '사종'} 상태 (바꾸면 오늘 날짜로 기록)`}
-                />
-                {arrived || stopped ? (
-                  statusDate ? <span className="shrink-0 font-mono text-[9px] opacity-70">{shortDate(statusDate)}</span> : null
-                ) : row.expectedDate ? (
-                  <span
-                    className={`shrink-0 font-mono text-[9px] ${late ? 'text-red-600 font-bold' : 'opacity-70'}`}
-                    title={late ? '입고 예정일이 지났는데 아직 입고 전이에요' : '입고 예정일'}
-                  >
-                    입고 {shortDate(row.expectedDate)}
-                  </span>
-                ) : null}
-              </div>
+              <CellLine
+                key={row.id}
+                className={stopped ? 'opacity-60' : ''}
+                left={(
+                  <>
+                    <span
+                      className={`min-w-0 truncate text-[10px] font-bold ${row.name ? '' : 'text-slate-400'} ${stopped ? 'line-through' : ''}`}
+                      title={[row.name || '사종 미입력', row.vendor, row.notes].filter(Boolean).join(' · ')}
+                    >
+                      {row.name || '사종?'}
+                    </span>
+                    {arrived || stopped ? (
+                      statusDate ? <span className="shrink-0 font-mono text-[10px] opacity-70">{shortDate(statusDate)}</span> : null
+                    ) : row.expectedDate ? (
+                      <span
+                        className={`shrink-0 font-mono text-[10px] ${late ? 'text-red-600 font-bold' : 'opacity-70'}`}
+                        title={late ? '입고 예정일이 지났는데 아직 입고 전이에요' : '입고 예정일'}
+                      >
+                        입고 {shortDate(row.expectedDate)}
+                      </span>
+                    ) : null}
+                  </>
+                )}
+                right={(
+                  <StatusSelect
+                    value={status}
+                    options={YARN_ORDER_STATUSES}
+                    onChange={st => ctx.actions.addYarnEvent(order.id, row.id, st)}
+                    tabIndex={-1}
+                    title={`${row.name || '사종'} 상태 (바꾸면 오늘 날짜로 기록)`}
+                  />
+                )}
+              />
             );
           })}
-          {!y.stock && y.items.length > shown.length && <div className="text-[9px] opacity-70">+사종 {y.items.length - shown.length}개 더</div>}
+          {!y.stock && y.items.length > shown.length && <CellSub className="opacity-70">+사종 {y.items.length - shown.length}개 더</CellSub>}
           {!y.greige && <YarnDyeChip order={order} />}
           {!y.used && (
             <span className="text-slate-400">{canUseYarnDyeing(order) ? '+ 원사 · 원사염색' : '+ 원사'}</span>
@@ -700,6 +791,7 @@ const YarnCell = ({ order, span, bg, ctx }) => {
 };
 
 // 마무리 칸 (오더 단위, rowSpan — 대표님 요청 2026-10-14) — 원사재고정리 · EZTEX 재고정리 · EZTEX 종결
+//  '원사재고정리 11/4 ……… ☐' (체크 = 오른쪽 끝 — 2026-12-20 ⑨)
 //  체크 = 바로 저장 (3개 모두 → 오더 자동 '완료', 자동 완료를 체크 해제 → 다시 진행중) / 칸을 누르면 메모·날짜 창
 //  출고는 다 끝났는데 체크가 남으면 '마무리 대기'
 //  완료된 오더라도 마무리가 남았으면('마무리 안 됨') 이 칸만 노랑 — 할 일 표시 (대표님 결정 2026-10-19 검토 ④ —
@@ -717,12 +809,12 @@ const ClosingCell = ({ order, span, bg, ctx }) => {
       <CellAction navKey="closing" onActivate={open} title="오더 마무리 — 원사재고정리 · EZTEX 재고정리 · EZTEX 종결 (체크는 바로 저장 · 칸을 누르면 메모)">
         <div className="space-y-0.5">
           {pending && (
-            <div className="text-[9px] font-extrabold text-amber-700" title="출고는 다 끝났는데 마무리 체크가 남았어요">마무리 대기</div>
+            <CellSub className="font-extrabold text-amber-700" title="출고는 다 끝났는데 마무리 체크가 남았어요">마무리 대기</CellSub>
           )}
           {leftover && (
-            <div className="text-[9px] font-extrabold text-amber-700" title="완료된 오더인데 마무리 체크가 남았어요 — 위 [마무리 안 됨]에서 모아 볼 수 있어요">
+            <CellSub className="font-extrabold text-amber-700" title="완료된 오더인데 마무리 체크가 남았어요 — 위 [마무리 안 됨]에서 모아 볼 수 있어요">
               마무리 안 됨
-            </div>
+            </CellSub>
           )}
           {CLOSING_ITEMS.map(it => {
             const item = cs.items[it.key];
@@ -730,20 +822,28 @@ const ClosingCell = ({ order, span, bg, ctx }) => {
               <label
                 key={it.key}
                 onClick={e => e.stopPropagation()}
-                className="flex items-center gap-1 min-w-0 cursor-pointer select-none"
+                className="block cursor-pointer select-none"
                 title={`${it.label}${item.done ? ` ✓ ${item.date || ''}` : ''}${item.memo ? `\n메모: ${item.memo}` : ''}`}
               >
-                <input
-                  type="checkbox"
-                  checked={item.done}
-                  tabIndex={-1}
-                  onChange={e => ctx.actions.setClosing(order.id, { [it.key]: { done: e.target.checked } })}
-                  className="w-3 h-3 shrink-0 accent-emerald-600 cursor-pointer"
-                  aria-label={`${it.label} 체크`}
+                <CellLine
+                  left={(
+                    <>
+                      <span className={`min-w-0 truncate text-[10px] ${item.done ? 'font-bold text-slate-500 line-through decoration-slate-400' : 'text-slate-700'}`}>{it.short}</span>
+                      {item.done && item.date && <span className="shrink-0 font-mono text-[10px] opacity-70">{shortDate(item.date)}</span>}
+                      {item.memo && <span className="shrink-0 text-[10px] text-slate-400">메모</span>}
+                    </>
+                  )}
+                  right={(
+                    <input
+                      type="checkbox"
+                      checked={item.done}
+                      tabIndex={-1}
+                      onChange={e => ctx.actions.setClosing(order.id, { [it.key]: { done: e.target.checked } })}
+                      className="w-3 h-3 shrink-0 accent-emerald-600 cursor-pointer"
+                      aria-label={`${it.label} 체크`}
+                    />
+                  )}
                 />
-                <span className={`truncate text-[10px] ${item.done ? 'font-bold text-slate-500 line-through decoration-slate-400' : 'text-slate-700'}`}>{it.short}</span>
-                {item.done && item.date && <span className="shrink-0 font-mono text-[9px] opacity-60">{shortDate(item.date)}</span>}
-                {item.memo && <span className="shrink-0 text-[9px] text-slate-400">메모</span>}
               </label>
             );
           })}
@@ -768,7 +868,8 @@ const SheetLockedCell = ({ navKey, value, placeholder, onOpen, title, className 
 // ============================================================
 // 4. 오더 1개 = <tbody> 1개 (컬러 N줄). hover 시 오더 전체 옅은 teal
 // ============================================================
-const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
+//  frontFlow = 납기 바로 뒤 칸(컨펌 · 성적서) / restFlow = 나머지 공정 칸 ('마무리 안 됨' 보기는 color 바로 옆)
+const OrderGroup = ({ order, isDraft, frontFlow, restFlow, ctx }) => {
   const { actions } = ctx;
   const colors = order.colors?.length ? order.colors : FALLBACK_COLORS;
   const span = colors.length;
@@ -826,26 +927,33 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
       case 'inspection':
         return <InspectionCell key="inspection" order={order} color={color} last={last} bg={plainBg} ctx={ctx} />;
       case 'ship':
+        // '11/24 ……… ☐완료' (체크 = 오른쪽 끝 — 2026-12-20 ⑨)
         return (
           <td
             key="ship"
             onClick={focusInside}
             className={cellCls({ thick: last, extra: color.shipDone ? DONE_TONE.cell : plainBg })}
           >
-            <CellDate
-              value={color.shipDate}
-              navKey="shipDate"
-              placeholder="출고일"
-              title="출고일"
-              onCommit={v => setColor(color.id, { shipDate: v })}
-            />
-            <CellCheck
-              checked={color.shipDone}
-              label="완료"
-              navKey="shipDone"
-              className="mt-0.5 ml-1"
-              title="출고 완료"
-              onCommit={done => setColor(color.id, doneWithDate(color, 'shipDone', 'shipDate', done))}
+            <CellLine
+              left={(
+                <CellDate
+                  value={color.shipDate}
+                  navKey="shipDate"
+                  placeholder="출고일"
+                  title="출고일"
+                  rootClassName="flex-1 min-w-0"
+                  onCommit={v => setColor(color.id, { shipDate: v })}
+                />
+              )}
+              right={(
+                <CellCheck
+                  checked={color.shipDone}
+                  label="완료"
+                  navKey="shipDone"
+                  title="출고 완료"
+                  onCommit={done => setColor(color.id, doneWithDate(color, 'shipDone', 'shipDate', done))}
+                />
+              )}
             />
           </td>
         );
@@ -908,7 +1016,7 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                     onStartEditingDone={ctx.onOrderFocusDone}
                     onCommit={v => setField('orderNumber', v)}
                   />
-                  {isDraft && <div className="px-1 text-[9px] font-bold text-amber-600">입력하면 저장</div>}
+                  {isDraft && <div className="px-1 text-[10px] font-bold text-amber-600">입력하면 저장</div>}
                   <div className="flex items-center flex-wrap gap-1 mt-1 px-1">
                     {/* 구분 — 새 줄만 드롭다운, 저장된 오더는 표시만 (대표님 요청 2026-10-19) */}
                     <OrderKindChip
@@ -935,20 +1043,20 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                     <SheetLinkChips info={sheetInfo} onOpen={ctx.openSheet} />
                     {isClosingPending(order) && (
                       <span
-                        className="px-1 py-px rounded border bg-amber-50 text-amber-800 border-amber-300 text-[9px] font-extrabold"
+                        className="px-1 py-px rounded border bg-amber-50 text-amber-800 border-amber-300 text-[10px] font-extrabold"
                         title="출고는 다 끝났는데 아직 완료 전이에요 — 위 '마무리 대기' [완료로 넘기기] 또는 ⋯ 메뉴에서 '완료' (마무리 체크는 완료한 뒤 [마무리 안 됨]에서 해도 돼요)"
                       >
                         마무리 대기
                       </span>
                     )}
                     {completed && !dropClosed && (
-                      <span className={`px-1 py-px rounded border text-[9px] font-extrabold ${DONE_TONE.chip}`}>
+                      <span className={`px-1 py-px rounded border text-[10px] font-extrabold ${DONE_TONE.chip}`}>
                         완료
                       </span>
                     )}
                     {/* Drop 으로 닫힌 오더 — 설계서 꼬리표가 이미 'Drop'이면 한 번만 (설계서가 지워졌어도 오더에 남음) */}
                     {dropClosed && !sheetInfo?.dropped && (
-                      <span className={`px-1 py-px rounded border text-[9px] font-extrabold ${DONE_TONE.chip}`} title="설계서 Drop으로 닫힌 샘플 오더">
+                      <span className={`px-1 py-px rounded border text-[10px] font-extrabold ${DONE_TONE.chip}`} title="설계서 Drop으로 닫힌 샘플 오더">
                         Drop
                       </span>
                     )}
@@ -997,7 +1105,7 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                   )}
                   {order.linkedFabricId && (
                     <div
-                      className="px-1 inline-flex items-center gap-0.5 text-[9px] font-bold text-teal-600"
+                      className="px-1 inline-flex items-center gap-0.5 text-[10px] font-bold text-teal-600"
                       title={`원단 보관함과 연결됨 (${order.linkedFabricArticle || order.articleNo})`}
                     >
                       <Link2 className="w-3 h-3" /> 보관함 연결
@@ -1126,10 +1234,31 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
             </td>
 
             {/* '마무리 안 됨' 보기 — 출고 · 마무리 · 상태 칸을 color 바로 옆에 (2026-10-19) */}
-            {ctx.flowFirst && visibleFlow.map(col => renderFlowCell(col, color, first, last))}
+            {ctx.flowFirst && restFlow.map(col => renderFlowCell(col, color, first, last))}
 
-            {/* ---------- 메모 (오더 단위 — color 다음 · 오더kg 바로 앞, 대표님 요청 2026-10-19) ---------- */}
-            {ctx.memoShown && renderFlowCell(MEMO_COL, color, first, last)}
+            {/* ---------- 납기 + D-day / 아래 가납기 (한 칸 — 대표님 요청 2026-12-20 ⑩) ---------- */}
+            {first && (
+              <td rowSpan={span} onClick={focusInside} className={cellCls({ thick: true, extra: plainBg })}>
+                <CellLine
+                  left={(
+                    <CellDate
+                      value={order.finalDueDate}
+                      navKey="due"
+                      placeholder="납기"
+                      title={order.finalDueDate ? `납기 ${order.finalDueDate}` : '납기 입력'}
+                      rootClassName="flex-1 min-w-0"
+                      className="font-bold text-slate-800"
+                      onCommit={v => setField('finalDueDate', v)}
+                    />
+                  )}
+                  right={completed ? null : <DdayBadge due={order.finalDueDate} />}
+                />
+                <ProvisionalLines order={order} ctx={ctx} />
+              </td>
+            )}
+
+            {/* ---------- 컨펌 · 성적서 (납기 바로 뒤 — 대표님 결정 2026-12-20 ① 놓치기 쉬운 것을 왼쪽) ---------- */}
+            {!ctx.flowFirst && frontFlow.map(col => renderFlowCell(col, color, first, last))}
 
             {/* ---------- 오더kg ---------- */}
             <td onClick={focusInside} className={cellCls({ thick: last, extra: plainBg })}>
@@ -1141,7 +1270,7 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                 onCommit={n => setColor(color.id, { orderKg: n })}
               />
               {color.orderKg === null && color.legacyYd ? (
-                <div className="px-1 text-right text-[9px] text-slate-400" title="예전 YD 수량 (원단 gsm·폭이 없어 kg 로 바꾸지 못함)">
+                <div className="px-1 text-right text-[10px] text-slate-400" title="예전 YD 수량 (원단 gsm·폭이 없어 kg 로 바꾸지 못함)">
                   {fmtKg(color.legacyYd)}yd
                 </div>
               ) : null}
@@ -1183,7 +1312,7 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
                   rootClassName="mt-0.5"
                   title="로스율 — 생지kg = 오더kg × (1 + 로스율)"
                   display={v => (
-                    <span className="inline-block px-1 rounded bg-slate-100 border border-slate-200 text-slate-500 text-[9px] font-bold font-sans">
+                    <span className="inline-block px-1 rounded bg-slate-100 border border-slate-200 text-slate-500 text-[10px] font-bold font-sans">
                       로스 {fmtKg(v)}%
                     </span>
                   )}
@@ -1195,29 +1324,11 @@ const OrderGroup = ({ order, isDraft, visibleFlow, ctx }) => {
               )}
             </td>
 
-            {/* ---------- 납기 + D-day ---------- */}
-            {first && (
-              <td rowSpan={span} onClick={focusInside} className={cellCls({ thick: true, extra: plainBg })}>
-                <CellDate
-                  value={order.finalDueDate}
-                  navKey="due"
-                  placeholder="납기"
-                  title={order.finalDueDate ? `납기 ${order.finalDueDate}` : '납기 입력'}
-                  className="font-bold text-slate-800"
-                  onCommit={v => setField('finalDueDate', v)}
-                />
-                {!completed && (
-                  <div className="px-1 mt-0.5">
-                    <DdayBadge due={order.finalDueDate} />
-                  </div>
-                )}
-              </td>
-            )}
+            {/* ---------- 공정 칸 (원사 … 출고 · 마무리 · 상태) ---------- */}
+            {!ctx.flowFirst && restFlow.map(col => renderFlowCell(col, color, first, last))}
 
-            {/* ---------- 가납기 (원사·편직·염가공·외관검사) ---------- */}
-            {first && <ProvisionalCell order={order} span={span} bg={plainBg} ctx={ctx} />}
-
-            {!ctx.flowFirst && visibleFlow.map(col => renderFlowCell(col, color, first, last))}
+            {/* ---------- 메모 (오더 단위 — 맨 끝, 대표님 결정 2026-12-20 ①) ---------- */}
+            {ctx.memoShown && renderFlowCell(MEMO_COL, color, first, last)}
           </tr>
         );
       })}
@@ -1309,11 +1420,14 @@ export const ProductionSheet = ({
     : flowCols.filter(c => !hiddenCols.includes(c.key));
   const memoShown = !hiddenCols.includes(MEMO_COL.key);
   const hiddenCount = panelCols.filter(c => hiddenCols.includes(c.key)).length;
-  // 칸 순서: color → 메모 → 오더kg … 가납기 → 공정/컬러 칸 ('마무리 안 됨' 보기는 출고 · 마무리 · 상태를 color 바로 옆으로)
+  // 칸 순서 (대표님 결정 2026-12-20 ①): color → 납기 · 가납기 → 컨펌 · 성적서 → 오더kg · 생지kg → 공정 칸 → 상태 → 메모
+  //  '마무리 안 됨' 보기는 출고 · 마무리 · 상태를 color 바로 옆으로 → 납기 · 가납기 → 오더kg · 생지kg → 메모
+  const frontFlow = closingView ? [] : visibleFlow.filter(c => FRONT_FLOW_KEYS.includes(c.key));
+  const restFlow = closingView ? visibleFlow : visibleFlow.filter(c => !FRONT_FLOW_KEYS.includes(c.key));
   const memoCols = memoShown ? [MEMO_COL] : [];
   const columns = closingView
-    ? [...LEFT_COLS, ...visibleFlow, ...memoCols, ...QTY_COLS]
-    : [...LEFT_COLS, ...memoCols, ...QTY_COLS, ...visibleFlow];
+    ? [...LEFT_COLS, ...restFlow, DUE_COL, ...QTY_COLS, ...memoCols]
+    : [...LEFT_COLS, DUE_COL, ...frontFlow, ...QTY_COLS, ...restFlow, ...memoCols];
   const tableWidth = columns.reduce((s, c) => s + c.width, 0);
 
   // ---------- 컬럼 보이기/숨기기 ----------
@@ -1458,12 +1572,12 @@ export const ProductionSheet = ({
     sheetInfoOf: (order) => sheetLink?.infoOf?.(order) || null,
     openSheet: sheetLink?.open || null,
     detailSpecOf, // detail 둘째 줄 '내폭/외폭 · GSM' (2026-12-03)
-    memoShown, // 메모 칸 (color 다음 · 오더kg 앞 — 2026-10-19)
+    memoShown, // 메모 칸 (맨 끝 — 2026-12-20, 예전엔 color 다음 · 오더kg 앞)
     flowFirst: closingView, // '마무리 안 됨' 보기 — 출고 · 마무리 · 상태 칸을 color 바로 옆에
   };
 
-  // 공정/컬러 칸 머리글 (보통은 가납기 뒤, '마무리 안 됨' 보기는 color 바로 옆)
-  const flowHeads = visibleFlow.map(c => {
+  // 공정/컬러 칸 머리글 (컨펌 · 성적서는 납기 바로 뒤, 나머지는 생지kg 뒤 — '마무리 안 됨' 보기는 color 바로 옆)
+  const flowHeadsOf = (cols) => cols.map(c => {
     const theme = PROCESS_THEME[c.key] || (c.custom ? PROCESS_THEME.custom : null);
     return (
       <th key={c.key} className={`${TH} border-r border-r-slate-200`}>
@@ -1584,7 +1698,7 @@ export const ProductionSheet = ({
                   {theme && <span className={`w-2 h-2 rounded-full ${theme.dot} ${off ? 'opacity-40' : ''}`} />}
                   {col.label}
                   {off && n > 0 && (
-                    <span className="no-underline px-1 rounded-full bg-amber-100 text-amber-700 text-[9px]">{n}</span>
+                    <span className="no-underline px-1 rounded-full bg-amber-100 text-amber-700 text-[10px]">{n}</span>
                   )}
                 </button>
               );
@@ -1641,17 +1755,19 @@ export const ProductionSheet = ({
                   {c.label}
                 </th>
               ))}
-              {/* '마무리 안 됨' 보기 — 출고 · 마무리 · 상태 머리글을 color 바로 옆에 (줄 칸 순서와 같게) */}
-              {closingView && flowHeads}
-              {memoShown && (
-                <th key={MEMO_COL.key} className={`${TH} border-r border-r-slate-200`}>{MEMO_COL.label}</th>
-              )}
+              {/* 줄 칸 순서와 같게 — '마무리 안 됨' 보기는 출고 · 마무리 · 상태 머리글을 color 바로 옆에 */}
+              {closingView && flowHeadsOf(restFlow)}
+              <th key={DUE_COL.key} title={DUE_COL.title} className={`${TH} border-r border-r-slate-200`}>{DUE_COL.label}</th>
+              {flowHeadsOf(frontFlow)}
               {QTY_COLS.map(c => (
                 <th key={c.key} title={c.title} className={`${TH} border-r border-r-slate-200 ${c.align === 'right' ? 'text-right' : ''}`}>
                   {c.label}
                 </th>
               ))}
-              {!closingView && flowHeads}
+              {!closingView && flowHeadsOf(restFlow)}
+              {memoShown && (
+                <th key={MEMO_COL.key} className={`${TH} border-r border-r-slate-200`}>{MEMO_COL.label}</th>
+              )}
             </tr>
           </thead>
 
@@ -1662,7 +1778,8 @@ export const ProductionSheet = ({
               key={order.id}
               order={order}
               isDraft={draftIds.has(order.id)}
-              visibleFlow={visibleFlow}
+              frontFlow={frontFlow}
+              restFlow={restFlow}
               ctx={ctx}
             />
           ))}

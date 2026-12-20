@@ -150,7 +150,7 @@ const OrderLabel = ({ order, sheetInfo = null, onOpenDetail }) => {
 };
 
 // 컬러 줄 라벨: 컬러명 · 생지kg · 단계 뱃지
-//  마우스를 올리면 '생지 1,100kg · 남은 배색 120kg' (배색량을 넣었을 때 — 대표님 요청 2026-10-14)
+//  마우스를 올리면 '생지 1,100kg · 배색 bal. −120kg' (배색량을 넣었을 때 — 대표님 요청 2026-10-14, bal. 글자 2026-12-20)
 const ColorLabel = ({ order, color }) => {
   const workKg = getWorkKg(color, getLossRate(order));
   const stage = COLOR_STAGES[getColorStage(order, color)] || COLOR_STAGES.waiting;
@@ -158,7 +158,7 @@ const ColorLabel = ({ order, color }) => {
   const tip = [
     color.name || '컬러',
     workKg !== null ? `생지 ${fmtKg(workKg)}kg` : '',
-    remain ? `${describeDyeRemain(remain)} (배색 ${fmtKg(remain.dyeKg)}kg)` : '',
+    remain ? `${remain.state === 'even' ? '' : '배색 bal. '}${describeDyeRemain(remain)} (배색 ${fmtKg(remain.dyeKg)}kg − 생지 ${fmtKg(remain.greigeKg)}kg)` : '',
   ].filter(Boolean).join(' · ');
   return (
     <div className={`h-full flex items-center gap-1.5 pl-6 pr-8 min-w-0 ${order.status === 'on_hold' ? 'opacity-70' : ''} ${order.status === 'completed' ? 'grayscale' : ''}`} title={tip}>

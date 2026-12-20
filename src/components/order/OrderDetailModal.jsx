@@ -8,11 +8,11 @@ import {
   ORDER_STEPS, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, PROCESS_THEME,
   COLOR_STAGES, ORDER_STATUSES, ORDER_STATUS_COLORS, ORDER_KINDS, SKIP_ITEMS,
   PROVISIONAL_DUE_STEPS, PROVISIONAL_STATES, GREIGE_OUT_KINDS, TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES,
-  INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS, DYE_REMAIN_STATES, YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, getStepDefs,
+  INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS, YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE, getStepDefs,
 } from '../../constants/production';
 import {
   getWorkKg, isWorkKgManual, getLossRate, getOrderTotals, isStepUsed, getKnittingEstimatedEnd, getEndShift,
-  getLotOverview, getLotsStatus, getTrackEvent, isTestReportPassed, getDyeRemain, describeDyeRemain,
+  getLotOverview, getLotsStatus, getTrackEvent, isTestReportPassed, getDyeRemain, explainDyeRemain, getGreigeBalance,
   getColorStage, getDday, colorHasData, collectVendorOptions,
   getProvisionalDueInfo, describeProvisionalDue, describeStepCurrent, isDropClosed, getGreigeState,
   getEffectiveInspection, getRoundStatusDate, getDyeYield, isPieceDyed, getClosingState, isClosingPending,
@@ -36,6 +36,7 @@ import { ConfirmPopover } from './sheet/ColorPopovers';
 import { ProcessPopover } from './sheet/ProcessPopover';
 import { ProvisionalDuePopover } from './sheet/ProvisionalDuePopover';
 import { GreigeOutPopover } from './sheet/GreigeOutPopover';
+import { BalText, GreigeBalText } from './common/CellLine';
 import { InspectionPopover } from './sheet/InspectionPopover';
 import { StatusSelect } from './common/StatusSelect';
 
@@ -458,12 +459,12 @@ const StepRow = ({ meta, step, order, stepDefs = null, onOpen, onStatus }) => {
             onOpen();
           }
         }}
-        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${DONE_TONE.cell}`}
+        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${SKIP_TONE.box}`}
       >
         <span className="text-xs font-extrabold shrink-0 w-14 truncate">{meta.label}</span>
         <span className="min-w-0 flex-1 text-[11px]">
           <StockSkipChip stepKey={meta.key} />
-          <span className="ml-1.5 text-[10px] text-slate-400">
+          <span className="ml-1.5 text-[10px] text-white/85">
             {meta.key === 'knitting' ? '생지 재고로 진행 — 원사 · 편직 안 함 (눌러서 풀기)' : '편직 재고 사용 — 이 공정은 안 해요'}
           </span>
         </span>
@@ -527,12 +528,14 @@ const StepRow = ({ meta, step, order, stepDefs = null, onOpen, onStatus }) => {
 const YarnBox = ({ order, onOpen, onStock, onStatus }) => {
   const y = getYarnState(order);
   const today = todayYmd();
+  // 진행 안 함 = 진한 회색 (편직 재고 사용 = 생지 재고 · 원사 재고 사용(원사염색도 안 함) — 대표님 요청 2026-12-20 ⑤, 현황표 원사 칸과 같은 규칙)
+  const skipped = y.greige || (y.stock && !y.dyeUsed);
   return (
-    <div className={`rounded-xl border px-3 py-2 space-y-1.5 ${y.done || order.status === 'completed' ? `${DONE_TONE.cell} border-slate-300` : y.used ? `${PROCESS_THEME.yarn.cell} border-green-200` : 'bg-white border-dashed border-slate-200'}`}>
+    <div className={`rounded-xl border px-3 py-2 space-y-1.5 ${skipped ? SKIP_TONE.box : y.done || order.status === 'completed' ? `${DONE_TONE.cell} border-slate-300` : y.used ? `${PROCESS_THEME.yarn.cell} border-green-200` : 'bg-white border-dashed border-slate-200'}`}>
       <div className="flex items-center gap-2">
-        <span className="text-xs font-extrabold text-green-800 shrink-0">원사</span>
+        <span className={`text-xs font-extrabold shrink-0 ${skipped ? '' : 'text-green-800'}`}>원사</span>
         {!y.greige && (
-          <label className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 cursor-pointer select-none">
+          <label className={`inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer select-none ${skipped ? '' : 'text-slate-600'}`}>
             <input
               type="checkbox"
               checked={!!order.yarnStock}
@@ -551,10 +554,10 @@ const YarnBox = ({ order, onOpen, onStock, onStatus }) => {
         // 편직 [재고 사용](생지 재고)이면 원사가 필요 없음 (2026-10-19)
         <div className="flex items-center gap-1.5 flex-wrap">
           <StockSkipChip stepKey="yarn" />
-          <span className="text-[11px] font-bold text-slate-600">편직 재고 사용이라 원사가 필요 없어요</span>
+          <span className="text-[11px] font-bold">편직 재고 사용이라 원사가 필요 없어요</span>
         </div>
       ) : y.stock ? (
-        <div className="text-[11px] font-bold text-emerald-700">재고 원사 사용 — 원사 발주는 끝난 것으로 봐요</div>
+        <div className={`text-[11px] font-bold ${skipped ? '' : 'text-emerald-700'}`}>재고 원사 사용 — 원사 발주는 끝난 것으로 봐요</div>
       ) : y.items.length ? (
         <div className="space-y-1">
           {y.items.map(row => {
@@ -592,12 +595,12 @@ const YarnBox = ({ order, onOpen, onStock, onStatus }) => {
   );
 };
 
-// '안 함' 회색 한 줄 (컬러 카드의 컨펌 · 외관검사 — 대표님 요청 2026-10-19)
+// '안 함' 진한 회색 한 줄 (컬러 카드의 컨펌 · 외관검사 — 대표님 요청 2026-10-19, 진한 회색 2026-12-20 ⑤ — 끝난 것(옅은 회색)과 구분)
 const SkippedBox = ({ label }) => (
-  <div className={`col-span-2 rounded-lg border border-slate-300 px-2.5 py-2 ${DONE_TONE.cell}`}>
+  <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${SKIP_TONE.box}`}>
     <span className="text-[11px] font-bold">{label}</span>
     <SkipChip label="안 함" className="ml-1.5" />
-    <span className="ml-1.5 text-[10px] text-slate-400">이 오더 전체 · 컬러 목록 위 '진행 안 함 (오더 전체)'에서 풀어요</span>
+    <span className="ml-1.5 text-[10px] text-white/85">이 오더 전체 · 컬러 목록 위 '진행 안 함 (오더 전체)'에서 풀어요</span>
   </div>
 );
 
@@ -612,6 +615,8 @@ const ColorCard = ({
   const stageMeta = COLOR_STAGES[getColorStage(order, color)] || COLOR_STAGES.waiting;
   const piece = isPieceDyed(order); // 후염 — 생지 출고는 오더 전체 (컬러 카드 위 '생지 출고 (오더 전체)')
   const greige = getGreigeState(color);
+  // 생지 출고 bal. = 체크한 출고 kg − 생지kg (현황표 생지출고 칸과 같은 값 — 2026-12-20 ⑧)
+  const greigeBal = getGreigeBalance(order, color, greige);
   const manual = isWorkKgManual(color);
   const workKg = getWorkKg(color, lossRate);
   const autoWork = getWorkKg({ ...color, workKg: null }, lossRate);
@@ -619,7 +624,7 @@ const ColorCard = ({
   const lotOv = getLotOverview(lots);
   const lotStatus = getLotsStatus(lots);
   const lotYield = lotOv.dyeKg ? getDyeYield(lotOv.dyeKg, lossRate, yieldSpec) : null;
-  const dyeRemain = getDyeRemain(workKg, lotOv.dyeKg); // 남은 배색량 = 생지kg − 배색 합계
+  const dyeRemain = getDyeRemain(workKg, lotOv.dyeKg); // 배색 bal. = 배색 합계 − 생지kg
   const testNeeded = !!color.testReport?.needed;
   const testEv = getTrackEvent(color, 'testReport');
   const brandEv = getTrackEvent(color, 'brandConfirm');
@@ -715,7 +720,9 @@ const ColorCard = ({
               생지 출고
               <span className="font-normal">
                 {greige.fullDone ? ' · 전체 출고 끝' : greige.partialDone ? ` · 부분 출고 ${greige.doneCount}건` : ''}
+                {greige.doneKg ? ` · ${fmtKg(greige.doneKg)}kg` : ''}
               </span>
+              <GreigeBalText bal={greigeBal} className="ml-1.5 font-normal" />
             </div>
             <button type="button" onClick={onOpenGreige} className={BTN_SUB}>
               {greige.entries.length ? '출고 기록 편집' : <><Plus className="w-3 h-3" /> 출고 기록</>}
@@ -781,9 +788,9 @@ const ColorCard = ({
                 </span>
               )}
               {dyeRemain && (
-                <span className={`w-full text-[11px] font-bold ${DYE_REMAIN_STATES[dyeRemain.state].text}`}>
-                  {describeDyeRemain(dyeRemain)}
-                  <span className="font-normal font-mono text-slate-500"> (생지 {fmtKg(dyeRemain.greigeKg)}kg − 배색 {fmtKg(dyeRemain.dyeKg)}kg)</span>
+                <span className="w-full text-[11px]">
+                  <BalText bal={dyeRemain} prefix="배색 bal." evenText="배색 끝" title={explainDyeRemain(dyeRemain)} />
+                  <span className="font-mono text-slate-500"> (배색 {fmtKg(dyeRemain.dyeKg)}kg − 생지 {fmtKg(dyeRemain.greigeKg)}kg)</span>
                 </span>
               )}
             </div>
@@ -915,6 +922,8 @@ const ColorCard = ({
 // ============================================================
 const OrderGreigeCard = ({ order, onOpen, onDone }) => {
   const st = getGreigeState(order);
+  // 생지 출고 bal. = 체크한 출고 kg − 오더 전체 생지kg (현황표 생지출고 칸과 같은 값 — 2026-12-20 ⑧)
+  const bal = getGreigeBalance(order, null, st);
   return (
     <div className={`mb-3 rounded-xl border px-3 py-2 ${st.fullDone ? `${PROCESS_THEME.greige.cell} border-lime-300` : st.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200 bg-white'}`}>
       <div className="flex items-center justify-between gap-2">
@@ -924,6 +933,7 @@ const OrderGreigeCard = ({ order, onOpen, onDone }) => {
             {st.fullDone ? ' · 전체 출고 끝' : st.partialDone ? ` · 부분 출고 ${st.doneCount}건` : ''}
             {st.doneKg ? ` · ${fmtKg(st.doneKg)}kg` : ''}
           </span>
+          <GreigeBalText bal={bal} className="ml-1.5 font-normal" />
         </div>
         <button type="button" onClick={onOpen} className={BTN_SUB}>
           {st.entries.length ? '출고 기록 편집' : <><Plus className="w-3 h-3" /> 출고 기록</>}

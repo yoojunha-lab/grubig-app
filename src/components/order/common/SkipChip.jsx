@@ -1,17 +1,18 @@
-import { DONE_TONE } from '../../../constants/production';
+import { SKIP_TONE } from '../../../constants/production';
 import { stockSkipLabel } from '../../../utils/orderModel';
 
 // ============================================================
 // '재고 사용' · '생지 재고' · '안 함' 표시 (대표님 요청 2026-10-19)
 // ------------------------------------------------------------
-// - 편직 [재고 사용](생지 재고) · 컨펌 · 성적서 / 외관검사 '안 함' — 진행하지 않는 칸 = 끝난 것처럼 회색
+// - 편직 [재고 사용](생지 재고) · 컨펌 · 성적서 / 외관검사 '안 함' — 진행하지 않는 칸 = 진한 회색 (SKIP_TONE)
+//   끝난 칸(옅은 회색 DONE_TONE)과 구분 — 대표님 요청 2026-12-20 '완료된 건지 안 하는 건지 헷갈림' (예전엔 둘 다 옅은 회색)
 //   (칸을 누르면 입력 창에서 다시 진행) — 현황표 · 상세창 공용 (2026-10-19 검토 — 한 곳으로)
 // - StockSkipChip: 편직 재고 사용으로 건너뛴 칸 — 편직 = '재고 사용', 원사 · 사가공 · 원사염색 · 편직 앞 추가 공정 = '생지 재고'
 // ============================================================
 
 export const SkipChip = ({ label, title, className = '' }) => (
   <span
-    className={`inline-flex items-center px-1.5 py-px rounded-full border text-[10px] font-extrabold whitespace-nowrap ${DONE_TONE.chip} ${className}`}
+    className={`inline-flex items-center px-1.5 py-px rounded-full border text-[10px] font-extrabold whitespace-nowrap ${SKIP_TONE.chip} ${className}`}
     title={title}
   >
     {label}

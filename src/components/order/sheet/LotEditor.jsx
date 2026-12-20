@@ -3,11 +3,11 @@ import { Plus, Trash2, Save, CalendarPlus, Info, Minus } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { StatusSelect } from '../common/StatusSelect';
 import {
-  DYEING_STEP, PROGRESS_STATUS_OPTIONS, PROCESS_THEME, PRESETTING_KEY, DYE_REMAIN_STATES, normalizeStatus,
+  DYEING_STEP, PROGRESS_STATUS_OPTIONS, PROCESS_THEME, PRESETTING_KEY, BAL_STATES, normalizeStatus,
 } from '../../../constants/production';
 import {
   createLot, getLotOverview, getDyeYield, getLossRate, getWorkKg, getGreigeStateFor, isPieceDyed, isStepUsed,
-  getEndShift, isLotInspectionUsed, getLotRounds, getDyeRemain, describeDyeRemain,
+  getEndShift, isLotInspectionUsed, getLotRounds, getDyeRemain, describeDyeRemain, explainDyeRemain,
 } from '../../../utils/orderModel';
 import { shortDate, fmtKg, round1, toNumberOrNull } from '../../../utils/orderCalculations';
 
@@ -17,7 +17,7 @@ import { shortDate, fmtKg, round1, toNumberOrNull } from '../../../utils/orderCa
 // - LOT = 염색기를 한 번 돌리는 단위. LOT 마다 투입일 · 완료예정 · 상태 · 배색량 · 메모
 //   · 배색량 = 염색소에 배색할 생지 kg → LOSS(오더 로스율)를 뺀 예상 가공지 kg · 예상 YD (대표님 요청 2026-10-14)
 //     예상 가공지 kg = 배색량 ÷ (1 + 로스율), 예상 YD = 그 kg ÷ 1야드 무게(gsm × 전폭)
-//   · 남은 배색량 = 생지kg − 배색량 합계 (입력하는 동안 바로 — 대표님 요청 2026-10-14)
+//   · 배색 bal. = 배색량 합계 − 생지kg (입력하는 동안 바로 — 대표님 요청 2026-10-14, 글자 '−120kg' · '+7.8kg OVER' 2026-12-20)
 //   · 탕·수량·롤 칸은 없음 (예전에 넣은 값은 문서에 그대로 남음)
 // - 프리세팅 (오더 공통 — 염색 전에 하는 일, 원단마다 달라서 [+ 프리세팅]으로 필요할 때만): 예상 시작일 · 예상 종료일 · 상태 · 메모
 // - 원단 스펙(gsm · 전폭)은 원단 보관함 · 설계서에서 가져오고, 없으면 여기서 넣으면 오더에 저장 (예상 YD 환산용)
@@ -569,22 +569,25 @@ export const LotEditor = ({
           )}
         </div>
 
-        {/* ===== 남은 배색량 · 배색 합계 → 예상 수량 · 오더/생지 출고와 비교 ===== */}
+        {/* ===== 배색 bal. · 배색 합계 → 예상 수량 · 오더/생지 출고와 비교 ===== */}
         <div className="rounded-lg border border-orange-200 bg-orange-50/40 p-2 space-y-1 text-[11px] text-slate-700">
           {overview.dyeKg ? (
             <>
-              {/* 남은 배색량 = 생지kg − 배색 합계 (입력하는 동안 바로 바뀜) */}
+              {/* 배색 bal. = 배색 합계 − 생지kg (입력하는 동안 바로 바뀜) — '−120kg' / '+7.8kg OVER' (대표님 요청 2026-12-20 ⑥) */}
               {remain ? (
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className={`px-2 py-0.5 rounded-full border text-xs font-extrabold ${DYE_REMAIN_STATES[remain.state].badge}`}>
-                    {remain.state === 'left' ? `남은 배색량 ${fmtKg(remain.remain)}kg` : describeDyeRemain(remain)}
+                  <span
+                    className={`px-2 py-0.5 rounded-full border text-xs font-extrabold ${BAL_STATES[remain.state].badge}`}
+                    title={explainDyeRemain(remain)}
+                  >
+                    {remain.state === 'even' ? describeDyeRemain(remain) : `배색 bal. ${describeDyeRemain(remain)}`}
                   </span>
                   <span className="text-[10px] text-slate-500 font-mono">
-                    생지 {fmtKg(remain.greigeKg)}kg − 배색 {fmtKg(remain.dyeKg)}kg
+                    배색 {fmtKg(remain.dyeKg)}kg − 생지 {fmtKg(remain.greigeKg)}kg
                   </span>
                 </div>
               ) : (
-                <p className="text-[10px] text-slate-500">오더kg(생지kg)을 넣으면 남은 배색량도 알려 드려요.</p>
+                <p className="text-[10px] text-slate-500">오더kg(생지kg)을 넣으면 배색 bal.(배색 − 생지)도 알려 드려요.</p>
               )}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="font-extrabold text-orange-900">배색 합계 {fmtKg(overview.dyeKg)}kg</span>
