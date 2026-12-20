@@ -61,6 +61,7 @@
 - 라벨/용어를 바꾸거나 새 화면을 만들 때 → `docs/terminology.md` 를 먼저 확인하고 같은 기능은 같은 용어로 맞출 것
 - **새 화면 · 새 기능 · 새 칸 · 새 표를 만들 때 (무엇이든)** → 아래 **§8 ERP 전체 통일** + `docs/terminology.md` §5 (글자 크기 · 회색 · 표 모양) 먼저 — 기능 · UI · 가독성을 ERP 전체와 맞출 것
 - "글자 크기 · 가독성 · UI 통일 · 싱크로나이즈" → `docs/terminology.md` §5 먼저
+- "자동 계산 칸 · 파랑 칸 · 비우면 자동 · 계산한 값 색" → `docs/terminology.md` §5-B '자동 계산 칸은 파랑' 먼저 (`components/common/autoCellStyle`)
 - 새 팝업 창을 만들 때 → 배경은 `components/common/ModalBackdrop`, 입력하는 창이면 `useUnsavedGuard` + `UnsavedChangesDialog`로 '저장할까요?' (`docs/terminology.md` §4 팝업 창 규약)
 - 새 도메인 문서가 추가되면 이 표에 계속 업데이트할 것
 
@@ -138,7 +139,7 @@ GRUBIG-APP/
 │   │       └── useQuotation.js         # 견적
 │   │
 │   ├── components/
-│   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?), ZoomToggle([글자 크기] '가 가 가'), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사) 등)
+│   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?), ZoomToggle([글자 크기] '가 가 가'), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사), autoCellStyle.js(자동 계산 칸 파랑 — ERP 전체) 등)
 │   │   ├── home/                # 홈 대시보드 (두 칸 화면) — DashSummary(위 두 칸: [공정 현황] 숫자 표 DashMatrix · [확인할 것] 카드 DashAlertCards) · DashboardParts(줄 DashRow · 공정 묶음 작은 표 DashLanePanel(접기 · 이 칸만 크게) · 휴대폰 DashLaneCards · order# → 생산 현황) · dashTableStyle.js(칸 폭 DASH_COLS · 칸 모양 DASH_T · 두 칸 폭 DASH_TWO_COL) · DashEditPopover(줄 누르면 뜨는 생산 현황 입력 창 — 현황표와 같은 부품·저장)
 │   │   ├── stockYarn/           # 비축사 — StockYarnEditModal(입력 창 — 입고 기록(부분 입고)·연결된 오더·연장 기록)
 │   │   ├── layout/              # Sidebar, LoginScreen
@@ -293,7 +294,7 @@ GRUBIG-APP/
      원단 ↔ 설계서 찾기 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` (양쪽 연결 다 봄 — 설계서가 다른 원단을 가리키면 원단 쪽 예전 연결은 안 씀) · 설계서 → 원단 `fabricRowModel.findLinkedFabric` (같은 규칙 반대 방향 — 설계서 열기 · 저장 · 원가 계산 · 단가 탭) · 원단 값 → 설계서 칸 `costFields.sheetPatchFromFabric` · 원사 칸 수(4칸부터 · [+ 원사 추가]) `costModel.normalizeYarnSlots` · 설계서 저장 두 번 막기 `useDesignSheet` `runSaving` · 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침) ·
      원단 여러 개 고르기 창 `collection/AddArticleModal` (`title` · `hint` — 컬렉션 · 고객 상담) · 원단 폭 · 중량 글자 `hangerSticker.stickerFieldsFromFabric` (헹거 스티커 · 고객 상담 원단 표 · SWATCH TAG) · 내수/수출 `marketType` 'domestic' · 'export' ·
      TAG · 부가 정보 칸 `tag/TagInfoFields` (설계서 정보 탭) · 설계서 창 탭 `design-sheet/SheetTabs` · 창 머리판 · 머리 버튼 · 칸 묶음 제목 모양(`docs/terminology.md` §5-C — 설계서 창 `HEAD_BTN` · `SECTION_TITLE`) · 새 아이템 저장 규칙 `sheetSpec.isNewItemSheet` · 정리 · 비교 `utils/tagInfo` · 헹거 스티커 TAG 값 `hangerSticker.stickerTagOf` · 양식 엑셀 장마다 복사 `xlsxTemplateBook.buildTemplateWorkbook` (헹거 스티커 · SWATCH TAG) · 엑셀 파일 이름 `templateFile.tagFileName` ·
-     설계서 서식 칸(분석표 창도) `design-sheet/SheetCells` · `sheetCellStyle` · 원사 번수 읽기 · 바꾸기(D · Nm · Ne) `utils/yarnCount` · 가까운 시판 번수 `yarnCount.nearestStandardCount` · 번수 + 단위 글자 `yarnCount.countLabelOf` · 단위 배지 `AnalysisParts.UnitBadge` · `CountLabel` · 원사 고르는 창 `yarn/YarnPickerModal`(`YarnPickerModal` · 칸 `YarnPickField` — 번수 바꿔보기 · 설계서 원사 칸) · 번수 칸 `analysis/AnalysisParts.CountInput` · 계산한 값 칸(하늘색) `AnalysisParts.NumCell auto` · 분석표 줄 버튼 `DevRowParts.AnalysisButton` · 분석표 보관함 + 작성 창 `analysis/AnalysisHub` · 번수 바꿔보기 `analysis/AnalysisPlanPanel` ·
+     설계서 서식 칸(분석표 창도) `design-sheet/SheetCells` · `sheetCellStyle` · **자동 계산 칸 = 파랑**(비면 하늘색 '= 240' · 적으면 흰 칸 · 3% 넘게 다르면 구석 '자동 240') `common/autoCellStyle`(`AUTO_FILL` · `autoGapText`) · `SheetCells.TInput auto · autoGap` · `AnalysisParts.NumCell auto` · 원사 번수 읽기 · 바꾸기(D · Nm · Ne) `utils/yarnCount` · 가까운 시판 번수 `yarnCount.nearestStandardCount` · 번수 + 단위 글자 `yarnCount.countLabelOf` · 단위 배지 `AnalysisParts.UnitBadge` · `CountLabel` · 원사 고르는 창 `yarn/YarnPickerModal`(`YarnPickerModal` · 칸 `YarnPickField` — 번수 바꿔보기 · 설계서 원사 칸) · 번수 칸 `analysis/AnalysisParts.CountInput` · 계산한 값 칸(하늘색) `AnalysisParts.NumCell auto` · 분석표 줄 버튼 `DevRowParts.AnalysisButton` · 분석표 보관함 + 작성 창 `analysis/AnalysisHub` · 번수 바꿔보기 `analysis/AnalysisPlanPanel` ·
      성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄(시험성적서 화면 · 설계서 칸) `testReport/useReportFdsActions` · A4 종이 인쇄 `hooks/useSheetPrint` · FDS 원본 값(설계서 → 원단 · MOQ/MCQ) `fdsModel.fdsSourceOf` ·
      원가 구간 칸(원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 가설계서 목록 · 원가 설정 미리보기 = 견적서 단가 구간 기본·2K·3K·5K) `constants/costing.COST_TABLE_TIERS` · 값 `calc.tier1k·tier2k·tier3k·tier5k` ·
      연장(사유 · 같이 미뤄요) 창 `common/ExtendDateDialog` · 날짜 규칙 `dueExtension.extendDateError` · 오더 날짜 `orderTargetDate` · `applyOrderExtension` · L/D `applyLabdipExtension` ·

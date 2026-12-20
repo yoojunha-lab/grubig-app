@@ -3,6 +3,7 @@ import { num } from '../../utils/helpers';
 import { SMALL_LOT_BASE_QTY } from '../../constants/costing';
 import { GREIGE_RUNNING_HELP, GREIGE_RUNNING_START_QTY } from '../../constants/quote';
 import { greigeRunningLogText } from './fabricRowModel';
+import { AUTO_BORDER, AUTO_FILL, AUTO_GAP_TEXT, autoFillOn, autoGapText } from '../common/autoCellStyle';
 
 // ============================================================
 // 원단 MOQ(총수량) · MCQ(컬러당) 직접 넣는 칸 — 비우면 자동 (원가 엔진 calc.smallLot · calc.mcq)
@@ -47,24 +48,31 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning
   const logText = greigeRunningLogText(runningLog);
 
   const lbl = 'block text-[10px] font-bold mb-0.5';
-  const inCls = 'w-full text-right bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-mono font-bold outline-none focus:ring-1 ring-blue-400';
+  const inCls = 'w-full text-right border rounded px-1.5 py-0.5 text-[11px] font-mono font-bold outline-none focus:ring-1 ring-blue-400';
+  // 자동 계산 칸 (2026-12-20 — ERP 전체 common/autoCellStyle): 비면 하늘색 '= 1,000' (자동 값을 써요) · 적으면 흰 칸
+  //  적은 값이 자동과 3% 넘게 다르면 칸 이름 줄 오른쪽에 '자동 1,000'
+  const autoCls = (value, autoYd) => (autoFillOn(value || '', autoYd > 0 ? autoYd : '') ? `${AUTO_BORDER} ${AUTO_FILL}` : 'bg-white border-slate-300 placeholder:font-normal');
+  const moqAuto = info.moqAutoYd > 0 ? info.moqAutoYd : 0;
+  const mcqAuto = info.mcqInfo?.autoYd > 0 ? info.mcqInfo.autoYd : 0;
+  const moqGap = moqAuto ? autoGapText(moqYd || '', moqAuto, num(moqAuto)) : '';
+  const mcqGap = mcqAuto ? autoGapText(mcqYd || '', mcqAuto, num(mcqAuto)) : '';
   return (
     <div className="space-y-1.5">
       <div className="text-[11px] font-extrabold text-slate-600">원단 MOQ · MCQ <span className="font-semibold text-slate-500">— 비우면 자동 · 견적서 서차지 기준</span></div>
       <div className="grid grid-cols-2 gap-2">
         <div title={running ? GREIGE_RUNNING_HELP : moqHint}>
-          <span className={`${lbl} text-teal-700`}>원단 MOQ (총수량 · YD)</span>
+          <span className={`${lbl} text-teal-700 flex items-baseline justify-between gap-1`}>원단 MOQ (총수량 · YD){!running && moqGap && <span className={AUTO_GAP_TEXT}>{moqGap}</span>}</span>
           {running ? (
             <div className="w-full text-center bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 text-[11px] font-bold text-teal-800">없음 — 생지 러닝</div>
           ) : (
             <input type="number" min="0" max={SMALL_LOT_BASE_QTY} value={moqYd || ''} onChange={set('moqYd')}
-              placeholder={info.moqAutoYd > 0 ? `자동 ${num(info.moqAutoYd)}` : '자동'} className={`${inCls} text-teal-700 placeholder:font-normal`} />
+              placeholder={moqAuto ? `= ${num(moqAuto)}` : '자동'} className={`${inCls} text-teal-700 ${autoCls(moqYd, moqAuto)}`} />
           )}
         </div>
         <div title={mcqHint}>
-          <span className={`${lbl} text-orange-600`}>MCQ (컬러당 · YD)</span>
+          <span className={`${lbl} text-orange-600 flex items-baseline justify-between gap-1`}>MCQ (컬러당 · YD){mcqGap && <span className={AUTO_GAP_TEXT}>{mcqGap}</span>}</span>
           <input type="number" min="0" value={mcqYd || ''} onChange={set('mcqYd')}
-            placeholder={info.mcqInfo ? `자동 ${num(info.mcqInfo.autoYd)}` : '자동'} className={`${inCls} text-orange-700 placeholder:font-normal`} />
+            placeholder={mcqAuto ? `= ${num(mcqAuto)}` : '자동'} className={`${inCls} text-orange-700 ${autoCls(mcqYd, mcqAuto)}`} />
         </div>
       </div>
 

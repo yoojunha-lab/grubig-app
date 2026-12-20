@@ -1,5 +1,6 @@
 import React from 'react';
 import { cellSpan, valueText } from './sheetCellStyle';
+import { AUTO_FILL, AUTO_GAP_TEXT, isBlankValue } from '../common/autoCellStyle';
 
 // ============================================================
 // 설계서 서식 칸 — 이름 칸 · 값 칸 · 묶음 머리 줄 · 입력 칸 · 칸 묶음 제목 (공용 — 2026-12-20)
@@ -32,9 +33,21 @@ export const NoteCell = ({ children, span = 2, sm = 4 }) => (
     {children}
   </div>
 );
-export const TInput = ({ ...props }) => (
-  <input {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} transition-colors ${props.className || ''}`} />
-);
+//  자동 계산 칸 (2026-12-20 — ERP 전체 규칙 common/autoCellStyle):
+//   auto: 비우면 계산한 값을 쓰는 칸 — 비어 있으면 하늘색 바탕 + placeholder('= 240')를 진한 파랑 굵게
+//   autoGap: 직접 적은 값이 계산과 다를 때 칸 오른쪽 아래 구석에 작게 ('자동 240' — autoGapText) — 적은 값 칸 폭은 그대로
+//    이 값을 주는 칸은 글자가 없어도 늘 같은 모양(칸 + 글자 자리)이라, 적는 중에 '자동 240'이 생겨도 입력이 끊기지 않아요
+export const TInput = ({ auto = false, autoGap, ...props }) => {
+  const blue = auto && isBlankValue(props.value);
+  const cls = `w-full h-full min-h-[32px] border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${blue ? AUTO_FILL : 'bg-transparent placeholder-slate-400 placeholder:font-normal'} ${valueText(props.className)} transition-colors ${props.className || ''}`;
+  if (autoGap === undefined) return <input {...props} className={cls} />;
+  return (
+    <div className="relative w-full h-full min-h-[32px]">
+      <input {...props} className={cls} />
+      {autoGap && <span className={`pointer-events-none absolute right-1.5 bottom-0.5 leading-none ${AUTO_GAP_TEXT}`} title="비워 두면 이 계산한 값을 써요">{autoGap}</span>}
+    </div>
+  );
+};
 export const TTextarea = ({ ...props }) => (
   <textarea {...props} className={`w-full h-full min-h-[44px] resize-none bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} leading-relaxed transition-colors ${props.className || ''}`} />
 );

@@ -11,8 +11,9 @@ import { Th, Td, GroupRow, NoteCell, TInput, TTextarea, TSelect, SectionBar, Sec
 import { SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_DANGER } from '../design-sheet/sheetCellStyle';
 import {
   makeBlankAnalysis, normalizeAnalysis, makeBlankYarnRow, yarnTable, analysisComposition, analysisGlance, analysisWorkLines,
-  courseCheckSummary, needleEstimate, printablePlans, yarnRowFilled, ANALYSIS_SOURCES, YARN_KEYS, LOOP_STITCHES, fmt,
+  courseCheckSummary, needleEstimate, printablePlans, yarnRowFilled, ANALYSIS_SOURCES, YARN_KEYS, LOOP_STITCHES, fmt, fabricWeightOf,
 } from '../../utils/swatchAnalysisModel';
+import { autoGapText, AUTO_GAP_TEXT } from '../common/autoCellStyle';
 import { formatCount, unitAutoLabel } from '../../utils/yarnCount';
 import { AnalysisPlanPanel } from './AnalysisPlanPanel';
 import { AnalysisPrintSheet } from './AnalysisPrintSheet';
@@ -84,10 +85,15 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
   const needles = needleEstimate(v.fabric.wale, v.fabric.widthInch);
   const linkedDev = v.devRequestId ? devRequests.find(d => String(d.id) === String(v.devRequestId)) : null;
 
-  // 중량 칸 회색 글자 — 비었으면 계산한 값 (GSM ↔ g/yd · 시료). 이 값으로 계산해요
+  // 자동 계산 칸 (2026-12-20 대표님 '입력한 값으로 자동 계산할 수 있는 칸은 파랑' — common/autoCellStyle)
+  //  칸이 비면 하늘색 + 계산한 값('= 240') · 직접 적으면 흰 칸 · 적은 값이 계산과 3% 넘게 다르면 오른쪽에 '자동 240'
+  //  중량: '이 칸을 비우면 얼마' — g/yd ↔ GSM은 서로(폭으로) · 둘 다 비면 ③ 시료 무게로
   const fromTag = t.weightFrom === 'sample' ? ' (시료)' : '';
-  const gydPh = !String(v.fabric.weightGyd || '').trim() && t.totalGyd ? `= ${fmt(t.totalGyd, 1)}${fromTag}` : 'g/yd';
-  const gsmPh = !String(v.fabric.gsm || '').trim() && t.gsm ? `= ${fmt(t.gsm, 1)}${fromTag}` : 'g/㎡';
+  const gydAuto = fabricWeightOf({ ...v, fabric: { ...v.fabric, weightGyd: '' } }).gyd;
+  const gsmAuto = fabricWeightOf({ ...v, fabric: { ...v.fabric, gsm: '' } }).gsm;
+  const gydPh = gydAuto ? `= ${fmt(gydAuto, 1)}${fromTag}` : 'g/yd';
+  const gsmPh = gsmAuto ? `= ${fmt(gsmAuto, 1)}${fromTag}` : 'g/㎡';
+  const sampleWidth = Number(v.sample.lengthCm) > 0 ? Number(v.sample.lengthCm) : null;
   // 시료 값과 원단 칸 비교 (원단 칸을 적었을 때)
   const sampleGap = sample && t.weightFrom === 'fabric' && t.gsm ? (sample.gsm / t.gsm - 1) * 100 : null;
 
@@ -211,11 +217,14 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
             <Card title="② 원단 — 보고 적기" en="FABRIC">
               <div className="border-t border-l border-slate-200 grid grid-cols-4">
                 <Th title="비우면 원사 표(사종 · 사비률)로 자동">혼용률</Th>
-                <Td span={3} sm={3}><TInput value={v.fabric.composition} onChange={e => setFabric('composition', e.target.value)} placeholder={comp.auto ? `자동: ${comp.auto}` : '비우면 원사 표로 자동'} /></Td>
+                <Td span={3} sm={3}><TInput value={v.fabric.composition} onChange={e => setFabric('composition', e.target.value)} placeholder={comp.auto ? `= ${comp.auto}` : '비우면 원사 표로 자동'}
+                  auto={!!comp.auto} autoGap={autoGapText(v.fabric.composition, comp.auto)} /></Td>
                 <Th title="비우면 GSM × 폭 → 그것도 비면 ③ 시료 무게로">중량 g/yd</Th>
-                <Td><TInput type="number" step="any" value={v.fabric.weightGyd} onChange={e => setFabric('weightGyd', e.target.value)} placeholder={gydPh} className="font-mono" /></Td>
+                <Td><TInput type="number" step="any" value={v.fabric.weightGyd} onChange={e => setFabric('weightGyd', e.target.value)} placeholder={gydPh} className="font-mono"
+                  auto={!!gydAuto} autoGap={gydAuto ? autoGapText(v.fabric.weightGyd, gydAuto, fmt(gydAuto, 1)) : ''} /></Td>
                 <Th title="비우면 g/yd ÷ 폭 → 그것도 비면 ③ 시료 무게로">GSM</Th>
-                <Td><TInput type="number" step="any" value={v.fabric.gsm} onChange={e => setFabric('gsm', e.target.value)} placeholder={gsmPh} className="font-mono" /></Td>
+                <Td><TInput type="number" step="any" value={v.fabric.gsm} onChange={e => setFabric('gsm', e.target.value)} placeholder={gsmPh} className="font-mono"
+                  auto={!!gsmAuto} autoGap={gsmAuto ? autoGapText(v.fabric.gsm, gsmAuto, fmt(gsmAuto, 1)) : ''} /></Td>
                 <Th title='원단 전체 폭 (인치) — g/yd ↔ GSM 계산 · 침수 추정에 써요'>폭 "</Th>
                 <Td><TInput type="number" step="any" value={v.fabric.widthInch} onChange={e => setFabric('widthInch', e.target.value)} placeholder="인치" className="font-mono" /></Td>
                 <Th>조직</Th>
@@ -244,8 +253,9 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
                     <span className="pr-1.5 text-[11px] font-bold text-slate-400">"</span>
                   </div>
                 </Td>
-                <Th>침수</Th>
-                <Td><TInput type="number" step="any" value={v.fabric.needleCount} onChange={e => setFabric('needleCount', e.target.value)} placeholder={needles ? `≈ ${fmt(needles.needles, 0)}` : ''} className="font-mono" /></Td>
+                <Th title="비우면 웨일 × 폭으로 짐작한 침수 (≈)">침수</Th>
+                <Td><TInput type="number" step="any" value={v.fabric.needleCount} onChange={e => setFabric('needleCount', e.target.value)} placeholder={needles ? `≈ ${fmt(needles.needles, 0)}` : ''} className="font-mono"
+                  auto={!!needles} autoGap={needles ? autoGapText(v.fabric.needleCount, needles.needles, fmt(needles.needles, 0)) : ''} /></Td>
               </div>
             </Card>
           </div>
@@ -281,10 +291,12 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
 
             <Card title="④ 실 풀기 기준 — 루프장" en="LOOP" note={`${LOOP_STITCHES}코 기준`}>
               <div className="border-t border-l border-slate-200 grid grid-cols-4">
-                <Th title="실을 풀어낸 원단 폭 — 비우면 ③ 시료 가로">풀어낸 폭 cm</Th>
-                <Td><TInput type="number" step="any" value={v.loop.sampleWidthCm} onChange={e => setLoop('sampleWidthCm', e.target.value)} placeholder={basis.widthFrom === 'sample' ? `= ${fmt(basis.width, 1)} (시료 가로)` : 'cm'} className="font-mono" /></Td>
+                <Th title="실을 풀어낸 원단 폭 — 비우면 ③ 시료 가로 (하늘색 칸)">풀어낸 폭 cm</Th>
+                <Td><TInput type="number" step="any" value={v.loop.sampleWidthCm} onChange={e => setLoop('sampleWidthCm', e.target.value)} placeholder={sampleWidth ? `= ${fmt(sampleWidth, 1)}` : 'cm'} className="font-mono"
+                  auto={!!sampleWidth} autoGap={sampleWidth ? autoGapText(v.loop.sampleWidthCm, sampleWidth, fmt(sampleWidth, 1)) : ''} /></Td>
                 <Th title="한 코스 한 가닥에 든 코 수 — 비우면 웨일/1&quot; ÷ 2.54 × 폭. 리브처럼 양면에서 다 짜는 조직은 겉 웨일의 2배라 직접 적어 주세요">그 폭 코 수</Th>
-                <Td><TInput type="number" step="any" value={v.loop.stitches} onChange={e => setLoop('stitches', e.target.value)} placeholder={basis.autoStitches ? `= ${fmt(basis.autoStitches, 1)} (자동)` : '코'} className="font-mono" /></Td>
+                <Td><TInput type="number" step="any" value={v.loop.stitches} onChange={e => setLoop('stitches', e.target.value)} placeholder={basis.autoStitches ? `= ${fmt(basis.autoStitches, 1)}` : '코'} className="font-mono"
+                  auto={!!basis.autoStitches} autoGap={basis.autoStitches ? autoGapText(v.loop.stitches, basis.autoStitches, fmt(basis.autoStitches, 1)) : ''} /></Td>
                 <Th>→ 기준</Th>
                 <CalcCell span={3} sm={3}>
                   {basis.stitches
@@ -384,10 +396,10 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
                         </td>
                         <td className="px-1 py-1 bg-amber-50/30">
                           <NumCell value={row.loopCm} onChange={val => setRow(row.key, { loopCm: val })}
-                            placeholder={calc?.loopAuto ? `= ${fmt(calc.loopAuto, 2)}` : 'cm'} auto={!!calc?.loopAuto && !typedLoop}
+                            placeholder={calc?.loopAuto ? `= ${fmt(calc.loopAuto, 2)}` : 'cm'} auto={!!calc?.loopAuto}
                             title={calc?.loopAuto ? `한 가닥 길이로 계산한 값 — 비워 두면 이 값을 써요` : '루프장 (cm) — 한 가닥 길이를 적으면 자동'} />
                           {calc?.draftEst && <p className="mt-0.5 text-[10px] font-bold text-sky-700" title={`${calc.draftBase}(같이 짠 실) 한 가닥 ÷ 스판 한 가닥 — 번수 바꿔보기 드래프트 '분석' 칸에 써요`}>드래프트 ≈ {fmt(calc.draftEst, 2)}</p>}
-                          {calc?.loopAuto && typedLoop && Math.abs(calc.loopAuto / Number(typedLoop) - 1) > 0.01 && <p className="mt-0.5 text-[10px] text-slate-500">실측 {fmt(calc.loopAuto, 2)}</p>}
+                          {calc?.loopAuto && typedLoop && Math.abs(calc.loopAuto / Number(typedLoop) - 1) > 0.01 && <p className={`mt-0.5 ${AUTO_GAP_TEXT}`} title="한 가닥 길이로 계산한 값 — 칸을 비우면 이 값을 써요">실측 {fmt(calc.loopAuto, 2)}</p>}
                         </td>
                         <td className="px-1 py-1 border-l border-slate-100"><TextCell value={row.memo} onChange={val => setRow(row.key, { memo: val })} /></td>
                         <td className="px-0.5 py-1">

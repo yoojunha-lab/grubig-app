@@ -1,6 +1,7 @@
 import React from 'react';
 import { Printer } from 'lucide-react';
 import { COUNT_UNITS, countTriple, countLabelOf, formatCount } from '../../utils/yarnCount';
+import { AUTO_BORDER, AUTO_FILL, isBlankValue } from '../common/autoCellStyle';
 
 // ============================================================
 // 분석표 공용 작은 부품 — 번수 칸 · 번수 뜻 줄 · 인쇄 고르기 · 의뢰 표시 (작성 창 · 설계안 · 설계서 옆 칸 · 보관함)
@@ -63,21 +64,23 @@ export const CountLabel = ({ text, unit = '', className = '', showDenier = true,
 };
 
 /** 번수 칸 — 글자 + 단위 고르기 (한 줄) */
-export const CountInput = ({ value, unit, onChange, onUnitChange, placeholder = '예: 75D · 2/48Nm · 30수', autoLabel, inputClassName = '' }) => (
+//  auto: 비우면 계산한 번수를 쓰는 칸 (설계 번수 — 원사 이름에서 읽은 번수) — 비어 있으면 하늘색 (common/autoCellStyle, 2026-12-20)
+export const CountInput = ({ value, unit, onChange, onUnitChange, placeholder = '예: 75D · 2/48Nm · 30수', autoLabel, inputClassName = '', auto = false }) => (
   <div className="flex items-center gap-1 min-w-0">
     <input value={value || ''} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-      className={`min-w-0 flex-1 h-7 px-1.5 text-xs font-semibold font-mono border border-slate-200 rounded outline-none focus:ring-1 ring-blue-400 placeholder-slate-400 placeholder:font-sans placeholder:font-normal ${inputClassName}`} />
+      className={`min-w-0 flex-1 h-7 px-1.5 text-xs font-semibold font-mono border rounded outline-none focus:ring-1 ring-blue-400 ${auto && isBlankValue(value) ? `${AUTO_BORDER} ${AUTO_FILL}` : 'border-slate-200 placeholder-slate-400 placeholder:font-sans placeholder:font-normal'} ${inputClassName}`} />
     <UnitSelect value={unit} onChange={onUnitChange} autoLabel={autoLabel} />
   </div>
 );
 
 /**
  * 표 안 숫자 칸 (작은 칸)
- *  auto: 비운 칸에 계산한 값을 회색 대신 하늘색으로 (placeholder '= 14.28' — 비워 두면 이 값을 써요, 적으면 적은 값)
+ *  auto: 비우면 계산한 값을 쓰는 칸 — 비어 있으면 하늘색 (placeholder '= 14.28'이 진한 파랑 — 비워 두면 이 값을 써요, 적으면 흰 칸 · 적은 값)
+ *   ERP 전체 같은 색 common/autoCellStyle (2026-12-20)
  */
 export const NumCell = ({ value, onChange, placeholder = '', className = '', step = 'any', title, auto = false }) => (
   <input type="number" step={step} value={value ?? ''} onChange={e => onChange(e.target.value)} placeholder={placeholder} title={title}
-    className={`w-full h-7 px-1.5 text-xs font-semibold font-mono text-right border rounded outline-none focus:ring-1 ring-blue-400 ${auto ? 'border-sky-200 bg-sky-50 placeholder-sky-700 placeholder:font-bold' : 'border-slate-200 placeholder-slate-400 placeholder:font-normal'} ${className}`} />
+    className={`w-full h-7 px-1.5 text-xs font-semibold font-mono text-right border rounded outline-none focus:ring-1 ring-blue-400 ${auto && isBlankValue(value) ? `${AUTO_BORDER} ${AUTO_FILL}` : 'border-slate-200 placeholder-slate-400 placeholder:font-normal'} ${className}`} />
 );
 
 /** 표 안 글자 칸 (작은 칸) */

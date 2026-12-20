@@ -32,7 +32,11 @@ const planUnitLabel = (r, p) => {
   if (r.newCount?.ok && r.newName) return `${r.newCount.unit} (${r.newCount.source === 'unit' ? '이름' : '분석'})`;
   return unitAutoLabel('', r.inheritUnit, '분석');
 };
-const planCountPh = (r, short = false) => (r.lib ? '고른 원사 이름에서' : r.typedName ? '적은 이름에서' : short ? '설계 번수' : '예: 150D · 1/60');
+// 설계 번수 칸이 비었을 때 — 고른 · 적은 원사 이름에서 읽은 번수를 쓰면 자동 계산 칸 (하늘색 '= 60Nm' — common/autoCellStyle, 2026-12-20)
+const planCountAuto = (r, p) => !String(p.count || '').trim() && !!r.newCount?.ok && !!(r.lib || r.typedName);
+const nameCountText = (c) => `${c.ply > 1 ? `${c.ply}/` : ''}${fmt(c.count, 1)}${c.unit}`;
+const planCountPh = (r, p, short = false) => (planCountAuto(r, p) ? `= ${nameCountText(r.newCount)}`
+  : r.lib ? '고른 원사 이름에서' : r.typedName ? '적은 이름에서' : short ? '설계 번수' : '예: 150D · 1/60');
 // 원사 고르는 창에서 비교할 분석 원사 (굵기 · 같은 섬유)
 const basisOf = (r) => ({ label: [r.key, r.type, r.oldCountLabel].filter(Boolean).join(' '), denier: r.oldDenier, type: r.type });
 
@@ -148,7 +152,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                         <YarnPickField yarns={yarnLibrary} value={p.yarnId || ''} typed={p.yarnName || ''} basis={basisOf(r)}
                           onPick={y => pickYarn(r.key, y)} onTyped={name => typeYarn(r.key, name)} placeholder="설계 원사 (직접 · 고르기)" />
                         <CountInput value={p.count} unit={p.countUnit} onChange={v => setRow(r.key, { count: v })} onUnitChange={u => setRow(r.key, { countUnit: u })}
-                          placeholder={planCountPh(r, true)} autoLabel={planUnitLabel(r, p)} />
+                          placeholder={planCountPh(r, p, true)} autoLabel={planUnitLabel(r, p)} auto={planCountAuto(r, p)} />
                         {showExtra && <ExtraInputs row={r} planRow={p} oldLoop={r.oldLoop ? fmt(r.oldLoop, 2) : ''} onChange={patch => setRow(r.key, patch)} />}
                         {r.newCount?.ok && <CountMeaning parsed={r.newCount} showTriple={false} />}
                         {r.error && <p className="text-[10px] font-bold text-amber-700">{r.error}</p>}
@@ -197,7 +201,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
                         </td>
                         <td className="px-2 py-1.5">
                           <CountInput value={p.count} unit={p.countUnit} onChange={v => setRow(r.key, { count: v })} onUnitChange={u => setRow(r.key, { countUnit: u })}
-                            placeholder={planCountPh(r)} autoLabel={planUnitLabel(r, p)} />
+                            placeholder={planCountPh(r, p)} autoLabel={planUnitLabel(r, p)} auto={planCountAuto(r, p)} />
                           {r.newCount?.ok && <CountMeaning parsed={r.newCount} className="mt-0.5" />}
                           {r.error && <p className="mt-0.5 text-[10px] font-bold text-amber-700">{r.error}</p>}
                         </td>
@@ -277,7 +281,7 @@ const ExtraInputs = ({ row, planRow, oldLoop, onChange }) => (
     {row.spandex && (
       <div className="flex items-center gap-1 text-[10px] font-bold text-slate-500" title="스판은 드래프트(늘리는 배수)에 반비례 — 분석 드래프트 → 설계 드래프트 (분석 칸을 비우면 원사 표에서 추정한 값 · 설계 칸을 적어야 계산)">
         <span className="w-10 shrink-0">드래프트</span>
-        <NumCell value={planRow.draftFrom} onChange={v => onChange({ draftFrom: v })} placeholder={row.draftEst ? `= ${fmt(row.draftEst, 2)}` : '분석'} auto={!!row.draftEst && !String(planRow.draftFrom || '').trim()} />
+        <NumCell value={planRow.draftFrom} onChange={v => onChange({ draftFrom: v })} placeholder={row.draftEst ? `= ${fmt(row.draftEst, 2)}` : '분석'} auto={!!row.draftEst} />
         <ArrowRight className="w-3 h-3 shrink-0" />
         <NumCell value={planRow.draftTo} onChange={v => onChange({ draftTo: v })} placeholder="설계" />
       </div>

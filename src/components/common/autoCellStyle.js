@@ -1,0 +1,43 @@
+// ============================================================
+// 자동 계산 칸 — ERP 전체 한 규칙 (대표님 2026-12-20 '입력한 값을 토대로 자동으로 계산해 줄 수 있는 칸은 파랑으로 칠해줘')
+//  · 비어 있어서 계산한 값을 쓰는 칸 = 하늘색 바탕 + 진한 파랑 굵은 글자 (칸에 보이는 '= 240' — 비워 두면 이 값)
+//  · 직접 적으면 흰 칸 (적은 값을 써요)
+//  · 직접 적은 값이 계산한 값과 3% 넘게 다르면 칸 오른쪽에 작게 '자동 240' (autoGapText)
+//  계산만 보여 주는 칸(적는 칸이 아닌 것 — 분석표 '→ 중량' CalcCell)도 같은 하늘색
+//  쓰는 곳: 설계서 서식 칸 SheetCells.TInput(auto · autoGap) — 분석표 ② · ④ 칸 · 설계서 생산 G/YD /
+//          분석표 NumCell · CountInput(auto) — 루프장 · 드래프트 · 설계 번수 / 설계서 단가 탭 원단 MOQ · MCQ (FabricLotQtyInputs)
+//  (docs/terminology.md §5-D '자동 계산 칸')
+//  .jsx 는 부품만 내보내야 화면 새로고침(Fast Refresh)이 깨지지 않아서 글자 · 함수는 따로 (devTableStyle.js 와 같은 방식)
+// ============================================================
+
+// 비어 있어서 계산한 값을 쓰는 칸 — 바탕 + 흐린 글자(placeholder)를 진한 파랑 굵게
+export const AUTO_FILL = 'bg-sky-50/70 placeholder-sky-800 placeholder:font-bold';
+// 테두리가 있는 작은 칸 (표 안 숫자 칸 · 단가 탭 칸)
+export const AUTO_BORDER = 'border-sky-200';
+// 직접 적은 값 옆 '자동 240'
+export const AUTO_GAP_TEXT = 'text-[10px] font-mono font-bold text-sky-700 whitespace-nowrap';
+// 이만큼(%) 넘게 다르면 '자동 240'을 보여 줘요
+export const AUTO_GAP_PCT = 3;
+
+/** 빈 칸인지 (0은 적은 값) */
+export const isBlankValue = (v) => v == null || String(v).trim() === '';
+
+/** 파랑으로 칠할지 — 칸이 비어 있고 계산한 값이 있을 때 */
+export const autoFillOn = (value, autoValue) => isBlankValue(value) && !isBlankValue(autoValue) && autoValue !== false;
+
+/**
+ * 직접 적은 값이 계산한 값과 다를 때 보여 줄 글자 — '자동 240' (같으면 '')
+ *  숫자: 3% 넘게 다르면 · 글자(혼용률): 띄어쓰기 · 대소문자 빼고 다르면
+ *  label: 보여 줄 계산 값 글자 (안 주면 auto 그대로 — 숫자는 쉼표 · 소수점을 맞춰서 넘겨 주세요)
+ */
+export const autoGapText = (typed, auto, label = auto) => {
+  if (isBlankValue(typed) || isBlankValue(auto)) return '';
+  const a = Number(auto);
+  const b = Number(typed);
+  if (Number.isFinite(a) && Number.isFinite(b)) {
+    if (!(a > 0)) return '';
+    return Math.abs(b / a - 1) * 100 > AUTO_GAP_PCT ? `자동 ${label}` : '';
+  }
+  const norm = (s) => String(s).replace(/\s+/g, '').toUpperCase();
+  return norm(typed) === norm(auto) ? '' : `자동 ${label}`;
+};

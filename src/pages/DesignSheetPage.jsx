@@ -12,6 +12,7 @@ import { sheetPatchFromFabric, greigeRunningOf } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
 import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabricRowModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
+import { autoGapText } from '../components/common/autoCellStyle';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { SheetAnalysisPanel } from '../components/analysis/SheetAnalysisPanel';
 import { analysesForSheet, PLAN_DRAFT_LEAVE_TEXT } from '../utils/swatchAnalysisModel';
@@ -47,7 +48,7 @@ import { cellSpan, SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_DANGER } fr
  * - 저장돼 있던 값을 바꾼 칸은 노란 테두리 (저장할 때 사유를 물어요)
  * - 가설계서(plain)는 일반 칸 (사유 · 이력 없음)
  *  field: { items, pending, keys } (DesignSheetPage.fieldInfo) — 없으면 버튼 없음
- *  bg: 칸 바탕색 (생산 G/YD 처럼 따로 색을 준 칸) — 바꾼 칸은 노랑이 먼저
+ *  bg: 칸 바탕색 (따로 색을 줄 칸 — 바꾼 칸은 노랑이 먼저. 생산 G/YD 는 2026-12-20부터 자동 계산 칸 하늘색(TInput auto))
  *  span · sm: PC · 폰 칸 수 (Th · Td 와 같음)
  */
 const SpecCell = ({ span = 1, sm, className = "", bg = 'bg-white', plain, field, children }) => {
@@ -776,9 +777,11 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('costInput.widthFull', 1)}><TInput type="number" name="widthFull" value={sheetInput.costInput?.widthFull ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '58' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th>GSM</Th>
           <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '300' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
-          <Th title="비우면 GSM × 외폭으로 계산한 값(흐린 글자)을 써요">생산 G/YD</Th>
-          <SpecCell {...specProps('costInput.costGYd', 1)} bg="bg-indigo-50/60">
-            <TInput type="number" name="costGYd" value={sheetInput.costInput?.costGYd ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={theoreticalGYd > 0 ? num(theoreticalGYd) : ''} className="text-center font-mono font-black text-blue-700 text-sm placeholder:text-slate-400 placeholder:font-normal" />
+          <Th title="비우면 GSM × 외폭으로 계산한 값(하늘색 칸)을 써요 · 직접 적은 값이 그 값과 3% 넘게 다르면 칸 구석에 '자동 …'">생산 G/YD</Th>
+          {/* 자동 계산 칸 (2026-12-20 — 비면 하늘색 '= GSM × 외폭' · 적으면 흰 칸, common/autoCellStyle) — 예전 연보라 칸 + 흐린 글자 */}
+          <SpecCell {...specProps('costInput.costGYd', 1)}>
+            <TInput type="number" name="costGYd" value={sheetInput.costInput?.costGYd ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={theoreticalGYd > 0 ? `= ${num(theoreticalGYd)}` : ''} className="text-center font-mono font-black text-blue-700 text-sm"
+              auto={theoreticalGYd > 0} autoGap={theoreticalGYd > 0 ? autoGapText(sheetInput.costInput?.costGYd, theoreticalGYd, num(theoreticalGYd)) : ''} />
           </SpecCell>
 
           {/* 가공 후 밀도 (2026-11-29 — 바이어 FDS의 COURSES/IN · WALES/IN) */}
