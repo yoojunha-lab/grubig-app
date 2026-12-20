@@ -10,7 +10,7 @@
 //    기록 한 줄 글자는 devFlowModel.extensionLine (같은 모양)
 // ============================================================
 import {
-  applyStepPatch, applyColorPatch, applyOrderField, getStepEnd, getLotRounds,
+  applyStepPatch, applyOrderField, getStepEnd, getLotRounds, applyShipOuts,
 } from './orderModel';
 import { currentRound, roundFactoryDue, realColors, colorStage, normalizeLdNo, roundLdNo } from './labdipModel';
 import { TEST_TRACK_KEYS } from '../constants/production';
@@ -35,7 +35,7 @@ export const extendDateError = ({ from, to, reason, today, word = '날짜' }) =>
 //  { kind: 'yarn', yarnId } 사종 입고 예정일 · { kind: 'step', key } 공정 예상 종료일 · { kind: 'lot', colorId, lotId } LOT 완료예정 ·
 //  { kind: 'round', colorId, lotId, roundId } 외관검사 차수 예상 종료일 · { kind: 'test', colorId, key? } 성적서 발행 예정
 //   (key 없음 = KC 줄 testReport — 예전 기록 그대로 · key 'testReportGb' = GB 줄, 2026-12-20 엑셀 정리표 2차) ·
-//  { kind: 'ship', colorId } 출고 예정일 · { kind: 'finalDue' } 오더 납기
+//  { kind: 'ship', colorId } 출고 예정일(아직 안 나간 출고 줄 중 가장 이른 날 — v16) · { kind: 'finalDue' } 오더 납기
 export const targetKey = (t) => [t?.kind, t?.key, t?.yarnId, t?.colorId, t?.lotId, t?.roundId].filter(Boolean).join(':');
 
 // 성적서 연장 대상의 줄 (KC · GB) — 모르는 key 는 KC
@@ -87,8 +87,14 @@ export const applyOrderTargetDate = (order, t, to) => {
       const track = testTrackOf(t);
       return mapColor(order, t.colorId, c => ({ ...c, [track]: { ...(c[track] || {}), expectedDate: to } }));
     }
-    case 'ship':
-      return applyColorPatch(order, t.colorId, { shipDate: to });
+    case 'ship': {
+      // 아직 안 나간 출고 줄 중 가장 이른 날 (= 출고 예정일 shipDate) 을 미룸 — 출고 줄 (2026-12-20 v16)
+      const color = colorOf(order, t.colorId);
+      const from = str(color?.shipDate);
+      const target = (color?.shipOuts || []).find(g => !g.done && g.date && g.date === from);
+      if (!target) return order;
+      return applyShipOuts(order, t.colorId, color.shipOuts.map(g => (g.id === target.id ? { ...g, date: to } : g)));
+    }
     case 'finalDue':
       return applyOrderField(order, 'finalDueDate', to);
     default:

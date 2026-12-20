@@ -271,7 +271,12 @@
 | **KC 성적서 · GB 성적서** | KC = 국내 시험성적서(KC 안전요건 · KS — 2026-12-20 전 '시험성적서' 기록이 모두 이 줄), GB = 중국 GB 시험성적서. 줄마다 체크 · 상태 · 발행 예상일 · 기록 · [연장]. 줄 목록은 `TEST_TRACKS` 한 곳 (엑셀 'test 접수 KC · GB') | `constants/production.TEST_TRACKS` · `orderModel.getTestLines` |
 | **바이어 승인** | 불합격인데 바이어가 받아 줌 (엑셀 'FAIL → override'). 생산 현황 진행에서만 합격처럼 끝 — **성적서 기록 · FDS · 아이템별 결과는 불합격 그대로** | 상태 `override`, `TEST_PASSED_STATUSES` |
 | **pp sample · 추가 YD** | 바이어에 보내는 pp 샘플 — pp YD + 추가 YD('7+3yd') · 보낸 날. **오더 YD 와 따로 셈** | color `ppSample { yd, addYd, sentDate }`, `ppYdText` |
-| **수선감** | 바이어에게 같이 보내는 수선용 원단 YD (이번엔 직접 — 3차에 재요척 × 0.7% 자동 예정) · '수선감 안 함'(오더 전체) | color `repairYd`, 오더 `skipRepair` |
+| **수선감** | 바이어에게 같이 보내는 수선용 원단 YD — 비우면 **자동 = 재요척 × 0.7% · 최소 10YD**(회색 '자동'), 적으면 그 값 (2026-12-20 3차) · '수선감 안 함'(오더 전체) | color `repairYd`, `orderModel.getRepairInfo`, 오더 `skipRepair` |
+| **오더 YD** | 검사소 오더 YD (엑셀 '검사소 오더 YD') — 넣으면 **오더kg = YD × 1야드 무게(원단 스펙)** 자동(회색), 손으로 고친 kg 는 굵게 + ↺ · 스펙이 바뀌면 '다름'. 예전 오더의 원래 YD(`legacyYd`)는 오더 YD 로 읽음 (2026-12-20 3차) | color `orderYd` · `orderKgAuto`, `applyColorQty` · `getOrderKgInfo` |
+| **재요척** | 염색처에 다시 잡은 YD (엑셀 '오더 YD(재요척)') — 비우면 오더 YD. 염색 완료 bal. · 수선감 자동의 기준. 현황표 오더 YD 칸 아래 줄 | color `requiredYd`, `getRequiredYd` |
+| **출고 · 전체 출고 · 부분 출고** (검사소 → 바이어) | 엑셀 '검사소 PASS' = 출고 하나로 (2026-12-20 3차). 출고마다 한 줄 — 날짜 · 전체/부분 · YD · 메모 · ☐출고(체크 안 한 줄 = 예상). '전체' 체크 = 그 컬러 출고 끝. **출고 bal. = 체크한 출고 YD − 오더 YD**(pp · 수선감은 안 넣음). 예전 '출고일 + 완료 체크'는 '전체' 한 줄로 | color `shipOuts[]` (`shipDate` · `shipDone` 은 줄에서 계산한 요약), `getShipState` · `getShipBalance` · `applyShipOuts` |
+| **재염** | 다시 염색하는 LOT (LOT 창 ☐재염) — 배색 bal.(생지와 비교)에서 빼고 '(재염 98.8kg)' 따로. 완료 kg · YD 는 셈 | lot `redye`, `getLotOverview().redyeKg` |
+| **완료 kg · 완료 YD (C급 포함)** · **염색 완료** (칸) | 염색처 스폰징 후 LOT마다 완료 수량 (C급도 한 칸에). 현황표 '염색 완료' 칸 = 합계 + bal.(완료 YD − 재요척 · 완료 kg − 오더kg) — 누르면 LOT 창 | lot `doneKg` · `doneYd`, `getDyeDoneBalance` |
 | **bulk swatch** | 본 생산 원단 컨펌 스와치(엑셀 'bulk cfm swatch') — 보낸 날 한 칸 | color `bulkSwatch { sentDate }` |
 | **pp · 스와치** (칸) | 현황표 납기 · 가납기 바로 뒤 칸 — pp · 수선감 · 스와치 세 줄, 누르면 입력 창(보낸 날을 날짜가 빈 다른 컬러에도) | `ProductionSheet.PpCell` · `sheet/PpSwatchPopover` |
 | **브랜드 컨펌 — 전달 · 컨펌 · 리젝** | 가공지를 브랜드에 보내 승인받기 (예전 '발송·합격·불합격') | color `brandConfirm.events` |
@@ -336,8 +341,8 @@
 - 완료된 오더: 현황표 줄 전체 회색 배경 + 칸 안 배지·드롭다운도 회색(grayscale) / 간트 막대 · 깃발 · 이름 줄 회색, 문제 빨간 테두리 없음
 - **예외 — 완료된 오더에 남은 할 일** (대표님 결정 2026-10-19 검토 ④·②): 마무리가 남았으면(**마무리 안 됨**) 마무리 칸만 노랑 + '마무리 안 됨' / 재샘플 아이템 연결이 빠졌으면 빨간 '아이템 선택' — 줄 회색(grayscale)에서 이 둘만 빼요
 - **bal. = 실적 − 목표** (2026-12-20 엑셀 정리표 — 모든 bal. 부호 하나로): 모자라면 **'−120kg'**(주황) · 넘치면 **'+7.8kg OVER'**(빨강) · 딱 맞으면 회색('배색 끝' · 'bal. 0').
-  계산 `orderModel.getBalance` · 글자 `describeBalance` · 색 `BAL_STATES` (short · even · over) · 화면 부품 `order/common/CellLine`의 `BalText` · `GreigeBalText`.
-  지금 쓰는 곳: 배색 bal.(배색 합계 − 생지kg — 예전 '남은 배색 120kg' / '7.8kg 더 배색') · 생지 출고 bal.(체크한 출고 kg − 생지kg, 후염은 오더 전체 생지kg — 체크 안 한 줄은 '(예상 포함 −2kg)'). 3차 검사소 · 염색처 YD bal. 도 같은 함수로.
+  계산 `orderModel.getBalance` · 글자 `describeBalance` · 색 `BAL_STATES` (short · even · over) · 화면 부품 `order/common/CellLine`의 `BalText` · 출고 bal. `OutBalText`(`GreigeBalText` · `ShipBalText`).
+  지금 쓰는 곳: 배색 bal.(배색 합계 − 생지kg — 재염 LOT 빼고, 예전 '남은 배색 120kg' / '7.8kg 더 배색') · 생지 출고 bal.(체크한 출고 kg − 생지kg, 후염은 오더 전체 생지kg — 체크 안 한 줄은 '(예상 포함 −2kg)') · **출고 bal.**(체크한 출고 YD − 오더 YD — 2026-12-20 3차) · **염색 완료 bal.**(완료 YD − 재요척 · 완료 kg − 오더kg). 출고 YD 가 염색 완료 YD 보다 많으면 노란 '!'.
 > ⚠️ 끝남에 초록을 다시 쓰지 말 것 (2026-10-14부터 초록 = 원사 공정 색). '마무리 대기'(노랑) · '늦음'(빨강)처럼 아직 할 일이 있는 표시는 색 그대로.
 > ⚠️ 마무리 3개 이름은 **원사재고정리 · EZTEX 재고정리 · EZTEX 종결** 그대로 (좁은 칸에서는 '원사재고 · EZTEX 재고 · EZTEX 종결').
 
@@ -758,6 +763,8 @@
 - **시험성적서 줄(KC · GB)은 `constants/production.TEST_TRACKS` 한 목록** — 현황표 · 상세창 · 컨펌 입력 창 · 간트 · 홈 · 연장 · 남은 일 · 변경 이력이 이 목록을 돌려 씀 (2026-12-20). 한 컬러의 줄 상태는 `orderModel.getTestLines(order, color)`(체크 · '안 함' · 지금 상태 · 합격인지), 다 끝났는지는 `isTestReportPassed(color, order)` — **order 를 꼭 넘길 것**(그 줄 '안 함'을 봄). 합격으로 보는 상태는 `TEST_PASSED_STATUSES`(합격 · 재합격 · 바이어 승인). 기록 → 줄은 `testReportModel.testTracksOfRecord`.
 - **pp · 수선감 · 스와치 저장은 `orderModel.applyColorSamples` 한 곳** (`useOrder.setColorSamples` — 현황표 입력 창 · 상세창 컬러 카드), pp 글자 '7+3'은 `ppYdText` (2026-12-20).
 - 칸 안 '그 줄만 안 함'(진한 회색 띠)은 `ProductionSheet.SkipStrip` — 칸 전체 '안 함'은 예전처럼 `SKIP_TONE.cell` (2026-12-20).
+- **출고 줄(생지 출고 · 출고)은 `order/common/OutLines` 한 부품** (2026-12-20 3차) — 입력 창 줄 `OutEditRows` · 현황표 칸 줄 `OutCellLines` · 상세창 줄 `OutCheckList`, 색 `constants/production.OUT_ACCENTS`(생지 = 연두 · 출고 = 파랑), 종류 `GREIGE_OUT_KINDS` · `SHIP_OUT_KINDS`. 출고는 `orderModel.applyShipOuts` 한 곳에서만 바꿈(`shipDate` · `shipDone` 요약도 여기서 맞춤 — `applyColorPatch` 는 출고 칸을 안 받음), 상태 `getShipState` · bal. `getShipBalance` · 모자란 '전체' 묻기 `getShipFullShort`(`useOrder.confirmShipFull`). 출고 입력 창은 `sheet/ShipPopover` 하나(현황표 · 상세창 · 간트 · 홈).
+- **오더 YD · 재요척 · 오더kg 자동은 `orderModel.applyColorQty` 한 곳** (`useOrder.setColorQty(id, colorId, patch, spec)` — spec 은 LOT 예상 YD 와 같은 `yieldSpecOf`), 자동/직접/다름은 `getOrderKgInfo`, 수선감 자동은 `getRepairInfo`, 염색 완료 bal. 은 `getDyeDoneBalance` (2026-12-20 3차).
 - **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.
 - **홈에서 줄을 눌러 뜨는 입력 창 = 생산 현황 창 그대로** (`home/DashEditPopover` — 현황표 · 간트와 같은 `ProcessPopover` · `YarnPopover` · `LotEditor` … · 같은 저장 함수). 어느 줄 → 어느 창은 `dashboardEdit.dashEditTargetOf` 한 곳, 창 보조 값(원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙)은 `hooks/useOrderEditHelpers` 한 곳 (생산 현황 · 홈 — 2026-12-20). 홈에 새 줄 종류를 넣으면 여기에도 이어 줄 것.
 - **비축사 ↔ 오더 사종 줄은 비축사가 기준** — 줄 만들기 `stockYarnModel.yarnRowFromStock` · 따라오기 `applyStockToOrder` · 나눔/남음 `stockAllocation` (2026-12-20).

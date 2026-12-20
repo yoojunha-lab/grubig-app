@@ -9,6 +9,7 @@ import {
   COLOR_STAGES, ORDER_STATUSES, ORDER_STATUS_COLORS, ORDER_KINDS, SKIP_ITEMS,
   PROVISIONAL_DUE_STEPS, PROVISIONAL_STATES, GREIGE_OUT_KINDS, TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES,
   INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS, YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE, getStepDefs,
+  SHIP_OUT_KINDS, REPAIR_RATE, REPAIR_MIN_YD,
 } from '../../constants/production';
 import {
   getWorkKg, isWorkKgManual, getLossRate, getOrderTotals, isStepUsed, getKnittingEstimatedEnd, getEndShift,
@@ -21,6 +22,7 @@ import {
   getOrderKind, getOrderKindMeta, isItemMissing, isSheetMissing,
   isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, isSkipOn,
   FABRIC_SPEC_SOURCE_LABELS,
+  getShipState, getShipBalance, getShipOverDone, getOrderKgInfo, getRepairInfo, getDyeDoneBalance,
 } from '../../utils/orderModel';
 import { PresettingChip } from './common/PresettingChip';
 import { YarnDyeChip } from './common/YarnDyeChip';
@@ -36,7 +38,9 @@ import { ConfirmPopover } from './sheet/ColorPopovers';
 import { ProcessPopover } from './sheet/ProcessPopover';
 import { ProvisionalDuePopover } from './sheet/ProvisionalDuePopover';
 import { GreigeOutPopover } from './sheet/GreigeOutPopover';
-import { BalText, GreigeBalText } from './common/CellLine';
+import { BalText, GreigeBalText, ShipBalText } from './common/CellLine';
+import { OutCheckList } from './common/OutLines';
+import { ShipPopover } from './sheet/ShipPopover';
 import { InspectionPopover } from './sheet/InspectionPopover';
 import { StatusSelect } from './common/StatusSelect';
 
@@ -62,11 +66,6 @@ const orderStatusCls = (key) => {
   const c = ORDER_STATUS_COLORS[key] || ORDER_STATUS_COLORS.active;
   return `${c.bg} ${c.text} ${c.border}`;
 };
-
-// 완료 체크 시 날짜가 비어 있으면 오늘 날짜도 함께 채움 (현황표와 같은 규칙 → 리포트·간트에 반영되도록)
-const doneWithDate = (color, doneKey, dateKey, done) => (
-  done && !color[dateKey] ? { [doneKey]: true, [dateKey]: todayYmd() } : { [doneKey]: done }
-);
 
 // ISO 문자열 / Firestore Timestamp → '2026. 9. 28. 오후 3:10:00'
 const fmtTs = (ts) => {
@@ -610,7 +609,7 @@ const SkippedBox = ({ label }) => (
 const ColorCard = ({
   order, color, index, lossRate, single, autoFocusName, yieldSpec = null,
   onPatch, onRemove, onOpenLots, onOpenConfirm, onOpenGreige, onGreigeDone, onTracks, onTrackEvent, onOpenInspection,
-  onLotInspection, onSamples,
+  onLotInspection, onSamples, onQty, onOpenShip, onShipDone,
 }) => {
   const stageMeta = COLOR_STAGES[getColorStage(order, color)] || COLOR_STAGES.waiting;
   const piece = isPieceDyed(order); // 후염 — 생지 출고는 오더 전체 (컬러 카드 위 '생지 출고 (오더 전체)')
@@ -631,6 +630,14 @@ const ColorCard = ({
   const brandEv = getTrackEvent(color, 'brandConfirm');
   const repairSkipped = isRepairSkipped(order);
   const insp = getEffectiveInspection(order, color); // 외관검사 '안 함'이면 검사 기록이 없는 것처럼
+  // 수량 · 출고 (대표님 결정 2026-12-20 엑셀 정리표 3차 — 현황표 오더 YD · 출고 · 염색 완료 칸과 같은 값)
+  const kgInfo = getOrderKgInfo(color, yieldSpec);
+  const canRecalcKg = kgInfo.differs; // 오더 YD 로 계산한 값과 다를 때만 ↺
+  const repairAuto = getRepairInfo({ ...order, skipRepair: false }, { ...color, repairYd: null });
+  const ship = getShipState(color);
+  const shipBal = getShipBalance(color, ship);
+  const shipOverDone = getShipOverDone(color, ship);
+  const doneBal = getDyeDoneBalance(color, lotOv);
 
   // 생지kg (예전 이름 '작지kg'): 자동값 그대로면 저장 안 함, 비우면 자동으로 되돌림
   const commitWorkKg = (n) => {
@@ -677,9 +684,40 @@ const ColorCard = ({
       </div>
 
       <div className="p-3 grid grid-cols-2 gap-2.5">
-        {/* 수량 */}
-        <Field label="오더 kg" hint={color.legacyYd ? `기존 오더 ${fmtKg(color.legacyYd)}야드` : undefined}>
-          <NumberInput value={color.orderKg} suffix="kg" placeholder="0" onCommit={n => onPatch({ orderKg: n })} />
+        {/* 수량 — 오더 YD · 재요척 (3차) → 오더 kg(YD 에서 자동 = 회색 · 직접 = 굵게 + ↺) · 생지 kg */}
+        <Field label="오더 YD" hint={yieldSpec ? '넣으면 오더 kg 이 원단 스펙으로 자동' : '원단 스펙이 없어 오더 kg 은 직접 넣어요'}>
+          <NumberInput value={color.orderYd} suffix="yd" placeholder="0" onCommit={n => onQty({ orderYd: n })} />
+        </Field>
+        <Field label={<>재요척 YD <span className="font-normal text-slate-400">(비우면 오더 YD)</span></>} hint="염색 완료 bal. · 수선감 자동의 기준">
+          <NumberInput value={color.requiredYd} suffix="yd" placeholder={color.orderYd ? fmtKg(color.orderYd) : '0'} onCommit={n => onQty({ requiredYd: n })} />
+        </Field>
+        <Field
+          label={<>오더 kg <span className="font-normal text-slate-400">{kgInfo.auto ? `(자동 · 1야드 ${fmtKg(kgInfo.gPerYd)}g)` : kgInfo.differs ? '(직접 입력)' : ''}</span></>}
+          hint={kgInfo.auto && kgInfo.differs
+            ? `원단 스펙이 바뀌어 지금 계산(${fmtKg(kgInfo.calcKg)}kg)과 달라요 — ↺`
+            : !kgInfo.auto && kgInfo.differs ? `오더 YD 로 계산하면 ${fmtKg(kgInfo.calcKg)}kg` : undefined}
+        >
+          <div className="flex items-center gap-1">
+            <div className="flex-1 min-w-0">
+              <NumberInput
+                value={color.orderKg}
+                suffix="kg"
+                placeholder="0"
+                className={kgInfo.auto ? '!text-slate-400' : kgInfo.differs ? 'font-bold !text-slate-900' : ''}
+                onCommit={n => onPatch({ orderKg: n })}
+              />
+            </div>
+            {canRecalcKg && (
+              <button
+                type="button"
+                onClick={() => onQty({ recalcKg: true })}
+                title={`오더 YD 로 다시 계산 — ${fmtKg(kgInfo.calcKg)}kg (자동)`}
+                className="shrink-0 p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-teal-700 hover:border-teal-300"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </Field>
         <Field
           label={<>생지 kg <span className="font-normal text-slate-400">{manual ? '(직접 입력)' : `(자동 · 로스 ${fmtKg(lossRate)}%)`}</span></>}
@@ -729,25 +767,7 @@ const ColorCard = ({
             </button>
           </div>
           {greige.entries.length ? (
-            <div className="mt-1 space-y-1">
-              {greige.entries.map(g => {
-                const kind = GREIGE_OUT_KINDS.find(k => k.key === g.kind) || GREIGE_OUT_KINDS[0];
-                return (
-                  <label key={g.id} className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={!!g.done}
-                      onChange={e => onGreigeDone(g.id, e.target.checked)}
-                      className="w-4 h-4 accent-lime-600"
-                    />
-                    <span className={`shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-bold ${kind.cls}`}>{kind.short}</span>
-                    <span className="shrink-0 font-mono">{g.date ? shortDate(g.date) : '날짜?'}</span>
-                    {g.kg ? <span className="shrink-0 font-mono text-[11px] text-slate-500">{fmtKg(g.kg)}kg</span> : null}
-                    {g.memo && <span className="min-w-0 truncate text-[11px] text-slate-500">{g.memo}</span>}
-                  </label>
-                );
-              })}
-            </div>
+            <OutCheckList entries={greige.entries} kinds={GREIGE_OUT_KINDS} qtyKey="kg" accent="greige" onDone={onGreigeDone} />
           ) : (
             <div className="mt-1 text-[11px] text-slate-400">생지 출고 기록이 없어요. (전체 / 부분 출고)</div>
           )}
@@ -793,6 +813,16 @@ const ColorCard = ({
                   <span className="font-mono text-slate-500"> (배색 {fmtKg(dyeRemain.dyeKg)}kg − 생지 {fmtKg(dyeRemain.greigeKg)}kg)</span>
                 </span>
               )}
+              {lotOv.redyeKg ? (
+                <span className="w-full text-[11px] font-bold text-rose-700">재염 {lotOv.redyeCount}개 · {fmtKg(lotOv.redyeKg)}kg <span className="font-normal text-slate-500">(배색 bal. 에서 뺌)</span></span>
+              ) : null}
+              {doneBal && (
+                <span className="w-full inline-flex flex-wrap items-center gap-x-2 text-[11px]">
+                  <b className="text-slate-700">염색 완료</b>
+                  {doneBal.doneYd !== null && <span className="inline-flex items-center gap-1"><span className="font-mono">{fmtKg(doneBal.doneYd)}yd</span><BalText bal={doneBal.yd} unit="yd" evenText="bal. 0" /></span>}
+                  {doneBal.doneKg !== null && <span className="inline-flex items-center gap-1"><span className="font-mono">{fmtKg(doneBal.doneKg)}kg</span><BalText bal={doneBal.kg} unit="kg" evenText="bal. 0" /></span>}
+                </span>
+              )}
             </div>
           ) : (
             <div className="mt-1 text-[11px] text-slate-400">LOT 계획이 아직 없어요.</div>
@@ -819,8 +849,11 @@ const ColorCard = ({
                 <SkipChip label="안 함" className="ml-1.5" />
               </div>
             ) : (
-              <Field label="수선감 YD">
-                <NumberInput value={color.repairYd} onCommit={n => onSamples({ repairYd: n })} placeholder="예: 10" suffix="yd" />
+              <Field
+                label="수선감 YD"
+                hint={repairAuto ? `비우면 자동 ${fmtKg(repairAuto.yd)}yd (× ${fmtKg(REPAIR_RATE * 100)}% · 최소 ${REPAIR_MIN_YD})` : undefined}
+              >
+                <NumberInput value={color.repairYd} onCommit={n => onSamples({ repairYd: n })} placeholder={repairAuto ? `자동 ${fmtKg(repairAuto.yd)}` : '예: 10'} suffix="yd" />
               </Field>
             )}
             <Field label="스와치 보낸 날" hint="bulk cfm swatch">
@@ -947,15 +980,28 @@ const ColorCard = ({
         </div>
         )}
 
-        {/* 출고 */}
-        <Field label="출고" className="col-span-2">
-          <div className={`flex items-center gap-2 rounded-lg ${color.shipDone ? `${PROCESS_THEME.ship.cell} p-1` : ''}`}>
-            <div className="flex-1 min-w-0">
-              <DateInput value={color.shipDate} onCommit={v => onPatch({ shipDate: v })} />
+        {/* 출고 (줄마다 날짜 · 전체/부분 · YD — 체크 = 바로 저장, [출고 기록 편집] = 출고 창 — 3차 ④) */}
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${ship.fullDone ? `${PROCESS_THEME.ship.cell} border-blue-300` : ship.entries.length ? 'bg-blue-50/50 border-blue-200' : 'border-dashed border-slate-200'}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[11px] font-bold text-slate-500">
+              출고
+              <span className="font-normal">
+                {ship.fullDone ? ' · 출고 끝' : ship.partialDone ? ` · 부분 출고 ${ship.doneCount}건` : ''}
+                {ship.doneYd ? ` · ${fmtKg(ship.doneYd)}yd` : ''}
+              </span>
+              <ShipBalText bal={shipBal} className="ml-1.5 font-normal" />
+              {shipOverDone ? <span className="ml-1.5 font-bold text-amber-700">! 염색 완료보다 {fmtKg(shipOverDone)}yd 많음</span> : null}
             </div>
-            <CheckInput checked={color.shipDone} label="완료" onChange={c => onPatch(doneWithDate(color, 'shipDone', 'shipDate', c))} />
+            <button type="button" onClick={onOpenShip} className={BTN_SUB}>
+              {ship.entries.length ? '출고 기록 편집' : <><Plus className="w-3 h-3" /> 출고 기록</>}
+            </button>
           </div>
-        </Field>
+          {ship.entries.length ? (
+            <OutCheckList entries={ship.entries} kinds={SHIP_OUT_KINDS} qtyKey="yd" accent="ship" onDone={onShipDone} />
+          ) : (
+            <div className="mt-1 text-[11px] text-slate-400">출고 기록이 없어요. (전체 / 부분 출고 — 체크 안 한 줄은 예상)</div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -984,20 +1030,7 @@ const OrderGreigeCard = ({ order, onOpen, onDone }) => {
         </button>
       </div>
       {st.entries.length ? (
-        <div className="mt-1 space-y-1">
-          {st.entries.map(g => {
-            const kind = GREIGE_OUT_KINDS.find(k => k.key === g.kind) || GREIGE_OUT_KINDS[0];
-            return (
-              <label key={g.id} className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                <input type="checkbox" checked={!!g.done} onChange={e => onDone(g.id, e.target.checked)} className="w-4 h-4 accent-lime-600" />
-                <span className={`shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-bold ${kind.cls}`}>{kind.short}</span>
-                <span className="shrink-0 font-mono">{g.date ? shortDate(g.date) : '날짜?'}</span>
-                {g.kg ? <span className="shrink-0 font-mono text-[11px] text-slate-500">{fmtKg(g.kg)}kg</span> : null}
-                {g.memo && <span className="min-w-0 truncate text-[11px] text-slate-500">{g.memo}</span>}
-              </label>
-            );
-          })}
-        </div>
+        <OutCheckList entries={st.entries} kinds={GREIGE_OUT_KINDS} qtyKey="kg" accent="greige" onDone={onDone} />
       ) : (
         <div className="mt-1 text-[11px] text-slate-400">생지를 오더 전체 한 번에 출고해요 — 모든 컬러에 같이 적용돼요.</div>
       )}
@@ -1254,6 +1287,7 @@ const OrderDetailBody = ({
   const [confirmColorId, setConfirmColorId] = useState(null);
   const [processKey, setProcessKey] = useState(null); // 공정 입력 창을 연 공정
   const [provisionalOpen, setProvisionalOpen] = useState(false); // 가납기 입력 창
+  const [shipColorId, setShipColorId] = useState(null);         // 출고 입력 창을 연 컬러 (3차)
   const [greigeColorId, setGreigeColorId] = useState(null);     // 생지 출고 입력 창을 연 컬러 (ORDER_GREIGE = 후염 오더 전체)
   const [inspectionColorId, setInspectionColorId] = useState(null); // 외관검사 입력 창을 연 컬러
   const [newColorId, setNewColorId] = useState(null); // 방금 추가한 컬러 → 컬러명 칸 자동 포커스
@@ -1294,6 +1328,7 @@ const OrderDetailBody = ({
   const confirmColor = confirmColorId ? colors.find(c => c.id === confirmColorId) || null : null;
   const greigeColor = greigeColorId && greigeColorId !== ORDER_GREIGE ? colors.find(c => c.id === greigeColorId) || null : null;
   const greigeOpen = greigeColorId === ORDER_GREIGE || !!greigeColor;
+  const shipColor = shipColorId ? colors.find(c => c.id === shipColorId) || null : null;
   const inspectionColor = inspectionColorId ? colors.find(c => c.id === inspectionColorId) || null : null;
   const stepDefs = stepDefsProp || getStepDefs([]); // 기본 공정 + 대표님이 추가한 공정 (흐름 순서 — 프리세팅은 LOT 창)
   const processMeta = processKey ? stepDefs.find(m => m.key === processKey) || null : null;
@@ -1384,7 +1419,7 @@ const OrderDetailBody = ({
             <h3 className="text-base md:text-lg font-extrabold truncate">{order.articleNo || order.detail || '오더 상세'}</h3>
             <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] text-teal-50">
               {order.customer && <span className="inline-block align-bottom font-bold truncate max-w-[40vw]">{order.customer}</span>}
-              <span className="font-mono">컬러 {colors.length} · 오더 {fmtKg(totals.orderKg) || 0}kg · 생지 {fmtKg(totals.workKg) || 0}kg</span>
+              <span className="font-mono">컬러 {colors.length} · {totals.orderYd ? `오더 ${fmtKg(totals.orderYd)}yd · ` : ''}오더 {fmtKg(totals.orderKg) || 0}kg · 생지 {fmtKg(totals.workKg) || 0}kg</span>
               {order.status !== 'completed' && <DdayBadge dueDate={order.finalDueDate} />}
             </div>
           </div>
@@ -1663,7 +1698,7 @@ const OrderDetailBody = ({
             title={`컬러 (${colors.length})`}
             right={(
               <span className="text-[11px] text-slate-500 font-mono">
-                오더 {fmtKg(totals.orderKg) || 0}kg · 생지 {fmtKg(totals.workKg) || 0}kg · 로스 {fmtKg(lossRate)}%
+                {totals.orderYd ? `오더 ${fmtKg(totals.orderYd)}yd · ` : ''}오더 {fmtKg(totals.orderKg) || 0}kg · 생지 {fmtKg(totals.workKg) || 0}kg · 로스 {fmtKg(lossRate)}%
               </span>
             )}
           >
@@ -1714,6 +1749,9 @@ const OrderDetailBody = ({
                   onOpenInspection={() => setInspectionColorId(c.id)}
                   onLotInspection={(lotId, st) => actions.addLotInspection(order.id, c.id, lotId, st)}
                   onSamples={patch => actions.setColorSamples(order.id, c.id, patch)}
+                  onQty={patch => actions.setColorQty(order.id, c.id, patch, yieldSpec)}
+                  onOpenShip={() => setShipColorId(c.id)}
+                  onShipDone={(entryId, done) => actions.setShipOutDone(order.id, c.id, entryId, done)}
                 />
               ))}
             </div>
@@ -1794,6 +1832,16 @@ const OrderDetailBody = ({
             ? actions.setOrderGreigeOuts(order.id, entries, base)
             : actions.setGreigeOuts(order.id, greigeColor?.id, entries, base))}
           onSetDyeMethod={m => actions.setDyeMethod(order.id, m)}
+        />
+      )}
+      {shipColor && (
+        <ShipPopover
+          key={`ship_${shipColor.id}`}
+          order={order}
+          color={shipColor}
+          anchorRect={null}
+          onClose={() => setShipColorId(null)}
+          onSave={(entries, base) => actions.setShipOuts(order.id, shipColor.id, entries, base)}
         />
       )}
       {provisionalOpen && (

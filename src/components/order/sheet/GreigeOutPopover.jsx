@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Info, Plus, Trash2 } from 'lucide-react';
+import { Info, Plus } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { usePopoverSave } from '../common/usePopoverSave';
-import { GREIGE_OUT_KINDS, DYE_METHODS } from '../../../constants/production';
+import { GREIGE_OUT_KINDS, DYE_METHODS, OUT_ACCENTS } from '../../../constants/production';
 import { createGreigeOut, getGreigeState, isPieceDyed, getOrderTotals, getWorkKg, getLossRate, greigeRoute, getGreigeBalance } from '../../../utils/orderModel';
 import { GreigeBalText } from '../common/CellLine';
+import { OutEditRows } from '../common/OutLines';
 import { fmtKg, shortDate, todayYmd, toNumberOrNull } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -24,8 +25,6 @@ import { fmtKg, shortDate, todayYmd, toNumberOrNull } from '../../../utils/order
 //        onSave(entries, base, scope('order'|'color')) => Promise<boolean>, onSetDyeMethod(method) => Promise<boolean>,
 //        prefillDate(간트에서 고른 날 — 그 날 출고 줄을 미리 넣어 둠)
 // ============================================================
-
-const INPUT_CLS = 'w-full min-w-0 px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400/60 focus:border-teal-400';
 
 const kgText = (v) => (v === null || v === undefined ? '' : String(v));
 const kgBad = (text) => {
@@ -223,89 +222,23 @@ export const GreigeOutPopover = ({ order, color = null, anchorRect = null, onClo
         {rows.length === 0 ? (
           <p className="py-3 text-center text-[11px] text-slate-400">아직 생지 출고 기록이 없어요. 아래 [출고 추가]로 넣어 주세요.</p>
         ) : (
-          <div className="space-y-1.5">
-            {rows.map((r, i) => {
-              const partial = r.kind === 'partial';
-              return (
-                <div
-                  key={r.id}
-                  className={`rounded-lg border p-2 space-y-1.5 ${r.done ? 'border-lime-300 bg-lime-50/60' : 'border-slate-200 bg-white'}`}
-                >
-                  <div className="grid grid-cols-[28px_128px_1fr_84px_auto_auto] items-center gap-1.5">
-                    <span className="text-[11px] font-extrabold text-lime-800">{i + 1}차</span>
-                    <input
-                      type="date"
-                      value={r.date}
-                      onChange={e => update(r.id, { date: e.target.value })}
-                      aria-label={`${i + 1}차 출고일`}
-                      className={INPUT_CLS}
-                    />
-                    <div className="flex rounded-lg border border-slate-300 overflow-hidden" role="radiogroup" aria-label={`${i + 1}차 전체/부분`}>
-                      {GREIGE_OUT_KINDS.map(k => {
-                        const active = r.kind === k.key;
-                        return (
-                          <button
-                            key={k.key}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            onClick={() => update(r.id, { kind: k.key })}
-                            className={`flex-1 px-2 py-1 text-[11px] font-bold transition-colors ${active ? `${k.cls} border-0` : 'bg-white text-slate-400 hover:text-slate-600'}`}
-                          >
-                            {k.short}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={r.kg}
-                        onChange={e => update(r.id, { kg: e.target.value })}
-                        placeholder="kg"
-                        aria-label={`${i + 1}차 출고 kg`}
-                        className={`${INPUT_CLS} pr-6 text-right font-mono ${kgBad(r.kg) ? '!border-red-400 bg-red-50' : ''}`}
-                      />
-                      <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 pointer-events-none">kg</span>
-                    </div>
-                    <label className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-bold text-slate-600 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={!!r.done}
-                        onChange={e => toggleDone(r.id, e.target.checked)}
-                        className="w-3.5 h-3.5 accent-lime-600"
-                      />
-                      출고
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => remove(r.id)}
-                      className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50"
-                      title={`${i + 1}차 출고 지우기`}
-                      aria-label={`${i + 1}차 출고 지우기`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={r.memo}
-                    onChange={e => update(r.id, { memo: e.target.value })}
-                    placeholder={partial ? '어떤 분인지 (예: LOT1·2분, 롤 12개)' : '메모 (선택)'}
-                    aria-label={`${i + 1}차 출고 메모`}
-                    className={`${INPUT_CLS} ${partial && !String(r.memo || '').trim() ? 'border-amber-300 bg-amber-50/40' : ''}`}
-                  />
-                </div>
-              );
-            })}
-          </div>
+          // 줄 모양은 출고 창과 같은 공용 부품 (2026-12-20 3차 — order/common/OutLines)
+          <OutEditRows
+            rows={rows.map(r => ({ ...r, qty: r.kg }))}
+            kinds={GREIGE_OUT_KINDS}
+            unit="kg"
+            accent="greige"
+            badOf={kgBad}
+            onUpdate={(id, patch) => update(id, 'qty' in patch ? { kg: patch.qty } : patch)}
+            onToggleDone={toggleDone}
+            onRemove={remove}
+          />
         )}
 
         <button
           type="button"
           onClick={add}
-          className="w-full inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-dashed border-lime-400 bg-white text-[11px] font-bold text-lime-800 hover:bg-lime-50"
+          className={`w-full inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-dashed bg-white text-[11px] font-bold ${OUT_ACCENTS.greige.add}`}
         >
           <Plus className="w-3.5 h-3.5" /> 출고 추가 ({rows.length + 1}차)
         </button>

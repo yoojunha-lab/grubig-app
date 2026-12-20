@@ -18,6 +18,7 @@ import {
   getYarnState, getYarnOrderStatus, getStepEnd, getKnittingPlan, isKnitStock, isStepSkippedByStock, isStepUsed,
   getColorStage, getGreigeStateFor, isPieceDyed, getEffectiveInspection, applyLots,
   getRoundStatus, getRoundStatusDate, getTrackEvent, getTestLines, ppYdText, isConfirmSkipped, isDropClosed,
+  getShipState, getShipBalance, describeBalance,
   isClosingOutstanding, getOrderTotals,
 } from './orderModel';
 import { diffDaysYmd, addDaysYmd, todayYmd, fmtKg, shortDate } from './orderCalculations';
@@ -399,12 +400,21 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
       const since = readySince && readySince <= today ? diffDaysYmd(readySince, today) : 0;
       const stalled = since >= STALL_DAYS.shipReady && !color.shipDate;
       const target = { kind: 'ship', colorId: color.id };
+      // 출고 줄 (3차 — 부분 출고 · bal. = 체크한 출고 YD − 오더 YD, 현황표 출고 칸과 같은 값)
+      const shipSt = getShipState(color);
+      const shipBal = getShipBalance(color, shipSt)?.done || null;
       push({
         id: `${order.id}:ship:${color.id}`, lane: 'ship', kind: 'ship',
         status: chip(COLOR_STAGES.ship_wait.label, COLOR_STAGES.ship_wait.cls),
         vendor: str(order.inspectVendor || order.dyeVendor),
-        what: [cName, readySince ? `출고준비완료 ${shortDate(readySince)}` : ''].filter(Boolean).join(' · '),
-        qty: kgText(color.orderKg),
+        what: [
+          cName,
+          shipSt.partialDone ? `부분 출고 ${shipSt.doneCount}건${shipSt.doneYd ? ` ${fmtKg(shipSt.doneYd)}yd` : ''}` : '',
+          readySince ? `출고준비완료 ${shortDate(readySince)}` : '',
+        ].filter(Boolean).join(' · '),
+        qty: shipBal && shipBal.state !== 'even'
+          ? `bal. ${describeBalance(shipBal, { unit: 'yd' })}`
+          : color.orderYd ? `${fmtKg(color.orderYd)}yd` : kgText(color.orderKg),
         date: str(color.shipDate), dateLabel: color.shipDate ? '출고 예정' : '',
         stall: stalled ? since : 0, stallText: stalled ? `준비완료 ${since}일째` : '',
         waiting: true, // 출고대기

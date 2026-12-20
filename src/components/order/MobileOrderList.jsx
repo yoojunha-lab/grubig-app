@@ -117,7 +117,7 @@ const OrderCard = ({ order, isDraft = false, onOpen, sheetLink = null }) => {
                   {c.name || '컬러 미입력'}
                 </span>
                 <span className="flex-1 min-w-0 font-mono text-slate-500 truncate">
-                  {kgText(c.orderKg)} → {kgText(getWorkKg(c, lossRate))} kg
+                  {c.orderYd ? `${fmtKg(c.orderYd)}yd · ` : ''}{kgText(c.orderKg)} → {kgText(getWorkKg(c, lossRate))} kg
                 </span>
                 <span className={`shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap ${stage.cls}`}>
                   {stage.label}

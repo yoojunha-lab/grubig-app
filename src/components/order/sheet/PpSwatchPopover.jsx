@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Ban, RotateCcw, Send } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { usePopoverSave } from '../common/usePopoverSave';
-import { SKIP_TONE } from '../../../constants/production';
-import { isRepairSkipped, ppYdText } from '../../../utils/orderModel';
+import { SKIP_TONE, REPAIR_RATE, REPAIR_MIN_YD } from '../../../constants/production';
+import { isRepairSkipped, ppYdText, getRepairInfo } from '../../../utils/orderModel';
 import { todayYmd, fmtKg } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -11,7 +11,8 @@ import { todayYmd, fmtKg } from '../../../utils/orderCalculations';
 // ------------------------------------------------------------
 // 엑셀 'pp sample /yds · 수선감 /yds · bulk cfm swatch' 를 컬러마다:
 // - pp sample: YD + 추가 YD ('7+3') · 보낸 날 — 오더 YD 와 따로 셈 (3차 출고 bal. 은 오더 YD 만, pp 는 옆에 참고)
-// - 수선감: YD (이번엔 직접 — 3차에 비우면 재요척 × 0.7% 자동). 오더 전체 '안 함'이면 진한 회색 안내 + [다시 진행]
+// - 수선감: 비우면 자동 = 재요척(비우면 오더 YD) × 0.7% · 최소 10YD (3차 — orderModel.getRepairInfo), 적으면 그 값 · [↺ 자동으로]
+//   오더 전체 '안 함'이면 진한 회색 안내 + [다시 진행]
 // - bulk cfm swatch: 보낸 날
 // - [보낸 날을 날짜가 빈 다른 컬러에도] — 같은 날 한 번에 보내는 일이 많아서 (이미 날짜가 있는 컬러는 그대로)
 // - 바뀐 칸만 onSave(patch, { fillEmptyDates }) — patch: { ppSample?: {바뀐 칸}, repairYd?, bulkSwatch? }
@@ -83,6 +84,8 @@ export const PpSwatchPopover = ({ order, color, anchorRect = null, onClose, onSa
   const ppYd = parseYd(form.ppYd);
   const ppAdd = parseYd(form.ppAdd);
   const repair = parseYd(form.repair);
+  // 자동 수선감 (칸을 비웠을 때 값 — 직접 넣은 값은 빼고 계산)
+  const autoRepair = getRepairInfo({ ...order, skipRepair: false }, { ...color, repairYd: null });
   const hasBad = ppYd.bad || ppAdd.bad || repair.bad;
 
   // 바뀐 칸만 (숫자는 값으로 비교 — '7' · '7.0' 같은 글자 차이는 안 바뀐 것)
@@ -221,13 +224,29 @@ export const PpSwatchPopover = ({ order, color, anchorRect = null, onClose, onSa
                 </button>
               )}
             </div>
-            <label className="grid grid-cols-[76px_1fr] items-center gap-2">
+            <label className="grid grid-cols-[76px_1fr_auto] items-center gap-2">
               <Label>수선감 YD</Label>
               <input
                 type="text" inputMode="decimal" value={form.repair} onChange={e => set('repair')(e.target.value)}
-                placeholder="예: 10" className={`${INPUT_CLS} font-mono ${repair.bad ? 'border-red-400 bg-red-50' : ''}`}
+                placeholder={autoRepair ? `자동 ${fmtKg(autoRepair.yd)}` : '예: 10'}
+                className={`${INPUT_CLS} font-mono ${repair.bad ? 'border-red-400 bg-red-50' : ''}`}
               />
+              {String(form.repair).trim() && autoRepair ? (
+                <button
+                  type="button"
+                  onClick={() => set('repair')('')}
+                  title={`자동 값(${fmtKg(autoRepair.yd)}yd)으로 — 칸을 비워요`}
+                  className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md border border-slate-300 bg-white text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                >
+                  <RotateCcw className="w-3 h-3" /> 자동
+                </button>
+              ) : <span />}
             </label>
+            <p className="text-[10px] text-slate-500 leading-snug">
+              {autoRepair
+                ? <>비우면 자동 <b className="font-mono text-slate-700">{fmtKg(autoRepair.yd)}yd</b> = {color.requiredYd ? '재요척' : '오더'} {fmtKg(autoRepair.base)}yd × {fmtKg(REPAIR_RATE * 100)}% (최소 {REPAIR_MIN_YD}yd)</>
+                : <>오더 YD 를 넣으면 비워 둘 때 자동으로 계산해요 ({color.requiredYd ? '재요척' : '오더 YD'} × {fmtKg(REPAIR_RATE * 100)}% · 최소 {REPAIR_MIN_YD}yd).</>}
+            </p>
           </section>
         )}
 

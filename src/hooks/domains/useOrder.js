@@ -10,6 +10,7 @@ import {
   applyOrderKind, getOrderKind, getOrderKindMeta, isKindLocked, getCompleteCheck, completeHeldResample, applySkip,
   applyShipComplete, completeByShipping, isShippingDone, getClosingState,
   applySheetFields, sheetFieldDiffs, getGreigeFullShort,
+  applyShipOuts, getShipFullShort, applyColorQty,
   summarizeOrderChange, isSameOrderContent, ORDER_SCHEMA_VERSION,
 } from '../../utils/orderModel';
 import { makeChangeLogEntry, appendChangeLog } from '../../utils/auditLog';
@@ -512,6 +513,33 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
       return applyGreigeOuts(o, colorId, markGreigeDone(color.greigeOuts, entryId, done));
     });
   };
+  // ---------- 출고 줄 · 오더 YD (2026-12-20 v16 엑셀 정리표 3차) ----------
+  // 오더 YD 보다 모자란데 '전체' 출고를 새로 체크하면 한 번 묻기 (생지 출고와 같은 규칙) — 취소 = 저장 안 함 (false)
+  const confirmShipFull = (id, colorId, nextEntries) => {
+    const o = findDraft(id) || findLatest(id);
+    const short = o ? getShipFullShort(o, colorId, nextEntries(o)) : null;
+    if (!short) return true;
+    return window.confirm(
+      `오더보다 ${fmtKg(-short.bal)}yd 모자라요 (오더 ${fmtKg(short.target)}yd · 출고 체크 ${fmtKg(short.actual)}yd).\n\n`
+      + "'전체' 출고로 체크하면 이 컬러 출고가 끝난 것으로 봐요. 이대로 할까요?\n(나머지를 나중에 보낼 거면 취소하고 '부분'으로 바꿔 주세요)"
+    );
+  };
+  // 출고 기록 (입력 창 — base: 열 때 목록, 지금 저장된 목록과 합침) / 한 줄만 출고 체크 (현황표 · 상세창 칸 — 날짜가 비었으면 오늘)
+  const setShipOuts = async (id, colorId, entries, base = undefined) => {
+    if (!confirmShipFull(id, colorId, () => entries)) return false;
+    return updateOrder(id, o => applyShipOuts(o, colorId, entries, base));
+  };
+  const setShipOutDone = async (id, colorId, entryId, done) => {
+    const colorOf = (o) => (o.colors || []).find(c => c.id === colorId);
+    if (done && !confirmShipFull(id, colorId, o => markGreigeDone(colorOf(o)?.shipOuts, entryId, done))) return false;
+    return updateOrder(id, o => {
+      const color = colorOf(o);
+      if (!color) return o;
+      return applyShipOuts(o, colorId, markGreigeDone(color.shipOuts, entryId, done));
+    });
+  };
+  // 오더 YD · 재요척 (+ 오더kg 자동 — spec: 원단 스펙 resolveYieldSpec) — patch: { orderYd?, requiredYd?, recalcKg? }
+  const setColorQty = (id, colorId, patch, spec) => updateOrder(id, o => applyColorQty(o, colorId, patch, spec));
   const setDailyNote = (id, note) => updateOrder(id, o => applyDailyNote(o, note));
   // 컬러 상태 기록 (시험성적서 · 브랜드 컨펌) — 입력 창은 통째로 / 표 칸 드롭다운은 그날 날짜로 한 줄 더함
   const setColorTracks = (id, colorId, patch) => updateOrder(id, o => applyColorTracks(o, colorId, patch));
@@ -713,7 +741,7 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
     orderActions: {
       updateOrder,
       setOrderField, setFabric,
-      setColorField, setColorSamples, addColor, removeColor,
+      setColorField, setColorSamples, setColorQty, setShipOuts, setShipOutDone, addColor, removeColor,
       setStep, setLots, setGreigeOuts, setGreigeOutDone, setDailyNote, setProvisionalDue,
       setColorTracks, addTrackEvent,
       setDyeMethod, setOrderGreigeOuts, setOrderGreigeOutDone, setOrderSpec,

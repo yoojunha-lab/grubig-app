@@ -400,6 +400,25 @@ export const GREIGE_OUT_KINDS = [
   { key: 'partial', label: '부분 출고', short: '부분', cls: 'bg-amber-50 text-amber-800 border-amber-300' },
 ];
 
+// 출고 종류 (컬러 출고 줄마다 — 대표님 결정 2026-12-20 엑셀 정리표 3차 ④ '검사소 PASS = 출고 하나로')
+//  생지 출고와 같은 모양 · 규칙: 전체 = 남은 것 전부 (체크하면 출고 끝 → 오더 자동 완료 규칙 그대로) / 부분 = 일부만. 줄마다 YD
+export const SHIP_OUT_KINDS = [
+  { key: 'full',    label: '전체 출고', short: '전체', cls: 'bg-blue-100 text-blue-800 border-blue-300' },
+  { key: 'partial', label: '부분 출고', short: '부분', cls: 'bg-amber-50 text-amber-800 border-amber-300' },
+];
+
+// 출고 줄 색 (생지 출고 = 연두 · 출고 = 파랑) — 입력 창 · 현황표 칸 공용 부품 order/common/OutLines
+//  row = 체크한 줄 · no = 차수 글자 · check = 체크 칸 · add = [출고 추가] 버튼
+export const OUT_ACCENTS = {
+  greige: { row: 'border-lime-300 bg-lime-50/60', no: 'text-lime-800', check: 'accent-lime-600', add: 'border-lime-400 text-lime-800 hover:bg-lime-50' },
+  ship:   { row: 'border-blue-300 bg-blue-50/60', no: 'text-blue-800', check: 'accent-blue-600', add: 'border-blue-400 text-blue-800 hover:bg-blue-50' },
+};
+
+// 수선감 자동 = 재요척 YD(비우면 오더 YD) × 0.7%, 최소 10YD · 소수 한 자리 (대표님 결정 2026-12-20 엑셀 정리표 3차 —
+//  엑셀 '=재요척*0.007', ORANGE 215yd 는 1.5 → 10). 직접 넣으면 그 값 (orderModel.getRepairInfo)
+export const REPAIR_RATE = 0.007;
+export const REPAIR_MIN_YD = 10;
+
 // 염색 방식 (오더마다 — 대표님 요청 2026-10-14)
 //  선염 = 원사를 먼저 염색 → 생지 출고는 컬러마다 / 후염 = 생지를 염색 → 생지 출고는 오더에 한 번
 //  '' = 아직 안 고름 (예전 오더 — 컬러마다 출고, 지금까지처럼). 새 오더는 후염

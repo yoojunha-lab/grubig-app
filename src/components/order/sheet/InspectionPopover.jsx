@@ -115,7 +115,7 @@ export const InspectionPopover = ({
   const shippedBefore = getColorInspection(withDraft(init.base)).allShipped;
   const shippedAfter = getColorInspection(withDraft(draft)).allShipped;
   const willShip = shippedAfter && !shippedBefore && !color.shipDone;
-  const willUnship = shippedBefore && !shippedAfter && !!color.shipAuto;
+  const willUnship = shippedBefore && !shippedAfter && (color.shipOuts || []).some(g => g.auto); // 자동으로 체크한 출고 줄 (2026-12-20 v16)
 
   const options = [...new Set((vendorOptions || []).map(v => String(v ?? '').trim()).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'ko'));

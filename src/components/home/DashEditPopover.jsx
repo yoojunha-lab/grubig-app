@@ -119,7 +119,7 @@ export const DashEditPopover = ({ target, orders = [], stepDefs = [], actions, h
           key={`ship_${order.id}_${color.id}`}
           {...common}
           color={color}
-          onSave={patch => actions.setColorField(order.id, color.id, patch)}
+          onSave={(entries, base) => actions.setShipOuts(order.id, color.id, entries, base)}
         />
       );
     default:

@@ -371,12 +371,14 @@ const describeBar = (order, color, bar, metaOf = getStepMeta) => {
       hint: '누르면 생지 출고 수정',
     };
   }
-  // ship
+  // ship (출고 줄마다 막대 — 2026-12-20 3차)
+  const g = (color?.shipOuts || []).find(x => x.id === bar.shipId) || {};
   return {
     ...base,
-    status: bar.status === 'done' ? '출고 완료' : '출고 예정',
+    status: `${g.kind === 'partial' ? '부분' : '전체'} ${bar.status === 'done' ? '출고 완료' : '출고 예정'}${g.yd ? ` · ${fmtKg(g.yd)}yd` : ''}`,
     vendorLabel: 'buyer',
     vendor: order.customer,
+    extra: g.memo ? `메모: ${g.memo}` : '',
     hint: '누르면 출고 수정',
   };
 };
@@ -1087,7 +1089,7 @@ export const OrderGantt = ({
           color={popColor}
           anchorRect={popover.anchorRect}
           onClose={closePopover}
-          onSave={patch => actions.setColorField(popOrder.id, popColor.id, patch)}
+          onSave={(entries, base) => actions.setShipOuts(popOrder.id, popColor.id, entries, base)}
           prefillDate={popover.prefillDate || ''}
         />
       )}

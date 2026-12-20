@@ -7,8 +7,9 @@ import {
 } from '../../../constants/production';
 import {
   createLot, getLotOverview, getDyeYield, getLossRate, getWorkKg, getGreigeStateFor, isPieceDyed, isStepUsed,
-  getEndShift, isLotInspectionUsed, getLotRounds, getDyeRemain, describeDyeRemain, explainDyeRemain,
+  getEndShift, isLotInspectionUsed, getLotRounds, getDyeRemain, describeDyeRemain, explainDyeRemain, getDyeDoneBalance,
 } from '../../../utils/orderModel';
+import { BalText } from '../common/CellLine';
 import { shortDate, fmtKg, round1, toNumberOrNull } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -19,6 +20,9 @@ import { shortDate, fmtKg, round1, toNumberOrNull } from '../../../utils/orderCa
 //     예상 가공지 kg = 배색량 ÷ (1 + 로스율), 예상 YD = 그 kg ÷ 1야드 무게(gsm × 전폭)
 //   · 배색 bal. = 배색량 합계 − 생지kg (입력하는 동안 바로 — 대표님 요청 2026-10-14, 글자 '−120kg' · '+7.8kg OVER' 2026-12-20)
 //   · 탕·수량·롤 칸은 없음 (예전에 넣은 값은 문서에 그대로 남음)
+//   · ☐재염 · 완료 kg · 완료 YD (C급 포함) — 대표님 결정 2026-12-20 엑셀 정리표 3차 ⑤
+//     재염 LOT 는 배색 bal.(생지와 비교)에서 빼고 '(재염 98.8kg)' 따로 — 완료 kg · YD 는 재염도 셈
+//     염색 완료 bal. = 완료 YD − 재요척(비우면 오더 YD) · 완료 kg − 오더kg (orderModel.getDyeDoneBalance)
 // - 프리세팅 (오더 공통 — 염색 전에 하는 일, 원단마다 달라서 [+ 프리세팅]으로 필요할 때만): 예상 시작일 · 예상 종료일 · 상태 · 메모
 // - 원단 스펙(gsm · 전폭)은 원단 보관함 · 설계서에서 가져오고, 없으면 여기서 넣으면 오더에 저장 (예상 YD 환산용)
 // - 외관검사 차수는 여기서 안 건드림 (외관검사 칸 — LOT 를 지울 때만 같이 지워짐, 확인 창)
@@ -28,7 +32,7 @@ import { shortDate, fmtKg, round1, toNumberOrNull } from '../../../utils/orderCa
 //        onSavePresetting(patch), spec(resolveYieldSpec — { gsm, widthFull, source, kind } | null), onSaveSpec({ gsm, widthFull }),
 //        prefillNewLotDate(간트에서 고른 날 — 그 날 투입하는 새 LOT 를 미리 넣어 둠)
 // ============================================================
-const WIDTH = 860;
+const WIDTH = 1000;
 
 const labelCls = 'block text-[10px] font-bold text-slate-500 mb-0.5';
 const inputCls = 'w-full border border-slate-300 rounded-md px-2 py-1 text-xs bg-white focus:ring-2 focus:ring-teal-500 outline-none disabled:bg-slate-100 disabled:text-slate-400';
@@ -57,6 +61,9 @@ const toRow = (lot) => ({
   endDate: lot.endDate || '',
   status: normalizeStatus(lot.status),
   dyeKg: numText(lot.dyeKg),
+  redye: !!lot.redye,
+  doneKg: numText(lot.doneKg),
+  doneYd: numText(lot.doneYd),
   notes: lot.notes || '',
 });
 
@@ -71,11 +78,17 @@ const fromRow = (row, index) => ({
   endDate: row.endDate,
   status: row.status,
   dyeKg: positiveOf(row.dyeKg),
+  redye: !!row.redye,
+  doneKg: positiveOf(row.doneKg),
+  doneYd: positiveOf(row.doneYd),
   notes: row.notes.trim(),
 });
 
 // 저장 필요 여부 비교 (의미 있는 필드 + 순서)
-const lotKey = (l) => [l.id, l.startDate || '', l.endDate || '', normalizeStatus(l.status), l.dyeKg ?? '', String(l.notes || '').trim()].join('|');
+const lotKey = (l) => [
+  l.id, l.startDate || '', l.endDate || '', normalizeStatus(l.status), l.dyeKg ?? '',
+  l.redye ? 1 : 0, l.doneKg ?? '', l.doneYd ?? '', String(l.notes || '').trim(),
+].join('|');
 const sameLots = (a, b) => a.length === b.length && a.every((l, i) => lotKey(l) === lotKey(b[i]));
 
 // 프리세팅 폼 (오더 공통 steps.presetting)
@@ -140,6 +153,7 @@ export const LotEditor = ({
   const baseLots = liveRows.map(fromRow);
   const badNos = rows.map((r, i) => (dateBadOf(r) ? i + 1 : 0)).filter(Boolean);
   const badKgNos = rows.map((r, i) => (badPositive(r.dyeKg) ? i + 1 : 0)).filter(Boolean);
+  const badDoneNos = rows.map((r, i) => (badPositive(r.doneKg) || badPositive(r.doneYd) ? i + 1 : 0)).filter(Boolean);
   const overview = getLotOverview(nextLots);
   const lossRate = getLossRate(order);
 
@@ -188,7 +202,7 @@ export const LotEditor = ({
   const lotsChanged = !!onSaveLots && !sameLots(nextLots, baseLots);
   const presetChanged = !!onSavePresetting && Object.keys(presetPatch).length > 0;
   const dirty = vendorChanged || lotsChanged || presetChanged || specChanged;
-  const hasError = badNos.length > 0 || badKgNos.length > 0 || presetDateBad || specBad;
+  const hasError = badNos.length > 0 || badKgNos.length > 0 || badDoneNos.length > 0 || presetDateBad || specBad;
   const isDraftOrder = !order.orderNumber;
 
   // 합계 · 비교 (배색량 → 예상 가공지 kg · YD / 오더kg / 남은 배색량(생지kg − 배색 합계) / 생지 출고 kg)
@@ -204,6 +218,8 @@ export const LotEditor = ({
     ? round1((order.colors || []).reduce((s, c) => s + (c.id === color.id ? (overview.dyeKg || 0) : (getLotOverview(c.lots || []).dyeKg || 0)), 0))
     : (overview.dyeKg || 0);
   const greigeKg = greige.doneKg ?? null;
+  // 염색 완료 bal. (편집 중인 LOT 로 — 입력하는 동안 바로)
+  const doneBal = getDyeDoneBalance({ ...color, lots: nextLots }, overview);
 
   // ---------- 편집 ----------
   const patchDraft = (patch) => setDraft(d => ({ ...d, ...patch }));
@@ -297,6 +313,8 @@ export const LotEditor = ({
     footerMsg = <span className="text-red-600 font-bold">LOT {badNos.join(', ')}의 투입일이 완료예정일보다 늦어요.</span>;
   } else if (badKgNos.length) {
     footerMsg = <span className="text-red-600 font-bold">LOT {badKgNos.join(', ')}의 배색량은 0보다 큰 숫자로 넣어 주세요.</span>;
+  } else if (badDoneNos.length) {
+    footerMsg = <span className="text-red-600 font-bold">LOT {badDoneNos.join(', ')}의 완료 kg · YD 는 0보다 큰 숫자로 넣어 주세요.</span>;
   } else if (presetDateBad) {
     footerMsg = <span className="text-red-600 font-bold">프리세팅 예상 종료일이 예상 시작일보다 빨라요.</span>;
   } else if (specBad) {
@@ -447,7 +465,7 @@ export const LotEditor = ({
 
         {/* ===== LOT 표 ===== */}
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[800px] border-collapse text-[11px]">
+          <table className="w-full min-w-[960px] border-collapse text-[11px]">
             <thead>
               <tr className="bg-slate-50 text-[10px] font-bold text-slate-500">
                 <th className="w-10 px-1.5 py-1.5 text-center">LOT</th>
@@ -455,9 +473,12 @@ export const LotEditor = ({
                 <th className="w-[124px] px-1 py-1.5 text-left">완료예정</th>
                 <th className="w-[92px] px-1 py-1.5 text-left">상태</th>
                 <th className="w-[84px] px-1 py-1.5 text-right" title="염색소에 배색할 생지 kg">배색량 kg</th>
+                <th className="w-10 px-1 py-1.5 text-center" title="다시 염색하는 LOT — 배색 bal.(생지와 비교)에서 빼고 따로 보여요">재염</th>
                 <th className="w-[124px] px-1 py-1.5 text-left" title={`예상 가공지 kg = 배색량 ÷ (1 + 로스 ${fmtKg(lossRate)}%) · 예상 YD = 가공지 kg ÷ 1야드 무게`}>
                   → 예상 (LOSS 뺀)
                 </th>
+                <th className="w-[76px] px-1 py-1.5 text-right" title="염색소 스폰징 후 완료 kg">완료 kg</th>
+                <th className="w-[84px] px-1 py-1.5 text-right" title="염색소 스폰징 후 완료 YD — C급 포함">완료 YD<span className="block text-[10px] font-normal">C급 포함</span></th>
                 <th className="px-1 py-1.5 text-left">메모</th>
                 <th className="w-8 px-1 py-1.5"><span className="sr-only">삭제</span></th>
               </tr>
@@ -465,7 +486,7 @@ export const LotEditor = ({
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-3 py-6 text-center text-slate-400">
+                  <td colSpan={11} className="px-3 py-6 text-center text-slate-400">
                     아직 LOT이 없어요. 아래 [LOT 추가]로 만들어 주세요.
                   </td>
                 </tr>
@@ -477,7 +498,7 @@ export const LotEditor = ({
                 const y = getDyeYield(positiveOf(row.dyeKg), lossRate, draftSpec);
                 const inspN = row.base ? getLotRounds(row.base).length : 0;
                 return (
-                  <tr key={row.id} className="border-t border-slate-100 align-middle">
+                  <tr key={row.id} className={`border-t border-slate-100 align-middle ${row.redye ? 'bg-rose-50/50' : ''}`}>
                     <td className="px-1.5 py-1 text-center font-extrabold text-orange-700">
                       {no}
                       {inspN > 0 && <div className="text-[8px] font-bold text-violet-600" title={`외관검사 ${inspN}차까지`}>검사{inspN > 1 ? `${inspN}차` : ''}</div>}
@@ -523,8 +544,40 @@ export const LotEditor = ({
                         className={`${cellCls} text-right font-mono ${kgBad ? errBorder : okBorder}`}
                       />
                     </td>
+                    <td className="px-1 py-1 text-center">
+                      <input
+                        type="checkbox"
+                        checked={!!row.redye}
+                        onChange={(e) => updateRow(row.id, { redye: e.target.checked })}
+                        aria-label={`LOT ${no} 재염`}
+                        title="재염 — 배색 bal.(생지와 비교)에서 빼요"
+                        className="w-3.5 h-3.5 accent-rose-600"
+                      />
+                    </td>
                     <td className="px-1 py-1 font-mono text-[11px] text-orange-900 whitespace-nowrap">
                       {y ? yieldText(y) : <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={row.doneKg}
+                        onChange={(e) => updateRow(row.id, { doneKg: e.target.value })}
+                        placeholder="kg"
+                        aria-label={`LOT ${no} 완료 kg`}
+                        className={`${cellCls} text-right font-mono ${badPositive(row.doneKg) ? errBorder : okBorder}`}
+                      />
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={row.doneYd}
+                        onChange={(e) => updateRow(row.id, { doneYd: e.target.value })}
+                        placeholder="yd"
+                        aria-label={`LOT ${no} 완료 YD (C급 포함)`}
+                        className={`${cellCls} text-right font-mono ${badPositive(row.doneYd) ? errBorder : okBorder}`}
+                      />
                     </td>
                     <td className="px-1 py-1">
                       <input
@@ -591,6 +644,7 @@ export const LotEditor = ({
               )}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="font-extrabold text-orange-900">배색 합계 {fmtKg(overview.dyeKg)}kg</span>
+                {overview.redyeKg ? <span className="text-rose-700 font-bold" title="재염 LOT — 배색 bal. 에서 뺌">(재염 {fmtKg(overview.redyeKg)}kg)</span> : null}
                 <span className="text-slate-400">→</span>
                 <span className="font-bold">예상 {yieldText(totalYield)}</span>
                 {orderKg !== null && (
@@ -610,8 +664,36 @@ export const LotEditor = ({
               )}
             </>
           ) : (
-            <p className="text-slate-500">LOT마다 <b>배색량(kg)</b>을 넣으면 LOSS를 뺀 예상 가공지 kg · 예상 YD를 바로 계산해 드려요.</p>
+            <p className="text-slate-500">
+              LOT마다 <b>배색량(kg)</b>을 넣으면 LOSS를 뺀 예상 가공지 kg · 예상 YD를 바로 계산해 드려요.
+              {overview.redyeKg ? <span className="text-rose-700 font-bold"> (재염 {fmtKg(overview.redyeKg)}kg)</span> : null}
+            </p>
           )}
+
+          {/* 염색 완료 bal. — 완료 YD − 재요척 · 완료 kg − 오더kg (대표님 결정 2026-12-20 3차 ⑤) */}
+          {doneBal ? (
+            <div className="pt-1 border-t border-orange-200/70 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <span className="font-extrabold text-slate-800">염색 완료</span>
+              {doneBal.doneYd !== null && (
+                <span className="inline-flex flex-wrap items-center gap-1">
+                  <span className="font-mono">{fmtKg(doneBal.doneYd)}yd</span>
+                  {doneBal.targetYd !== null
+                    ? <><span className="text-[10px] text-slate-500">− {color.requiredYd ? '재요척' : '오더'} {fmtKg(doneBal.targetYd)}yd</span><BalText bal={doneBal.yd} unit="yd" evenText="bal. 0" /></>
+                    : <span className="text-[10px] text-slate-400">(오더 YD 를 넣으면 bal.)</span>}
+                </span>
+              )}
+              {doneBal.doneKg !== null && (
+                <span className="inline-flex flex-wrap items-center gap-1">
+                  <span className="font-mono">{fmtKg(doneBal.doneKg)}kg</span>
+                  {doneBal.kg
+                    ? <><span className="text-[10px] text-slate-500">− 오더 {fmtKg(color.orderKg)}kg</span><BalText bal={doneBal.kg} unit="kg" evenText="bal. 0" /></>
+                    : null}
+                </span>
+              )}
+            </div>
+          ) : rows.length > 0 ? (
+            <p className="pt-1 border-t border-orange-200/70 text-[10px] text-slate-500">염색이 끝나면 LOT마다 <b>완료 kg · 완료 YD (C급 포함)</b>를 넣어 주세요 — 재요척 · 오더kg 와 비교해 드려요.</p>
+          ) : null}
 
           {/* 환산 기준: 로스율 + 원단 스펙 */}
           <div className="pt-1 border-t border-orange-200/70 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500">
