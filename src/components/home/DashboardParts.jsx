@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarClock, Plus, ArrowUpRight, Pencil, AlertTriangle, Maximize2, Minimize2 } from 'lucide-react';
+import { CalendarClock, Plus, Pencil, AlertTriangle, Maximize2, Minimize2 } from 'lucide-react';
 import { FoldHead } from '../common/FoldHead';
 import { useFoldPref } from '../../hooks/useFoldPref';
 import { StatusSelect } from '../order/common/StatusSelect';
@@ -49,11 +49,16 @@ const DueCell = ({ row }) => {
   return <span className={`font-mono text-[11px] font-bold ${tone}`} title={tip}>{shortDate(row.due)}</span>;
 };
 
+// order# 가 이보다 길면 '샘플' 작은 표를 빼고 번호를 보라색으로 (번호가 먼저 다 보이게 — 대표님 2026-12-20 'F-2… 씹힘')
+const LONG_ORDER_NO = 9;
+const isSampleRow = (row) => row.source === 'order' && row.orderType === 'sample';
+const showSampleTag = (row) => isSampleRow(row) && String(row.orderNumber || '').length <= LONG_ORDER_NO;
+
 // 줄 구분 작은 표 — 샘플 오더 · 비축사 (L/D 줄은 L/D 칸에만 있어서 표 없음)
 const KindTag = ({ row }) => {
   if (row.source === 'order') {
-    return row.orderType === 'sample'
-      ? <span className="shrink-0 text-[10px] font-extrabold px-1 rounded border text-violet-700 bg-violet-50 border-violet-200">샘플</span>
+    return showSampleTag(row)
+      ? <span className="shrink-0 text-[10px] font-extrabold px-0.5 rounded border text-violet-700 bg-violet-50 border-violet-200" title="샘플 오더">샘플</span>
       : null;
   }
   if (row.source === 'stock') {
@@ -85,21 +90,23 @@ const StatusControl = ({ row, onChangeStatus, compact = false }) => (row.edit ? 
   </span>
 ));
 
-// order# — 오더 줄은 눌러서 생산 현황(그 오더)로 (줄의 다른 곳은 입력 창)
+// order# — 오더 줄은 눌러서 생산 현황(그 오더)로 (줄의 다른 곳은 입력 창 — 마우스를 올리면 밑줄)
+//  번호가 칸에서 먼저 — 숨은 아이콘 자리 없음 · 긴 샘플 번호는 '샘플' 표 대신 보라색 글자
 const OrderNo = ({ row, onOpenOrder, className = '' }) => {
   if (!row.orderNumber) return null;
+  const tone = isSampleRow(row) && !showSampleTag(row) ? 'text-violet-700' : 'text-slate-800';
+  const sampleTip = isSampleRow(row) ? '샘플 오더 · ' : '';
   if (row.source !== 'order' || !onOpenOrder) {
-    return <span className={`min-w-0 truncate font-mono font-extrabold text-slate-800 ${className}`} title={(row.linkedOrders || []).join(', ') || row.orderNumber}>{row.orderNumber}</span>;
+    return <span className={`min-w-0 truncate font-mono font-extrabold ${tone} ${className}`} title={(row.linkedOrders || []).join(', ') || `${sampleTip}${row.orderNumber}`}>{row.orderNumber}</span>;
   }
   return (
     <button
       type="button"
       onClick={(e) => { e.stopPropagation(); onOpenOrder(row); }}
-      className={`group/no inline-flex items-center gap-0.5 min-w-0 max-w-full font-mono font-extrabold text-slate-800 hover:text-teal-700 hover:underline ${className}`}
-      title="생산 현황에서 이 오더 보기"
+      className={`min-w-0 max-w-full truncate text-left font-mono font-extrabold ${tone} hover:text-teal-700 hover:underline ${className}`}
+      title={`${row.orderNumber} — ${sampleTip}눌러서 생산 현황에서 이 오더 보기`}
     >
-      <span className="truncate">{row.orderNumber}</span>
-      <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-400 opacity-0 group-hover/no:opacity-100" />
+      {row.orderNumber}
     </button>
   );
 };

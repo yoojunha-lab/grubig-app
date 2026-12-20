@@ -7,8 +7,8 @@
 // 칸 폭 (PC — 내용 칸이 남는 폭)
 export const DASH_COLS = [
   { key: 'status', label: '상태', cls: 'w-[86px]' },
-  { key: 'no', label: 'order#', cls: 'w-[88px]' },
-  { key: 'article', label: 'article', cls: 'w-[62px]' },
+  { key: 'no', label: 'order#', cls: 'w-[104px]' },   // F-26S061 + '샘플' 이 한 줄에 다 (2026-12-20 — 번호가 잘리던 것)
+  { key: 'article', label: 'article', cls: 'w-[60px]' },
   { key: 'what', label: '내용 · 수량', cls: '' },
   { key: 'vendor', label: '업체', cls: 'w-[70px]' },
   { key: 'date', label: '예정일 · 늦음', cls: 'w-[110px]' },
