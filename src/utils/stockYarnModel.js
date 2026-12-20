@@ -251,3 +251,15 @@ export const unlinkStockFromOrder = (order, stockId) => {
 export const stockSearchText = (s, links = []) => [
   s?.name, s?.color, s?.vendor, s?.purpose, s?.notes, ...links.map(l => l.order?.orderNumber),
 ].map(v => str(v)).join(' ').toUpperCase();
+
+/**
+ * 비축사 입력 창 제안 목록 — 비축사 화면 · 홈 대시보드 공용 (2026-12-20)
+ *  yarnNameOptions: 원사 라이브러리 이름 / vendorOptions: 원사처 마스터 + 다른 비축사에서 쓴 원사처
+ */
+export const stockEditOptions = ({ yarnLibrary = [], yarnSuppliers = [], stockYarns = [] } = {}) => ({
+  yarnNameOptions: [...new Set((yarnLibrary || []).map(y => str(y?.name).trim()).filter(Boolean))],
+  vendorOptions: [...new Set([
+    ...(yarnSuppliers || []).map(v => (typeof v === 'string' ? v : v?.name)),
+    ...(stockYarns || []).map(s => s?.vendor),
+  ].map(v => str(v).trim()).filter(Boolean))],
+});

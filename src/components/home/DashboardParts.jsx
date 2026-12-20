@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarClock, Plus } from 'lucide-react';
+import { CalendarClock, Plus, ArrowUpRight } from 'lucide-react';
 import { FoldHead } from '../common/FoldHead';
 import { useFoldPref } from '../../hooks/useFoldPref';
 import { StatusSelect } from '../order/common/StatusSelect';
@@ -13,6 +13,7 @@ import { DASH_COLS } from './dashTableStyle';
 //  · PC: 한 표 · 같은 칸 순서 (상태 · order# · article · 바이어 · 업체 · 내용 · 수량 · 예정일 · 늦음 · 납기 · 연장)
 //    칸(공정) 머리 줄은 접고 펼침 (FoldHead + useFoldPref — 이 컴퓨터가 기억)
 //  · 휴대폰: 같은 줄을 두 줄 카드로
+//  · 줄을 누르면 onOpen(row, event) — 홈에서 그 자리에 입력 창 (DashboardPage) · order# 를 누르면 onOpenOrder(row) — 생산 현황으로
 //  · 표 칸 글자 · 머리 줄 모양은 개발/설계 현황 표(devTableStyle DEV_T)와 같게
 // ============================================================
 
@@ -74,6 +75,25 @@ const StatusControl = ({ row, onChangeStatus }) => (row.edit ? (
   </span>
 ));
 
+// order# — 오더 줄은 눌러서 생산 현황(그 오더)로 (줄의 다른 곳은 입력 창)
+const OrderNo = ({ row, onOpenOrder, className = '' }) => {
+  if (!row.orderNumber) return null;
+  if (row.source !== 'order' || !onOpenOrder) {
+    return <span className={`font-mono font-extrabold text-slate-800 truncate ${className}`} title={(row.linkedOrders || []).join(', ') || row.orderNumber}>{row.orderNumber}</span>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onOpenOrder(row); }}
+      className={`group/no inline-flex items-center gap-0.5 max-w-full font-mono font-extrabold text-slate-800 hover:text-teal-700 hover:underline ${className}`}
+      title="생산 현황에서 이 오더 보기"
+    >
+      <span className="truncate">{row.orderNumber}</span>
+      <ArrowUpRight className="w-3.5 h-3.5 shrink-0 text-slate-400 opacity-0 group-hover/no:opacity-100" />
+    </button>
+  );
+};
+
 const ExtendCell = ({ row, onExtend }) => {
   if (!row.extend) return row.extCount ? <span className="text-[11px] font-bold text-slate-500">연장 {row.extCount}회</span> : null;
   const late = row.late > 0;
@@ -95,18 +115,18 @@ const ExtendCell = ({ row, onExtend }) => {
 };
 
 /** PC 표 한 줄 */
-export const DashRow = ({ row, today, onOpen, onChangeStatus, onExtend }) => {
+export const DashRow = ({ row, today, onOpen, onOpenOrder, onChangeStatus, onExtend }) => {
   const bg = row.late > 0 ? 'bg-red-50/50' : row.issue ? 'bg-rose-50/40' : 'bg-white';
   return (
     <tr
       className={`group border-b border-slate-100 hover:bg-slate-50 cursor-pointer ${bg}`}
-      onClick={() => onOpen(row)}
-      title={row.source === 'order' ? '눌러서 생산 현황에서 보기' : row.source === 'labdip' ? '눌러서 LAB-DIP에서 보기' : '눌러서 비축사 열기'}
+      onClick={(e) => onOpen(row, e)}
+      title={row.source === 'order' ? '눌러서 바로 고치기 (order#를 누르면 생산 현황으로)' : row.source === 'labdip' ? '눌러서 LAB-DIP에서 보기' : '눌러서 비축사 고치기'}
     >
       <td className={`${DEV_T.td} align-middle`}><StatusCell row={row} onChangeStatus={onChangeStatus} /></td>
       <td className={DEV_T.td}>
         {row.orderNumber
-          ? <div className="font-mono text-[13px] font-extrabold text-slate-800 truncate" title={(row.linkedOrders || []).join(', ') || row.orderNumber}>{row.orderNumber}</div>
+          ? <div className="text-[13px] min-w-0"><OrderNo row={row} onOpenOrder={onOpenOrder} /></div>
           : row.source === 'stock' && <div className="text-[11px] text-slate-500">오더 연결 전</div>}
         <div className="flex items-center gap-1 mt-0.5"><KindTag row={row} /></div>
       </td>
@@ -136,7 +156,7 @@ export const DashRow = ({ row, today, onOpen, onChangeStatus, onExtend }) => {
 };
 
 /** 공정 칸 하나 (PC 표의 tbody) — 머리 줄 + (업체 묶음) + 줄 */
-export const DashLaneSection = ({ lane, rows, today, byVendor, showEmpty, onOpen, onChangeStatus, onExtend, onAdd }) => {
+export const DashLaneSection = ({ lane, rows, today, byVendor, showEmpty, onOpen, onOpenOrder, onChangeStatus, onExtend, onAdd }) => {
   const { open, toggle } = useFoldPref(`grubig.dashboard.lane.${lane.key}.open`, true);
   if (!rows.length && !showEmpty) return null;
   const late = rows.filter(r => r.late > 0).length;
@@ -178,7 +198,7 @@ export const DashLaneSection = ({ lane, rows, today, byVendor, showEmpty, onOpen
               </td>
             </tr>
           )}
-          {g.rows.map(r => <DashRow key={r.id} row={r} today={today} onOpen={onOpen} onChangeStatus={onChangeStatus} onExtend={onExtend} />)}
+          {g.rows.map(r => <DashRow key={r.id} row={r} today={today} onOpen={onOpen} onOpenOrder={onOpenOrder} onChangeStatus={onChangeStatus} onExtend={onExtend} />)}
         </React.Fragment>
       ))}
     </tbody>
@@ -186,7 +206,7 @@ export const DashLaneSection = ({ lane, rows, today, byVendor, showEmpty, onOpen
 };
 
 /** 휴대폰 — 공정 칸 하나 (카드 줄) */
-export const DashLaneCards = ({ lane, rows, today, showEmpty, onOpen, onChangeStatus, onExtend }) => {
+export const DashLaneCards = ({ lane, rows, today, showEmpty, onOpen, onOpenOrder, onChangeStatus, onExtend }) => {
   const { open, toggle } = useFoldPref(`grubig.dashboard.lane.${lane.key}.open`, true);
   if (!rows.length && !showEmpty) return null;
   const late = rows.filter(r => r.late > 0).length;
@@ -210,10 +230,10 @@ export const DashLaneCards = ({ lane, rows, today, showEmpty, onOpen, onChangeSt
         <div className="divide-y divide-slate-100 border-t border-slate-100">
           {rows.length === 0 && <p className="px-3 py-3 text-xs text-slate-400 text-center">진행 중인 일이 없어요</p>}
           {rows.map(r => (
-            <div key={r.id} className={`px-3 py-2 ${r.late > 0 ? 'bg-red-50/50' : ''}`} onClick={() => onOpen(r)}>
+            <div key={r.id} className={`px-3 py-2 ${r.late > 0 ? 'bg-red-50/50' : ''}`} onClick={() => onOpen(r, null)}>
               <div className="flex items-center gap-2">
                 <StatusCell row={r} onChangeStatus={onChangeStatus} />
-                {r.orderNumber && <span className="font-mono text-sm font-extrabold text-slate-800 truncate">{r.orderNumber}</span>}
+                {r.orderNumber && <span className="text-sm min-w-0"><OrderNo row={r} onOpenOrder={onOpenOrder} /></span>}
                 <KindTag row={r} />
                 <span className="ml-auto shrink-0"><DayBadge row={r} today={today} /></span>
               </div>

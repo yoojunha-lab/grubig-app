@@ -4,6 +4,10 @@ import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { ExtendDateDialog } from '../components/common/ExtendDateDialog';
 import { DashLaneSection, DashLaneCards } from '../components/home/DashboardParts';
+import { DashEditPopover } from '../components/home/DashEditPopover';
+import { StockYarnEditModal } from '../components/stockYarn/StockYarnEditModal';
+import { useOrderEditHelpers } from '../hooks/useOrderEditHelpers';
+import { dashEditTargetOf } from '../utils/dashboardEdit';
 import { DASH_COLS, DASH_TABLE_CLS } from '../components/home/dashTableStyle';
 import { DEV_T } from '../components/dashboard/devTableStyle';
 import {
@@ -11,7 +15,7 @@ import {
 } from '../utils/dashboardModel';
 import { applyOrderExtension, orderTargetDate, targetKey } from '../utils/dueExtension';
 import { normalizeLabdip, currentRound } from '../utils/labdipModel';
-import { normalizeStockYarn, stockLabel } from '../utils/stockYarnModel';
+import { normalizeStockYarn, stockLabel, makeBlankStockYarn, stockEditOptions } from '../utils/stockYarnModel';
 import { todayYmd } from '../utils/orderCalculations';
 
 // ============================================================
@@ -22,7 +26,10 @@ import { todayYmd } from '../utils/orderCalculations';
 //  · 늦은 줄이 위로 (빨강) · 위 칩으로 거르기 (늦음 · 멈춤·주의 · 불량·리젝 · 7일 안 · 납기 D-7)
 //  · 상태는 줄에서 바로 바꿈 (생산 현황 칸과 같은 저장 — 오늘 날짜로 기록)
 //  · 늦은 줄 [연장] → 새 날짜 + 사유 (연장 기록 · 변경 이력)
-//  · 줄을 누르면 생산 현황(그 오더) · LAB-DIP · 비축사로
+//  · 줄을 누르면 그 자리에서 고치는 창 (대표님 요청 2026-12-20 '누르면 바로 수정 — 생산 현황 창처럼 띄워서')
+//    오더 줄 = 생산 현황 현황표 · 간트와 같은 입력 창 (DashEditPopover — 어느 줄 → 어느 창은 dashboardEdit.dashEditTargetOf)
+//    비축사 줄 = 비축사 입력 창 (StockYarnEditModal) · L/D 줄 = LAB-DIP 화면 (그 L/D)
+//    order# 를 누르면 생산 현황(그 오더)로 · 홈에 창이 없는 줄은 생산 현황으로
 //  · [진행중만 보기] — 아직 시작 안 한 '대기' 줄을 숨김 (늦음 · 납기 지남 · 멈춤·주의 · 불량 줄은 대기여도 보임 — 이 컴퓨터가 기억)
 //  · 계산은 utils/dashboardModel.js (생산 현황과 같은 orderModel 함수)
 // ============================================================
@@ -63,8 +70,11 @@ const WORD_BY_LABEL = {
 
 export const DashboardPage = ({
   orders = [], labdips = [], stockYarns = [], stepDefs = [],
+  designSheets = [], savedFabrics = [], yarnLibrary = [],
+  masters = {},              // { knittingFactories, dyeingFactories, yarnSuppliers } — 입력 창 외주처 제안 (생산 현황과 같은 값)
   orderActions, stockActions, labdipActions,
   onOpenOrder, onOpenLabdip, onOpenStock, onOpenClosing,
+  onMakeTestRequest = null,  // (order, color, track) — 컨펌 · 성적서 창 [시험 의뢰서 만들기] → 시험성적서 화면
   user, showToast,
 }) => {
   const today = todayYmd();
@@ -76,6 +86,14 @@ export const DashboardPage = ({
   const [activeOnly, setActiveOnlyState] = useState(() => { try { return localStorage.getItem(LS_ACTIVE) === '1'; } catch { return false; } });
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.dashboard.zoom', 'large');
   const [extendRow, setExtendRow] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);   // 오더 줄 입력 창 { kind, orderId, stepKey?, colorId?, anchorRect }
+  const [stockEditing, setStockEditing] = useState(null); // 비축사 입력 창 { draft, isNew }
+  // 입력 창 보조 값 — 생산 현황과 같은 훅 (원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙)
+  const editHelpers = useOrderEditHelpers({ orders, designSheets, savedFabrics, yarnLibrary, stockYarns, masters });
+  const stockOptions = useMemo(
+    () => stockEditOptions({ yarnLibrary, yarnSuppliers: masters?.yarnSuppliers, stockYarns }),
+    [yarnLibrary, masters?.yarnSuppliers, stockYarns],
+  );
   const userName = user?.displayName || user?.email?.split('@')[0] || '';
 
   const setTypeFilter = (k) => { setTypeFilterState(k); savePref(LS_TYPE, k); };
@@ -101,11 +119,24 @@ export const DashboardPage = ({
   const rowsOf = (key) => filtered.filter(r => r.lane === key);
   const filtering = !!(chipKey || search.trim());
 
-  // ── 줄 → 화면 이동 ──
-  const openRow = (r) => {
+  // ── 줄 누르기 → 그 자리에서 고치는 창 (오더 · 비축사) · LAB-DIP 화면 ──
+  //  anchorRect: 누른 칸 바로 아래에 (생산 현황 현황표와 같이) — 휴대폰 카드는 화면 가운데
+  const openRow = (r, e) => {
+    if (r.open?.kind === 'order') {
+      const target = dashEditTargetOf(r);
+      if (!target) { onOpenOrder?.(r.open.orderNumber); return; }
+      const cell = e?.target?.closest?.('td');
+      setEditTarget({ ...target, anchorRect: cell ? cell.getBoundingClientRect() : null });
+    } else if (r.open?.kind === 'labdip') onOpenLabdip?.(r.open.id);
+    else if (r.open?.kind === 'stock') {
+      const raw = stockYarns.find(s => s.id === r.open.id);
+      if (raw) setStockEditing({ draft: normalizeStockYarn(raw), isNew: false });
+      else onOpenStock?.(r.open.id);
+    }
+  };
+  // order# → 생산 현황 (그 오더)
+  const openOrderPage = (r) => {
     if (r.open?.kind === 'order') onOpenOrder?.(r.open.orderNumber);
-    else if (r.open?.kind === 'labdip') onOpenLabdip?.(r.open.id);
-    else if (r.open?.kind === 'stock') onOpenStock?.(r.open.id);
   };
 
   // ── 상태 바꾸기 (생산 현황 칸과 같은 저장 함수) ──
@@ -210,7 +241,7 @@ export const DashboardPage = ({
 
   const d = new Date(`${today}T00:00:00`);
   const todayText = `${today} (${WEEKDAYS[d.getDay()]})`;
-  const tableProps = { today, onOpen: openRow, onChangeStatus: changeStatus, onExtend: setExtendRow };
+  const tableProps = { today, onOpen: openRow, onOpenOrder: openOrderPage, onChangeStatus: changeStatus, onExtend: setExtendRow };
 
   return (
     <div className="max-w-[1800px] mx-auto px-2 md:px-4 py-3 space-y-3">
@@ -305,7 +336,7 @@ export const DashboardPage = ({
               </button>
             );
           })}
-          <span className="hidden lg:inline ml-auto text-[11px] text-slate-500">늦은 줄이 위로 · 줄을 누르면 생산 현황 · LAB-DIP · 비축사로 · 상태는 줄에서 바로 바꿔요</span>
+          <span className="hidden lg:inline ml-auto text-[11px] text-slate-500">늦은 줄이 위로 · 줄을 누르면 그 자리에서 고치는 창 · order#를 누르면 생산 현황으로 · 상태는 줄에서 바로 바꿔요</span>
         </div>
       </div>
 
@@ -328,7 +359,7 @@ export const DashboardPage = ({
                 rows={rowsOf(l.key)}
                 byVendor={byVendor}
                 showEmpty={!filtering}
-                onAdd={l.key === 'yarn' ? () => onOpenStock?.('new') : null}
+                onAdd={l.key === 'yarn' ? () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true }) : null}
                 {...tableProps}
               />
             ))}
@@ -352,6 +383,34 @@ export const DashboardPage = ({
         ))}
       </div>
 
+      {/* 줄을 누르면 뜨는 생산 현황 입력 창 (현황표 · 간트와 같은 창 · 같은 저장) */}
+      {editTarget && (
+        <DashEditPopover
+          target={editTarget}
+          orders={orders}
+          stepDefs={stepDefs}
+          actions={orderActions}
+          helpers={editHelpers}
+          onClose={() => setEditTarget(null)}
+          onSwitch={setEditTarget}
+          onMakeTestRequest={onMakeTestRequest}
+        />
+      )}
+      {stockEditing && (
+        <StockYarnEditModal
+          key={stockEditing.draft.id || 'new'}
+          initial={stockEditing.draft}
+          isNew={stockEditing.isNew}
+          orders={orders}
+          yarnNameOptions={stockOptions.yarnNameOptions}
+          vendorOptions={stockOptions.vendorOptions}
+          onSave={(draft) => stockActions?.saveStock?.(draft)}
+          onDelete={(id) => stockActions?.deleteStock?.(id)}
+          onUnlinkOrder={(orderId) => stockActions?.unlinkOrder?.(stockEditing.draft.id, orderId)}
+          onOpenOrder={(no) => { setStockEditing(null); onOpenOrder?.(no); }}
+          onClose={() => setStockEditing(null)}
+        />
+      )}
       {extendProps && (
         <ExtendDateDialog
           key={extendRow?.id}

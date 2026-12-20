@@ -753,5 +753,6 @@
 - **pp · 수선감 · 스와치 저장은 `orderModel.applyColorSamples` 한 곳** (`useOrder.setColorSamples` — 현황표 입력 창 · 상세창 컬러 카드), pp 글자 '7+3'은 `ppYdText` (2026-12-20).
 - 칸 안 '그 줄만 안 함'(진한 회색 띠)은 `ProductionSheet.SkipStrip` — 칸 전체 '안 함'은 예전처럼 `SKIP_TONE.cell` (2026-12-20).
 - **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.
+- **홈에서 줄을 눌러 뜨는 입력 창 = 생산 현황 창 그대로** (`home/DashEditPopover` — 현황표 · 간트와 같은 `ProcessPopover` · `YarnPopover` · `LotEditor` … · 같은 저장 함수). 어느 줄 → 어느 창은 `dashboardEdit.dashEditTargetOf` 한 곳, 창 보조 값(원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙)은 `hooks/useOrderEditHelpers` 한 곳 (생산 현황 · 홈 — 2026-12-20). 홈에 새 줄 종류를 넣으면 여기에도 이어 줄 것.
 - **비축사 ↔ 오더 사종 줄은 비축사가 기준** — 줄 만들기 `stockYarnModel.yarnRowFromStock` · 따라오기 `applyStockToOrder` · 나눔/남음 `stockAllocation` (2026-12-20).
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

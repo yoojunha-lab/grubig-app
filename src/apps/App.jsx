@@ -1775,6 +1775,10 @@ const App = () => {
             labdips={labdips}
             stockYarns={stockYarns}
             stepDefs={productionStepDefs}
+            designSheets={designSheets}
+            savedFabrics={savedFabrics}
+            yarnLibrary={yarnLibrary}
+            masters={{ knittingFactories, dyeingFactories, yarnSuppliers }}
             orderActions={orderActions}
             stockActions={stockHook}
             labdipActions={labdipHook}
@@ -1782,6 +1786,7 @@ const App = () => {
             onOpenLabdip={openLabdipFromHome}
             onOpenStock={openStockFromHome}
             onOpenClosing={openProductionClosing}
+            onMakeTestRequest={openTestRequestFromOrder}
             user={user}
             showToast={showToast}
           />

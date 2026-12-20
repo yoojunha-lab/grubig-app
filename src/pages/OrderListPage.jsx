@@ -12,16 +12,15 @@ import { LinkSheetDialog } from '../components/order/common/LinkSheetDialog';
 import { DevDropModal } from '../components/dashboard/DevDropModal';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
+import { useOrderEditHelpers } from '../hooks/useOrderEditHelpers';
 import {
-  getDday, isDropClosed, getOpenWork, collectVendorOptions, resolveYieldSpec, isClosingPending,
+  getDday, isDropClosed, getOpenWork, isClosingPending,
   getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel,
   sheetFieldDiffs, sheetSpecOf, formatFabricSpec,
 } from '../utils/orderModel';
-import { PRESETTING_KEY, YARN_DYEING_KEY, ORDER_KIND_TODOS, YARN_ORDER_STATUSES } from '../constants/production';
-import { normalizeStockYarn, isStockOpen, stockStatusOf, isStockPartial, stockLabel, stockLinksOf, stockAllocation } from '../utils/stockYarnModel';
+import { PRESETTING_KEY, ORDER_KIND_TODOS } from '../constants/production';
 import { todayYmd } from '../utils/orderCalculations';
 import { isYarnRatioComplete, sumYarnRatio } from '../utils/costModel';
-import { fabricYarnOptions } from '../utils/yarnDyeCalc';
 import { DESIGN_STAGES } from '../constants/common';
 import { liveSheetsOfDev } from '../utils/devFlowModel';
 
@@ -184,7 +183,10 @@ export const OrderListPage = ({
   }, [focusRequest, onFocusHandled]);
 
   // ---------- 설계서 (샘플 오더) ----------
-  const sheetById = useMemo(() => new Map((designSheets || []).map(s => [s.id, s])), [designSheets]);
+  // 입력 창 보조 값 (설계서 · 원단 찾기 · 예상 YD 스펙 · 원사 창 제안 · 외주처 자동완성) — 홈 대시보드와 같은 훅 (2026-12-20)
+  const {
+    sheetById, fabricById, fabricByArticle, yieldSpecOf, yarnHelpers, dyeVendorOptions, inspectVendorOptions,
+  } = useOrderEditHelpers({ orders, drafts, designSheets, savedFabrics, yarnLibrary, stockYarns, masters });
   const devById = useMemo(() => new Map((devRequests || []).map(d => [d.id, d])), [devRequests]);
   // 오더에 연결된 설계서 요약 (없거나 지워졌으면 null)
   //  dropClosed: 이 오더가 설계서 Drop 으로 닫힘 / awaiting: '아이템화 대기' (오더는 완료, 설계서는 아직 아이템화·Drop 전)
@@ -221,27 +223,6 @@ export const OrderListPage = ({
     [orders, sheetInfoOf]
   );
 
-  // ---------- 배색량 → 예상 YD 환산 원단 스펙 (gsm · 전폭) ----------
-  //  ① 연결된 원단 → ② 오더에 저장된 값 → ③ 같은 Article 원단(대소문자·띄어쓰기 무시) → ④ 설계서 최종 스펙(샘플 오더)
-  const fabricById = useMemo(() => new Map((savedFabrics || []).filter(f => f?.id).map(f => [f.id, f])), [savedFabrics]);
-  const fabricByArticle = useMemo(() => {
-    const map = new Map();
-    (savedFabrics || []).forEach(f => {
-      const k = String(f?.article || '').replace(/\s+/g, '').toLowerCase();
-      if (k && !map.has(k)) map.set(k, f);
-    });
-    return map;
-  }, [savedFabrics]);
-  const yieldSpecOf = useCallback((order) => {
-    if (!order) return null;
-    const artKey = String(order.articleNo || '').replace(/\s+/g, '').toLowerCase();
-    return resolveYieldSpec(order, {
-      linkedFabric: order.linkedFabricId ? fabricById.get(order.linkedFabricId) || null : null,
-      articleFabric: artKey ? fabricByArticle.get(artKey) || null : null,
-      sheet: order.linkedSheetId ? sheetById.get(order.linkedSheetId) || null : null,
-    });
-  }, [fabricById, fabricByArticle, sheetById]);
-
   // ---------- detail 둘째 줄 '내폭/외폭 · GSM' (대표님 요청 2026-12-03) ----------
   //  ① LOT 창에서 직접 넣은 스펙(specManual) — 예상 YD 가 실제로 쓰는 값
   //  ② 설계서 샘플 = 설계서 최종 스펙 (값이 있을 때) ③ 연결된 원단 → 같은 Article 원단 ④ 오더에 저장된 값
@@ -267,44 +248,6 @@ export const OrderListPage = ({
     const fromFabric = fabric ? pick({ widthCut: fabric.widthCut, widthFull: fabric.widthFull, gsm: fabric.gsm }, 'fabric') : null;
     return fromFabric || pick(own, 'order');
   }, [sheetById, fabricById, fabricByArticle]);
-
-  // ---------- 원사 창 (v11) — 제안 목록 + 오더 article# 원단의 원사 ----------
-  //  원단: ① 연결된 원단 → ② 같은 Article 원단 → ③ 설계서(샘플 오더) 원사
-  //  popoverProps(order): 현황표 · 간트 · 상세창의 원사 창(YarnPopover)에 그대로 넘기는 제안 목록 + 원단 원사
-  const yarnSupplierMaster = masters?.yarnSuppliers;
-  const dyeFactoryMaster = masters?.dyeingFactories;
-  const yarnHelpers = useMemo(() => {
-    const all = [...(orders || []), ...(drafts || [])];
-    const yarnNameOptions = [...new Set((yarnLibrary || []).map(y => String(y?.name || '').trim()).filter(Boolean))];
-    const vendorOptions = collectVendorOptions(
-      [...(yarnSupplierMaster || []), ...all.flatMap(o => (o.yarnOrders || []).map(y => y.vendor))],
-    );
-    const dyeVendorOptions = collectVendorOptions(dyeFactoryMaster || [], all, o => o.steps?.[YARN_DYEING_KEY]?.vendor);
-    const sourceOf = (order) => {
-      if (!order) return { articleYarns: [], articleLabel: '' };
-      const artKey = String(order.articleNo || '').replace(/\s+/g, '').toLowerCase();
-      const fabric = (order.linkedFabricId ? fabricById.get(order.linkedFabricId) : null)
-        || (artKey ? fabricByArticle.get(artKey) : null);
-      const sheet = !fabric && order.linkedSheetId ? sheetById.get(order.linkedSheetId) || null : null;
-      const src = fabric || sheet;
-      return {
-        articleYarns: src ? fabricYarnOptions(src, yarnLibrary) : [],
-        articleLabel: fabric ? String(fabric.article || '') : sheet ? (sheet.articleNo || sheet.devOrderNo || '설계서') : '',
-      };
-    };
-    // 진행중 비축사 (원사 창 [비축사에서 가져오기] — 2026-12-20). remain = 발주 kg − 오더에 나눠 준 kg
-    const stockYarnOptions = (stockYarns || []).map(normalizeStockYarn).filter(isStockOpen).map(st => {
-      const meta = YARN_ORDER_STATUSES.find(x => x.key === stockStatusOf(st));
-      return {
-        stock: st,
-        label: stockLabel(st),
-        statusLabel: isStockPartial(st) ? '부분 입고' : (meta?.label || ''),
-        remain: stockAllocation(st, stockLinksOf(all, st.id)).remain,
-      };
-    });
-    const popoverProps = (order) => ({ vendorOptions, dyeVendorOptions, yarnNameOptions, stockYarnOptions, ...sourceOf(order) });
-    return { popoverProps };
-  }, [orders, drafts, yarnLibrary, yarnSupplierMaster, dyeFactoryMaster, fabricById, fabricByArticle, sheetById, stockYarns]);
 
   // 아이템화 — 설계서에 Article·최종 스펙·혼용률 100% 가 없으면 막히므로 먼저 확인하고 설계서를 열어 줌
   //  확인 창 한 번 (원단이 새로 등록되고 오더가 닫힘 — 아직 끝나지 않은 공정이 있으면 같이 알려 줌)
@@ -653,12 +596,6 @@ export const OrderListPage = ({
     return { active, onHold, dueSoon, overdue, awaiting, closing, kindTodo, sheetDiff };
   }, [orders, typeTab, isAwaiting, sheetMismatches]);
 
-  // ---------- 외주처 자동완성 (마스터 + 다른 오더에서 쓴 값) ----------
-  const dyeVendorOptions = useMemo(
-    () => collectVendorOptions(masters.dyeingFactories, orders, o => o.dyeVendor),
-    [masters.dyeingFactories, orders]
-  );
-  const inspectVendorOptions = useMemo(() => collectVendorOptions([], orders, o => o.inspectVendor), [orders]);
 
   // ---------- 오더 추가 ([+ 오더 추가 ▾] 에서 고른 구분 kind: 'main' | 'new' | 'resample') ----------
   // 새 줄이 필터에 가려지지 않도록 검색어를 비우고 '진행 중' 탭으로, 고른 구분이 툴바 [메인 · 샘플]과 다르면 '전체'로

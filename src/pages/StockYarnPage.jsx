@@ -10,7 +10,7 @@ import { YARN_ORDER_STATUSES } from '../constants/production';
 import { shortDate, todayYmd, fmtKg } from '../utils/orderCalculations';
 import {
   STOCK_TABS, makeBlankStockYarn, normalizeStockYarn, stockStatusOf, stockStatusDate, stockArrivedKg, isStockPartial,
-  isStockLate, stockLateDays, stockLinksOf, stockAllocation, stockLabel, stockSearchText,
+  isStockLate, stockLateDays, stockLinksOf, stockAllocation, stockLabel, stockSearchText, stockEditOptions,
 } from '../utils/stockYarnModel';
 
 // ============================================================
@@ -69,11 +69,11 @@ export const StockYarnPage = ({
     (b.late - a.late) || String(a.s.expectedDate || '9999').localeCompare(String(b.s.expectedDate || '9999')) || a.s.name.localeCompare(b.s.name)
   ));
 
-  const yarnNameOptions = useMemo(() => [...new Set((yarnLibrary || []).map(y => String(y?.name || '').trim()).filter(Boolean))], [yarnLibrary]);
-  const vendorOptions = useMemo(() => [...new Set([
-    ...(yarnSuppliers || []).map(v => (typeof v === 'string' ? v : v?.name)),
-    ...(stockYarns || []).map(s => s.vendor),
-  ].map(v => String(v || '').trim()).filter(Boolean))], [yarnSuppliers, stockYarns]);
+  // 입력 창 제안 목록 (원사 이름 · 원사처) — 홈 대시보드와 같은 함수
+  const { yarnNameOptions, vendorOptions } = useMemo(
+    () => stockEditOptions({ yarnLibrary, yarnSuppliers, stockYarns }),
+    [yarnLibrary, yarnSuppliers, stockYarns],
+  );
 
   const openItem = (s) => setEditing({ draft: normalizeStockYarn(stockYarns.find(x => x.id === s.id) || s), isNew: false });
 
