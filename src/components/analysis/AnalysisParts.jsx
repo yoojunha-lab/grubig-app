@@ -16,18 +16,21 @@ export const UnitSelect = ({ value, onChange, title, className = '', autoLabel =
   </select>
 );
 
-/** 번수 뜻 한 줄 — '2합 48Nm → 24Nm = 375D' + 'D · Nm · Ne' / 못 읽으면 빨간 글자 */
+/**
+ * 번수 뜻 한 줄 — '2합 48Nm → 24Nm = 375D' + 'D · Nm · Ne' / 못 읽으면 빨간 글자
+ *  뜻 글자는 합사 · 필라멘트 · 합 수 확인일 때만 — '75D' · '30수' · '1/60Nm'처럼 홑실이면 'D · Nm · Ne' 한 줄만 (같은 글자 두 번 안 찍게)
+ *  showTriple=false (좁은 칸): 뜻 글자가 있으면 그것만, 홑실이면 'D · Nm · Ne' (D 환산은 늘 보이게)
+ *  (예전 조건은 parsed.source('unit' · 'default')에서 단위 글자를 찾아서 늘 틀렸음 — 2026-12-20 디버깅)
+ */
 export const CountMeaning = ({ parsed, className = '', showTriple = true }) => {
   if (!parsed || parsed.empty) return null;
   if (!parsed.ok) return <p className={`text-[10px] font-bold text-rose-600 leading-snug ${className}`}>{parsed.error}</p>;
-  // 뜻 글자는 쓴 글자와 다르게 읽었을 때만 (합사 · 필라멘트 · '수' → Ne · 단위 고르기) — '75D'처럼 그대로면 D · Nm · Ne 줄만
-  const plain = parsed.ply === 1 && !parsed.filament && !parsed.unsure
-    && String(parsed.source || '').toUpperCase().includes(String(parsed.unit || '').toUpperCase());
+  const plain = parsed.ply === 1 && !parsed.filament && !parsed.unsure;
   return (
     <p className={`text-[10px] text-slate-500 leading-snug ${className}`} title="읽은 뜻 — 틀리면 단위를 고르거나 150D · 2/48Nm · 30수처럼 써 주세요">
       {!plain && <span className="font-bold text-slate-600">{parsed.meaning}</span>}
       {parsed.unsure && <span className="ml-1 text-amber-600 font-bold">(합 수 확인)</span>}
-      {showTriple && <span className={`${plain ? '' : 'block'} font-mono`}>{countTriple(parsed.denier)}</span>}
+      {(plain || showTriple) && <span className={`${plain ? '' : 'block'} font-mono`}>{countTriple(parsed.denier)}</span>}
     </p>
   );
 };
@@ -53,23 +56,39 @@ export const TextCell = ({ value, onChange, placeholder = '', className = '', ti
     className={`w-full h-7 px-1.5 text-xs font-semibold border border-slate-200 rounded outline-none focus:ring-1 ring-blue-400 placeholder-slate-400 placeholder:font-normal ${className}`} />
 );
 
-/** 인쇄 고르기 — 분석표만 / 설계안도 같이 (설계안이 있을 때만) */
-export const AnalysisPrintMenu = ({ onSelect, onClose, hasPlans, align = 'right' }) => (
+// 메뉴 높이 (두 줄) — 화면 아래가 모자라면 위로 펼침
+const PRINT_MENU_H = 84;
+
+/**
+ * 인쇄 고르기 — 분석표만 / 설계안도 같이 (바뀐 설계안이 있을 때만 — swatchAnalysisModel.printablePlans)
+ *  anchor: 누른 버튼 자리(getBoundingClientRect) — 주면 화면 기준으로 띄움 (스크롤 상자 안 목록에서 메뉴가 잘리지 않게 · 아래가 모자라면 위로)
+ */
+export const AnalysisPrintMenu = ({ onSelect, onClose, hasPlans, align = 'right', anchor = null }) => {
+  const fixedStyle = anchor ? {
+    position: 'fixed',
+    right: Math.max(8, window.innerWidth - anchor.right),
+    ...(anchor.bottom + 4 + PRINT_MENU_H > window.innerHeight
+      ? { bottom: window.innerHeight - anchor.top + 4 }
+      : { top: anchor.bottom + 4 }),
+  } : undefined;
+  return (
   <>
     <div className="fixed inset-0 z-40" onClick={onClose} />
-    <div className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-1 z-50 w-48 bg-white border border-slate-200 rounded-lg shadow-xl py-1`}>
+    <div style={fixedStyle}
+      className={`${anchor ? '' : `absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-1`} z-50 w-48 bg-white border border-slate-200 rounded-lg shadow-xl py-1`}>
       <button type="button" onClick={() => { onClose(); onSelect({ withPlans: false }); }}
         className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2">
         <Printer className="w-3.5 h-3.5 text-slate-500" /> 분석표만
       </button>
       <button type="button" disabled={!hasPlans} onClick={() => { onClose(); onSelect({ withPlans: true }); }}
-        title={hasPlans ? '아래에 번수 바꿔보기 설계안까지 찍어요' : '저장된 설계안이 없어요'}
+        title={hasPlans ? '아래에 번수 바꿔보기 설계안까지 찍어요 (분석표와 달라진 설계안만)' : '분석표와 달라진 설계안이 없어요'}
         className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:text-slate-400 disabled:hover:bg-white flex items-center gap-2">
         <Printer className="w-3.5 h-3.5 text-sky-600" /> 설계안도 같이
       </button>
     </div>
   </>
-);
+  );
+};
 
 /** 의뢰 표시 칩 — 'F-26D011 · 피플앤네이쳐' (의뢰가 Drop · 지워졌으면 같이 적음) / 의뢰 없음 = '참고 스와치' */
 export const AnalysisDevChip = ({ analysis, devRequests, className = '' }) => {

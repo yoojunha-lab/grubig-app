@@ -14,7 +14,7 @@ import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabric
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { SheetAnalysisPanel } from '../components/analysis/SheetAnalysisPanel';
-import { analysesForSheet } from '../utils/swatchAnalysisModel';
+import { analysesForSheet, PLAN_DRAFT_LEAVE_TEXT } from '../utils/swatchAnalysisModel';
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
 import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrderPanel';
 import { SheetTestFdsPanel } from '../components/design-sheet/SheetTestFdsPanel';
@@ -259,9 +259,17 @@ export const DesignSheetPage = ({
   const canLoadDesignSheet = canLoadIntoSheet && typeof onLoadDesignSheet === 'function'
     && (designSheets || []).some(s => s && s.status !== 'dropped');
   // 분석표 옆 칸 (2026-12-20) — 정식 설계서만. 이 설계서의 개발 의뢰 분석표 수 · 새 설계서를 분석표 있는 의뢰에서 시작하면 처음부터 열림
-  const sheetAnalyses = analysisBag && !isTempMode ? analysesForSheet(analysisBag.analyses, sheetInput) : [];
+  //  (개발 의뢰가 바뀔 때만 다시 찾음 — 설계서 칸을 칠 때마다 안 셈. sheetDevId 는 L/D 요약 · 아이템 목록도 같이 씀)
+  const sheetDevId = sheetInput.devRequestId || null;
+  const analysisList = analysisBag?.analyses;
+  const sheetAnalyses = React.useMemo(() => (analysisList && !isTempMode ? analysesForSheet(analysisList, { devRequestId: sheetDevId }) : []),
+    [analysisList, isTempMode, sheetDevId]);
   const [analysisPanelOpen, setAnalysisPanelOpen] = React.useState(() => !!analysisBag && !isTempMode && !editingSheetId && sheetAnalyses.length > 0);
   const showAnalysisPanel = !!analysisBag && !isTempMode && analysisPanelOpen;
+  // 분석표 칸에서 고친 설계안이 저장 안 됐으면 — 칸 닫기 · 설계서 [닫기] · [설계서 저장] · [원단 리스트에 등록] 전에 한 번 물음 (2026-12-20 디버깅)
+  //  (설계서 저장은 설계안을 같이 저장하지 않음 — 설계안은 분석표 칸 [설계안 저장])
+  const [analysisDraftDirty, setAnalysisDraftDirty] = React.useState(false);
+  const analysisLeaveOk = () => !(showAnalysisPanel && analysisDraftDirty) || window.confirm(PLAN_DRAFT_LEAVE_TEXT);
   // [요청3] 소요 중량(kg) 간이 계산기 — 입력 YD수 (저장 안 함, 화면 계산용)
   const [calcYd, setCalcYd] = React.useState('');
   // [편직 사양] 조직/기종 선택 모달 — 칩 나열 대신 버튼 클릭 → 창에서 선택
@@ -372,7 +380,7 @@ export const DesignSheetPage = ({
   const [mdViewOpen, setMdViewOpen] = React.useState(false);
   // 이 설계서 Article과 연동된 메인 디테일 시트 목록
   // 이 설계서 · 의뢰로 의뢰한 L/D 요약 — 글자를 칠 때마다 다시 훑지 않게 L/D · 연결이 바뀔 때만 (리팩토링 2026-11-24)
-  const sheetDevId = sheetInput.devRequestId || null;
+  //  (sheetDevId 는 위 분석표 칸에서 정함)
   // 이 의뢰의 아이템(설계서) — 한 의뢰로 아이템 여럿 (2026-12-18 '1 개발넘버로 2아이템'). 위 '연결 의뢰' 띠에 '아이템 2/2'
   const devItems = React.useMemo(() => {
     const dev = sheetDevId ? (devRequests || []).find(d => d.id === sheetDevId) : null;
@@ -493,6 +501,7 @@ export const DesignSheetPage = ({
   const sheetViewMode = isTempMode ? tempMarket(sheetInput) : viewMode;
 
   const handleSaveAndGo = async () => {
+    if (!analysisLeaveOk()) return; // 분석표 칸 설계안을 저장 안 했으면 먼저 물음
     // [REF-2] 가설계서 모드에서는 의뢰 연결(onLink) 불필요
     // 저장이 실제로 성공(truthy id 반환)했을 때만 모달을 닫는다. (실패 시 입력값 유지)
     if (isTempMode) {
@@ -611,7 +620,7 @@ export const DesignSheetPage = ({
             )}
             {/* 분석표 옆 칸 — 받은 스와치 분석 · 번수 바꿔보기 · 분석표 값으로 채우기 (2026-12-20) */}
             {analysisBag && !isTempMode && (
-              <button onClick={() => setAnalysisPanelOpen(o => !o)}
+              <button onClick={() => { if (analysisPanelOpen && !analysisLeaveOk()) return; setAnalysisPanelOpen(o => !o); }}
                 title={analysisPanelOpen ? '분석표 칸 닫기' : '분석표를 설계서 옆에 띄워요 — 번수 바꿔보기 · 새 설계서는 분석표 값으로 채우기'}
                 className={`${HEAD_BTN} ${analysisPanelOpen ? 'bg-sky-50 border-sky-300 text-sky-700 shadow-sm' : HEAD_BTN_PLAIN}`}>
                 <Microscope className="w-3.5 h-3.5 text-sky-600" /> 분석표
@@ -668,7 +677,7 @@ export const DesignSheetPage = ({
               <button onClick={async () => { if (!(await handleDeleteSheet(editingSheetId))) return; if (closeModal) closeModal(); }} className={`${HEAD_BTN} ${HEAD_BTN_DANGER}`}><Trash2 className="w-3.5 h-3.5" /> 삭제</button>
             )}
             {/* [REF-3] 닫기 버튼 — 가설계서 모드에서는 closeModal만, 정식에서는 devStatus로 fallback */}
-            <button onClick={() => { if (onRequestClose) { onRequestClose(); return; } resetSheetForm(); if (closeModal) closeModal(); else if (!isTempMode && setActiveTab) setActiveTab('devStatus'); }} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}><X className="w-3.5 h-3.5 text-slate-500" /> 닫기</button>
+            <button onClick={() => { if (!analysisLeaveOk()) return; if (onRequestClose) { onRequestClose(); return; } resetSheetForm(); if (closeModal) closeModal(); else if (!isTempMode && setActiveTab) setActiveTab('devStatus'); }} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}><X className="w-3.5 h-3.5 text-slate-500" /> 닫기</button>
             <button onClick={handleSaveAndGo} className={`${HEAD_BTN} px-4 text-white shadow ${isTempMode ? 'bg-amber-600 border-amber-600 hover:bg-amber-700' : 'bg-indigo-600 border-indigo-600 hover:bg-indigo-700'}`}><Save className="w-3.5 h-3.5" /> {isTempMode ? '가설계서 저장' : isNewItem ? '저장 · 아이템 등록' : '설계서 저장'}</button>
           </div>
         </div>
@@ -1275,6 +1284,7 @@ export const DesignSheetPage = ({
                     alert('원단을 등록하려면 상단의 [Article 번호]를 반드시 입력해야 합니다.');
                     return;
                   }
+                  if (!analysisLeaveOk()) return;
                   if (!window.confirm('입력된 스펙을 바탕으로 새 원단을 원단 장부에 등록하시겠습니까?\n(현재 작성 중인 설계서 내용을 먼저 저장하고, 저장되면 원단을 등록한 뒤 [아이템화] 단계로 전환됩니다)')) return;
                   // 설계서 저장(검증·변경 이력) → 성공했을 때만 그 저장본으로 원단 등록. 실패하면 폼 그대로
                   if (saveSheetAndRegisterFabric) {
@@ -1555,6 +1565,7 @@ export const DesignSheetPage = ({
     {showAnalysisPanel && (
       <SheetAnalysisPanel bag={analysisBag} sheet={sheetInput} canFill={canLoadIntoSheet}
         onApply={(items) => setSheetInput(prev => items.reduce((sh, it) => it.apply(sh), prev))}
+        onDraftDirty={setAnalysisDraftDirty}
         onClose={() => setAnalysisPanelOpen(false)} />
     )}
     </div>

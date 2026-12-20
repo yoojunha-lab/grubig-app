@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import {
-  normalizeAnalysis, yarnTable, analysisComposition, sampleWeightCalc, loopLengthCalc, planResult,
+  normalizeAnalysis, yarnTable, analysisComposition, sampleWeightCalc, loopLengthCalc, printablePlans, planRowChangeText,
   sourceLabel, LOOP_STITCHES, PLAN_ASSUMPTION, fmt,
 } from '../../utils/swatchAnalysisModel';
 import { countTriple } from '../../utils/yarnCount';
@@ -46,7 +46,8 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
   const loop = loopLengthCalc(a.loop.totalLengthCm, a.loop.sampleWidthCm, a.fabric.wale);
   const dev = a.devRequestId ? devRequests.find(d => String(d.id) === String(a.devRequestId)) : null;
   const rows = t.rows.filter((r, i) => r.active || i < 5);
-  const plans = withPlans ? a.plans.map(p => ({ plan: p, res: planResult(a, p, yarnLibrary) })).filter(x => x.res.rows.some(r => r.changed)) : [];
+  // 바뀐 설계안만 (번수 · 루프장 · 드래프트 · 원사 라이브러리 원사) — [인쇄 ▾ 설계안도 같이] 메뉴와 같은 기준
+  const plans = withPlans ? printablePlans(a, yarnLibrary) : [];
   const machine = [a.fabric.machineType, has(a.fabric.gauge) ? `${a.fabric.gauge}G` : '', has(a.fabric.machineInch) ? `${a.fabric.machineInch}"` : ''].filter(Boolean).join(' · ');
 
   return createPortal(
@@ -85,7 +86,8 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
           <tbody>
             <PairRow pairs={[
               ['혼용률', comp.text, { span: 3, thW: 70 }],
-              ['중량', [has(a.fabric.weightGyd) ? `${a.fabric.weightGyd} g/yd` : '', t.gsm ? `${fmt(t.gsm, 0)} GSM` : ''].filter(Boolean).join(' · '), { mono: true, span: 3, thW: 60 }],
+              // 중량 — 화면과 같은 값 (GSM만 적었으면 GSM × 폭으로 g/yd)
+              ['중량', [t.totalGyd ? `${fmt(t.totalGyd, 1)} g/yd` : '', t.gsm ? `${fmt(t.gsm, 0)} GSM` : ''].filter(Boolean).join(' · '), { mono: true, span: 3, thW: 60 }],
             ]} />
             <PairRow pairs={[
               ['폭', has(a.fabric.widthInch) ? `${a.fabric.widthInch}"` : '', { mono: true, thW: 70 }],
@@ -198,17 +200,20 @@ export const AnalysisPrintSheet = ({ analysis, devRequests = [], yarnLibrary = [
                 <tbody>
                   <tr>
                     <th className={TH}>번수</th>
-                    {res.rows.map(r => (
-                      <td key={r.key} className={`${TD} font-mono`}>
-                        {r.changed ? <><span className="text-slate-500">{r.oldCountText}</span> → <b>{r.newCount?.ok ? (plan.rows?.[r.key]?.count || r.lib?.name || '') : r.oldCountText}</b></> : (r.oldCountText || '')}
-                      </td>
-                    ))}
+                    {res.rows.map(r => {
+                      const change = planRowChangeText(r, plan.rows?.[r.key]);
+                      return (
+                        <td key={r.key} className={`${TD} font-mono`}>
+                          {change ? <b>{change}</b> : <span className="text-slate-500">{r.oldCountText || '—'} (그대로)</span>}
+                        </td>
+                      );
+                    })}
                     <td className={`${TD} text-right text-[10px]`}>{plan.memo}</td>
                   </tr>
                   <tr>
                     <th className={TH}>g/yd · %</th>
                     {res.rows.map(r => (
-                      <td key={r.key} className={`${TD} font-mono`}>{r.newGyd != null ? `${fmt(r.newGyd, 1)}g · ` : ''}{fmt(r.newPct, 1)}%</td>
+                      <td key={r.key} className={`${TD} font-mono`}>{[r.newGyd != null ? `${fmt(r.newGyd, 1)}g` : '', r.newPct != null ? `${fmt(r.newPct, 1)}%` : ''].filter(Boolean).join(' · ')}</td>
                     ))}
                     <td className={`${TD} text-right font-mono font-bold`}>{res.newTotal != null ? `${fmt(res.newTotal, 1)} g/yd` : ''}{res.newGsm != null ? ` · ${fmt(res.newGsm, 0)} GSM` : ''}</td>
                   </tr>

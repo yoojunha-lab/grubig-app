@@ -4,7 +4,7 @@ import { X, Search, Plus, Printer, Trash2, Microscope, FolderOpen } from 'lucide
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { useSheetPrint, printSafeName } from '../../hooks/useSheetPrint';
 import {
-  sortAnalyses, filterAnalyses, analysesOfDev, analysisHeadline, yarnSummary, sourceLabel, normalizeAnalysis,
+  sortAnalyses, filterAnalyses, analysesOfDev, analysisHeadline, yarnSummary, sourceLabel, normalizeAnalysis, printablePlans,
 } from '../../utils/swatchAnalysisModel';
 import { AnalysisEditorModal } from './AnalysisEditorModal';
 import { AnalysisPrintSheet } from './AnalysisPrintSheet';
@@ -33,7 +33,7 @@ export const AnalysisHub = ({ state, bag, onClose, onSaved }) => {
       {editing && (
         <AnalysisEditorModal key={editing.analysis?.id || `new_${editing.dev?.id || 'none'}`}
           initial={editing.analysis} dev={editing.dev} bag={bag} onClose={closeEditor}
-          onSaved={(saved) => onSaved?.(saved, !editing.analysis?.id)} />
+          onSaved={(saved, wasNew) => onSaved?.(saved, wasNew)} />
       )}
     </>,
     document.body,
@@ -44,7 +44,7 @@ const AnalysisListModal = ({ bag, dev, onClose, onOpen, onNew }) => {
   const { analyses = [], devRequests = [], yarnLibrary = [], deleteAnalysis } = bag || {};
   const [term, setTerm] = useState('');
   const [onlyDev, setOnlyDev] = useState(!!dev);
-  const [printMenu, setPrintMenu] = useState(null);
+  const [printMenu, setPrintMenu] = useState(null); // { id, anchor } — 메뉴는 누른 버튼 자리에 (목록 스크롤 상자에 안 잘리게)
   const { printJob, startPrint } = useSheetPrint();
 
   const list = useMemo(() => {
@@ -109,10 +109,10 @@ const AnalysisListModal = ({ bag, dev, onClose, onOpen, onNew }) => {
                       <FolderOpen className="w-3 h-3" /> 열기
                     </button>
                     <div className="relative">
-                      <button type="button" onClick={() => setPrintMenu(printMenu === a.id ? null : a.id)} className="h-7 px-2 text-[11px] font-bold rounded-lg bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 flex items-center gap-1" title="인쇄">
+                      <button type="button" onClick={e => setPrintMenu(printMenu?.id === a.id ? null : { id: a.id, anchor: e.currentTarget.getBoundingClientRect() })} className="h-7 px-2 text-[11px] font-bold rounded-lg bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 flex items-center gap-1" title="인쇄">
                         <Printer className="w-3 h-3" />
                       </button>
-                      {printMenu === a.id && <AnalysisPrintMenu hasPlans={a.plans.length > 0} onSelect={opt => doPrint(raw, opt)} onClose={() => setPrintMenu(null)} />}
+                      {printMenu?.id === a.id && <AnalysisPrintMenu anchor={printMenu.anchor} hasPlans={printablePlans(raw, yarnLibrary).length > 0} onSelect={opt => doPrint(raw, opt)} onClose={() => setPrintMenu(null)} />}
                     </div>
                     {deleteAnalysis && (
                       <button type="button" onClick={() => doDelete(a)} className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200" title="분석표 지우기 (되돌릴 수 없어요)">

@@ -27,6 +27,8 @@ export const ANALYSIS_SOURCES = [
 export const sourceLabel = (key) => (ANALYSIS_SOURCES.find(s => s.key === key) || ANALYSIS_SOURCES[0]).label;
 /** 번수 바꿔보기 안내 — 화면 · 인쇄 같은 글 */
 export const PLAN_ASSUMPTION = '같은 조직 · 같은 밀도라고 볼 때의 예상이에요 — 원사 무게는 번수(굵기) × 루프장에 비례, 스판은 드래프트에 반비례';
+/** 설계서 옆 분석표 칸에서 고친 설계안을 저장 안 하고 넘어갈 때 묻는 말 — 칸 [×] · 다른 분석표 · 설계서 [닫기] · [설계서 저장] · 머리 [분석표] 같은 말 (2026-12-20 디버깅) */
+export const PLAN_DRAFT_LEAVE_TEXT = '번수 바꿔보기 설계안을 고친 것이 저장되지 않았어요.\n저장하지 않고 넘어갈까요? (저장하려면 [취소] 뒤 분석표 칸의 [설계안 저장])';
 
 const str = (v) => String(v ?? '').trim();
 const numOf = (v) => {
@@ -97,6 +99,8 @@ export const normalizeAnalysis = (raw = {}) => {
     plans: (Array.isArray(raw.plans) ? raw.plans : []).slice(0, MAX_PLANS).map((p, i) => ({
       ...makeBlankPlan(i + 1),
       ...p,
+      // id 없는 예전 설계안도 늘 같은 id (열 때마다 Date.now() 새 id 면 '고친 것 있음'으로 잘못 보여서 — 2026-12-20 디버깅)
+      id: str(p?.id) || `plan_${i + 1}`,
       name: str(p?.name) || `안 ${i + 1}`,
       memo: cleanText(p?.memo),
       rows: cleanPlanRows(p?.rows),
@@ -105,7 +109,9 @@ export const normalizeAnalysis = (raw = {}) => {
   };
 };
 
-const rowHasValue = (r) => YARN_ROW_KEYS.some(k => k !== 'countUnit' && str(r?.[k]) !== '');
+/** 원사 줄에 적은 것이 있는지 (단위만 고른 줄은 빈 줄) — 원사 표 · 설계안 칸 · 저장이 같이 씀 */
+export const yarnRowFilled = (r) => YARN_ROW_KEYS.some(k => k !== 'countUnit' && str(r?.[k]) !== '');
+const rowHasValue = yarnRowFilled;
 
 /** 저장할 모양 — 글자 정리 · 끝의 빈 원사 줄(기본 5줄 넘는 것)은 뺌 · 설계안 빈 줄 뺌 */
 export const cleanAnalysisForSave = (a) => {
@@ -346,6 +352,7 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
       key: r.key, type: str(r.row.type) || str(lib?.name), color: str(r.row.color),
       oldCountText: str(r.row.count), oldDenier: r.denier, newDenier: newCount?.ok ? newCount.denier : r.denier,
       newCount, lib, factor, countFactor, loopFactor, draftFactor,
+      oldLoop, newLoop: loopFactor !== 1 ? newLoop : null, draftFrom: draftFactor !== 1 ? dFrom : null, draftTo: draftFactor !== 1 ? dTo : null,
       basis, newBasis: basis * factor, oldGyd: r.gyd, oldPct: r.pct,
       changed: Math.abs(factor - 1) > 1e-9, spandex: isSpandexRow(r.row, lib), error,
     };
@@ -370,6 +377,25 @@ export const planResult = (analysis, plan, yarnLibrary = []) => {
   };
 };
 
+/** 이 설계안이 분석표와 달라진 게 있는지 — 번수 · 루프장 · 드래프트(무게) 또는 원사 라이브러리 원사(혼용률) */
+export const planHasChange = (res) => !!res?.rows.some(r => r.changed || r.lib);
+
+/** 인쇄할 설계안 — 바뀐 것만 [{ plan, res }] (인쇄 종이 · [인쇄 ▾ 설계안도 같이] 메뉴가 같이 씀) */
+export const printablePlans = (analysis, yarnLibrary = []) => {
+  const a = normalizeAnalysis(analysis);
+  return a.plans.map(plan => ({ plan, res: planResult(a, plan, yarnLibrary) })).filter(x => planHasChange(x.res));
+};
+
+/** 설계안 줄 — 인쇄에 찍을 '바뀐 것' 글자 ('75D → 150D' · 루프장 30.5 → 32 · 드래프트 3 → 3.5) */
+export const planRowChangeText = (r, planRow) => {
+  const parts = [];
+  const newText = str(planRow?.count) || (r.lib ? str(r.lib.name) : '');
+  if (newText && (r.countFactor !== 1 || r.lib)) parts.push(`${r.oldCountText || '—'} → ${newText}`);
+  if (r.newLoop) parts.push(`루프장 ${r.oldLoop ? fmt(r.oldLoop, 2) : '—'} → ${fmt(r.newLoop, 2)}`);
+  if (r.draftFrom && r.draftTo) parts.push(`드래프트 ${fmt(r.draftFrom, 2)} → ${fmt(r.draftTo, 2)}`);
+  return parts.join(' · ');
+};
+
 /**
  * 목표 중량으로 번수 찾기 — 다른 원사는 설계안 그대로 두고, 이 원사(key)만 바꿔서 합계 targetGyd 를 맞추려면 몇 D?
  *  반환 { ok, denier, triple, text(unit), neededGyd } | { ok:false, error }
@@ -382,6 +408,7 @@ export const solveTargetCount = (analysis, plan, key, targetGyd, yarnLibrary = [
   const row = res.rows.find(r => r.key === key);
   if (!row) return { ok: false, error: '바꿀 원사를 골라 주세요' };
   if (!row.oldDenier) return { ok: false, error: `${key} 원사의 분석 번수를 먼저 적어 주세요` };
+  if (!(row.oldGyd > 0)) return { ok: false, error: `${key} 원사는 사비률이 0%라 번수로 맞출 수 없어요 — 사중량(또는 사비률)을 먼저 적어 주세요` };
   const others = res.rows.filter(r => r.key !== key).reduce((s, r) => s + (r.newGyd || 0), 0);
   const needed = target - others;
   if (!(needed > 0)) return { ok: false, error: `다른 원사만으로 ${round(others, 1)}g/yd라 ${round(target, 1)}g/yd로 못 맞춰요` };
@@ -463,6 +490,13 @@ export const analysesOfDev = (analyses, devId) => (devId
   ? sortAnalyses((analyses || []).filter(a => str(a.devRequestId) === str(devId)))
   : []);
 
+/** 개발 의뢰마다 분석표 수 Map(의뢰 id → 수) — 개발/설계 현황 줄마다 다시 세지 않게 한 번에 (2026-12-20 리팩토링) */
+export const analysisCountByDev = (analyses) => {
+  const m = new Map();
+  (analyses || []).forEach(a => { const k = str(a?.devRequestId); if (k) m.set(k, (m.get(k) || 0) + 1); });
+  return m;
+};
+
 /** 설계서 옆 칸에 먼저 보일 분석표 — 설계서가 가리키는 개발 의뢰의 분석표 */
 export const analysesForSheet = (analyses, sheet) => analysesOfDev(analyses, sheet?.devRequestId);
 
@@ -496,7 +530,8 @@ export const filterAnalyses = (list, term) => {
 export const analysisHeadline = (a) => {
   const n = normalizeAnalysis(a);
   const t = yarnTable(n);
-  const weight = posOf(n.fabric.weightGyd) ? `${round(Number(n.fabric.weightGyd), 1)}g/yd` : t.gsm ? `${Math.round(t.gsm)}GSM` : '';
+  const gyd = posOf(n.fabric.weightGyd);
+  const weight = gyd ? `${round(gyd, 1)}g/yd` : t.gsm ? `${Math.round(t.gsm)}GSM` : '';
   return [n.analysisNo || '저장 전', weight, analysisComposition(n, t).text].filter(Boolean).join(' · ');
 };
 

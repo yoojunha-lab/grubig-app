@@ -9,7 +9,7 @@ import { Th, Td, GroupRow, NoteCell, TInput, TTextarea, TSelect, SectionBar, Sec
 import { SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_DANGER } from '../design-sheet/sheetCellStyle';
 import {
   makeBlankAnalysis, normalizeAnalysis, makeBlankYarnRow, yarnTable, analysisComposition, sampleWeightCalc,
-  loopLengthCalc, needleEstimate, gydFromGsm, gsmFromGyd, ANALYSIS_SOURCES, YARN_KEYS, LOOP_STITCHES, fmt,
+  loopLengthCalc, needleEstimate, gydFromGsm, gsmFromGyd, printablePlans, ANALYSIS_SOURCES, YARN_KEYS, LOOP_STITCHES, fmt,
 } from '../../utils/swatchAnalysisModel';
 import { countTextOf } from '../../utils/yarnCount';
 import { AnalysisPlanPanel } from './AnalysisPlanPanel';
@@ -36,11 +36,13 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
   const [measureOpen, setMeasureOpen] = useState({});
   const { printJob, startPrint } = useSheetPrint();
 
+  //  onSaved(saved, wasNew) — wasNew 는 '이번 저장 전에 새 분석표였는지' (창을 연 채 두 번째 저장은 고쳐 저장 — 2026-12-20 디버깅)
   const onSave = async () => {
     setSaving(true);
     try {
+      const wasNew = !v.id;
       const saved = await saveAnalysis(v);
-      if (saved) { setV(saved); onSaved?.(saved); }
+      if (saved) { setV(saved); onSaved?.(saved, wasNew); }
       return saved;
     } finally {
       setSaving(false);
@@ -71,6 +73,7 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
   const addRow = () => setV(prev => (prev.yarns.length >= YARN_KEYS.length ? prev : { ...prev, yarns: [...prev.yarns, makeBlankYarnRow(YARN_KEYS[prev.yarns.length])] }));
   const clearRow = (key) => setRow(key, { ...makeBlankYarnRow(key) });
 
+  //  구분(바이어 · 참고 스와치)은 그대로 — 참고 스와치도 개발 의뢰에 붙을 수 있어서 (2026-12-20 디버깅: 예전엔 의뢰를 고르면 늘 '바이어 스와치')
   const pickDev = (id) => {
     const d = devRequests.find(x => String(x.id) === String(id)) || null;
     const oldDev = v.devRequestId ? devRequests.find(x => String(x.id) === String(v.devRequestId)) : null;
@@ -79,7 +82,6 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
       devRequestId: d?.id || null,
       devOrderNo: d?.devOrderNo || '',
       ...(buyerFollows ? { buyerName: d?.buyerName || '' } : {}),
-      ...(d ? { source: 'buyer' } : {}),
     });
   };
 
@@ -118,7 +120,7 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
               <button type="button" onClick={() => setPrintOpen(o => !o)} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
                 <Printer className="w-3.5 h-3.5 text-slate-500" /> 인쇄 <ChevronDown className="w-3 h-3" />
               </button>
-              {printOpen && <AnalysisPrintMenu hasPlans={v.plans.length > 0} onSelect={doPrint} onClose={() => setPrintOpen(false)} />}
+              {printOpen && <AnalysisPrintMenu hasPlans={printablePlans(v, yarnLibrary).length > 0} onSelect={doPrint} onClose={() => setPrintOpen(false)} />}
             </div>
             <button type="button" onClick={requestClose} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>닫기</button>
             <button type="button" disabled={saving} onClick={() => doSave()}

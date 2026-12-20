@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, Target, ArrowRight, Info } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
 import {
-  planResult, solveTargetCount, makeBlankPlan, MAX_PLANS, PLAN_ASSUMPTION, rowCountOf, fmt,
+  planResult, solveTargetCount, makeBlankPlan, MAX_PLANS, PLAN_ASSUMPTION, rowCountOf, yarnRowFilled, fmt,
 } from '../../utils/swatchAnalysisModel';
 import { formatCount } from '../../utils/yarnCount';
 import { CountInput, CountMeaning, NumCell } from './AnalysisParts';
@@ -40,12 +40,17 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
   const hasExtra = !!plan && Object.values(plan.rows || {}).some(r => r?.loopCm || r?.draftFrom || r?.draftTo);
   const showExtra = showExtraIn || hasExtra;
 
-  const activeCount = (analysis?.yarns || []).filter(r => r.type || r.count || r.weightG || r.ratio).length;
+  // 원사 줄 판단은 원사 표와 같은 규칙 (swatchAnalysisModel.yarnRowFilled)
+  const activeCount = (analysis?.yarns || []).filter(yarnRowFilled).length;
   const setPlan = (patch) => onChange(plans.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
   const setRow = (key, patch) => setPlan({ rows: { ...(plan.rows || {}), [key]: { ...(plan.rows?.[key] || {}), ...patch } } });
   const addPlan = () => {
     if (plans.length >= MAX_PLANS) return;
-    onChange([...plans, makeBlankPlan(plans.length + 1)]);
+    // 안 쓰는 번호로 (안 1을 지우고 다시 만들면 '안 2 · 안 2'로 겹치던 것 — 2026-12-20 디버깅)
+    const used = new Set(plans.map(p => String(p.name || '').trim()));
+    let no = 1;
+    while (used.has(`안 ${no}`)) no += 1;
+    onChange([...plans, makeBlankPlan(no)]);
     setPick(plans.length);
   };
   const removePlan = () => {
@@ -60,7 +65,8 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
   }
 
   const target = plan?.target || { gyd: '', key: '' };
-  const targetKey = target.key || res?.rows[0]?.key || '';
+  // 고른 원사 줄이 원사 표에서 비워졌으면 첫 원사로 (고르는 칸에 보이는 원사 = 계산하는 원사)
+  const targetKey = (res?.rows.some(r => r.key === target.key) ? target.key : res?.rows[0]?.key) || '';
   const solved = plan && target.gyd ? solveTargetCount(analysis, plan, targetKey, target.gyd, yarnLibrary) : null;
   const targetRow = res?.rows.find(r => r.key === targetKey);
   const targetUnit = plan?.rows?.[targetKey]?.countUnit || targetRow?.newCount?.unit || rowCountOf((analysis.yarns || []).find(y => y.key === targetKey)).unit || 'D';
@@ -108,6 +114,12 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
             </button>
           </div>
 
+          {!res.rows.length ? (
+            // 사중량 · 사비률이 하나도 없으면 바꿔볼 기준(원사마다 몇 %)이 없음 — 빈 표 대신 안내 (설계안 이름 · 지우기는 그대로 — 2026-12-20 디버깅)
+            <div className="text-xs text-amber-800 bg-amber-50 border border-dashed border-amber-300 rounded-lg px-3 py-4 text-center">
+              원사 표에 <b>사중량</b>이나 <b>사비률</b>을 적어야 번수를 바꿔볼 수 있어요 — 원사마다 몇 %인지가 기준이에요.
+            </div>
+          ) : (<>
           {compact ? (
             <div className="space-y-1.5">
               {res.rows.map(r => {
@@ -234,6 +246,7 @@ export const AnalysisPlanPanel = ({ analysis, plans = [], onChange, yarnLibrary 
             <ul className="text-[11px] font-bold text-amber-700 space-y-0.5">{res.warnings.map(w => <li key={w}>· {w}</li>)}</ul>
           )}
           <p className="flex items-start gap-1 text-[10px] text-slate-500 leading-snug"><Info className="w-3 h-3 mt-px shrink-0" />{PLAN_ASSUMPTION}</p>
+          </>)}
         </>
       )}
     </div>

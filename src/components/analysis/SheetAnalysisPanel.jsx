@@ -4,7 +4,7 @@ import { X, Microscope, Search, Maximize2, Save, Wand2, Plus, List, Check, Loade
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import {
   normalizeAnalysis, analysesForSheet, filterAnalyses, sortAnalyses, yarnTable, analysisComposition, analysisHeadline,
-  sheetFillItems, sheetYarnFillNote, cleanAnalysisForSave, sourceLabel, LOOP_STITCHES, loopLengthCalc, fmt,
+  sheetFillItems, sheetYarnFillNote, cleanAnalysisForSave, sourceLabel, LOOP_STITCHES, loopLengthCalc, fmt, PLAN_DRAFT_LEAVE_TEXT,
 } from '../../utils/swatchAnalysisModel';
 import { countTriple } from '../../utils/yarnCount';
 import { AnalysisPlanPanel } from './AnalysisPlanPanel';
@@ -34,10 +34,13 @@ const useWide = () => {
 
 const plansKey = (plans) => JSON.stringify(cleanAnalysisForSave({ plans }).plans);
 
-export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClose }) => {
+//  onDraftDirty(bool) — 설계안 고친 것이 저장 안 됐는지 설계서 창에 알림 (설계서 [닫기] · [설계서 저장] · 머리 [분석표]도 묻게 — 2026-12-20 디버깅)
+export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClose, onDraftDirty }) => {
   const wide = useWide();
   const { analyses = [], devRequests = [], yarnLibrary = [], saveAnalysisPlans } = bag || {};
-  const mine = useMemo(() => analysesForSheet(analyses, sheet), [analyses, sheet]);
+  // 설계서 칸을 칠 때마다 다시 찾지 않게 — 개발 의뢰가 바뀔 때만
+  const sheetDevId = sheet?.devRequestId || null;
+  const mine = useMemo(() => analysesForSheet(analyses, { devRequestId: sheetDevId }), [analyses, sheetDevId]);
   const [pickedId, setPickedId] = useState(null);
   const [term, setTerm] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -49,16 +52,23 @@ export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClo
   const [notice, setNotice] = useState('');
 
   const currentRaw = (pickedId && analyses.find(a => String(a.id) === String(pickedId))) || mine[0] || null;
-  const current = currentRaw ? normalizeAnalysis(currentRaw) : null;
+  // 분석표가 바뀔 때만 다시 계산 (설계서 칸을 칠 때마다 원사 표 · 혼용률을 다시 셈하지 않게)
+  const current = useMemo(() => (currentRaw ? normalizeAnalysis(currentRaw) : null), [currentRaw]);
   const plans = draft && current && draft.id === current.id ? draft.plans : (current?.plans || []);
   const dirty = !!(draft && current && draft.id === current.id && plansKey(draft.plans) !== plansKey(current.plans));
-  const t = current ? yarnTable(current) : null;
-  const comp = current ? analysisComposition(current, t) : null;
+  const t = useMemo(() => (current ? yarnTable(current) : null), [current]);
+  const comp = useMemo(() => (current ? analysisComposition(current, t) : null), [current, t]);
   const loop = current ? loopLengthCalc(current.loop.totalLengthCm, current.loop.sampleWidthCm, current.fabric.wale) : null;
+  // 보이는 설계안 번호 (설계안이 줄었으면 마지막 것) — 채우기 창도 화면에 보이는 설계안으로
+  const planIdx = Math.min(planPick, Math.max(0, plans.length - 1));
+
+  // 설계서 창에 '설계안 저장 안 됨' 알리기 — 칸이 닫히면 '없음'
+  useEffect(() => { onDraftDirty?.(dirty); }, [dirty, onDraftDirty]);
+  useEffect(() => () => onDraftDirty?.(false), [onDraftDirty]);
 
   const found = useMemo(() => (searchOpen ? filterAnalyses(sortAnalyses(analyses), term).slice(0, 30) : []), [analyses, term, searchOpen]);
 
-  const leaveDraftOk = () => !dirty || window.confirm('번수 바꿔보기 설계안을 고친 것이 저장되지 않았어요. 저장하지 않고 넘어갈까요?');
+  const leaveDraftOk = () => !dirty || window.confirm(PLAN_DRAFT_LEAVE_TEXT);
   const pickAnalysis = (id) => {
     if (current && String(id) === String(current.id)) { setSearchOpen(false); return; }
     if (!leaveDraftOk()) return;
@@ -199,7 +209,7 @@ export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClo
                 </button>
               </div>
               <AnalysisPlanPanel compact analysis={current} plans={plans} yarnLibrary={yarnLibrary}
-                pick={planPick} onPick={setPlanPick}
+                pick={planIdx} onPick={setPlanPick}
                 onChange={(next) => setDraft({ id: current.id, plans: next })} />
             </div>
 
@@ -235,7 +245,7 @@ export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClo
         document.body,
       )}
       {fillOpen && current && (
-        <FillDialog sheet={sheet} analysis={current} plans={plans} defaultPick={plans[planPick] ? planPick : -1} yarnLibrary={yarnLibrary}
+        <FillDialog sheet={sheet} analysis={current} plans={plans} defaultPick={plans[planIdx] ? planIdx : -1} yarnLibrary={yarnLibrary}
           onClose={() => setFillOpen(false)}
           onApply={(items) => { onApply?.(items); setFillOpen(false); setNotice(`설계서에 넣었어요: ${items.map(i => i.label).join(' · ')} — 저장해야 남아요`); }} />
       )}

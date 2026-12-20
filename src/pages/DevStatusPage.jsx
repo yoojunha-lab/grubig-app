@@ -13,7 +13,7 @@ import { DevExtendDueModal } from '../components/dashboard/DevExtendDueModal';
 import { productionStateOf, sampleRowDeadline, isSampleOrderDone, daysBetween, devItemsMap, devItemNo, rowOdNo, rowTitle, showSheetName, rowBuyerName, DEV_STAGE_SECTIONS, devStageOf, devStageCounts, devStageMeta, isSheetWithoutOrder, dueKindOfRow, extendTargetsOf, extensionsOfRow, extensionLine } from '../utils/devFlowModel';
 import { RowBuyer, LabdipChip, ReplyWaitChip, ItemChip, AddItemButton, AnalysisButton } from '../components/dashboard/DevRowParts';
 import { AnalysisHub } from '../components/analysis/AnalysisHub';
-import { analysesOfDev } from '../utils/swatchAnalysisModel';
+import { analysisCountByDev } from '../utils/swatchAnalysisModel';
 import { DEV_TABLE_CLS, DEV_COL, DEV_T, DEV_CARD } from '../components/dashboard/devTableStyle';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
@@ -294,7 +294,10 @@ export const DevStatusPage = ({
   const [linkSearch, setLinkSearch] = useState('');
   // 분석표 (2026-12-20) — { list, dev, row } · 의뢰 줄 [분석표] = 그 의뢰 것 / 머리 [분석표] = 전체
   const [analysisOpen, setAnalysisOpen] = useState(null);
-  const analysisCountOf = (d) => (analysisBag && d ? analysesOfDev(analysisBag.analyses, d.id).length : 0);
+  //  의뢰마다 분석표 수는 한 번에 세어 둠 (줄마다 전체를 다시 걸러 세던 것 — 2026-12-20 리팩토링)
+  const analysisList = analysisBag?.analyses;
+  const analysisCounts = useMemo(() => analysisCountByDev(analysisList), [analysisList]);
+  const analysisCountOf = (d) => (analysisBag && d ? analysisCounts.get(String(d.id)) || 0 : 0);
   const openDevAnalysis = (row) => (d) => {
     const n = analysisCountOf(d);
     setAnalysisOpen(n ? { list: true, dev: d, row } : { list: false, dev: d, row, analysis: null });
