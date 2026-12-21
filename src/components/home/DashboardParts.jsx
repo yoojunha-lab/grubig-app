@@ -5,7 +5,7 @@ import { useFoldPref } from '../../hooks/useFoldPref';
 import { StatusSelect } from '../order/common/StatusSelect';
 import { shortDate } from '../../utils/orderCalculations';
 import { dayBadgeOf, groupByVendor, DUE_SOON_DAYS } from '../../utils/dashboardModel';
-import { dashColsOf, DASH_TABLE_CLS, DASH_T, DASH_PANEL_MAX_H, DASH_BOX_CLS } from './dashTableStyle';
+import { dashColsOf, isWideArticleLane, DASH_TABLE_CLS, DASH_T, DASH_PANEL_MAX_H, DASH_BOX_CLS } from './dashTableStyle';
 
 // ============================================================
 // 홈 대시보드 표 부품 — 공정 묶음마다 작은 표 (대표님 요청 2026-12-20 'EZ-TEX처럼 두 칸 · 글자가 작아도 한 번에 잘 보이게')
@@ -80,7 +80,17 @@ const KindTag = ({ row }) => {
 //  Article 번호는 초록 font-mono · 원단명은 회색 보통 글씨 (번호와 구분) · 둘 다 없으면 '-'
 //  마우스를 올리면 Article · 원단명 · 바이어 (PC 표 모든 공정 · 휴대폰 카드 같은 규칙)
 const articleTipOf = (row) => [row.article, row.fabricName, row.buyer].filter(Boolean).join(' · ');
-const ArticleText = ({ row, dash = true }) => {
+//  withName: 칸이 넓은 표(편직)는 Article 번호 옆에 원단명도 같이 (대표님 '같이 보이기' 2026-12-21)
+//   번호는 늘 다 보이고 원단명은 남는 폭만큼 (넘치면 …) · 칸이 좁아지면 원단명은 숨김 (index.css .dash-knit-name)
+const ArticleText = ({ row, dash = true, withName = false }) => {
+  if (row.article && withName && row.fabricName) {
+    return (
+      <span className="flex items-baseline gap-1.5 min-w-0">
+        <span className="shrink-0 font-mono font-bold text-emerald-700">{row.article}</span>
+        <span className="dash-knit-name min-w-0 truncate text-slate-500">{row.fabricName}</span>
+      </span>
+    );
+  }
   if (row.article) return <span className="font-mono font-bold text-emerald-700">{row.article}</span>;
   if (row.fabricName) return <span className="font-bold text-slate-600">{row.fabricName}</span>;
   return dash ? <span className="text-slate-400">-</span> : null;
@@ -146,8 +156,8 @@ const ExtendCell = ({ row, onExtend }) => {
   );
 };
 
-/** PC 표 한 줄 (한 줄 — 내용 칸만 늘어남) */
-export const DashRow = ({ row, today, onOpen, onOpenOrder, onChangeStatus, onExtend }) => {
+/** PC 표 한 줄 (한 줄 — 내용 칸만 늘어남) · wideArticle: article 칸이 넓은 표(편직) — 번호 옆에 원단명도 */
+export const DashRow = ({ row, today, wideArticle = false, onOpen, onOpenOrder, onChangeStatus, onExtend }) => {
   const bg = row.late > 0 ? 'bg-red-50/60' : row.issue ? 'bg-rose-50/50' : 'bg-white';
   const editable = row.source !== 'labdip';
   return (
@@ -165,7 +175,7 @@ export const DashRow = ({ row, today, onOpen, onOpenOrder, onChangeStatus, onExt
         </div>
       </td>
       <td className={`${DASH_T.td} truncate text-[11px]`} title={articleTipOf(row) || undefined}>
-        <ArticleText row={row} />
+        <ArticleText row={row} withName={wideArticle} />
       </td>
       <td className={DASH_T.td} title={[row.what, row.statusNote, row.qty].filter(Boolean).join(' · ')}>
         {/* 내용은 남는 폭을 다 쓰고 (최소 3글자쯤) · 부분 입고 · 수량은 오른쪽 끝 — 넘치면 수량부터 줄임 */}
@@ -209,6 +219,7 @@ export const DashLanePanel = ({
   );
   const groups = byVendor ? groupByVendor(rows) : [{ vendor: '', rows }];
   const cols = dashColsOf(lane.key); // 칸 폭 — 편직만 article 칸이 넓음 (원단명)
+  const wideArticle = isWideArticleLane(lane.key); // 넓은 article 칸 — 번호 옆에 원단명도
   return (
     <section className={`bg-white rounded-xl border border-slate-200 border-l-4 ${lane.bar} shadow-sm overflow-hidden`}>
       <div className="flex items-center gap-1.5 px-2 py-1.5 bg-slate-50 border-b border-slate-200">
@@ -255,7 +266,7 @@ export const DashLanePanel = ({
                       </td>
                     </tr>
                   )}
-                  {g.rows.map(r => <DashRow key={r.id} row={r} today={today} onOpen={onOpen} onOpenOrder={onOpenOrder} onChangeStatus={onChangeStatus} onExtend={onExtend} />)}
+                  {g.rows.map(r => <DashRow key={r.id} row={r} today={today} wideArticle={wideArticle} onOpen={onOpen} onOpenOrder={onOpenOrder} onChangeStatus={onChangeStatus} onExtend={onExtend} />)}
                 </React.Fragment>
               ))}
             </tbody>

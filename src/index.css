@@ -24,6 +24,8 @@
 .dash-lane-box { container-type: inline-size; }
 @container (max-width: 699px) { .dash-knit-article { width: 60px; } }
 @container (min-width: 700px) and (max-width: 739px) { .dash-knit-article { width: 96px; } }
+/* Article 번호 옆 원단명 (.dash-knit-name) — 칸이 좁을 때는 숨김 (번호가 잘리지 않게 · 마우스를 올리면 그대로 나옴) */
+@container (max-width: 739px) { .dash-knit-name { display: none; } }
 
 /* Custom Scrollbar for a premium feel */
 ::-webkit-scrollbar {
