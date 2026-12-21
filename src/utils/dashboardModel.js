@@ -102,6 +102,13 @@ const lateDaysOf = (date, today) => (date && date < today ? diffDaysYmd(date, to
 const daysTo = (date, today) => (date ? diffDaysYmd(today, date) : null);
 // 앞으로 올 예정일인지 — 줄 날짜가 이미 지난 일(보낸 날 · 전달한 날 · 도착한 날 · 리젝한 날 = pastDate)이면 아님
 const isUpcomingDate = (row, today) => !!row.date && row.date >= today && !row.pastDate;
+// 원단명 (오더 detail · L/D ITEM NAME) — Article 과 같은 글자면 비움 (홈 article 칸 · 마우스 올림에 같은 글자가 두 번 나오지 않게)
+const fabricNameOf = (name, article) => {
+  const n = str(name).trim();
+  return n && n.toUpperCase() !== str(article).trim().toUpperCase() ? n : '';
+};
+/** 줄이 어느 원단인지 한 글자 — Article, 없으면 원단명 (홈 article 칸과 같은 규칙 — 연장 창 제목) */
+export const dashItemLabel = (row) => str(row?.article) || str(row?.fabricName);
 // LOT 이름 — LOT 창 · 외관검사 줄이 같은 글자 (번호가 없으면 몇 번째)
 const lotNameOf = (lot, index) => `LOT${lot?.no || index + 1}`;
 
@@ -124,7 +131,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
     kindLabel: order.type === 'sample' ? '샘플' : '메인',
     article: str(order.articleNo).trim(),
     // 원단명 = 생산 현황 detail (샘플 오더는 설계서 원단명이 따라온 값) — 홈 article 칸: Article 이 없으면 이 글자 · 마우스를 올리면 같이 (대표님 요청 2026-12-21)
-    fabricName: str(order.detail).trim(),
+    fabricName: fabricNameOf(order.detail, order.articleNo),
     buyer: str(order.customer).trim(),
     due,
     dueDays: daysTo(due, today),
@@ -452,7 +459,8 @@ export const labdipRows = (raw, { today = todayYmd() } = {}) => {
   const rows = [];
   const base = {
     source: 'labdip', labdipId: raw.id, orderType: '',
-    article: str(ld.article) || str(ld.devOrderNo), fabricName: str(ld.itemName).trim(), // 원단명 = L/D ITEM NAME
+    article: str(ld.article) || str(ld.devOrderNo),
+    fabricName: fabricNameOf(ld.itemName, str(ld.article) || str(ld.devOrderNo)), // 원단명 = L/D ITEM NAME
     buyer: str(ld.buyerName), vendor: str(ld.factory),
     due: '', dueDays: null, kindLabel: 'L/D',
     open: { kind: 'labdip', id: raw.id },

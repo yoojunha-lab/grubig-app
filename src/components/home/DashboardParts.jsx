@@ -82,18 +82,20 @@ const KindTag = ({ row }) => {
 const articleTipOf = (row) => [row.article, row.fabricName, row.buyer].filter(Boolean).join(' · ');
 //  withName: 칸이 넓은 표(편직)는 Article 번호 옆에 원단명도 같이 (대표님 '같이 보이기' 2026-12-21)
 //   번호는 늘 다 보이고 원단명은 남는 폭만큼 (넘치면 …) · 칸이 좁아지면 원단명은 숨김 (index.css .dash-knit-name)
+const ARTICLE_NO_CLS = 'font-mono font-bold text-emerald-700';
 const ArticleText = ({ row, dash = true, withName = false }) => {
-  if (row.article && withName && row.fabricName) {
-    return (
-      <span className="flex items-baseline gap-1.5 min-w-0">
-        <span className="shrink-0 font-mono font-bold text-emerald-700">{row.article}</span>
-        <span className="dash-knit-name min-w-0 truncate text-slate-500">{row.fabricName}</span>
-      </span>
-    );
+  if (!row.article) {
+    if (row.fabricName) return <span className="font-bold text-slate-600">{row.fabricName}</span>;
+    return dash ? <span className="text-slate-400">-</span> : null;
   }
-  if (row.article) return <span className="font-mono font-bold text-emerald-700">{row.article}</span>;
-  if (row.fabricName) return <span className="font-bold text-slate-600">{row.fabricName}</span>;
-  return dash ? <span className="text-slate-400">-</span> : null;
+  if (!withName || !row.fabricName) return <span className={ARTICLE_NO_CLS}>{row.article}</span>;
+  return (
+    <span className="flex items-baseline gap-1.5 min-w-0">
+      {/* 번호는 줄어들지 않음 — 칸보다 길 때만 … (max-w-full) */}
+      <span className={`shrink-0 max-w-full truncate ${ARTICLE_NO_CLS}`}>{row.article}</span>
+      <span className="dash-knit-name min-w-0 truncate text-slate-500">{row.fabricName}</span>
+    </span>
+  );
 };
 
 // 상태 — 고칠 수 있으면 드롭다운 (바로 저장), 아니면 글자 칩
