@@ -5,12 +5,13 @@ import { useFoldPref } from '../../hooks/useFoldPref';
 import { StatusSelect } from '../order/common/StatusSelect';
 import { shortDate } from '../../utils/orderCalculations';
 import { dayBadgeOf, groupByVendor, DUE_SOON_DAYS } from '../../utils/dashboardModel';
-import { DASH_COLS, DASH_TABLE_CLS, DASH_T, DASH_PANEL_MAX_H } from './dashTableStyle';
+import { dashColsOf, DASH_TABLE_CLS, DASH_T, DASH_PANEL_MAX_H, DASH_BOX_CLS } from './dashTableStyle';
 
 // ============================================================
 // 홈 대시보드 표 부품 — 공정 묶음마다 작은 표 (대표님 요청 2026-12-20 'EZ-TEX처럼 두 칸 · 글자가 작아도 한 번에 잘 보이게')
 //  · PC: 공정 묶음 하나 = 작은 표 하나 (DashLanePanel) — 두 칸으로 놓음 (DashboardPage)
-//    줄 하나 = 한 줄: 상태 · order# · article · 내용 · 수량 · 업체 · 예정일 · 늦음 · 납기 · 연장 (바이어는 article 에 마우스)
+//    줄 하나 = 한 줄: 상태 · order# · article · 내용 · 수량 · 업체 · 예정일 · 늦음 · 납기 · 연장 (원단명 · 바이어는 article 에 마우스)
+//    article 칸: Article 이 없으면 원단명 (ArticleText) · 편직 표만 article 칸이 넓음 (dashTableStyle.dashColsOf)
 //    묶음 머리 줄은 접고 펼침 (FoldHead + useFoldPref — 이 컴퓨터가 기억) · 줄이 많으면 묶음 안에서 내려 봄 · [이 칸만 크게]
 //  · 휴대폰: 같은 줄을 두 줄 카드로 (DashLaneCards)
 //  · 줄을 누르면 onOpen(row, event) — 홈에서 그 자리에 입력 창 (DashboardPage) · order# 를 누르면 onOpenOrder(row) — 생산 현황으로
@@ -73,6 +74,16 @@ const KindTag = ({ row }) => {
     );
   }
   return null;
+};
+
+// article 칸 — Article 이 없으면 원단명 (아이템화 전 샘플 오더는 Article 이 없어서 원단명으로 알아봄 — 대표님 요청 2026-12-21)
+//  Article 번호는 초록 font-mono · 원단명은 회색 보통 글씨 (번호와 구분) · 둘 다 없으면 '-'
+//  마우스를 올리면 Article · 원단명 · 바이어 (PC 표 모든 공정 · 휴대폰 카드 같은 규칙)
+const articleTipOf = (row) => [row.article, row.fabricName, row.buyer].filter(Boolean).join(' · ');
+const ArticleText = ({ row, dash = true }) => {
+  if (row.article) return <span className="font-mono font-bold text-emerald-700">{row.article}</span>;
+  if (row.fabricName) return <span className="font-bold text-slate-600">{row.fabricName}</span>;
+  return dash ? <span className="text-slate-400">-</span> : null;
 };
 
 // 상태 — 고칠 수 있으면 드롭다운 (바로 저장), 아니면 글자 칩
@@ -153,8 +164,8 @@ export const DashRow = ({ row, today, onOpen, onOpenOrder, onChangeStatus, onExt
           {!row.orderNumber && row.source === 'stock' && <span className="truncate text-[10px] text-slate-500">연결 전</span>}
         </div>
       </td>
-      <td className={`${DASH_T.td} truncate font-mono text-[11px] font-bold text-emerald-700`} title={[row.article, row.buyer].filter(Boolean).join(' · ')}>
-        {row.article || <span className="text-slate-400">-</span>}
+      <td className={`${DASH_T.td} truncate text-[11px]`} title={articleTipOf(row) || undefined}>
+        <ArticleText row={row} />
       </td>
       <td className={DASH_T.td} title={[row.what, row.statusNote, row.qty].filter(Boolean).join(' · ')}>
         {/* 내용은 남는 폭을 다 쓰고 (최소 3글자쯤) · 부분 입고 · 수량은 오른쪽 끝 — 넘치면 수량부터 줄임 */}
@@ -197,6 +208,7 @@ export const DashLanePanel = ({
     </span>
   );
   const groups = byVendor ? groupByVendor(rows) : [{ vendor: '', rows }];
+  const cols = dashColsOf(lane.key); // 칸 폭 — 편직만 article 칸이 넓음 (원단명)
   return (
     <section className={`bg-white rounded-xl border border-slate-200 border-l-4 ${lane.bar} shadow-sm overflow-hidden`}>
       <div className="flex items-center gap-1.5 px-2 py-1.5 bg-slate-50 border-b border-slate-200">
@@ -224,12 +236,12 @@ export const DashLanePanel = ({
         <p className="px-3 py-2 text-[11px] text-slate-400">지금 이 칸에서 진행 중인 일이 없어요</p>
       )}
       {open && rows.length > 0 && (
-        <div className={`overflow-auto ${single ? '' : DASH_PANEL_MAX_H}`}>
+        <div className={`overflow-auto ${DASH_BOX_CLS} ${single ? '' : DASH_PANEL_MAX_H}`}>
           <table className={DASH_TABLE_CLS}>
-            <colgroup>{DASH_COLS.map(c => <col key={c.key} className={c.cls} />)}</colgroup>
+            <colgroup>{cols.map(c => <col key={c.key} className={c.cls} />)}</colgroup>
             <thead className="sticky top-0 z-[1]">
               <tr className={DASH_T.headRow}>
-                {DASH_COLS.map(c => <th key={c.key} className={`${DASH_T.th} bg-slate-50 ${c.key === 'ext' ? 'text-center' : ''}`}>{c.label}</th>)}
+                {cols.map(c => <th key={c.key} className={`${DASH_T.th} bg-slate-50 ${c.key === 'ext' ? 'text-center' : ''}`}>{c.label}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -237,7 +249,7 @@ export const DashLanePanel = ({
                 <React.Fragment key={g.vendor || '_all'}>
                   {byVendor && (
                     <tr className="bg-slate-50/60 border-b border-slate-100">
-                      <td colSpan={DASH_COLS.length} className="px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                      <td colSpan={cols.length} className="px-2 py-0.5 text-[11px] font-bold text-slate-600">
                         {g.vendor} <span className="text-slate-500">· {g.rows.length}건</span>
                         {g.late > 0 && <span className="ml-1 text-red-600">· 늦음 {g.late}</span>}
                       </td>
@@ -291,7 +303,9 @@ export const DashLaneCards = ({ lane, rows, today, showEmpty, onOpen, onOpenOrde
               </div>
               <div className="mt-1 text-[13px] text-slate-800 truncate">{r.what}</div>
               <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
-                {r.article && <span className="font-mono font-bold text-emerald-700">{r.article}</span>}
+                {(r.article || r.fabricName) && (
+                  <span className={r.article ? 'shrink-0' : 'min-w-0 truncate'} title={articleTipOf(r)}><ArticleText row={r} dash={false} /></span>
+                )}
                 {r.vendor && <span className="font-bold text-slate-600 truncate">{r.vendor}</span>}
                 {r.qty && <span className="font-mono">{r.qty}</span>}
                 {r.date && <span className="font-mono">{r.dateLabel} {shortDate(r.date)}</span>}

@@ -15,6 +15,15 @@ export const DASH_COLS = [
   { key: 'due', label: '납기', cls: 'w-[44px]' },
   { key: 'ext', label: '연장', cls: 'w-[34px]' },
 ];
+// 편직 칸만 — article 칸을 넓혀 원단명까지 (대표님 요청 2026-12-21 '편직 내용 · 수량 칸을 줄이고 Article 이 없으면 원단명')
+//  편직 줄은 내용이 짧고('편직' + kg) 아이템화 전 샘플 오더가 많아 Article 이 비어 있음 → 원단명으로 알아봄
+//  article · 내용 칸 둘 다 폭을 안 정해서 남는 폭을 반반 나눔 (table-fixed)
+//  묶음이 좁으면(740px 아래) article 칸을 좁혀 내용 · kg 이 안 잘리게 — index.css .dash-knit-article (묶음 폭 기준 @container)
+const KNIT_COLS = DASH_COLS.map(c => (c.key === 'article' ? { ...c, label: 'article · 원단명', cls: 'dash-knit-article' } : c));
+/** 공정 칸 → 표 칸 목록 (칸 순서는 모든 공정이 같고 폭만 — 편직만 다름) */
+export const dashColsOf = (laneKey) => (laneKey === 'knit' ? KNIT_COLS : DASH_COLS);
+// 공정 묶음 표를 감싸는 상자 — 폭을 재는 기준 (index.css @container)
+export const DASH_BOX_CLS = 'dash-lane-box';
 export const DASH_TABLE_CLS = 'w-full table-fixed text-left border-collapse min-w-[600px]';
 // 아래 공정 묶음을 두 칸으로 놓는 화면 폭 (그보다 좁으면 한 칸 — 내용 칸이 너무 좁아지지 않게)
 export const DASH_TWO_COL = 'min-[1400px]:grid-cols-2';

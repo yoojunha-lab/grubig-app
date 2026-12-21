@@ -107,7 +107,7 @@ const lotNameOf = (lot, index) => `LOT${lot?.no || index + 1}`;
 
 /**
  * 오더 한 개 → 줄 목록
- *  row: { id, lane, source:'order', orderId, orderNumber, orderType, kindLabel, article, buyer, vendor, what, qty,
+ *  row: { id, lane, source:'order', orderId, orderNumber, orderType, kindLabel, article, fabricName(원단명 = 오더 detail — Article 이 없으면 article 칸에), buyer, vendor, what, qty,
  *         status:{ label, cls }, edit(상태 바꾸기 — 없으면 null), date, dateLabel, late(지난 일수), stall(머문 일수 · 0),
  *         stallText, warn, issue, due, dueDays, extend(연장 대상 — 없으면 null), extCount, open:{ kind:'order', orderNumber },
  *         colorId · lotId(컬러 · LOT 줄 — 입력 창 dashboardEdit 이 씀, 후염 생지 출고는 colorId null), pastDate(날짜가 이미 지난 일) }
@@ -123,6 +123,8 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
     orderType: order.type === 'sample' ? 'sample' : 'main',
     kindLabel: order.type === 'sample' ? '샘플' : '메인',
     article: str(order.articleNo).trim(),
+    // 원단명 = 생산 현황 detail (샘플 오더는 설계서 원단명이 따라온 값) — 홈 article 칸: Article 이 없으면 이 글자 · 마우스를 올리면 같이 (대표님 요청 2026-12-21)
+    fabricName: str(order.detail).trim(),
     buyer: str(order.customer).trim(),
     due,
     dueDays: daysTo(due, today),
@@ -450,7 +452,8 @@ export const labdipRows = (raw, { today = todayYmd() } = {}) => {
   const rows = [];
   const base = {
     source: 'labdip', labdipId: raw.id, orderType: '',
-    article: str(ld.article) || str(ld.devOrderNo), buyer: str(ld.buyerName), vendor: str(ld.factory),
+    article: str(ld.article) || str(ld.devOrderNo), fabricName: str(ld.itemName).trim(), // 원단명 = L/D ITEM NAME
+    buyer: str(ld.buyerName), vendor: str(ld.factory),
     due: '', dueDays: null, kindLabel: 'L/D',
     open: { kind: 'labdip', id: raw.id },
     stall: 0, stallText: '', warn: '', issue: false, edit: null, extend: null, extCount: 0, qty: '',
@@ -529,7 +532,7 @@ export const stockRows = (stock, { orders = [], today = todayYmd() } = {}) => {
     id: `stock:${stock.id}`, lane: 'yarn', kind: 'stock', source: 'stock', stockId: stock.id, orderType: '',
     orderNumber: nos.length ? `${nos[0]}${nos.length > 1 ? ` 외 ${nos.length - 1}` : ''}` : '', // 오더 연결 전이면 비움 (표는 '비축사' 칩만)
     linkedOrders: nos, kindLabel: '비축사',
-    article: '', buyer: '',
+    article: '', fabricName: '', buyer: '',
     status: partial ? chip('부분 입고', 'bg-emerald-50 text-emerald-800 border-emerald-300 border-dashed') : chip(meta.label, meta.cls),
     edit: { type: 'stock', options: YARN_ORDER_STATUSES.filter(s => s.key !== 'arrived' || !partial), value: status },
     vendor: str(stock.vendor),
@@ -617,8 +620,8 @@ export const applyLotStatus = (order, colorId, lotId, status) => {
   return applyLots(order, colorId, color.lots.map(l => (l.id === lotId ? { ...l, status } : l)));
 };
 
-/** 찾기 글자 (order# · article · 바이어 · 업체 · 내용) */
-export const dashRowText = (r) => [r.orderNumber, ...(r.linkedOrders || []), r.kindLabel, r.article, r.buyer, r.vendor, r.what, r.status?.label, r.statusNote]
+/** 찾기 글자 (order# · article · 원단명 · 바이어 · 업체 · 내용) */
+export const dashRowText = (r) => [r.orderNumber, ...(r.linkedOrders || []), r.kindLabel, r.article, r.fabricName, r.buyer, r.vendor, r.what, r.status?.label, r.statusNote]
   .map(v => str(v)).join(' ').toUpperCase();
 
 /** 줄이 거르기 이름에 맞는지 — DASH_CHIPS key (늦음 · 멈춤 …) 또는 DASH_STATE_ROWS key ('active' 진행중 · 'waiting' 대기) */

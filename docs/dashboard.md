@@ -18,7 +18,8 @@
 | 첫 화면 | 로그인하면 **홈 — 생산 대시보드** (App `activeTab` 처음 값 `'home'`). 메뉴 맨 앞 [홈] · 왼쪽 위 GRUBIG 로고를 눌러도 홈 |
 | 모양 (2026-12-20 4차 — 두 칸) | **위 두 칸**: 왼쪽 **[공정 현황]** = 공정 칸(원사 · 편직 · L/D · 염가공 · 컨펌·성적서 · 외관검사 · 출고 · 합계) × **진행중 · 대기 · 늦음** 숫자 표 (EZ-TEX 의뢰서 현황처럼) — 숫자를 누르면 아래에 그 칸 · 그 줄만, 칸 이름 = 그 칸 전체, 줄 이름 = 모든 칸, 한 번 더 누르면 풀기 · 0은 회색 / 오른쪽 **[확인할 것]** = 늦음 · 멈춤·주의 · 불량·리젝 · 7일 안 예정 · 납기 D-7 · 마무리 안 됨 큰 숫자 카드 (누르면 그 줄만 · 마무리 안 됨은 생산 현황 [마무리 안 됨]으로). 숫자는 `dashboardModel.laneMatrix` (찾기까지 거른 줄) · 진행중/대기는 줄마다 `waiting` (진행중 + 대기 = 그 칸 전체, 늦음은 그 안에서) |
 | | **아래 두 칸**: 공정 묶음 = 작은 표 하나씩 — 왼쪽 **만들기**(원사 → 편직 → 염가공) · 오른쪽 **색 · 품질 · 출고**(L/D → 컨펌·성적서 → 외관검사 → 출고). 묶음 머리 = 색 줄 · 이름 · N건 · 늦음 N · 불량·리젝 N · 대기 N · [접기] · [⤢ 이 칸만 크게](그 묶음만 넓게 · 줄 다 보기 — [⤡]로 돌아감). 묶음이 길면 안에서 내려 봄(머리 줄 고정 · 줄 12개쯤). 거르기 중이면 위에 '염가공 · 늦음만 — 7줄 [풀기]'. 화면 폭 1400px 아래면 아래 묶음은 한 칸 · 1280px 아래면 위도 한 칸 · 휴대폰은 [확인할 것] 카드 두 칸 + 공정 카드 |
-| 칸 순서 (한 줄) | 상태 · order# · article · **내용 · 수량**(수량은 오른쪽 끝 회색) · 업체 · **예정일 · 늦음**(한 칸) · 납기 · 연장 — 바이어는 article 에 마우스를 올리면. 샘플 · 비축사는 order# 옆 작은 표 (L/D 줄은 L/D 칸에만 있어 표 없음 · 오더 연결 전 비축사는 '연결 전'). **order# 는 늘 다 보이게** — 칸 104px(9글자 + '샘플'까지 한 줄) · 숨은 아이콘 자리 없음 · 번호가 9글자보다 길면 '샘플' 표 대신 번호를 보라색으로 (대표님 2026-12-20 'F-2… 씹힘'). 줄에 마우스를 올리면 내용 끝 ✎ (눌러서 고치기) |
+| 칸 순서 (한 줄) | 상태 · order# · article · **내용 · 수량**(수량은 오른쪽 끝 회색) · 업체 · **예정일 · 늦음**(한 칸) · 납기 · 연장 — 원단명 · 바이어는 article 에 마우스를 올리면. 샘플 · 비축사는 order# 옆 작은 표 (L/D 줄은 L/D 칸에만 있어 표 없음 · 오더 연결 전 비축사는 '연결 전'). **order# 는 늘 다 보이게** — 칸 104px(9글자 + '샘플'까지 한 줄) · 숨은 아이콘 자리 없음 · 번호가 9글자보다 길면 '샘플' 표 대신 번호를 보라색으로 (대표님 2026-12-20 'F-2… 씹힘'). 줄에 마우스를 올리면 내용 끝 ✎ (눌러서 고치기) |
+| article 칸 · 원단명 (2026-12-21) | **Article 이 없으면 그 칸에 원단명** (아이템화 전 샘플 오더 — 원단명 = 생산 현황 detail · L/D 줄은 ITEM NAME). Article 번호는 초록 font-mono · 원단명은 회색 보통 글씨 · 둘 다 없으면 '-'. **모든 공정에서 article 칸에 마우스를 올리면 'Article · 원단명 · 바이어'** · 휴대폰 카드도 같은 규칙 (`DashboardParts.ArticleText` · `articleTipOf`) · 찾기에 원단명 포함. **편직 표만 article 칸이 넓음**(칸 머리 'article · 원단명') — article 칸과 '내용 · 수량' 칸이 남는 폭을 반반 (편직 줄은 내용이 짧고 샘플이 많아서 · 대표님 '편직 내용 · 수량 칸을 줄이고'). 묶음이 좁으면(740px 아래 — 1440px 화면 · [글자 크기] 크게) article 칸을 96px · 60px 로 좁혀 내용 · kg 이 안 잘리게 (`dashTableStyle.dashColsOf` · `index.css .dash-knit-article` — 묶음 폭 기준 @container) |
 | 글자 크기 (4차) | 한 번에 보이게 **내용 · order# 12px · 나머지 11px · 배지 10px · 칸 머리 10px** (9px 이하 없음 · 회색 slate-400 이상 · 번호 · 날짜 font-mono — terminology §5) · 상태 칸은 작은 드롭다운(11px). 더 크게는 [글자 크기] — 두 칸 화면은 처음 **'보통'** (`grubig.dashboard.panelZoom` — 예전 한 표 값 `grubig.dashboard.zoom`과 따로) |
 | 줄 순서 | 칸 안에서 **늦은 것(오래 늦은 순) → 불량·리젝 → 멈춤 → 예정일 빠른 순** |
 | 보이는 것 | 진행 중인 일만 — 끝난 공정 · 완료 · 보류 · Drop 오더는 안 보임 (보류 수는 위에 글자로) |
@@ -93,7 +94,7 @@
 | `hooks/domains/useStockYarn.js` | 비축사 저장 · 상태 · 연장 · 연결 풀기 · 삭제 (저장하면 연결된 오더도 따라 저장) |
 | `pages/DashboardPage.jsx` | 홈 화면 (머리판 · 위 두 칸 · 거르기 줄 · 아래 두 칸 공정 묶음 `PANEL_COLUMNS` · 연장 창 · 줄 입력 창 · 비축사 창) |
 | `components/home/DashSummary.jsx` | 위 두 칸 — [공정 현황] 숫자 표 `DashMatrix` · [확인할 것] 카드 `DashAlertCards`(휴대폰 `compact` 두 칸) · 거르기 중 표시 '○○만 — N줄 [풀기]' `DashFilterBadge`(PC · 휴대폰 공용) |
-| `components/home/DashboardParts.jsx` · `dashTableStyle.js` | 공정 묶음 작은 표 `DashLanePanel`(줄 `DashRow` · 접기 · 이 칸만 크게) · 휴대폰 카드 `DashLaneCards` · order# → 생산 현황 / 칸 폭 `DASH_COLS` · 칸 모양 `DASH_T` · 두 칸 폭 `DASH_TWO_COL` · 묶음 높이 `DASH_PANEL_MAX_H` |
+| `components/home/DashboardParts.jsx` · `dashTableStyle.js` | 공정 묶음 작은 표 `DashLanePanel`(줄 `DashRow` · 접기 · 이 칸만 크게) · 휴대폰 카드 `DashLaneCards` · order# → 생산 현황 · article 칸 `ArticleText`(없으면 원단명) / 칸 폭 `DASH_COLS` · 공정마다 `dashColsOf`(편직만 article 넓게) · 칸 모양 `DASH_T` · 두 칸 폭 `DASH_TWO_COL` · 묶음 높이 `DASH_PANEL_MAX_H` · 묶음 상자 `DASH_BOX_CLS` |
 | `components/home/DashEditPopover.jsx` · `utils/dashboardEdit.js` | 줄을 누르면 뜨는 생산 현황 입력 창 (현황표와 같은 부품 · 같은 저장) · 어느 줄 → 어느 창 `dashEditTargetOf` (컬러는 줄의 `colorId` — 예전처럼 줄 id 글자를 자르지 않음) |
 | `hooks/useOrderEditHelpers.js` | 입력 창 보조 값 — 원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙 (생산 현황 OrderListPage 에서 옮김 — 두 화면 같은 값) |
 | `utils/stockYarnModel.stockEditOptions` | 비축사 창 제안 목록 (원사 이름 · 원사처 — 비축사 화면 · 홈 같은 값) |
@@ -121,6 +122,8 @@
   - 고친 버그: ① 생지가 나갔는데 LOT 날짜가 없으면 그 컬러가 홈에서 사라짐 ② 찾는 중 [확인할 것] 카드 숫자가 안 바뀌어 표 숫자와 다름 ③ 외관검사 줄 LOT 번호가 비면 'LOT'만 ④ 납기 주황 기준 7 이 따로 적힘(DUE_SOON_DAYS 로)
   - 정리: 줄 id 글자 자르기 → colorId · 지난 날짜 글자 목록 두 곳 → pastDate · 안 쓰는 laneCounts · DASH_LANE_KEYS 뺌 · PC/휴대폰 카드 · 거르기 표시 · [+ 비축사] 한 곳
 - [진행중만 보기] — 켜면 전체 30 → 29 (비축사 CM30/1 발주대기만 숨김 · 늦은 발주대기 PU 40D · 납기 지난 생지출고대기는 남음) · 새로고침해도 기억 · [대기까지 다 보기]로 끔. 오늘을 9/1로 놓은 계산 시험에서는 30줄 중 10줄 숨김 · 늦음 · 멈춤 · 불량 숫자는 그대로
+
+- article 칸 원단명 (2026-12-21): 염가공 F-26S055(샘플 · Article 없음) → article 칸에 회색 'F/50 SI…' · 마우스 'F/50 SINGLE 이중지 2 · 그루빅' · Article 있는 줄은 'PW1024A · SW/PES=37/63 GRID · 네셔널 지오그래픽' · 찾기 '이중지' → 그 줄만 · 휴대폰 카드도 원단명. 편직 표 칸 폭(article / 내용) — 1300px 한 칸 373 / 373 · 1440px 60 / 150(예전과 같음) · 1560px 96 / 174 · 1680px 165 / 165 · 1800px 195 / 195 · 1800px 크게 96 / 184 · 아주 크게 60 / 134 — 어느 폭에서도 kg 잘림 · 가로 넘침 없음. 편직 칸에 Article 없는 줄은 DEV 샘플에 없어 계산(샘플 오더 → 편직 줄 fabricName)으로 확인. 빌드 통과
 
 ## 6. 다음 후보
 

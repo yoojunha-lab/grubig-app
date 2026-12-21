@@ -18,6 +18,13 @@
   .sheet-cell { grid-column: span var(--span, 1) / span var(--span, 1); }
 }
 
+/* 홈 대시보드 편직 표 — article · 원단명 칸 폭 (DashboardParts DashLanePanel · dashTableStyle, 2026-12-21)
+   묶음(.dash-lane-box) 폭에 따라: 넓으면 article 칸과 '내용 · 수량' 칸이 남는 폭을 반반 (폭을 안 정함),
+   좁으면 article 칸을 좁혀서 내용 · kg 이 안 잘리게 — 화면 폭 · 두 칸/한 칸 · [글자 크기] 어느 쪽이든 같은 규칙 */
+.dash-lane-box { container-type: inline-size; }
+@container (max-width: 699px) { .dash-knit-article { width: 60px; } }
+@container (min-width: 700px) and (max-width: 739px) { .dash-knit-article { width: 96px; } }
+
 /* Custom Scrollbar for a premium feel */
 ::-webkit-scrollbar {
   width: 6px;
