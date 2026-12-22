@@ -16,8 +16,9 @@
 //   버튼을 바꾸면 조각으로 기준원가를 다시 만듦 (다른 원가는 그대로)
 // ■ 견적마다 구간 (대표님 결정 2026-10-21 — 800YD → 700YD): 예전 800YD 견적은 보낸 그대로 800YD로 보고·출력하고,
 //   [현재 원가로 다시 계산]·시장 구분 전환·복제(다시 계산) 때 700YD로 바꿈 (1-A. getQuoteTiers · upgradeQuoteTiers)
-// ■ 견적서 단위 YD / M (대표님 요청 2026-11-16 — M로 견적을 원하는 바이어): 원가·화면은 늘 YD, 바이어 견적서(PDF·엑셀)만
-//   M로 환산해서 내보냄 (quote.priceUnit 'M' — 견적마다 저장, 없으면 YD). 구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산 — 6절)
+// ■ 견적서 단위 YD / M (대표님 요청 2026-11-16 — M로 견적을 원하는 바이어): 원가 계산은 늘 YD, 바이어 견적서(PDF·엑셀)와
+//   견적서 화면 표(2026-12-22)는 M로 환산해서 보여 줌 (quote.priceUnit 'M' — 견적마다 저장, 없으면 YD).
+//   구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산), 수량 경계(MOQ·MCQ·서차지 구간)는 50M 단위 올림 (6절)
 // ■ 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E): quote.priceModel
 //   · 'tiers' 구간 방식 (값이 없는 예전 견적): 300~5,000YD 6구간 단가 — 6구간 그대로 보고·고침
 //   · 'moq'   소량 견적 방식 (새 견적은 늘 — 내수·수출 같음, 고르는 칸 없음): 단가 = 기본(원단 MOQ ~ 1,999YD — 1,000YD 원가) ·
@@ -580,7 +581,7 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
   if (items.length === 0) errors.push('기준 견적에 품목이 없어요.');
   const tiers = getShownTiers(quote);
   const missing = [];
-  items.forEach(it => tiers.forEach(t => { if (getBasePrice(it, t.key) === null) missing.push(`${it.article} ${t.label}`); }));
+  items.forEach(it => tiers.forEach(t => { if (getBasePrice(it, t.key) === null) missing.push(`${it.article} ${tierScreenName(t, quote)}`); }));
   if (missing.length) {
     errors.push(`단가가 없는 칸이 있어요 (예전에 넣은 품목): ${listOf(missing, 6)}\n→ [현재 원가로 다시 계산]을 누르거나, 그 구간의 '견적서 표시'를 끄세요.\n   (원단이 삭제된 품목은 다시 계산해도 채워지지 않아요 — 그 품목을 빼거나 구간 표시를 끄세요)`);
   }
@@ -603,17 +604,16 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
 /**
  * 판가 뒤집힘 — 보이는 구간에서 수량이 많은 구간 판가가 바로 앞 구간보다 비싸면 그 글자 (없으면 '')
  *  예: 'GB-2402 2,000 YD ₩12,000 > 기본 단가 ₩11,800' (2026-12-13 2차 — 2,000YD 이익율·정액을 비워 두면 생기던 일)
+ *  견적서에 나가는 값끼리 봄 — M 견적서는 M 단가 · 'M' 구간 이름 (화면 표 · PDF와 같은 숫자, 2026-12-22 — 예전엔 M 견적서도 YD 값으로 적혔음)
  */
 export const tierPriceInversion = (item, quote) => {
   const cur = quote?.currency === 'USD' ? 'USD' : 'KRW';
   const prices = getShownTiers(quote)
-    .map(t => ({ t, price: calcQuotePrice(item, t.key, quote, cur) }))
+    .map(t => ({ t, price: toUnitPrice(calcQuotePrice(item, t.key, quote, cur), quote, cur) }))
     .filter(x => x.price !== null);
+  const text = (x) => `${tierScreenName(x.t, quote)} ${formatQuotePrice(x.price, cur)}`;
   for (let i = 1; i < prices.length; i++) {
-    if (prices[i].price > prices[i - 1].price) {
-      const label = (x) => (isMoqQuote(quote) && x.t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : x.t.label);
-      return `${item?.article || ''} ${label(prices[i])} ${formatQuotePrice(prices[i].price, cur)} > ${label(prices[i - 1])} ${formatQuotePrice(prices[i - 1].price, cur)}`;
-    }
+    if (prices[i].price > prices[i - 1].price) return `${item?.article || ''} ${text(prices[i])} > ${text(prices[i - 1])}`;
   }
   return '';
 };
@@ -867,19 +867,12 @@ export const rowUnitQty = (row, quote) => {
   return toUnitQty(row?.qty, quote);
 };
 
-/**
- * MCQ(컬러당 최소 수량, YD) → 견적서 단위. 비어 있으면 300YD (견적서 표시와 같은 기본값)
- *  소량 견적 방식은 서차지 경계와 같게 50M 단위 올림 (400YD → 400M — toUnitBreak)
- *  예전 6구간 견적은 보낸 그대로 10M 단위 올림 (500YD → 460M)
- */
-export const toUnitMcq = (mcqYd, quote) => {
-  const yd = Number(mcqYd) || 300;
-  if (isMoqQuote(quote)) return toUnitBreak(yd, quote);
-  return isMeterQuote(quote) ? Math.ceil(cleanFloat((yd * M_PER_YD) / 10)) * 10 : yd;
-};
-
 /** M 견적서 수량 경계 올림 단위 — 50M (대표님 2026-12-22: 915M·366M처럼 어중간한 숫자 대신 950M·400M) */
 export const METER_BREAK_STEP = 50;
+// 예전 6구간 견적 MCQ 올림 단위 — 10M (보낸 그대로 — 300YD → 280M)
+const LEGACY_MCQ_METER_STEP = 10;
+// YD → M, step M 단위로 올림 (소수 오차를 정리한 뒤 — 올림이 한 칸 튀지 않게)
+const ceilMeters = (yd, step) => Math.ceil(cleanFloat((yd * M_PER_YD) / step)) * step;
 
 /**
  * 수량 경계(원단 MOQ·MCQ·서차지 구간 · 최소 오더, YD) → 견적서 단위. 소량 견적 방식
@@ -889,7 +882,18 @@ export const METER_BREAK_STEP = 50;
  */
 export const toUnitBreak = (yd, quote) => {
   const v = Number(yd) || 0;
-  return isMeterQuote(quote) ? Math.ceil(cleanFloat((v * M_PER_YD) / METER_BREAK_STEP)) * METER_BREAK_STEP : v;
+  return isMeterQuote(quote) ? ceilMeters(v, METER_BREAK_STEP) : v;
+};
+
+/**
+ * MCQ(컬러당 최소 수량, YD) → 견적서 단위. 비어 있으면 300YD (견적서 표시와 같은 기본값)
+ *  소량 견적 방식은 서차지 경계와 같게 50M 단위 올림 (400YD → 400M — toUnitBreak)
+ *  예전 6구간 견적은 보낸 그대로 10M 단위 올림 (500YD → 460M)
+ */
+export const toUnitMcq = (mcqYd, quote) => {
+  const yd = Number(mcqYd) || 300;
+  if (isMoqQuote(quote)) return toUnitBreak(yd, quote);
+  return isMeterQuote(quote) ? ceilMeters(yd, LEGACY_MCQ_METER_STEP) : yd;
 };
 
 /** 중량 g/YD → 견적서 단위 (M는 g/M = g/YD × 1.0936, 반올림 정수) */
@@ -915,14 +919,17 @@ export const splitToUnit = (colorQtys, quote) => {
   return result;
 };
 
-/**
- * 구간 수량 이름 — '2,000 YD' / M 견적서는 같은 숫자에 '2,000 M'
- *  (견적서 화면 표 머리 — 기본 단가 칸은 화면이 따로 '기본 단가'로 부름. 바이어 견적서 이름은 tierUnitLabel)
- */
+/** 구간 수량 이름 — '2,000 YD' / M 견적서는 같은 숫자에 '2,000 M' */
 export const tierQtyLabel = (tier, quote) => {
   const label = String(tier?.label ?? '');
   return isMeterQuote(quote) ? label.replace(/ YD$/, ' M') : label;
 };
+
+/**
+ * 화면 구간 이름 — 소량 견적 방식의 기본 단가(1,000YD 원가) 칸은 '기본 단가', 나머지는 구간 수량 이름 ('2,000 YD' / '2,000 M')
+ *  견적서 화면 표 머리 · 소량 견적 창 · 확인 문구(판가 뒤집힘 · 단가 없는 칸)가 같은 말을 쓰게 한 곳에서 (바이어 견적서 이름은 tierUnitLabel)
+ */
+export const tierScreenName = (tier, quote) => (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY ? '기본 단가' : tierQtyLabel(tier, quote));
 
 /**
  * 구간 이름 — 견적서 단위로 ('300 YD' / M 견적서는 같은 숫자에 '300 M')
@@ -955,6 +962,16 @@ export const tierHeaderLines = (tier, quote) => {
 // ----------------------------------------------------------------------
 
 /**
+ * 수량 구간들(YD — { from, to }) → 견적서 단위 구간 (fromUnit · toUnit을 붙임) — 품목 서차지 구간 · 서차지 표 칸 공용
+ *  끝 = 다음 구간 시작(to + 1)을 바꾼 값 − 1 → 구간끼리 빈틈 · 겹침 없이 이어짐 (300–499 / 500–649 / 650–949 M)
+ *  M 견적서: 50M 단위로 올리면 시작·끝이 겹치는 구간이 생길 수 있음 (직접 넣은 MOQ 520YD = 500M → 500–519YD 구간이 '500–499M')
+ *   → 그 구간은 뺌 (견적서에 적힌 MOQ·MCQ 이상이라 서차지 없음). YD 견적서는 늘 시작 ≤ 끝이라 그대로
+ */
+const toUnitRanges = (ranges, quote) => (ranges || [])
+  .map(b => ({ ...b, fromUnit: toUnitBreak(b.from, quote), toUnit: toUnitBreak(b.to + 1, quote) - 1 }))
+  .filter(b => b.toUnit >= b.fromUnit);
+
+/**
  * 품목의 견적서 서차지 표 (견적서 단위) — 소량 견적 방식 품목이 아니면(원단 MOQ·MCQ 없음) null
  * @returns {null|{ moqYd, mcqYd, moqUnit, mcqUnit, moq: [{ from, to, fromUnit, toUnit, cost, price }], mcq: [...] }}
  */
@@ -965,14 +982,10 @@ export const itemSurcharges = (item, quote) => {
   const factor = isMeterQuote(quote) ? YD_PER_M : 1;
   // 시험성적서를 단가에 넣는 견적이면 MOQ 서차지에도 이화학 차이 (2026-12-13 2차 — 기본 포함)
   const br = smallLotBrackets(snap, { rate, factor, chem: quote?.excludeChem !== true });
-  const conv = (b) => ({ ...b, fromUnit: toUnitBreak(b.from, quote), toUnit: toUnitBreak(b.to + 1, quote) - 1 });
-  // M 견적서: 50M 단위로 올리면 시작·끝이 겹치는 구간이 생길 수 있음 (직접 넣은 MOQ 520YD = 500M → 500–519YD 구간이 '500–499M')
-  //  → 그 구간은 뺌 (견적서에 적힌 MOQ·MCQ 이상이라 서차지 없음). YD 견적서는 늘 시작 ≤ 끝이라 그대로
-  const live = (b) => b.toUnit >= b.fromUnit;
   return {
     moqYd: snap.moqYd, mcqYd: snap.mcqYd,
     moqUnit: toUnitBreak(snap.moqYd, quote), mcqUnit: toUnitBreak(snap.mcqYd, quote),
-    moq: br.moq.map(conv).filter(live), mcq: br.mcq.map(conv).filter(live),
+    moq: toUnitRanges(br.moq, quote), mcq: toUnitRanges(br.mcq, quote),
     greigeRunning: snap.greigeRunning === true,   // 생지 러닝 아이템 — MOQ 없음 (moq 구간 없음)
   };
 };
@@ -994,10 +1007,8 @@ export const quoteSurchargeColumns = (quote) => {
       ends.set(b.from, Math.max(ends.get(b.from) ?? b.to, b.to));
     }));
     const starts = [...ends.keys()].sort((a, b) => a - b);
-    return starts.map((from, i) => {
-      const to = Math.min(ends.get(from), (starts[i + 1] ?? Infinity) - 1);
-      return { from, to, fromUnit: toUnitBreak(from, quote), toUnit: toUnitBreak(to + 1, quote) - 1 };
-    }).filter(c => c.toUnit >= c.fromUnit);   // M 견적서: 50M 올림으로 시작·끝이 겹친 칸은 뺌 (itemSurcharges와 같음)
+    // 견적서 단위 칸으로 — M 견적서에서 50M 올림으로 시작·끝이 겹친 칸은 빠짐 (품목 구간과 같은 규칙 — toUnitRanges)
+    return toUnitRanges(starts.map((from, i) => ({ from, to: Math.min(ends.get(from), (starts[i + 1] ?? Infinity) - 1) })), quote);
   };
   return { moq: collect('moq'), mcq: collect('mcq') };
 };

@@ -10,7 +10,7 @@ import { num, usd } from '../../utils/helpers';
 import { MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 import {
   normalizeSmallOrder, isSmallLotRow, normalizeRunning, formatQuotePrice, getItemTierRate, getTierAddRaw,
-  getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote, getCustomExclude, tierUnitLabel,
+  getMarginAddCurrency, quoteUnit, fromUnitQty, toUnitBreak, rowUnitQty, rowUnitSplit, isWholesaleQuote, getCustomExclude, tierScreenName,
 } from '../../utils/quoteModel';
 
 /**
@@ -31,8 +31,6 @@ const toInput = (v) => (isBlank(v) ? '' : String(v));
 const isFormEmpty = (f) => f.colorQtys.every(v => isBlank(String(v).trim())) && f.colorNames.every(v => isBlank(String(v).trim()))
   && isBlank(String(f.marginRate).trim()) && isBlank(String(f.marginAdd).trim());
 const tierOf = (key) => MOQ_QUOTE_TIERS.find(t => t.key === key) || MOQ_QUOTE_TIERS.find(t => t.key === MOQ_BASE_TIER_KEY);
-// 단가 구간 이름 — 기본 단가(1,000YD 원가)는 '기본 단가' (견적서 화면과 같은 말)
-const tierName = (t) => (t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : t.label);
 
 // 별도 견적 줄 → 창 입력값. 소량 견적 줄이면 그 조건(견적서 단위), 러닝 생지 줄이면 컬러별 수량, 일반 줄이면 수량을 컬러수로 고르게 나눈 칸
 const formFromRow = (row, quote) => {
@@ -114,6 +112,8 @@ export const SmallLotModal = ({
   const pricing = pv?.pricing || null;
   const fabricMissing = ready && !pv;
   const tier = tierOf(row?.smallCalc?.tierKey);
+  // 단가 구간 이름 — 기본 단가(1,000YD 원가)는 '기본 단가', 나머지는 견적서 단위 ('2,000 YD' / '2,000 M' — 견적서 화면과 같은 말, quoteModel.tierScreenName)
+  const tierName = tierScreenName(tier, quote);
 
   // 원단 MOQ·MCQ · 소량 최소 (견적서 단위 — M는 50M 올림, quoteModel.toUnitBreak)
   const moqUnit = snap ? toUnitBreak(snap.moqYd, quote) : null;
@@ -315,7 +315,7 @@ export const SmallLotModal = ({
               </div>
               <div className="text-[11px] text-slate-600 mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
                 <span>합계 <b className="font-mono text-slate-800">{num(total)}{unit} · {colorNums.length}컬러</b></span>
-                {row?.smallCalc && <span className="text-slate-500">단가 구간 <b className="text-slate-700">{tier.key === MOQ_BASE_TIER_KEY ? `기본 단가 (MOQ ~ 1,999${unit})` : tierUnitLabel(tier, quote)}</b></span>}
+                {row?.smallCalc && <span className="text-slate-500">단가 구간 <b className="text-slate-700">{tierName}{tier.key === MOQ_BASE_TIER_KEY ? ` (MOQ ~ 1,999${unit})` : ''}</b></span>}
                 {snap && total > 0 && greigeRunning && (
                   <span className="text-teal-700 font-bold">생지 러닝 — MOQ 서차지 없음{testSeparate ? ` · ${num(GREIGE_RUNNING_TEST_SEPARATE_MAX)}${unit} 이하라 견적서에 '시험성적서 비용 별도'` : ''}</span>
                 )}
@@ -394,14 +394,14 @@ export const SmallLotModal = ({
                   <label className="block text-[11px] font-bold text-slate-500 mb-0.5">이익율 (%)</label>
                   <input type="number" step="any" value={form.marginRate} onChange={e => setField('marginRate', e.target.value)} placeholder={String(rateDefault)}
                     className="w-full bg-white border border-indigo-200 rounded-lg px-2 py-1.5 text-right text-sm font-bold text-indigo-700 outline-none focus:border-indigo-500 placeholder:text-slate-400 placeholder:font-normal" />
-                  <p className="text-[11px] text-slate-400 mt-0.5">비우면 {tierName(tier)} {rateDefault}% · {tierKey === MOQ_BASE_TIER_KEY ? '서차지에도 같은 이익율' : `서차지는 기본 단가 ${surRateDefault}%`} (넣으면 서차지도 그 값)</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">비우면 {tierName} {rateDefault}% · {tierKey === MOQ_BASE_TIER_KEY ? '서차지에도 같은 이익율' : `서차지는 기본 단가 ${surRateDefault}%`} (넣으면 서차지도 그 값)</p>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-500 mb-0.5">YD당 정액 ({addSym})</label>
                   <input type="number" step="any" value={wholesale ? '' : form.marginAdd} disabled={wholesale} onChange={e => setField('marginAdd', e.target.value)}
                     placeholder={wholesale ? '도매상 — 안 더함' : String(addDefaultRaw)}
                     className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-right text-sm font-bold text-slate-700 outline-none focus:border-indigo-400 placeholder:text-slate-400 placeholder:font-normal disabled:bg-slate-100" />
-                  <p className="text-[11px] text-slate-400 mt-0.5">{wholesale ? '도매상 견적은 정액 없이 (이익율만)' : `비우면 ${tierName(tier)} ${addSym}${num(addDefaultRaw)} · 서차지에는 안 붙음`}</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{wholesale ? '도매상 견적은 정액 없이 (이익율만)' : `비우면 ${tierName} ${addSym}${num(addDefaultRaw)} · 서차지에는 안 붙음`}</p>
                 </div>
                 <div className="md:col-span-2 text-right">
                   <div className="text-[11px] font-bold text-slate-500">기본 단가 / {unit}</div>
