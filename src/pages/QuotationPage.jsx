@@ -5,12 +5,12 @@ import {
 } from 'lucide-react';
 import { PartnerSelectField } from '../components/common/PartnerSelectField';
 import { num, usd, roundUsd, QUOTE_VALIDITY_OPTIONS, rateForMarket, rateLabel } from '../utils/helpers';
-import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS, GREIGE_RUNNING_START_QTY } from '../constants/quote';
+import { QUOTE_TIER_GROUPS, DEV_QUOTE_SOURCE, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS } from '../constants/quote';
 import {
   calcQuotePrice, formatQuotePrice, getBasePrice, getItemTierRate, getShownTiers, isNewMarginModel,
   calcCustomQuotePrice, getCustomRowRate, getCustomRowAddRaw, getMarginAddCurrency, toQuoteCurrencyAdd, quoteMarket,
   normalizeRunning, formatColorSplit, getQuoteTiers, describeTierUpgrade, describeCustomRateChanges,
-  quoteUnit, formatUnitPrice, calcUnitAmount, toUnitQty, toUnitMcq, fromUnitQty, rowUnitQty, rowUnitSplit,
+  quoteUnit, formatUnitPrice, calcUnitAmount, toUnitQty, toUnitMcq, toUnitBreak, toUnitWeight, tierQtyLabel, fromUnitQty, rowUnitQty, rowUnitSplit,
   isMoqQuote, isWholesaleQuote, itemSurcharges, quoteTestFeePerColor, chemIncludedParts,
   isSmallLotRow, smallLotRowPricing, smallLotMinWarning, getTierAddRaw,
   isGreigeRunningItem, itemTierCells, findQuoteTier,
@@ -36,9 +36,11 @@ import {
 //  · 팝업(원단 검색·러닝 생지 견적)은 화면의 space-y 칸 밖에 둠 (팝업 규약 — 안에 두면 위 여백이 붙어 맨 위 띠가 안 덮임)
 //  · 구간은 그 견적의 구간 (2026-10-21 800YD → 700YD): 예전 800YD 견적은 800YD 그대로 보이고 안내 띠를 띄움 —
 //    [현재 원가로 다시 계산]하면 700YD로 바뀜 (utils/quoteModel.js getQuoteTiers · upgradeQuoteTiers)
-//  · 견적서 단위 [YD | M] (2026-11-16 — M로 견적을 원하는 바이어): 견적마다 저장(priceUnit). 화면 표·원가는 YD 그대로,
-//    M면 판가 아래에 바이어 견적서에 나갈 M 단가('→ ₩14,500/M') (quoteModel 6절)
-//    별도 견적은 수량 칸을 M로 넣고 YD로 바꿔 계산 (2026-11-16 2차 — 1,000M → 1,094YD, 칸 아래 '= 1,094YD로 계산'),
+//  · 견적서 단위 [YD | M] (2026-11-16 — M로 견적을 원하는 바이어): 견적마다 저장(priceUnit). 원가 계산은 YD 그대로 (quoteModel 6절)
+//    M면 화면 표도 전부 M (대표님 요청 2026-12-22 — 'YD 얼마인지 안 보여 줘도 됨'): 기준 견적 표의 MOQ·MCQ(50M 올림)·g/M·
+//    구간 이름(2,000 M)·판가·원가, 별도 견적 표의 판가·원가 — 바이어 견적서(PDF·엑셀)에 나가는 숫자와 같은 함수 (formatUnitPrice · toUnitBreak)
+//    이익율 %·YD당 정액 넣는 칸은 그대로 (정액은 YD당 금액 — M 판가에 환산돼 들어감)
+//    별도 견적은 수량 칸을 M로 넣고 YD로 바꿔 계산 (2026-11-16 2차 — 1,000M → 1,094YD · 칸에 마우스를 올리면 안내),
 //    컬러당 수량·MCQ·총액도 M로. 러닝 생지 컬러별 수량도 창에서 M로 (RunningGreigeModal)
 //  · 소량 견적 방식 (2026-12-13 — docs/costing-model.md §5-E): 새 견적은 늘 이 방식 (내수·수출 같음 — [견적 방식] 고르는 칸 없음,
 //    예전 6구간 견적은 6구간 그대로 보이고 고쳐짐). 단가 = 기본(원단 MOQ~1,999YD)·2,000·3,000·5,000YD,
@@ -105,15 +107,19 @@ export const QuotationPage = ({
   const customRateChanges = tierUpgrade ? describeCustomRateChanges(quoteInput) : '';
   const shownTiers = getShownTiers(quoteInput);
   const shownKeys = shownTiers.map(t => t.key);
-  // 바이어 견적서 단위 — 'YD' / 'M' (M면 PDF·엑셀만 M로 환산. 화면 표·원가는 YD 그대로)
+  // 바이어 견적서 단위 — 'YD' / 'M' (M면 PDF·엑셀과 화면 표를 M로 환산 — 원가 계산은 YD 그대로, 2026-12-22)
   const unit = quoteUnit(quoteInput);
   const isM = unit === 'M';
-  const meterPrice = (ydPrice) => `→ ${formatUnitPrice(ydPrice, quoteInput, currency)}/M`; // 견적서에 나갈 M 단가
+  // 화면에 보이는 단가 (판가·원가) — 견적서 단위로 (M 견적서는 YD 값 × 1.0936 → 원 100원 / $ 센트 반올림 = 바이어 견적서에 나가는 값)
+  const unitPrice = (ydPrice) => formatUnitPrice(ydPrice, quoteInput, currency);
+  // M 견적서에서 단가에 마우스를 올리면 — 어느 YD 값에서 온 숫자인지 (화면에는 M만 보여서)
+  const ydPriceHint = (ydPrice, what) => (isM && ydPrice !== null && ydPrice !== undefined ? `YD ${what} ${formatQuotePrice(ydPrice, currency)} × 1.0936 (1M = 1.0936YD)` : undefined);
   // 소량 견적 방식 (2026-12-13) · 거래 구분 — 도매상은 YD당 정액 없음
   const isMoq = isMoqQuote(quoteInput);
   const isWholesale = isWholesaleQuote(quoteInput);
   const tierGroups = (isMoq ? MOQ_TIER_GROUPS : QUOTE_TIER_GROUPS).filter(g => quoteTiers.some(t => t.group === g.key));
-  const tierName = (t) => (isMoq && t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : t.label);   // 화면 구간 이름 (기본 단가 = 1,000YD 원가)
+  // 화면 구간 이름 (기본 단가 = 1,000YD 원가) — M 견적서는 같은 숫자에 M ('2,000 M')
+  const tierName = (t) => (isMoq && t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : tierQtyLabel(t, quoteInput));
   const testFee = isMoq ? quoteTestFeePerColor(quoteInput) : null;
 
   // 칸 접기/펴기, 체크 선택, 원단 검색 팝업(기준/별도)
@@ -213,8 +219,8 @@ export const QuotationPage = ({
               <button onClick={() => handleQuoteSettingChange('marketType', 'export')} className={`flex-1 py-1.5 rounded-md text-[11px] font-bold transition-all ${quoteInput.marketType === 'export' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-400'}`}>Exp</button>
             </div>
           </div>
-          {/* 견적서 단위 (2026-11-16) — M면 바이어 견적서(PDF·엑셀)의 단가·g/M·MCQ·수량을 M로. 견적마다 저장 */}
-          <div className="lg:col-span-1" title="바이어 견적서(PDF·엑셀)에 나갈 단위 — M를 고르면 단가·중량·MCQ·수량을 M로 바꿔서 내보내요. 화면 표와 원가 계산은 YD 그대로예요.">
+          {/* 견적서 단위 (2026-11-16) — M면 바이어 견적서(PDF·엑셀)와 화면 표의 단가·g/M·MOQ·MCQ·수량을 M로. 견적마다 저장 */}
+          <div className="lg:col-span-1" title="바이어 견적서(PDF·엑셀)에 나갈 단위 — M를 고르면 단가·중량·MOQ·MCQ·수량을 M로 바꿔서 내보내고, 이 화면 표도 M로 보여요. 원가 계산은 YD 그대로예요.">
             <label className="block text-xs font-bold text-slate-500 mb-1 flex items-center gap-1"><Ruler className="w-3 h-3 text-teal-500" /> 견적서 단위</label>
             <div className="flex bg-slate-100 p-1 rounded-lg gap-1">
               {['YD', 'M'].map(u => (
@@ -264,8 +270,8 @@ export const QuotationPage = ({
           <div className="mt-3 flex items-start gap-2 bg-teal-50 border border-teal-200 text-teal-800 rounded-lg px-3 py-2 text-[11px]">
             <Ruler className="w-4 h-4 shrink-0 mt-px" />
             <span>
-              <b>M 견적서</b> — 바이어 견적서(PDF·엑셀)의 단가·중량(g/M)·MCQ·수량이 M로 나가요. 단가 = YD 판가 × 1.0936 (1M = 1.0936YD),
-              {' '}구간 이름은 같은 숫자에 M (300YD 구간 단가 → '300 M'). 화면 표와 원가는 YD 그대로예요.
+              <b>M 견적서</b> — 바이어 견적서(PDF·엑셀)와 아래 표의 단가·원가·중량(g/M)·MOQ·MCQ·수량이 모두 M예요. 단가 = YD 판가 × 1.0936 (1M = 1.0936YD),
+              {' '}구간 이름은 같은 숫자에 M (2,000YD 구간 단가 → '2,000 M'), MOQ·MCQ는 50M 단위로 올려요 (1,000YD → 950M). 원가 계산은 YD로 해요.
             </span>
           </div>
         )}
@@ -288,7 +294,7 @@ export const QuotationPage = ({
         icon={Tags}
         title="기준 견적"
         count={items.length}
-        desc={isMoq ? '기본 단가(원단 MOQ~1,999YD)·2,000·3,000·5,000YD — 소량은 MOQ·MCQ 서차지' : '정해 둔 수량 구간별 단가 — 고른 구간만 바이어 견적서에 나가요'}
+        desc={isMoq ? `기본 단가(원단 MOQ~1,999${unit})·2,000·3,000·5,000${unit} — 소량은 MOQ·MCQ 서차지` : '정해 둔 수량 구간별 단가 — 고른 구간만 바이어 견적서에 나가요'}
         open={openStd}
         onToggle={() => setOpenStd(o => !o)}
         actions={<ExportButtons label="기준 견적서" unit={unit} onPdf={() => handleDownloadPDF(null, 'standard')} onExcel={() => handleDownloadQuoteExcel(null, 'standard')} />}
@@ -336,7 +342,7 @@ export const QuotationPage = ({
                       {quoteTiers.map((t, i) => (
                         <th key={t.key} className={`px-2 py-1.5 text-center font-extrabold border-b border-slate-200 ${i > 0 && quoteTiers[i - 1].group !== t.group ? 'border-l-2 border-l-slate-300' : 'border-l border-slate-100'} ${t.main ? 'text-indigo-700' : 'text-slate-700'}`}>
                           {tierName(t)}
-                          {isMoq && t.key === MOQ_BASE_TIER_KEY && <span className="block text-[10px] font-semibold text-slate-400">MOQ ~ 1,999YD</span>}
+                          {isMoq && t.key === MOQ_BASE_TIER_KEY && <span className="block text-[10px] font-semibold text-slate-400">MOQ ~ 1,999{unit}</span>}
                         </th>
                       ))}
                     </tr>
@@ -392,6 +398,7 @@ export const QuotationPage = ({
               <p className="text-[10px] text-slate-400 mt-1">
                 판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액{isWholesale ? ' (도매상 견적은 정액 없음)' : ''}. YD당 정액은 원화로 적고, 수출 견적은 견적 환율로 나눠 $로 더해요. 품목마다 아래 표에서 이익율을 따로 바꿀 수 있어요.
                 {isMoq && <> 서차지 = 서차지 원가 ÷ (1 − 그 품목 기본 단가 이익율) → 올림 (YD당 정액은 안 붙음 · 시험성적서 포함이면 MOQ 서차지에 그 차이도).</>}
+                {isM && <b className="text-teal-700"> M 견적서라 아래 표의 판가·원가는 M당이에요 (YD 값 × 1.0936) — YD당 정액은 YD당 금액 그대로 넣어요.</b>}
               </p>
             </div>
 
@@ -451,9 +458,16 @@ export const QuotationPage = ({
                 <th className="px-2 py-2 w-11 text-center">Cut</th>
                 <th className="px-2 py-2 w-11 text-center">Full</th>
                 <th className="px-2 py-2 w-[52px] text-right">GSM</th>
-                <th className="px-2 py-2 w-[52px] text-right">g/YD</th>
-                {isMoq && <th className="px-2 py-2 w-14 text-right text-teal-700 bg-teal-50/50" title="원단 MOQ (원단 총수량) — 생지 로트가 차는 수량. 이보다 적으면 MOQ 서차지">MOQ</th>}
-                <th className="px-2 py-2 w-14 text-right text-orange-600 bg-orange-50/50" title={isMoq ? '원단 MCQ (컬러당) — 염색 최소 청구가 없어지는 수량. 이보다 적으면 MCQ 서차지' : '컬러당 최소 수량'}>MCQ</th>
+                {/* M 견적서는 g/M · MOQ·MCQ도 M (50M 올림 — 바이어 견적서와 같은 숫자, 2026-12-22) */}
+                <th className="px-2 py-2 w-[52px] text-right">g/{unit}</th>
+                {isMoq && (
+                  <th className="px-2 py-2 w-14 text-right text-teal-700 bg-teal-50/50" title={`원단 MOQ (원단 총수량) — 생지 로트가 차는 수량. 이보다 적으면 MOQ 서차지${isM ? ' · M 견적서는 50M 단위로 올린 값 (1,000YD → 950M)' : ''}`}>
+                    MOQ{isM && <span className="block text-[10px] font-normal">(M)</span>}
+                  </th>
+                )}
+                <th className="px-2 py-2 w-14 text-right text-orange-600 bg-orange-50/50" title={`${isMoq ? '원단 MCQ (컬러당) — 염색 최소 청구가 없어지는 수량. 이보다 적으면 MCQ 서차지' : '컬러당 최소 수량'}${isM ? (isMoq ? ' · M 견적서는 50M 단위로 올린 값 (400YD → 400M)' : ' · M 견적서는 10M 단위로 올린 값 (예전 6구간 견적)') : ''}`}>
+                  MCQ{isM && <span className="block text-[10px] font-normal">(M)</span>}
+                </th>
                 {shownTiers.map(t => (
                   <th key={t.key} className={`px-2 py-1.5 w-[100px] text-right ${t.main ? 'bg-indigo-50 text-indigo-900' : 'bg-slate-100'}`}>
                     {tierName(t)} ({cSym})
@@ -489,11 +503,12 @@ export const QuotationPage = ({
                     <td className="px-2 py-2 text-slate-500 text-center text-[13px]">{item.widthCut}"</td>
                     <td className="px-2 py-2 text-slate-500 text-center text-[13px]">{item.widthFull}"</td>
                     <td className="px-2 py-2 text-right text-slate-500 text-[13px]">{item.gsm}</td>
-                    <td className="px-2 py-2 text-right text-slate-500 font-mono text-[13px]">{num(item.gYd)}</td>
+                    {/* 중량 · MOQ · MCQ — 견적서 단위로 (PDF·엑셀과 같은 함수: toUnitWeight · toUnitBreak · toUnitMcq — YD 견적은 값 그대로) */}
+                    <td className="px-2 py-2 text-right text-slate-500 font-mono text-[13px]">{num(toUnitWeight(item.gYd, quoteInput))}</td>
                     {isMoq && (greigeRunning
                       ? <td className="px-2 py-2 text-right text-teal-700 font-bold bg-teal-50/30 text-[12px]" title="생지 러닝 아이템 — MOQ 없음 (원단 관리 [생지 러닝] 체크)">없음</td>
-                      : <td className="px-2 py-2 text-right text-teal-700 font-bold font-mono bg-teal-50/30 text-[13px]">{item.moqYd ? num(item.moqYd) : '—'}</td>)}
-                    <td className="px-2 py-2 text-right text-orange-600 font-bold font-mono bg-orange-50/30 text-[13px]">{num(item.mcqYd || 300)}</td>
+                      : <td className="px-2 py-2 text-right text-teal-700 font-bold font-mono bg-teal-50/30 text-[13px]">{item.moqYd ? num(toUnitBreak(item.moqYd, quoteInput)) : '—'}</td>)}
+                    <td className="px-2 py-2 text-right text-orange-600 font-bold font-mono bg-orange-50/30 text-[13px]">{num(toUnitMcq(item.mcqYd, quoteInput))}</td>
 
                     {/* 구간별 판가 + 원가, 그 아래 작게 원단별 매출이익율(%) 개별 입력
                         생지 러닝 아이템은 기본 · 2,000YD 칸을 합쳐 2,000YD 단가 (이익율도 2,000YD 값 — quoteModel.itemTierCells) */}
@@ -512,10 +527,10 @@ export const QuotationPage = ({
                             </div>
                           ) : (
                             <>
-                              <div className={`font-mono text-[13px] text-right ${main ? 'font-bold text-indigo-700' : 'text-slate-600'}`}>{formatQuotePrice(price, currency)}</div>
-                              {isM && <div className="text-[10px] font-bold text-teal-600 mt-0.5 text-right" title={`M 견적서에 '${t.label.replace(/ YD$/, ' M')}' 단가로 나가요 (YD 판가 × 1.0936)`}>{meterPrice(price)}</div>}
-                              <div className="text-[10px] text-slate-400 mt-0.5 text-right">원가 {formatQuotePrice(base, currency)}</div>
-                              {cell.anyQty && <div className="text-[10px] font-bold text-teal-700 mt-0.5 text-right" title={`생지 러닝 아이템 — 수량 상관없이 ${num(GREIGE_RUNNING_START_QTY)}YD 단가 (견적서에 칸을 합쳐 '수량 무관')`}>생지 러닝 · 수량 무관</div>}
+                              {/* 판가 · 원가 — 견적서 단위로 (M 견적서는 M당 값만 — 바이어 견적서 '2,000 M' 칸에 나가는 숫자. YD 값은 마우스를 올리면) */}
+                              <div className={`font-mono text-[13px] text-right ${main ? 'font-bold text-indigo-700' : 'text-slate-600'}`} title={ydPriceHint(price, '판가')}>{unitPrice(price)}</div>
+                              <div className="text-[10px] text-slate-400 mt-0.5 text-right" title={ydPriceHint(base, '원가')}>원가 {unitPrice(base)}</div>
+                              {cell.anyQty && <div className="text-[10px] font-bold text-teal-700 mt-0.5 text-right" title={`생지 러닝 아이템 — 수량 상관없이 ${tierQtyLabel(t, quoteInput)} 단가 (견적서에 칸을 합쳐 '수량 무관')`}>생지 러닝 · 수량 무관</div>}
                             </>
                           )}
                           {!isLegacy && (
@@ -570,7 +585,7 @@ export const QuotationPage = ({
         icon={Calculator}
         title="별도 견적"
         count={customItems.length}
-        desc="수량·컬러를 바꿔 따로 계산 (예: 300YD 3컬러) — 기준 견적서와 따로 보내요"
+        desc={`수량·컬러를 바꿔 따로 계산 (예: 300${unit} 3컬러) — 기준 견적서와 따로 보내요`}
         tone="amber"
         open={openCustom}
         onToggle={() => setOpenCustom(o => !o)}
@@ -632,7 +647,7 @@ export const QuotationPage = ({
                 <th className="px-2 py-2 w-[196px]" title={isM ? 'M 견적서 — 수량은 M로 넣어요 (원가는 YD로 바꿔서 계산)' : undefined}>수량 ({unit}) · 컬러</th>
                 <th className="px-2 py-2 w-[78px] text-right">이익율 %</th>
                 <th className="px-2 py-2 w-[90px] text-right" title={isWholesale ? '도매상 견적 — YD당 정액은 판가에 안 더해요' : undefined}>YD당 정액 ({addSym}){isWholesale && <span className="block text-[10px] font-bold text-orange-600">도매상 — 안 더함</span>}</th>
-                <th className="px-2 py-2 w-[112px] text-right">판가 / YD</th>
+                <th className="px-2 py-2 w-[112px] text-right" title={isM ? 'M 견적서 — 판가·원가는 M당이에요 (YD 값 × 1.0936 — 별도 견적서에 나가는 값)' : undefined}>판가 / {unit}</th>
                 <th className="px-2 py-2 w-[110px] text-right">총액</th>
                 <th className="px-2 py-2 w-[52px] text-center" title="별도 견적서(바이어용)에 이 줄을 넣을지">견적서</th>
                 <th className="px-2 py-2 w-9"></th>
@@ -712,9 +727,9 @@ export const QuotationPage = ({
                               <Pencil className="w-3 h-3" /> 수정
                             </button>
                           </div>
-                          <div className="text-[10px] mt-1 font-bold text-orange-700">컬러별 {formatColorSplit(row, { wrap: true, quote: quoteInput })} {unit}</div>
-                          {isM && <div className="text-[10px] text-slate-400" title="원가는 이 YD로 계산해요 (M ÷ 0.9144)">= {formatColorSplit(row, { wrap: true })}YD로 계산</div>}
-                          {smallPricing && smallPricing.moqSur > 0 && <div className="text-[10px] text-orange-700">원단 MOQ {num(toUnitMcq(row.smallLot?.moqYd, quoteInput))}{unit} 미만 — MOQ 서차지</div>}
+                          {/* M 견적서는 M만 보여 줌 (2026-12-22) — 원가 계산에 쓰는 YD는 마우스를 올리면 */}
+                          <div className="text-[10px] mt-1 font-bold text-orange-700" title={isM ? `원가는 YD로 바꿔서 계산해요 — ${formatColorSplit(row)}YD (M ÷ 0.9144)` : undefined}>컬러별 {formatColorSplit(row, { wrap: true, quote: quoteInput })} {unit}</div>
+                          {smallPricing && smallPricing.moqSur > 0 && <div className="text-[10px] text-orange-700">원단 MOQ {num(toUnitBreak(row.smallLot?.moqYd, quoteInput))}{unit} 미만 — MOQ 서차지</div>}
                           {smallWarn && <div className="text-[10px] text-amber-700 font-bold">소량 최소 미달 · {smallWarn}</div>}
                         </>
                       ) : running ? (
@@ -731,9 +746,8 @@ export const QuotationPage = ({
                               <Pencil className="w-3 h-3" /> 수정
                             </button>
                           </div>
-                          <div className="text-[10px] mt-1 font-bold text-teal-700">컬러별 {formatColorSplit(row, { wrap: true, quote: quoteInput })} {unit}</div>
-                          {isM && <div className="text-[10px] text-slate-400" title="원가는 이 YD로 계산해요 (M ÷ 0.9144)">= {formatColorSplit(row, { wrap: true })}YD로 계산</div>}
-                          <div className="text-[10px] text-slate-400">생지 짠 수량 {num(running.greigeQty)}YD</div>
+                          <div className="text-[10px] mt-1 font-bold text-teal-700" title={isM ? `원가는 YD로 바꿔서 계산해요 — ${formatColorSplit(row)}YD (M ÷ 0.9144)` : undefined}>컬러별 {formatColorSplit(row, { wrap: true, quote: quoteInput })} {unit}</div>
+                          <div className="text-[10px] text-slate-400" title="생지 짠 수량은 편직처 기록이라 M 견적서에서도 YD 그대로예요">생지 짠 수량 {num(running.greigeQty)}YD</div>
                           {belowMcqColors > 0 && (
                             <div className="text-[10px] text-amber-700 font-bold">MCQ {num(mcqUnit)}{isM ? 'M' : ''} 미달 {belowMcqColors}컬러</div>
                           )}
@@ -748,17 +762,14 @@ export const QuotationPage = ({
                                 handleCustomItemChange(row.id, { qty: isM && v.trim() !== '' ? fromUnitQty(v, quoteInput) : v });
                               }}
                               className={`w-[76px] bg-white border rounded px-1.5 py-1 text-right text-sm font-bold outline-none focus:border-amber-500 ${qtyBad ? 'border-red-300 text-red-600' : 'border-slate-300 text-slate-800'}`}
-                              placeholder={unit} title={isM ? '오더 총수량 (M) — 원가는 YD로 바꿔서 계산해요 (1,000M = 1,094YD)' : '오더 총수량 (YD)'} />
+                              placeholder={unit} title={isM ? `오더 총수량 (M) — 원가는 YD로 바꿔서 계산해요${qtyNum > 0 ? ` (지금 ${num(qtyNum)}YD)` : ' (1,000M = 1,094YD)'}` : '오더 총수량 (YD)'} />
                             <span className={`text-[11px] ${isM ? 'font-bold text-teal-600' : 'text-slate-400'}`}>{unit}</span>
                             <input type="number" min="1" step="1" value={row.colors ?? ''} onChange={(e) => handleCustomItemChange(row.id, { colors: e.target.value })}
                               className={`w-[44px] bg-white border rounded px-1.5 py-1 text-right text-sm font-bold outline-none focus:border-amber-500 ${colorsBad ? 'border-red-300 text-red-600' : 'border-slate-300 text-slate-800'}`} placeholder="컬러" title="컬러수 — 이화학·염색을 컬러마다 따로 계산" />
                             <span className="text-[11px] text-slate-400">컬러</span>
                           </div>
-                          {isM && qtyNum > 0 && (
-                            <div className="text-[10px] mt-1 text-slate-400" title="원가는 이 YD로 계산해요 (M ÷ 0.9144 반올림)">= {num(qtyNum)}YD로 계산</div>
-                          )}
                           {perColorUnit > 0 && (
-                            <div className={`text-[10px] ${isM ? '' : 'mt-1'} ${belowMcq ? 'text-amber-700 font-bold' : 'text-slate-400'}`}>
+                            <div className={`text-[10px] mt-1 ${belowMcq ? 'text-amber-700 font-bold' : 'text-slate-400'}`}>
                               컬러당 {num(perColorUnit)}{unit}{belowMcq ? ` · MCQ ${num(mcqUnit)}${isM ? 'M' : ''} 미달` : ''}
                             </div>
                           )}
@@ -785,18 +796,16 @@ export const QuotationPage = ({
                             {smallPricing.lines.map((l, i) => (
                               <div key={i} className="font-mono text-[13px] font-extrabold text-orange-800 whitespace-nowrap"
                                 title={`컬러 ${i + 1} — 기본 ${formatQuotePrice(smallPricing.base, currency)}${isGreigeRunningItem(row) ? ' (생지 러닝 — MOQ 없음)' : ` + MOQ ${formatQuotePrice(smallPricing.moqSur, currency)}`} + MCQ ${formatQuotePrice(l.mcqSur, currency)}`}>
-                                <span className="text-[10px] font-bold text-slate-400 mr-1">{i + 1}</span>{formatQuotePrice(l.price, currency)}{isM ? <span className="text-[10px] font-bold text-teal-600">/M</span> : ''}
+                                <span className="text-[10px] font-bold text-slate-400 mr-1">{i + 1}</span>{formatQuotePrice(l.price, currency)}
                               </div>
                             ))}
                           </div>
                         ) : <div className="font-mono text-[14px] font-extrabold text-amber-800">—</div>
                       ) : (
-                        <>
-                          <div className="font-mono text-[14px] font-extrabold text-amber-800">{formatQuotePrice(price, currency)}</div>
-                          {isM && price !== null && <div className="text-[10px] font-bold text-teal-600 mt-0.5" title="M 견적서에 나갈 단가 (YD 판가 × 1.0936)">{meterPrice(price)}</div>}
-                        </>
+                        // 일반 줄 · 러닝 생지 줄 — 판가도 견적서 단위로 (M 견적서는 M당 값만 — 별도 견적서에 나가는 숫자, 2026-12-22)
+                        <div className="font-mono text-[14px] font-extrabold text-amber-800" title={ydPriceHint(price, '판가')}>{unitPrice(price)}</div>
                       )}
-                      <div className="text-[10px] text-slate-400 mt-0.5">원가 {formatQuotePrice(row.basePrice ?? null, currency)}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5" title={ydPriceHint(row.basePrice ?? null, '원가')}>원가 {unitPrice(row.basePrice ?? null)}</div>
                       {row.dye?.minApplied && (
                         <div className="text-[10px] font-bold text-rose-600 mt-0.5"
                           title={Array.isArray(row.dye.perColorKgs)
@@ -840,7 +849,7 @@ export const QuotationPage = ({
         </div>
         <p className="text-[10px] text-slate-400">이익율을 비워 두면 수량이 속한 기준 구간 값(위 구간 설정), YD당 정액은 비워 두면 0이에요. 총액 = 판가 × 수량 (화면에서만 보여요). 러닝 생지 줄은 [수정]으로 생지 짠 수량·컬러별 수량을 바꿔요.
           {isMoq && ' 소량 견적 줄은 컬러마다 단가(기본 + MOQ·MCQ 서차지)이고, YD당 정액은 비워 두면 그 단가 구간 값이에요 — [수정]으로 컬러별 수량을 바꿔요.'}
-          {isM && <b className="text-teal-700"> M 견적서라 수량은 M로 넣어요 — 원가는 YD로 바꿔서 계산해요 (1,000M = 1,094YD).</b>}</p>
+          {isM && <b className="text-teal-700"> M 견적서라 수량은 M로 넣고, 판가·원가도 M당으로 보여요 — 원가는 YD로 바꿔서 계산해요 (1,000M = 1,094YD).</b>}</p>
       </QuoteSection>
     </div>
 

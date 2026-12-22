@@ -61,7 +61,7 @@ export const QuoteSection = ({ icon: Icon, title, count, desc, tone = 'blue', op
 // M 견적서 표시 (2026-11-16) — 버튼·견적 목록에서 'M'로 나가는 견적서인지 보이게
 export const MeterUnitBadge = ({ className = 'bg-teal-50 text-teal-700 border-teal-200' }) => (
   <span
-    title="M 견적서 — 바이어 견적서(PDF·엑셀)의 단가·중량·MCQ·수량이 M로 나가요 (화면·원가는 YD)"
+    title="M 견적서 — 바이어 견적서(PDF·엑셀)와 견적서 화면 표의 단가·중량·MOQ·MCQ·수량이 M예요 (원가 계산은 YD)"
     className={`inline-block align-middle whitespace-nowrap text-[10px] font-extrabold leading-none border rounded px-1 py-0.5 ${className}`}
   >
     M

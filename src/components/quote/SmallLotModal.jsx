@@ -115,7 +115,7 @@ export const SmallLotModal = ({
   const fabricMissing = ready && !pv;
   const tier = tierOf(row?.smallCalc?.tierKey);
 
-  // 원단 MOQ·MCQ · 소량 최소 (견적서 단위 — M는 1M 올림)
+  // 원단 MOQ·MCQ · 소량 최소 (견적서 단위 — M는 50M 올림, quoteModel.toUnitBreak)
   const moqUnit = snap ? toUnitBreak(snap.moqYd, quote) : null;
   const greigeRunning = snap?.greigeRunning === true;   // 생지 러닝 아이템 — MOQ 없음 · 2,000YD 단가부터
   const testSeparate = greigeRunning && !chemOut && total > 0 && total <= GREIGE_RUNNING_TEST_SEPARATE_MAX;   // 1,000 이하 — 견적서에 '시험성적서 비용 별도'
@@ -322,7 +322,11 @@ export const SmallLotModal = ({
                 {snap && total > 0 && !greigeRunning && (
                   pricing?.moqSur > 0
                     ? <span className="font-bold text-orange-700">원단 MOQ {num(moqUnit)}{unit}보다 적어 MOQ 서차지 +{fmt(pricing.moqSur)}</span>
-                    : <span className="text-slate-500">원단 MOQ {num(moqUnit)}{unit} 이상 — MOQ 서차지 없음</span>
+                    // 서차지가 0인데 적힌 원단 MOQ보다는 적은 수량 — '○○ 이상'이라고 틀리게 말하지 않게 (2026-12-22)
+                    //  M 견적서는 원단 MOQ를 50M 올려 적어서(1,000YD → 950M) 그 바로 아래(915~949M)는 실제로는 MOQ 이상 (서차지는 넣은 수량 그대로 계산)
+                    : total < moqUnit
+                      ? <span className="text-slate-500" title={isM ? `견적서에는 원단 MOQ를 50M 단위로 올려 ${num(moqUnit)}M로 적어요 (실제 ${num(snap.moqYd)}YD). 서차지는 넣은 수량 그대로 계산해요.` : undefined}>MOQ 서차지 없음</span>
+                      : <span className="text-slate-500">원단 MOQ {num(moqUnit)}{unit} 이상 — MOQ 서차지 없음</span>
                 )}
               </div>
               {(totalShort || colorShort.some(Boolean)) && (

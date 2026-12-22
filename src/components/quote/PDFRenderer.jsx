@@ -23,7 +23,8 @@ import { formatSurcharge } from '../../utils/surchargeModel';
 //  · 약관·가격 기준 문구는 quoteModel.buildQuoteTerms / quotePriceBasis — 엑셀 내보내기와 같은 문구
 //  · [2026-10-07] 원화(내수) 견적서는 표 끝 약관(유효기간·조건 줄)만 한글 — 제목·표 머리는 영문 그대로 (대표님 요청)
 //  · [2026-10-07] 별도 견적서의 러닝 생지 줄은 수량 아래에 컬러별 수량(250/182/242)을 작게 적음 ('러닝 생지'라는 말은 안 나감)
-//  · [2026-11-16] M 견적서 (quote.priceUnit 'M'): 단가·g/M·MCQ·수량·구간 이름을 M로 (quoteModel 6절 — 원가·화면은 YD 그대로)
+//  · [2026-11-16] M 견적서 (quote.priceUnit 'M'): 단가·g/M·MCQ·수량·구간 이름을 M로 (quoteModel 6절 — 원가 계산은 YD 그대로)
+//    [2026-12-22] 원단 MOQ·MCQ · 서차지 구간 · 최소 오더는 50M 단위 올림 (toUnitBreak — 견적서 화면 표도 같은 M 숫자)
 //    구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산). 폭은 인치 그대로
 //  · [2026-12-13] 소량 견적 방식 (quote.priceModel 'moq'): MOQ 칸 · 'BASE (MOQ–1,999 YD)' 단가 칸.
 //    [서차지 표 넣기]를 켰을 때만 표 아래에 품목별 MOQ·MCQ 서차지 표와 예시 줄 (끄면 약관에 '요청 시' 한 줄 — quoteModel 7절)

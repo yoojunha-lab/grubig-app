@@ -786,12 +786,15 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
 
 // ----------------------------------------------------------------------
 // 6. 견적서 단위 — YD / M (대표님 요청 2026-11-16 — M로 견적을 원하는 바이어가 있어서)
-//  · 원가 계산·견적서 화면은 늘 YD 그대로. 바이어 견적서(PDF·엑셀)만 M로 환산해서 내보냄
+//  · 원가 계산은 늘 YD 그대로. 바이어 견적서(PDF·엑셀)와 견적서 화면 표는 M로 환산해서 보여 줌
+//    (화면 표도 M — 대표님 요청 2026-12-22: 판가·원가·MOQ·MCQ·g/M·구간 이름. 'YD 얼마인지 안 보여 줘도 됨')
+//  · 수량 경계(원단 MOQ·MCQ · 서차지 구간 · 최소 오더)는 50M 단위 올림 (2026-12-22 — 915M·366M → 950M·400M, toUnitBreak)
 //  · 견적마다 저장 (quote.priceUnit = 'M') → 견적 목록에서 다시 뽑아도 보낸 단위 그대로. 값이 없는 예전 견적은 YD
 //  · 단가: 화면의 YD 판가 × 1.0936 (1M = 1.0936YD) → 통화별 반올림 (원 100원 / $ 센트). 예) ₩13,300/YD → ₩14,500/M
 //  · 구간 이름: 같은 숫자에 M (300 M = 300YD 구간 단가를 M로 환산 — 대표님 결정). 300M는 328YD라
 //    실제보다 아주 조금 비싸게 나감 (수량이 적은 쪽 단가) → 그루빅에 안전한 쪽
-//  · 중량 g/YD → g/M (× 1.0936), MCQ → M (× 0.9144, 10M 단위 올림 — 500YD → 460M), 별도 견적 수량 → M (반올림)
+//  · 중량 g/YD → g/M (× 1.0936), 별도 견적 수량 → M (반올림)
+//  · MCQ → M (× 0.9144): 소량 견적 방식은 50M 단위 올림 (400YD → 400M), 예전 6구간 견적은 보낸 그대로 10M 단위 올림 (500YD → 460M)
 //  · 폭(Cut·Full)은 인치 그대로
 //  · 별도 견적 수량 M로 넣기 (2026-11-16 2차): M 견적서면 별도 견적 수량 칸·러닝 생지 컬러별 수량을 M로 넣고,
 //    저장·원가 계산은 YD로 바꿔서 (M ÷ 0.9144 반올림 정수 — fromUnitQty). 정수 YD로 반올림해도 다시 M로 바꾸면
@@ -865,8 +868,9 @@ export const rowUnitQty = (row, quote) => {
 };
 
 /**
- * MCQ(컬러당 최소 수량, YD) → 견적서 단위 (M는 10M 단위 올림 — 500YD → 460M). 비어 있으면 300YD (견적서 표시와 같은 기본값)
- *  소량 견적 방식은 서차지 경계와 같게 1M 단위 올림 (400YD → 366M — toUnitBreak)
+ * MCQ(컬러당 최소 수량, YD) → 견적서 단위. 비어 있으면 300YD (견적서 표시와 같은 기본값)
+ *  소량 견적 방식은 서차지 경계와 같게 50M 단위 올림 (400YD → 400M — toUnitBreak)
+ *  예전 6구간 견적은 보낸 그대로 10M 단위 올림 (500YD → 460M)
  */
 export const toUnitMcq = (mcqYd, quote) => {
   const yd = Number(mcqYd) || 300;
@@ -874,10 +878,18 @@ export const toUnitMcq = (mcqYd, quote) => {
   return isMeterQuote(quote) ? Math.ceil(cleanFloat((yd * M_PER_YD) / 10)) * 10 : yd;
 };
 
-/** 수량 경계(원단 MOQ·MCQ·서차지 구간 · 최소 오더, YD) → 견적서 단위 (M는 1M 단위 올림 — 300YD → 275M). 소량 견적 방식 */
+/** M 견적서 수량 경계 올림 단위 — 50M (대표님 2026-12-22: 915M·366M처럼 어중간한 숫자 대신 950M·400M) */
+export const METER_BREAK_STEP = 50;
+
+/**
+ * 수량 경계(원단 MOQ·MCQ·서차지 구간 · 최소 오더, YD) → 견적서 단위. 소량 견적 방식
+ *  M는 50M 단위 올림 (1,000YD → 950M · 400YD → 400M · 300YD → 300M · 150YD → 150M) — 예전엔 1M 단위 올림 (915M · 366M)
+ *  올림이라 경계가 실제보다 조금 위 = 같은 수량이 한 칸 아래(서차지가 큰 쪽)로 읽힘 → 그루빅에 안전한 쪽
+ *  화면·PDF·엑셀·견적 목록·소량 견적 창이 모두 이 함수 한 곳 (M 숫자를 따로 계산하지 말 것)
+ */
 export const toUnitBreak = (yd, quote) => {
   const v = Number(yd) || 0;
-  return isMeterQuote(quote) ? Math.ceil(cleanFloat(v * M_PER_YD)) : v;
+  return isMeterQuote(quote) ? Math.ceil(cleanFloat((v * M_PER_YD) / METER_BREAK_STEP)) * METER_BREAK_STEP : v;
 };
 
 /** 중량 g/YD → 견적서 단위 (M는 g/M = g/YD × 1.0936, 반올림 정수) */
@@ -904,13 +916,21 @@ export const splitToUnit = (colorQtys, quote) => {
 };
 
 /**
+ * 구간 수량 이름 — '2,000 YD' / M 견적서는 같은 숫자에 '2,000 M'
+ *  (견적서 화면 표 머리 — 기본 단가 칸은 화면이 따로 '기본 단가'로 부름. 바이어 견적서 이름은 tierUnitLabel)
+ */
+export const tierQtyLabel = (tier, quote) => {
+  const label = String(tier?.label ?? '');
+  return isMeterQuote(quote) ? label.replace(/ YD$/, ' M') : label;
+};
+
+/**
  * 구간 이름 — 견적서 단위로 ('300 YD' / M 견적서는 같은 숫자에 '300 M')
  *  소량 견적 방식의 기본 단가(1,000YD 원가)는 'BASE (MOQ–1,999 YD)' — 원단 MOQ부터 2,000 전까지 이 단가
  */
 export const tierUnitLabel = (tier, quote) => {
-  const unit = quoteUnit(quote);
-  if (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY) return `BASE (MOQ–1,999 ${unit})`;
-  return unit === 'M' ? tier.label.replace(/ YD$/, ' M') : tier.label;
+  if (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY) return `BASE (MOQ–1,999 ${quoteUnit(quote)})`;
+  return tierQtyLabel(tier, quote);
 };
 
 /**
@@ -927,7 +947,8 @@ export const tierHeaderLines = (tier, quote) => {
 // 7. 소량 견적 방식 — 원단 MOQ·MCQ · 서차지 표 · 시험성적서 컬러당 금액 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E)
 //  · 품목마다 넣을 때의 원단 MOQ·MCQ와 경계별 서차지 원가(item.smallLot — surchargeModel.smallLotOf 결과, 견적 통화)를 저장
 //  · 견적서 서차지 = 구간 맨 아래 수량 서차지 원가 ÷ (1 − 그 품목 기본 단가 이익율) → 올림 ($0.05 · ₩50). YD당 정액은 안 붙음
-//  · M 견적서: 경계는 1M 단위 올림 (300YD → 275M), 서차지는 YD 원가 × 1.0936 뒤 올림
+//  · M 견적서: 경계는 50M 단위 올림 (300YD → 300M · 700YD → 650M · 1,000YD → 950M — toUnitBreak, 2026-12-22),
+//    서차지는 YD 원가 × 1.0936 뒤 올림. 올려서 시작·끝이 겹친 구간(직접 넣은 MOQ 520YD → '500–499M')은 표에서 뺌
 //  · 시험성적서 (2026-12-13 2차 — [시험성적서 제외] 버튼, 기본 포함): 포함이면 단가 구간 컬러수만큼 단가에 (MOQ 서차지에도 이화학 차이) ·
 //    약관 '단가 포함: 기본 단가 2컬러까지 … 추가 컬러는 컬러당'. 제외면 단가에서 빼고 '컬러당 금액 별도' 한 줄
 //    — 컬러당 금액 = 원가 설정 이화학 컬러당 금액(원), 수출은 견적 환율로 $1 단위 올림
@@ -945,10 +966,13 @@ export const itemSurcharges = (item, quote) => {
   // 시험성적서를 단가에 넣는 견적이면 MOQ 서차지에도 이화학 차이 (2026-12-13 2차 — 기본 포함)
   const br = smallLotBrackets(snap, { rate, factor, chem: quote?.excludeChem !== true });
   const conv = (b) => ({ ...b, fromUnit: toUnitBreak(b.from, quote), toUnit: toUnitBreak(b.to + 1, quote) - 1 });
+  // M 견적서: 50M 단위로 올리면 시작·끝이 겹치는 구간이 생길 수 있음 (직접 넣은 MOQ 520YD = 500M → 500–519YD 구간이 '500–499M')
+  //  → 그 구간은 뺌 (견적서에 적힌 MOQ·MCQ 이상이라 서차지 없음). YD 견적서는 늘 시작 ≤ 끝이라 그대로
+  const live = (b) => b.toUnit >= b.fromUnit;
   return {
     moqYd: snap.moqYd, mcqYd: snap.mcqYd,
     moqUnit: toUnitBreak(snap.moqYd, quote), mcqUnit: toUnitBreak(snap.mcqYd, quote),
-    moq: br.moq.map(conv), mcq: br.mcq.map(conv),
+    moq: br.moq.map(conv).filter(live), mcq: br.mcq.map(conv).filter(live),
     greigeRunning: snap.greigeRunning === true,   // 생지 러닝 아이템 — MOQ 없음 (moq 구간 없음)
   };
 };
@@ -973,7 +997,7 @@ export const quoteSurchargeColumns = (quote) => {
     return starts.map((from, i) => {
       const to = Math.min(ends.get(from), (starts[i + 1] ?? Infinity) - 1);
       return { from, to, fromUnit: toUnitBreak(from, quote), toUnit: toUnitBreak(to + 1, quote) - 1 };
-    });
+    }).filter(c => c.toUnit >= c.fromUnit);   // M 견적서: 50M 올림으로 시작·끝이 겹친 칸은 뺌 (itemSurcharges와 같음)
   };
   return { moq: collect('moq'), mcq: collect('mcq') };
 };
@@ -991,13 +1015,14 @@ export const hasSurchargeTable = (quote) => {
 /**
  * 품목의 그 서차지 칸 금액 — 그 칸 시작 수량이 들어가는 품목 구간의 서차지.
  *  칸 시작이 품목의 원단 MOQ·MCQ 이상이면 0 ('–' 서차지 없음), 서차지 정보 없는 품목은 null (빈칸)
+ *  MOQ·MCQ 이상인지는 견적서에 적힌 숫자끼리 (견적서 단위 — M 견적서는 50M 올린 값: MOQ 520YD = 500M이면 '500–649M' 칸은 '–')
  */
 export const itemSurchargeAt = (surcharges, kind, col) => {
   if (!surcharges) return null;
   const hit = (surcharges[kind] || []).find(b => b.from <= col.from && col.from <= b.to);
   if (hit) return hit.price;
-  const limit = kind === 'moq' ? surcharges.moqYd : surcharges.mcqYd;
-  return col.from >= limit ? 0 : null;
+  const limitUnit = kind === 'moq' ? surcharges.moqUnit : surcharges.mcqUnit;
+  return col.fromUnit >= limitUnit ? 0 : null;
 };
 
 /**
@@ -1066,7 +1091,8 @@ export const surchargeExampleLine = (quote) => {
   const first = cols.moq[0];
   if (!first) return '';
   const unit = quoteUnit(quote);
-  const mcq = cols.mcq.find(c => first.from >= c.from && first.from <= c.to);
+  // 그 수량이 들어가는 MCQ 칸 — 견적서에 적힌 숫자끼리 (견적서 단위 — 바이어가 표에서 찾는 칸과 같게)
+  const mcq = cols.mcq.find(c => first.fromUnit >= c.fromUnit && first.fromUnit <= c.toUnit);
   const ko = quoteTermsLang(quote) === 'ko';
   // MCQ 칸은 원단마다 끝이 달라(원단 MCQ에서 끝남) '원단 MCQ보다 적을 때만'을 붙임 (2026-12-13)
   const mcqIf = ko ? ' — 원단 MCQ보다 적을 때' : ", IF BELOW ARTICLE'S MCQ";
@@ -1134,7 +1160,7 @@ export const validateSmallOrder = (order) => (normalizeSmallOrder(order) ? null 
 
 /**
  * 소량 최소 미달 글자 — '총 250YD < 300YD · 컬러 120YD < 150YD' (미달 없으면 '')
- *  quote를 주면 견적서 단위로 (M 견적서: 컬러별 M · 최소는 1M 올림 — '컬러 92/91M < 138M')
+ *  quote를 주면 견적서 단위로 (M 견적서: 컬러별 M · 최소는 50M 올림 — '컬러 92/91M < 150M')
  */
 export const smallLotMinWarning = (row, quote = null) => {
   const order = normalizeSmallOrder(row?.smallOrder);

@@ -76,7 +76,7 @@ const makeBlankTiersQuote = () => ({
   shownTiers: [...DEFAULT_SHOWN_TIERS],      // 바이어 견적서에 보여줄 구간 (기본 500·700·1,000·3,000YD)
   excludeVisual: false, excludeChem: false,   // 기준 견적 전체: 외관검사·시험성적서(이화학) 제외
   customExcludeVisual: false, customExcludeChem: false, // 별도 견적 전체: 외관검사·시험성적서(이화학) 제외
-  priceUnit: 'YD',                            // 바이어 견적서 단위 'YD' / 'M' (2026-11-16 — M는 PDF·엑셀만 M로 환산, quoteModel 6절)
+  priceUnit: 'YD',                            // 바이어 견적서 단위 'YD' / 'M' (2026-11-16 — M는 PDF·엑셀과 화면 표를 M로 환산 · 원가 계산은 YD, quoteModel 6절)
   priceModel: PRICE_MODEL_TIERS,              // 견적 방식 (2026-12-13) — makeBlankQuote가 소량 견적 방식 'moq'로 바꿈 (내수·수출 같음)
   salesChannel: SALES_CHANNEL_BRAND,          // 거래 구분 — 브랜드 직거래(YD당 정액 더함) / 도매상(정액 없음)
   showSurchargeTable: false,                  // 소량 견적 방식: 바이어 견적서에 MOQ·MCQ 서차지 표 넣기 (기본 끔 — 끄면 '요청 시' 한 줄)
