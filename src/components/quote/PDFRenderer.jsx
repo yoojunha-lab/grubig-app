@@ -4,7 +4,7 @@ import { num } from '../../utils/helpers';
 import {
   calcQuotePrice, getShownTiers, getShownCustomItems, calcCustomQuotePrice, quotePriceBasis, buildQuoteTerms,
   quoteValidUntilLine, formatColorSplit,
-  quoteUnit, formatUnitPrice, toUnitMcq, toUnitWeight, tierHeaderLines, rowUnitQty,
+  quoteUnit, formatUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
   isSmallLotRow, smallLotRowPricing, smallColorLabel, formatQuotePrice,
   isGreigeRunningItem, itemTierCells, greigeRunningLabels,
@@ -26,7 +26,7 @@ import { formatSurcharge } from '../../utils/surchargeModel';
 //  · [2026-11-16] M 견적서 (quote.priceUnit 'M'): 단가·g/M·MCQ·수량·구간 이름을 M로 (quoteModel 6절 — 원가 계산은 YD 그대로)
 //    [2026-12-22] 원단 MOQ·MCQ · 서차지 구간 · 최소 오더는 50M 단위 올림 (toUnitBreak — 견적서 화면 표도 같은 M 숫자)
 //    구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산). 폭은 인치 그대로
-//  · [2026-12-13] 소량 견적 방식 (quote.priceModel 'moq'): MOQ 칸 · 'BASE (MOQ–1,999 YD)' 단가 칸.
+//  · [2026-12-13] 소량 견적 방식 (quote.priceModel 'moq'): MOQ 칸 · 'MOQ –' 단가 칸 (기본 단가 — 이름 2026-12-24).
 //    [서차지 표 넣기]를 켰을 때만 표 아래에 품목별 MOQ·MCQ 서차지 표와 예시 줄 (끄면 약관에 '요청 시' 한 줄 — quoteModel 7절)
 //  · [2026-12-13] 별도 견적서의 소량 견적 줄: 원단 줄 아래에 컬러별 작은 표 (COLOR · Q'TY · BASE · MOQ · MCQ · UNIT PRICE · AMOUNT)
 //    + 합계 — 단가 칸은 'BY COLOR' (quoteModel 7-A절 smallLotRowPricing). 시험성적서 줄은 없음 (약관 '시험성적서 비용 미포함' 한 줄만 — 2026-12-13)
@@ -150,10 +150,7 @@ export const PDFRenderer = ({
                   {isMoq && <th className="py-2 font-bold text-slate-900 text-right uppercase">MOQ<span className="block text-[8px] font-semibold">PER ARTICLE</span></th>}
                   <th className="py-2 font-bold text-slate-900 text-right text-orange-600 uppercase">MCQ<span className="block text-[8px] font-semibold">PER COLOR</span></th>
                   {shownTiers.map(t => (
-                    <th key={t.key} className="py-2 font-bold text-slate-900 text-right uppercase">
-                      {/* 기본 단가는 'BASE (MOQ–' / '1,999 YD)' 두 줄 고정 (대표님 2026-12-13) */}
-                      {tierHeaderLines(t, quoteInput).map((ln, i) => <span key={i} className="block whitespace-nowrap">{ln}</span>)}
-                    </th>
+                    <th key={t.key} className="py-2 font-bold text-slate-900 text-right uppercase whitespace-nowrap">{tierUnitLabel(t, quoteInput)}</th>
                   ))}
                 </tr>
               </thead>

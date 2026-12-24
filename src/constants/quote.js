@@ -31,7 +31,7 @@ export const PRICE_MODEL_TIERS = 'tiers';
 export const PRICE_MODEL_MOQ = 'moq';
 
 // 소량 견적 방식의 단가 구간 — 1k/3k/5k 는 6구간과 같은 키·기본값, 2k 만 새로 (YD당 정액 900원 — 1,000원과 800원 사이)
-//  1k 는 견적서에서 '기본 단가 (MOQ ~ 1,999YD)'로 보임 (quoteModel.tierUnitLabel)
+//  1k 는 우리 화면에서 '기본 단가 (MOQ ~ 1,999YD)', 바이어 견적서에서 'MOQ –' (quoteModel.tierScreenName · tierUnitLabel)
 export const MOQ_EXTRA_TIERS = [
   { key: '2k', costKey: null, label: '2,000 YD', qty: 2000, group: 'mcq', assumeMcq: true, defaultRate: 20, defaultAddKrw: 900 },
 ];

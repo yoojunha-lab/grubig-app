@@ -14,7 +14,7 @@ import {
 //  · kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — 바이어에게 따로 보냄
 //  · PDF는 인쇄할 견적을 따로 담아(pdfQuote) PDFRenderer가 그림 — 편집 중인 견적(quoteInput)은 건드리지 않음
 //  · M 견적서 (2026-11-16, quote.priceUnit 'M'): PDF와 같이 단가·g/M·MCQ·수량·구간을 M로, 파일 이름에 '_M'
-//  · 소량 견적 방식 (2026-12-13, quote.priceModel 'moq'): PDF와 같이 MOQ 칸 · BASE 단가 칸, [서차지 표 넣기]면 표 아래에 서차지 표·예시 줄
+//  · 소량 견적 방식 (2026-12-13, quote.priceModel 'moq'): PDF와 같이 MOQ 칸 · 'MOQ –' 단가 칸(기본 단가),[서차지 표 넣기]면 표 아래에 서차지 표·예시 줄
 
 // 파일 이름 앞부분 — 'Quotation' / 'Quotation_Special', M 견적서는 끝에 '_M' (PDF·엑셀 같이)
 const quoteFilePrefix = (quote, isSpecial) =>

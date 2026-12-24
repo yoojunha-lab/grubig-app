@@ -749,7 +749,7 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
   }
   if (isMoqQuote(quote)) {
     // 소량 견적 방식 (2026-12-13): 서차지(표를 넣을 때만 표 · 아니면 '요청 시') · 시험성적서
-    //  기본 단가 범위 줄은 뺌 — 표 머리 'BASE (MOQ– 1,999 YD)'로 충분 (대표님 2026-12-13)
+    //  기본 단가 범위 줄은 뺌 — 표 머리 'MOQ –'로 충분 (대표님 2026-12-13 · 이름은 2026-12-24)
     //  시험성적서: 포함이면 줄 없음, 제외면 '시험성적서 비용 미포함' 한 줄만 (대표님 2026-12-13 — '바이어한테 너무 복잡해')
     const min = quoteSmallLotMin(quote);
     lines.push(T.moqPerUnit(unit));
@@ -933,21 +933,13 @@ export const tierScreenName = (tier, quote) => (isMoqQuote(quote) && tier?.key =
 
 /**
  * 구간 이름 — 견적서 단위로 ('300 YD' / M 견적서는 같은 숫자에 '300 M')
- *  소량 견적 방식의 기본 단가(1,000YD 원가)는 'BASE (MOQ–1,999 YD)' — 원단 MOQ부터 2,000 전까지 이 단가
+ *  소량 견적 방식의 기본 단가(1,000YD 원가)는 'MOQ –' — 원단 MOQ부터 다음 단가 칸 전까지 이 단가
+ *  (대표님 2026-12-24 — 예전 'BASE (MOQ–1,999 YD)'. 2,000YD 칸을 빼면 1,999 다음이 3,000이라 비어 보이던 것도 없어짐)
+ *  PDF 표 머리 · 엑셀 머리 · 견적 이력이 모두 이 이름 (가설계서 가견적서도 같은 PDF · 엑셀)
  */
 export const tierUnitLabel = (tier, quote) => {
-  if (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY) return `BASE (MOQ–1,999 ${quoteUnit(quote)})`;
+  if (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY) return 'MOQ –';
   return tierQtyLabel(tier, quote);
-};
-
-/**
- * 바이어 견적서 PDF 표 머리 — 구간 이름을 줄로 나눔 (대표님 2026-12-13: 'BASE (MOQ–' / '1,999 YD)' — 칸 폭에 따라 아무 데서나 꺾이지 않게)
- *  기본 단가만 두 줄, 나머지는 한 줄 ['2,000 YD']
- * @returns {string[]}
- */
-export const tierHeaderLines = (tier, quote) => {
-  if (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY) return ['BASE (MOQ–', `1,999 ${quoteUnit(quote)})`];
-  return [tierUnitLabel(tier, quote)];
 };
 
 // ----------------------------------------------------------------------
