@@ -6,10 +6,11 @@ import { PartnerSelectField } from '../common/PartnerSelectField';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { LabdipColorCard } from './LabdipColorCard';
 import { StageChip, LdField, ldInputCls, LabdipDevChip } from './LabdipParts';
+import { LabdipSampleField } from './LabdipSampleParts';
 import {
   LD_MODES, WOOL_TYPES, LIGHT_SOURCES, ldModeOf, woolTypeOf, makeColor, detectWoolType, fieldsFromFabric, fabricYarnList,
   ldNoIssue, realColors, stageCounts, isAllDropped, isBlankColor, redipRoundNos,
-  labdipDevOptions, fieldsFromDev, labdipDevLink, devRefreshFields,
+  labdipDevOptions, fieldsFromDev, labdipDevLink, devRefreshFields, labdipFabricOptions, withSampleYd,
 } from '../../utils/labdipModel';
 
 // ============================================================
@@ -21,6 +22,7 @@ import {
 //  원단: 원단 관리에서 고르기 / 또는 개발 건에서 고르기(개발 의뢰 · 아이템화 전 설계서 — 2026-11-24 개발 고도화 3단계)
 //        → ARTICLE · ITEM NAME · GSM · 폭 / 울 종류(원사 SW → 슈퍼워시 자동) / 광원
 //        둘 중 하나만 연결 (하나를 고르면 다른 쪽 연결은 풀림). 개발 건 칩 '개발 F-26D011' · 그 뒤 아이템화됐으면 '→ PW1060'
+//        시료 투입 YD (2026-12-24): 고른 원단의 시료 재고를 보여 주고, 적은 YD는 저장하면 재고에서 자동으로 빠짐 (LabdipSampleField)
 //  컬러: LabdipColorCard / 메모: 특이사항(공장 의뢰서) · 내부 메모(안 찍힘)
 // ============================================================
 
@@ -54,6 +56,7 @@ export const LabdipForm = ({
   partners = [], savePartner, deletePartner, makeEmptyPartner, onOpenFactoryMaster,
   onSave, onClose, onPrintFactory, onPrintBuyer, onDuplicate, onDelete,
   onArrival, onSend, onResult, onRedip, onStepBack, onDropColor, onDropOpen, onRestoreDropped, onReopenLegacy,
+  sampleBook, onAddSample, onOpenSampleHistory,
 }) => {
   const patch = (fields) => setLd(prev => ({ ...prev, ...fields }));
   const patchColor = (colorId, fields) => setLd(prev => ({
@@ -75,9 +78,7 @@ export const LabdipForm = ({
   };
 
   // ── 원단 (원단 관리 — App에서 이미 Article 순서로 정렬해 둔 목록) ──
-  const fabricOptions = useMemo(() => (savedFabrics || [])
-    .filter(f => String(f?.article || '').trim())
-    .map(f => ({ id: String(f.id), name: `${f.article}${f.itemName ? ` · ${f.itemName}` : ''}` })), [savedFabrics]);
+  const fabricOptions = useMemo(() => labdipFabricOptions(savedFabrics), [savedFabrics]);
   const linkedFabric = ld.fabricId ? (savedFabrics || []).find(f => String(f.id) === String(ld.fabricId)) || null : null;
 
   // ── 개발 건 (개발 의뢰 · 아이템화 전 설계서 — 2026-11-24 개발 고도화 3단계) ──
@@ -373,6 +374,8 @@ export const LabdipForm = ({
             </LdField>
             <div className="hidden md:block" />
 
+            <LabdipSampleField ld={ld} savedLd={isSaved ? labdips.find(l => String(l.id) === String(editingId)) || null : null} book={sampleBook}
+              onChangeYd={(useId, yd) => setLd(prev => withSampleYd(prev, useId, yd))} onAddSample={onAddSample} onOpenHistory={onOpenSampleHistory} />
             <LdField label="울 종류" className="col-span-2 md:col-span-6">
               <div className="flex flex-wrap items-center gap-1.5">
                 {WOOL_TYPES.map(w => (

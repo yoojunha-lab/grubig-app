@@ -404,6 +404,10 @@
 | **바이어 스와치** | 바이어에게 받은 스와치를 의뢰서에 붙여 보냄 (체크하면 붙이는 칸) | 컬러 `swatch` |
 | **예전 기록** | 2026-10-27 전 'Lab-Dip 발송' 기록 — 완료로 보관, [컨펌대기로]로 다시 진행 | `legacy` · `legacyDone` |
 | **되돌리기** | 컬러 한 단계 되돌리기 (잘못 누른 진행 버튼) | `withStepBack` |
+| **시료 · 시료 관리** (2026-12-24) | L/D를 뜨려고 공장에 넣는 염색 전 원단 / LAB-DIP 위 [시료 관리] — 아이템마다 남은 YD (우리 사무실 것만) | Firestore `labdipSamples`, `LabdipSamplePanel` |
+| **시료 투입 (YD)** | L/D 의뢰에 넣은 시료 — L/D에 적으면 재고에서 자동으로 빠짐 (의뢰 한 번에 합계 하나) | `labdips.sampleUses` |
+| **넣기 · 쓰기 · 세어서 맞추기** | 시료가 들어옴 / L/D 말고 다른 데 씀 / 실제로 센 YD로 다시 시작 | `moves[].type` in · out · count |
+| **없음 · 얼마 안 남음 · 재고보다 많이 씀** | 0 · 넣은 적 없음(빨강) / 0.3 YD 이하(노랑) / 마이너스(빨강) | `SAMPLE_STATES`, `SAMPLE_LOW_YD` |
 | **개발 건** (L/D 원단 칸) | 아직 Article이 없는 개발 원단 — 개발 의뢰(Drop · 아이템화 완료 빼고) 또는 아이템화 전 설계서. [또는 개발 건에서 고르기] → 칩 **'개발 F-26D011'** (아이템화되면 '→ PW1060'). 원단 연결과 둘 중 하나만 (2026-11-24) | `devRequestId` · `designSheetId` · `devOrderNo`, `labdipDevLink` |
 
 > ⚠️ 메뉴 이름은 대표님 표현 그대로 **'LAB-DIP'** ('랩딥'·'Lab-Dip 발송'으로 쓰지 말 것). 화면 안 줄임말은 **L/D**.
@@ -780,4 +784,6 @@
 - **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.
 - **홈에서 줄을 눌러 뜨는 입력 창 = 생산 현황 창 그대로** (`home/DashEditPopover` — 현황표 · 간트와 같은 `ProcessPopover` · `YarnPopover` · `LotEditor` … · 같은 저장 함수). 어느 줄 → 어느 창은 `dashboardEdit.dashEditTargetOf` 한 곳, 창 보조 값(원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙)은 `hooks/useOrderEditHelpers` 한 곳 (생산 현황 · 홈 — 2026-12-20). 홈에 새 줄 종류를 넣으면 여기에도 이어 줄 것.
 - **비축사 ↔ 오더 사종 줄은 비축사가 기준** — 줄 만들기 `stockYarnModel.yarnRowFromStock` · 따라오기 `applyStockToOrder` · 나눔/남음 `stockAllocation` (2026-12-20).
+- **LAB-DIP 시료 재고는 저장하지 않고 계산** — 시료 기록 + L/D 시료 투입 `labdipSampleModel.sampleTimeline` · 어느 아이템인지 `sampleItemOf` · L/D 화면 '저장하면 N YD' `labdipSampleStatus` (2026-12-24, `docs/labdip.md` §14)
+- **작은 입력 창(LAB-DIP) 틀은 `components/labdip/LabdipDialogShell` + `hooks/useDialogForm`** — 제목 · '저장할까요?' · ESC · 저장 중 잠금 (진행 창 4개 · 시료 창 2개가 같이 씀)
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

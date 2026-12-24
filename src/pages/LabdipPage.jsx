@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { SwatchBook, FilePlus, Search, Copy, Trash2, ChevronDown, Plus } from 'lucide-react';
+import { SwatchBook, FilePlus, Search, Copy, Trash2, ChevronDown, Plus, Boxes } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { LabdipForm } from '../components/labdip/LabdipForm';
 import { ArrivalDialog, SendDialog, ResultDialog, RedipDialog } from '../components/labdip/LabdipDialogs';
 import { StageChip, DueLine, NewLabdipMenu, LabdipDevChip } from '../components/labdip/LabdipParts';
+import { LabdipSamplePanel } from '../components/labdip/LabdipSamplePanel';
+import { SampleMoveDialog, SampleHistoryDialog } from '../components/labdip/LabdipSampleDialogs';
+import { buildSampleBook, buildSampleRows, labdipSampleStatus, sampleRefOf } from '../utils/labdipSampleModel';
 import { todayLocalISO, formatMonthDay } from '../utils/helpers';
 import {
   normalizeLabdip, labdipTabKeys, labdipTiming, labdipSearchText, realColors, colorStage, currentRound, isFinishedStage,
@@ -21,6 +24,7 @@ import {
 //  - 저장 안 한 변경이 있으면 다른 L/D · 목록 · 다른 메뉴로 갈 때 '저장할까요?' (navGuardRef)
 //  - (2026-11-24, 개발 고도화 3단계) 개발 건에 연결된 L/D는 ARTICLE 칸 · 좁은 목록에 '개발 F-26D011' 칩
 //    (그 뒤 아이템화됐으면 '→ PW1060'), 검색에 개발번호 · 아이템화된 Article도 — devRequests · designSheets는 App에서
+//  - (2026-12-24) [시료 관리] — 아이템마다 남은 시료 YD (LabdipSamplePanel). L/D에 적은 '시료 투입 YD'는 자동으로 빠짐 (docs/labdip.md §14)
 // ============================================================
 
 /** 탭마다 줄 순서 — 진행중: 납기 급한 순 / 컨펌대기중: 오래 기다린 순 / 완료: 최근에 끝난 순 */
@@ -101,13 +105,15 @@ export const LabdipPage = ({
   newLabdip, openLabdip, duplicateLabdip, discardLabdip, saveLabdip, deleteLabdip,
   recordArrival, recordSend, recordResults, requestRedip,
   dropColor, dropOpenColors, restoreDropped, reopenLegacy, stepBackColor,
+  labdipSamples = [], sampleActions, // [시료 관리] — 시료 문서 · 저장 (useLabdipSample)
   openRequest = null, onOpenHandled, // { id, nonce } — 홈 대시보드 L/D 줄에서 '이 L/D 열기' (2026-12-20)
 }) => {
-  const [view, setView] = useState('list');      // 'list' | 'form'
+  const [view, setView] = useState('list');      // 'list' | 'form' | 'samples'
   const [tab, setTab] = useState('active');
   const [search, setSearch] = useState('');
   const [pending, setPending] = useState(null);  // '저장할까요?' 뒤에 할 일
   const [dialog, setDialog] = useState(null);    // 'arrival' | 'send' | 'result' | 'redip'
+  const [sampleDialog, setSampleDialog] = useState(null); // 시료 창 — { kind: 'move', type, target, backKey } | { kind: 'history', key }
   const [busy, setBusy] = useState(false);
   const today = todayLocalISO();
   const userName = user?.displayName || user?.email?.split('@')[0] || '';
@@ -143,6 +149,15 @@ export const LabdipPage = ({
   const tabItems = useMemo(() => sortForTab(matched.filter(it => it.tabs.includes(tab)), tab), [matched, tab]);
   const nextNo = nextLdNo(labdips, labdipInput.requestDate);
 
+  // ── 시료 재고 (시료 문서 + 모든 L/D의 시료 투입 — 저장된 값으로만 계산) ──
+  const sampleBook = useMemo(() => buildSampleBook({ samples: labdipSamples, labdips, savedFabrics, devRequests, designSheets }),
+    [labdipSamples, labdips, savedFabrics, devRequests, designSheets]);
+  const sampleRows = useMemo(() => buildSampleRows(sampleBook), [sampleBook]);
+  const historyRow = sampleDialog?.kind === 'history' ? sampleRows.find(r => r.key === sampleDialog.key && r.registered) || null : null;
+  const openSampleMove = (type, target, backKey = null) => setSampleDialog({ kind: 'move', type, target, backKey });
+  // 기록 창에서 연 넣기 · 쓰기 창은 닫으면 기록 창으로 돌아감 (창을 겹쳐 띄우지 않음)
+  const closeSampleMove = () => setSampleDialog(prev => (prev?.backKey ? { kind: 'history', key: prev.backKey } : null));
+
   // ── 화면 전환 ──
   const openNew = (mode) => guard(() => { newLabdip(mode); setView('form'); });
   const openEdit = (id) => {
@@ -150,6 +165,8 @@ export const LabdipPage = ({
     guard(() => { if (openLabdip(id)) setView('form'); });
   };
   const backToList = () => guard(() => setView('list'));
+  const openSamples = () => guard(() => setView('samples'));
+  const openEditFromSample = (id) => { setSampleDialog(null); openEdit(id); };
   // 홈 대시보드에서 넘어온 L/D 열기 (처음 한 번 — App 이 지움)
   useEffect(() => {
     if (!openRequest?.id) return;
@@ -218,6 +235,10 @@ export const LabdipPage = ({
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="L/D NO.·바이어·아티클·컬러·공장 검색" title="개발번호(F-26D011)로도 찾아요"
               className="border border-slate-200 rounded-lg pl-8 pr-3 py-2 text-sm w-64 focus:ring-2 focus:ring-teal-500 outline-none" />
           </div>
+          <button type="button" onClick={openSamples} title="아이템마다 LAB-DIP 시료가 몇 YD 남았는지"
+            className="bg-white border border-teal-300 text-teal-700 px-4 py-2 rounded-lg hover:bg-teal-50 flex items-center justify-center gap-1.5 text-sm font-bold">
+            <Boxes className="w-4 h-4" /> 시료 관리
+          </button>
           <NewLabdipMenu onPick={openNew}
             className="bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700 flex items-center justify-center gap-1.5 text-sm font-bold shadow-lg shadow-teal-200">
             <FilePlus className="w-4 h-4" /> 새 L/D <ChevronDown className="w-4 h-4" />
@@ -338,8 +359,11 @@ export const LabdipPage = ({
   return (
     <>
       <div className="max-w-[1600px] mx-auto w-full print:hidden">
-        {header}
-        {view === 'list' ? (
+        {view !== 'samples' && header}
+        {view === 'samples' ? (
+          <LabdipSamplePanel book={sampleBook} rows={sampleRows} onBack={backToList} onMove={openSampleMove}
+            onOpenHistory={key => setSampleDialog({ kind: 'history', key })} onOpenLabdip={openEditFromSample} />
+        ) : view === 'list' ? (
           items.length === 0 ? emptyAll : fullList
         ) : (
           <div className="flex flex-col lg:flex-row gap-4 items-start">
@@ -358,6 +382,8 @@ export const LabdipPage = ({
                 onResult={() => setDialog('result')} onRedip={() => setDialog('redip')}
                 onStepBack={askStepBack} onDropColor={askDropColor} onDropOpen={askDropOpen}
                 onRestoreDropped={restoreDropped} onReopenLegacy={reopenLegacy}
+                sampleBook={sampleBook} onAddSample={status => openSampleMove('in', { ...status, ref: sampleRefOf(labdipInput) })}
+                onOpenSampleHistory={key => setSampleDialog({ kind: 'history', key })}
               />
             </div>
           </div>
@@ -370,11 +396,22 @@ export const LabdipPage = ({
       {dialog === 'result' && <ResultDialog ld={labdipInput} onClose={() => setDialog(null)} onSave={recordResults} />}
       {dialog === 'redip' && (
         <RedipDialog ld={labdipInput} onClose={() => setDialog(null)} canPrint={labdipInput.mode === 'factory'}
+          sampleStatus={labdipSampleStatus(labdipInput, labdips.find(l => String(l.id) === String(editingLabdipId)) || null, sampleBook)}
           onSave={async (entries, meta, { print }) => {
             const saved = await requestRedip(entries, meta);
             if (saved && print) printFactory(entries.map(e => e.colorId), saved);
             return saved;
           }} />
+      )}
+
+      {/* ── 시료 창 ── */}
+      {sampleDialog?.kind === 'move' && (
+        <SampleMoveDialog type={sampleDialog.type} target={sampleDialog.target} book={sampleBook} onSave={sampleActions.addSampleMove} onClose={closeSampleMove} />
+      )}
+      {historyRow && (
+        <SampleHistoryDialog key={historyRow.key} row={historyRow} onMove={(type, row) => openSampleMove(type, row, row.key)}
+          onRemoveMove={sampleActions.removeSampleMove} onSaveMemo={sampleActions.saveSampleMemo} onDelete={sampleActions.deleteSample}
+          onOpenLabdip={openEditFromSample} onClose={() => setSampleDialog(null)} />
       )}
 
       <UnsavedChangesDialog

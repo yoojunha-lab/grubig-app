@@ -558,6 +558,7 @@ export const DEV_SAMPLE_LABDIPS = [
   // 완료 — 컨펌 1 · Drop 1
   {
     ...ldBase, id: 'labdip_dev_23', ldNo: 'GB26023', buyerName: 'BYC', factory: '킹텍스',
+    sampleUses: [{ id: 'first', yd: 1, date: '2026-10-01', colors: [], at: '2026-10-01T01:00:00.000Z', by: 'DEV 검증용' }],
     requestDate: '2026-10-01', factoryDue: '2026-10-07',
     fabricId: 'fab_dev_5', article: 'GB-2405', itemName: 'Cotton Single', gsm: 180, widthCut: 64, widthFull: 66, woolType: 'none',
     colors: [
@@ -569,6 +570,7 @@ export const DEV_SAMPLE_LABDIPS = [
   // 섞임 — 컨펌 "B" · 컨펌대기(10/17 발송) · 리젝(더 붉게 → 2차 의뢰 전)
   {
     ...ldBase, id: 'labdip_dev_24', ldNo: 'GB26024', buyerName: '효성TNC', factory: '동진염색',
+    sampleUses: [{ id: 'first', yd: 2, date: '2026-10-10', colors: [], at: '2026-10-10T01:00:00.000Z', by: 'DEV 검증용' }],
     requestDate: '2026-10-10', factoryDue: '2026-10-17', lightSources: ['D65'],
     fabricId: 'fab_dev_1', article: 'GB-2401', itemName: 'Wool Jersey', gsm: 280, widthCut: 58, widthFull: 60, woolType: 'regular',
     colors: [
@@ -581,6 +583,7 @@ export const DEV_SAMPLE_LABDIPS = [
   // 공장 진행중 — 선염 SW 원단 (원사 F/60Nm SW/N 87/13 → 슈퍼워시), PANTONE · 바이어 스와치
   {
     ...ldBase, id: 'labdip_dev_25', ldNo: 'GB26025', buyerName: '피플앤네이쳐', factory: '킹텍스',
+    sampleUses: [{ id: 'first', yd: 1.5, date: '2026-10-24', colors: [], at: '2026-10-24T01:00:00.000Z', by: 'DEV 검증용' }],
     requestDate: '2026-10-24', factoryDue: '2026-10-29', buyerDue: '2026-11-03', lightSources: ['D65', 'TL84'],
     fabricId: 'fab_dev_7', article: 'PW1050', itemName: 'W/N=87/13 SINGLE STRIPE', gsm: 145, widthCut: 53, widthFull: 55, woolType: 'superwash',
     remarks: '선염 원사 L/D — 원사로 떠 주세요',
@@ -593,6 +596,7 @@ export const DEV_SAMPLE_LABDIPS = [
   // 바이어 발송만 (EZ-TEX 의뢰) — BLACK 도착(발송 전) · WHITE 공장 진행중(납기 지남)
   {
     ...ldBase, id: 'labdip_dev_26', ldNo: 'GB26026', mode: 'direct', eztexNo: 'LD-2611', buyerName: '한세실업', factory: '킹텍스',
+    sampleUses: [{ id: 'first', yd: 1, date: '2026-10-20', colors: [], at: '2026-10-20T01:00:00.000Z', by: 'DEV 검증용' }],
     requestDate: '2026-10-20', factoryDue: '2026-10-24',
     fabricId: 'fab_dev_3', article: 'GB-2403', itemName: 'Poly Interlock', gsm: 240, widthCut: 60, widthFull: 62, woolType: 'none',
     colors: [

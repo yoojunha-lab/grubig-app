@@ -135,6 +135,66 @@ export const makeColor = (fields = {}) => ({
   ...fields,
 });
 
+// ── 시료 투입 (2026-12-24 대표님 — LAB-DIP 시료 관리) ──────────────
+//  L/D를 의뢰할 때 공장에 넣는 시료(염색 전 원단) YD. 재고는 여기 기록을 읽어 자동으로 빠짐 (utils/labdipSampleModel — 재고 쪽에 따로 안 적음)
+//  · ld.sampleUses: [{ id, yd, date, colors: [{ id, no }], at, by }] — 의뢰 한 번에 한 줄 (컬러 합계)
+//    1차 = id 'first' (날짜는 의뢰일, colors 빈 목록) / 2차부터는 [2차 의뢰] 창에서 한 줄씩 (그때 의뢰한 컬러 · 차수)
+//    at = 처음 저장한 시각 — '세어서 맞추기'보다 먼저 쓴 것인지 가르는 기준 (yd를 고쳐도 그대로)
+export const FIRST_SAMPLE_USE_ID = 'first';
+
+/** 시료 YD — 0보다 큰 숫자만 (0.01 YD까지), 아니면 null */
+export const sampleYdOrNull = (v) => {
+  const n = Number(str(v).replace(/,/g, '').trim());
+  if (!Number.isFinite(n)) return null;
+  const yd = Math.round(n * 100) / 100;
+  return yd > 0 ? yd : null;
+};
+const normalizeSampleUses = (list) => (Array.isArray(list) ? list : []).filter(Boolean).map((u, i) => ({
+  id: str(u.id) || `use_${i}`,
+  yd: u.yd ?? '',
+  date: str(u.date),
+  colors: (Array.isArray(u.colors) ? u.colors : []).map(c => ({ id: str(c?.id), no: Number(c?.no) || 2 })),
+  at: str(u.at),
+  by: str(u.by),
+}));
+/** 저장할 모양 — YD가 없는 줄은 뺌 */
+export const cleanSampleUses = (list) => normalizeSampleUses(list)
+  .map(u => ({ ...u, yd: sampleYdOrNull(u.yd) }))
+  .filter(u => u.yd !== null);
+/** 처음 저장하는 투입 줄에 시각 · 담당자 — 저장돼 있던 줄은 그때 것 그대로 */
+export const stampSampleUses = (list, savedList, { at = '', by = '' } = {}) => {
+  const saved = new Map(normalizeSampleUses(savedList).map(u => [u.id, u]));
+  return cleanSampleUses(list).map(u => ({
+    ...u,
+    at: u.at || saved.get(u.id)?.at || at,
+    by: u.by || saved.get(u.id)?.by || by,
+  }));
+};
+/** 시료 투입 칸에 숫자가 아닌 글자 · 마이너스를 적었으면 알림 글자 (빈칸 · 0은 '안 넣음'), 괜찮으면 '' */
+export const sampleYdIssue = (v) => {
+  const text = str(v).replace(/,/g, '').trim();
+  return text && !(Number(text) >= 0) ? `시료 투입 YD는 숫자로 적어 주세요. (지금 '${str(v).trim()}')` : '';
+};
+/** 1차 시료 투입 줄 (없으면 null) */
+export const firstSampleUse = (ld) => (ld?.sampleUses || []).find(u => u.id === FIRST_SAMPLE_USE_ID) || null;
+/** 투입 YD 적기 — 1차 줄은 없으면 만듦 */
+export const withSampleYd = (ld, useId, yd) => {
+  const list = ld?.sampleUses || [];
+  if (list.some(u => u.id === useId)) return { ...ld, sampleUses: list.map(u => (u.id === useId ? { ...u, yd } : u)) };
+  if (useId !== FIRST_SAMPLE_USE_ID) return ld;
+  return { ...ld, sampleUses: [...normalizeSampleUses([{ id: FIRST_SAMPLE_USE_ID, yd }]), ...list] };
+};
+/** 투입 줄의 차수 — 1차 · 2차 (한 번에 의뢰한 컬러 차수가 섞이면 가장 큰 차수) */
+export const sampleUseRoundNo = (use) => Math.max(1, ...(use?.colors || []).map(c => Number(c.no) || 1));
+/** 그 의뢰에 넣은 시료 합계 */
+export const sampleUsedYd = (ld) => Math.round(cleanSampleUses(ld?.sampleUses).reduce((sum, u) => sum + u.yd, 0) * 100) / 100;
+/** 2차 의뢰를 되돌리면 그 컬러를 투입 줄에서 뺌 — 그때 의뢰한 컬러가 다 빠지면 투입 줄도 없어짐 (시료가 재고로 돌아감) */
+const sampleUsesWithoutRound = (list, colorId, no) => (list || []).flatMap(u => {
+  if (!(u.colors || []).some(c => c.id === colorId && c.no === no)) return [u];
+  const colors = u.colors.filter(c => !(c.id === colorId && c.no === no));
+  return colors.length ? [{ ...u, colors }] : [];
+});
+
 export const makeBlankLabdip = (mode = 'factory', today = todayLocalISO()) => ({
   schemaVersion: LD_SCHEMA_VERSION,
   ldNo: '',              // 저장할 때 자동 (GB + 의뢰일 연도 2자리 + 3자리)
@@ -162,6 +222,7 @@ export const makeBlankLabdip = (mode = 'factory', today = todayLocalISO()) => ({
   memo: '',              // 내부 메모 (어디에도 안 찍힘)
   legacy: false,         // 예전 'Lab-Dip 발송' 기록에서 옴
   legacyDone: false,     // 예전 기록을 '완료'로 보관 중 ([컨펌대기로] 누르면 false)
+  sampleUses: [],        // 시료 투입 YD (1차 · 2차 … — 시료 재고에서 자동으로 빠짐, 2026-12-24)
   colors: [makeColor()],
 });
 
@@ -231,6 +292,7 @@ export const normalizeLabdip = (raw) => {
     lightSources: Array.isArray(raw.lightSources) ? raw.lightSources.filter(l => LIGHT_SOURCES.includes(l)) : [],
     legacy: !!raw.legacy,
     legacyDone: !!raw.legacyDone,
+    sampleUses: normalizeSampleUses(raw.sampleUses),
     colors: colors.length ? colors : [makeColor()],
   };
 };
@@ -449,6 +511,11 @@ export const fieldsFromFabric = (fabric) => ({
   widthCut: positiveText(fabric?.widthCut),
   widthFull: positiveText(fabric?.widthFull),
 });
+
+/** [원단 관리에서 고르기] 목록 — L/D 작성 화면 · 시료 넣기 창 (App에서 이미 Article 순서로 정렬해 둔 목록) */
+export const labdipFabricOptions = (savedFabrics) => (savedFabrics || [])
+  .filter(f => str(f?.article).trim())
+  .map(f => ({ id: str(f.id), name: `${f.article}${f.itemName ? ` · ${f.itemName}` : ''}` }));
 
 // ── 개발 건 연결 (2026-11-24, 개발 고도화 3단계 — 대표님 OK) ──────────
 //  L/D는 원단이 아직 개발 중일 때(Article이 생기기 전) 의뢰하는 일이 많아서 → 원단 대신 '개발 건'을 고를 수 있게
@@ -759,6 +826,7 @@ export const cleanLabdipForSave = (ld) => ({
   memo: str(ld?.memo).trim(),
   legacy: !!ld?.legacy,
   legacyDone: !!ld?.legacyDone,
+  sampleUses: cleanSampleUses(ld?.sampleUses),
   colors: (ld?.colors || []).filter(c => !isBlankColor(c)).map(c => ({
     id: str(c.id),
     name: str(c.name).trim(),
@@ -829,16 +897,22 @@ export const withResults = (ld, entries, date) => mapById(ld, entries, (c, e) =>
   });
 });
 
-/** 다음 차수 의뢰 (리젝 → 2차) — entries: [{ colorId, requestNote, letters }] */
-export const withRedip = (ld, entries, { requestDate, factoryDue }) => mapById(ld, entries, (c, e) => ({
-  ...c,
-  rounds: [...(c.rounds || []), makeRound((c.rounds || []).length + 1, {
-    requestDate,
-    factoryDue,
-    requestNote: str(e.requestNote).trim(),
-    letters: clampInt(e.letters, 1, 26, LD_LETTERS_DEFAULT),
-  })],
-}));
+/** 다음 차수 의뢰 (리젝 → 2차) — entries: [{ colorId, requestNote, letters }], sampleYd: 이번에 넣는 시료 (컬러 합계, 없으면 빈칸) */
+export const withRedip = (ld, entries, { requestDate, factoryDue, sampleYd = '' }) => {
+  const next = mapById(ld, entries, (c, e) => ({
+    ...c,
+    rounds: [...(c.rounds || []), makeRound((c.rounds || []).length + 1, {
+      requestDate,
+      factoryDue,
+      requestNote: str(e.requestNote).trim(),
+      letters: clampInt(e.letters, 1, 26, LD_LETTERS_DEFAULT),
+    })],
+  }));
+  if (sampleYdOrNull(sampleYd) === null) return next;
+  const picked = new Set((entries || []).map(e => e.colorId));
+  const colors = next.colors.filter(c => picked.has(c.id)).map(c => ({ id: c.id, no: c.rounds.length }));
+  return { ...next, sampleUses: [...(ld.sampleUses || []), { id: newLocalId('use'), yd: sampleYdOrNull(sampleYd), date: str(requestDate), colors, at: '', by: '' }] };
+};
 
 /** 컬러 Drop (바이어가 이 컬러를 안 하기로) */
 export const withColorDrop = (ld, colorId, date) => mapById(ld, [{ colorId }], c => ({ ...c, droppedAt: date }));
@@ -861,21 +935,31 @@ export const stepBackText = (color, ld) => {
     case 'reject': return '리젝 결과를 지우고 컨펌대기로 되돌려요';
     case 'waiting': return '바이어 발송 기록을 지우고 L/D 도착(발송 전)으로 되돌려요';
     case 'arrived': return `L/D 도착(공장 번호 ${r.factoryNo || '없음'})을 지우고 공장 진행중으로 되돌려요`;
-    case 'factory': return r.no > 1 ? `${r.no}차 의뢰를 지우고 ${r.no - 1}차 리젝으로 되돌려요` : '';
+    case 'factory': {
+      if (r.no <= 1) return '';
+      // 그때 넣은 시료도 같이 없던 일로 (같이 의뢰한 다른 컬러가 남아 있으면 시료는 그대로)
+      const back = Math.round((sampleUsedYd(ld) - sampleUsedYd({ sampleUses: sampleUsesWithoutRound(ld?.sampleUses, color.id, r.no) })) * 100) / 100;
+      return `${r.no}차 의뢰를 지우고 ${r.no - 1}차 리젝으로 되돌려요${back > 0 ? ` (시료 투입 ${back} YD도 지워요)` : ''}`;
+    }
     default: return '';
   }
 };
-export const withStepBack = (ld, colorId) => mapById(ld, [{ colorId }], c => {
-  switch (colorStage(c, ld)) {
-    case 'drop': return { ...c, droppedAt: '' };
-    case 'confirm':
-    case 'reject': return patchCurrentRound(c, { result: '', resultDate: '', confirmedLetter: '' });
-    case 'waiting': return patchCurrentRound(c, { sentDate: '', sentMethod: '' });
-    case 'arrived': return patchCurrentRound(c, { receivedDate: '', factoryNo: '' });
-    case 'factory': return (c.rounds || []).length > 1 ? { ...c, rounds: c.rounds.slice(0, -1) } : c;
-    default: return c;
-  }
-});
+export const withStepBack = (ld, colorId) => {
+  const target = (ld.colors || []).find(c => c.id === colorId);
+  const undoRound = target && colorStage(target, ld) === 'factory' ? currentRound(target).no : 0;
+  const next = mapById(ld, [{ colorId }], c => {
+    switch (colorStage(c, ld)) {
+      case 'drop': return { ...c, droppedAt: '' };
+      case 'confirm':
+      case 'reject': return patchCurrentRound(c, { result: '', resultDate: '', confirmedLetter: '' });
+      case 'waiting': return patchCurrentRound(c, { sentDate: '', sentMethod: '' });
+      case 'arrived': return patchCurrentRound(c, { receivedDate: '', factoryNo: '' });
+      case 'factory': return (c.rounds || []).length > 1 ? { ...c, rounds: c.rounds.slice(0, -1) } : c;
+      default: return c;
+    }
+  });
+  return undoRound > 1 ? { ...next, sampleUses: sampleUsesWithoutRound(ld.sampleUses, colorId, undoRound) } : next;
+};
 
 /** 복제 — 같은 바이어 · 원단 · 컬러로 새 의뢰 (번호 · 진행 기록은 빼고 1차부터) */
 export const duplicateLabdip = (src, today = todayLocalISO()) => {

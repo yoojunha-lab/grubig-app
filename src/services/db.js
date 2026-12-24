@@ -54,6 +54,28 @@ export const createDocument = async (collectionName, item) => {
 };
 
 /**
+ * 저장소의 지금 문서를 읽어서 고쳐 씁니다 (트랜잭션 — 두 사람이 동시에 고쳐도 한쪽 기록이 안 사라짐)
+ *  · change(지금 문서 | null) → 새 문서 / null = 지우기 / undefined = 그대로 둠. 여러 번 불릴 수 있으니 계산만 할 것
+ *  · LAB-DIP 시료 재고: 넣기 · 쓰기 · 맞추기 기록을 한 문서에 이어 적음 (2026-12-24)
+ */
+export const mutateDocument = async (collectionName, id, change) => {
+  const ref = doc(db, collectionName, String(id));
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const next = change(snap.exists() ? snap.data() : null);
+      if (next === undefined) return false;
+      if (next === null) tx.delete(ref);
+      else tx.set(ref, stripUndefinedDeep({ ...next, id: String(id) }));
+      return true;
+    });
+  } catch (error) {
+    console.error(`Error updating ${collectionName}:`, error);
+    throw error;
+  }
+};
+
+/**
  * 단일 문서를 컬렉션에서 삭제합니다.
  */
 export const deleteDocument = async (collectionName, id) => {

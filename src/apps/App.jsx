@@ -7,12 +7,13 @@ import {
 import { onSnapshot, collection, doc, setDoc, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
 import { onAuthStateChanged, signOut, signInWithPopup, signInWithEmailAndPassword } from "firebase/auth";
 import { db, auth, googleProvider } from '../services/firebase';
-import { saveDocument, createDocument, deleteDocument, saveBatchDocuments, updateYarnCategoryBatch } from '../services/db';
+import { saveDocument, createDocument, mutateDocument, deleteDocument, saveBatchDocuments, updateYarnCategoryBatch } from '../services/db';
 
 // ⚙️ 공통 상수 & 유틸리티 연동
 import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '../constants/common';
 import { getStepDefs, normalizeCustomSteps } from '../constants/production';
 import { DEV_SAMPLE_STOCK_YARNS } from '../constants/devSamplesStock';
+import { DEV_SAMPLE_LABDIP_SAMPLES } from '../constants/devSamplesLabdipSample';
 import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES, DEV_SAMPLE_COUNSELS, DEV_SAMPLE_ANALYSES } from '../constants/devSamples';
 import { useXLSX } from '../hooks/useExternalScripts';
 
@@ -30,6 +31,7 @@ import { useProformaInvoice } from '../hooks/domains/useProformaInvoice';
 import { usePartner } from '../hooks/domains/usePartner';
 import { useLabdip } from '../hooks/domains/useLabdip';
 import { useStockYarn } from '../hooks/domains/useStockYarn';
+import { useLabdipSample } from '../hooks/domains/useLabdipSample';
 import { useCounsel } from '../hooks/domains/useCounsel';
 import { useSwatchAnalysis } from '../hooks/domains/useSwatchAnalysis';
 import { useYarnDyeCalc } from '../hooks/domains/useYarnDyeCalc';
@@ -163,6 +165,7 @@ const App = () => {
     setIsCostSettingsOpen(true);
   };
   const [labdips, setLabdips] = useState([]);
+  const [labdipSamples, setLabdipSamples] = useState([]); // LAB-DIP [시료 관리] 재고 (labdipSamples, 2026-12-24 — docs/labdip.md §14)
   const [stockYarns, setStockYarns] = useState([]); // 생산 ▾ 비축사 (stockYarns, 2026-12-20 — docs/dashboard.md)
   const [counsels, setCounsels] = useState([]); // 영업 ▾ 고객 상담 관리 (counsels, 2026-12-13 — docs/counsel.md)
   const [swatchAnalyses, setSwatchAnalyses] = useState([]); // 개발 ▾ 분석표 (swatchAnalyses, 2026-12-20 — docs/dev-flow.md '분석표')
@@ -395,6 +398,16 @@ const App = () => {
     return onSnapshot(collection(db, 'stockYarns'), (snapshot) => setStockYarns(snapshot.docs.map(d => d.data())));
   }, [user]);
 
+  // LAB-DIP 시료 재고 구독 (2026-12-24 — 따로 구독 · DEV 는 샘플)
+  useEffect(() => {
+    if (!user) return undefined;
+    if (DEV_BYPASS) {
+      setLabdipSamples(DEV_SAMPLE_LABDIP_SAMPLES);
+      return undefined;
+    }
+    return onSnapshot(collection(db, 'labdipSamples'), (snapshot) => setLabdipSamples(snapshot.docs.map(d => d.data())));
+  }, [user]);
+
   // 원사 검색/필터가 바뀌면 목록을 1페이지로 되돌림
   useEffect(() => { setYarnPage(0); }, [yarnSearchTerm, yarnFilterCategory, yarnFilterSupplier]);
 
@@ -425,7 +438,7 @@ const App = () => {
     mainDetails: setMainDetails, tempDesignSheets: setTempDesignSheets, orders: setOrders,
     proformaInvoices: setProformaInvoices, labdips: setLabdips, counsels: setCounsels, partners: setPartners,
     swatchAnalyses: setSwatchAnalyses,
-    stockYarns: setStockYarns,
+    stockYarns: setStockYarns, labdipSamples: setLabdipSamples,
     yarnDyeCalcs: setYarnDyeCalcs, hangerStickers: setHangerStickers, knitFactories: setKnitFactories,
     testReports: setTestReports, fabricDataSheets: setFabricDataSheets,
   };
@@ -449,6 +462,31 @@ const App = () => {
       const created = await createDocument(colName, item);
       setSyncStatus('saved');
       return created ? true : 'exists';
+    } catch (e) {
+      setSyncStatus('error');
+      showToast(`저장 실패: ${e?.message || '네트워크 오류'}`, "error");
+      return false;
+    }
+  };
+  // 저장소의 지금 문서를 읽어서 고치기 (두 사람이 동시에 적어도 한쪽이 안 사라짐 — LAB-DIP 시료 재고). change는 db.mutateDocument 설명대로. 성공 true / 실패 false
+  const mutateDocInCloud = async (colName, id, change) => {
+    if (DEV_BYPASS) {
+      const setter = DEV_LOCAL_SETTERS[colName];
+      if (setter) setter(prev => {
+        const next = change(prev.find(x => String(x.id) === String(id)) || null);
+        if (next === undefined) return prev;
+        const others = prev.filter(x => String(x.id) !== String(id));
+        return next === null ? others : [...others, { ...next, id: String(id) }];
+      });
+      setSyncStatus('saved');
+      return true;
+    }
+    setSyncStatus('syncing');
+    try {
+      const changed = await mutateDocument(colName, id, change);
+      setSyncStatus('saved');
+      if (!changed) showToast('다른 사람이 먼저 지운 기록이에요.', 'error');
+      return changed;
     } catch (e) {
       setSyncStatus('error');
       showToast(`저장 실패: ${e?.message || '네트워크 오류'}`, "error");
@@ -959,6 +997,9 @@ const App = () => {
 
   // ⚓️ 생산 ▾ LAB-DIP 훅 — 공장 의뢰 · L/D 도착 · 바이어 발송 · 결과 · 2차 의뢰 (LabdipPage에 통째로 넘김)
   const labdipHook = useLabdip(labdips, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
+
+  // ⚓️ LAB-DIP [시료 관리] 훅 — 넣기 · 쓰기 · 세어서 맞추기 (L/D 시료 투입은 labdipHook 쪽, 2026-12-24)
+  const labdipSampleHook = useLabdipSample({ mutateDocInCloud, showToast, user });
 
   // ⚓️ 영업 ▾ 고객 상담 관리 훅 — 상담 · 상담 원단 · 스와치 발송 · 견적 연결 (CounselPage에 통째로 넘김, 2026-12-13)
   const counselHook = useCounsel(counsels, savedFabrics, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
@@ -1810,6 +1851,8 @@ const App = () => {
           <LabdipPage
             {...labdipHook}
             labdips={labdips}
+            labdipSamples={labdipSamples}
+            sampleActions={labdipSampleHook}
             savedFabrics={savedFabrics}
             yarnLibrary={yarnLibrary}
             dyeingFactories={dyeingFactories}

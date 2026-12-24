@@ -1,12 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { PackageCheck, Send, ClipboardCheck, RotateCcw, Printer, Info, X } from 'lucide-react';
-import { ModalBackdrop } from '../common/ModalBackdrop';
-import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
-import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import React from 'react';
+import { PackageCheck, Send, ClipboardCheck, RotateCcw, Printer, Info } from 'lucide-react';
+import { useDialogForm } from '../../hooks/useDialogForm';
+import { DialogShell, Problem, FooterButtons, primaryBtn } from './LabdipDialogShell';
 import { StageChip, RoundLdChip, LettersSelect, StartLetterSelect, ldSmallCls as smallInput } from './LabdipParts';
+import { SampleStockChip, SampleAfterText } from './LabdipSampleParts';
 import { todayLocalISO } from '../../utils/helpers';
 import {
-  realColors, colorStage, currentRound, prevRound, arrivalStartIdx, roundLetters, roundNoText, letterRangeText, roundLdNo, redipRoundNos, SENT_METHODS,
+  sampleYdOrNull, sampleYdIssue, realColors, colorStage, currentRound, prevRound, arrivalStartIdx, roundLetters, roundNoText, letterRangeText, roundLdNo, redipRoundNos, SENT_METHODS,
 } from '../../utils/labdipModel';
 
 // ============================================================
@@ -16,86 +16,6 @@ import {
 //  - [저장]을 누르면 그 의뢰를 바로 저장 (onSave가 저장본을 돌려주면 창을 닫음, 실패하면 그대로)
 //  - 처리 중 잠금은 useRef (빠르게 두 번 눌러도 한 번만)
 // ============================================================
-
-/** 진행 창 틀 — 머리(제목 · X) · 내용 · 아래 버튼(footer(close) — close = 고친 게 있으면 묻고 닫기) */
-const DialogShell = ({ width, title, subtitle, onClose, dirty, onSaveDirty, dirtyMessage, footer, children }) => {
-  const [asking, setAsking] = useState(false);
-  const panelRef = useRef(null);
-  const requestClose = () => { if (dirty) setAsking(true); else onClose(); };
-  const closeRef = useRef(requestClose);
-  useEffect(() => { closeRef.current = requestClose; });
-  // 열리면 첫 칸(data-autofocus)에 커서 · ESC = 닫기 (묻는 창이 떠 있으면 그 창이 받음)
-  useEffect(() => {
-    panelRef.current?.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
-    const onKey = (e) => {
-      if (e.key !== 'Escape' || e.isComposing) return;
-      e.preventDefault();
-      closeRef.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
-
-  return (
-    <>
-      <ModalBackdrop className="fixed inset-0 z-[210] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClose={requestClose}>
-        <div ref={panelRef} role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}
-          className="bg-white rounded-2xl shadow-2xl w-full flex flex-col overflow-hidden max-h-[90vh]" style={{ maxWidth: `${width}px` }}>
-          <div className="flex items-start justify-between gap-2 px-4 py-2.5 bg-gradient-to-r from-teal-600 to-cyan-600 text-white shrink-0">
-            <div className="min-w-0">
-              <div className="text-sm font-extrabold truncate">{title}</div>
-              {subtitle && <div className="text-[11px] text-teal-100 truncate">{subtitle}</div>}
-            </div>
-            <button type="button" onClick={requestClose} className="text-white/80 hover:text-white shrink-0" title="닫기 (ESC)"><X className="w-4 h-4" /></button>
-          </div>
-          <div className="overflow-y-auto flex-1">{children}</div>
-          {footer && <div className="border-t border-slate-200 bg-slate-50 px-3 py-2 shrink-0">{footer(requestClose)}</div>}
-        </div>
-      </ModalBackdrop>
-      <UnsavedChangesDialog
-        open={asking}
-        message={dirtyMessage}
-        onSave={() => { setAsking(false); onSaveDirty?.(); }}
-        onDiscard={onClose}
-        onKeepEditing={() => setAsking(false)}
-      />
-    </>
-  );
-};
-
-/** 창 공통: 처음 값 · 지금 값 · 저장 중 잠금 · 알림 */
-const useDialogForm = (makeInitial) => {
-  const [initial] = useState(makeInitial);
-  const [form, setForm] = useState(initial);
-  const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-  const dirty = useUnsavedGuard(form, true, { initial }).isDirty();
-  // 고치기 시작하면 빨간 알림은 지움
-  const changeForm = (update) => { setProblem(''); setForm(update); };
-  const patchRow = (colorId, fields) => changeForm(prev => ({
-    ...prev, rows: prev.rows.map(r => (r.colorId === colorId ? { ...r, ...fields } : r)),
-  }));
-  const run = async (fn) => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try { await fn(); } finally { busyRef.current = false; setBusy(false); }
-  };
-  return { form, setForm: changeForm, patchRow, dirty, problem, setProblem, busy, run };
-};
-
-const Problem = ({ text }) => (text ? (
-  <div className="mx-3 mb-3 px-2.5 py-2 rounded-lg bg-red-50 border border-red-200 text-[11px] font-bold text-red-700">{text}</div>
-) : null);
-
-const FooterButtons = ({ onCancel, children }) => (
-  <div className="flex items-center justify-end gap-2">
-    <button type="button" onClick={onCancel} className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100">취소</button>
-    {children}
-  </div>
-);
-const primaryBtn = 'flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-teal-600 rounded-lg hover:bg-teal-700 disabled:opacity-50';
 
 const colorName = (c) => String(c?.name || '').trim() || '(컬러명 없음)';
 
@@ -359,13 +279,15 @@ export const ResultDialog = ({ ld, onClose, onSave }) => {
 
 // ════════════════════════════════════════════════════════════
 // ④ 다음 차수 의뢰 — 리젝 컬러를 같은 L/D NO.로 공장에 다시 (2차 · 3차 …)
+//   sampleStatus: 이 원단 시료 재고 (labdipSampleModel.labdipSampleStatus) — 시료 투입 YD를 적으면 저장할 때 재고에서 빠짐
 // ════════════════════════════════════════════════════════════
-export const RedipDialog = ({ ld, onClose, onSave, canPrint = false }) => {
+export const RedipDialog = ({ ld, onClose, onSave, canPrint = false, sampleStatus = null }) => {
   const colors = realColors(ld).filter(c => colorStage(c, ld) === 'reject');
   const byId = new Map(colors.map(c => [c.id, c]));
   const { form, setForm, patchRow, dirty, problem, setProblem, busy, run } = useDialogForm(() => ({
     requestDate: todayLocalISO(),
     factoryDue: '',
+    sampleYd: '',
     // 의뢰 메모는 비워 둠 — 앞 차수 바이어 코멘트는 의뢰서에 '1차 … 리젝 — 바이어: …'로 따로 찍혀서 (같은 말 두 번 안 찍히게)
     rows: colors.map(c => ({ colorId: c.id, on: true, requestNote: '', letters: currentRound(c).letters })),
   }));
@@ -375,12 +297,17 @@ export const RedipDialog = ({ ld, onClose, onSave, canPrint = false }) => {
   const nextLdNo = nextNos.length === 1 ? roundLdNo(ld.ldNo, nextNos[0]) : '';
   const subtitle = `${ld.factory || '공장 미정'} — ${nextLdNo ? `${nextLdNo}로 다시 의뢰해요` : ld.ldNo ? `${ld.ldNo}-2 · -3처럼 차수 번호를 붙여 다시 의뢰해요` : '같은 L/D NO.로 다시 의뢰해요'}`;
 
+  const sampleYd = sampleYdOrNull(form.sampleYd);
+  const sampleAfter = sampleYd !== null && sampleStatus?.sample ? Math.round((sampleStatus.after - sampleYd) * 100) / 100 : null;
+
   const submit = (print = false) => run(async () => {
     const picked = form.rows.filter(r => r.on);
     if (!picked.length) { setProblem('다시 의뢰할 컬러를 하나 이상 체크해 주세요.'); return; }
+    const sampleIssue = sampleYdIssue(form.sampleYd);
+    if (sampleIssue) { setProblem(sampleIssue); return; }
     const saved = await onSave(
       picked.map(r => ({ colorId: r.colorId, requestNote: r.requestNote, letters: r.letters })),
-      { requestDate: form.requestDate || todayLocalISO(), factoryDue: form.factoryDue },
+      { requestDate: form.requestDate || todayLocalISO(), factoryDue: form.factoryDue, sampleYd: form.sampleYd },
       { print },
     );
     if (saved) onClose();
@@ -407,6 +334,14 @@ export const RedipDialog = ({ ld, onClose, onSave, canPrint = false }) => {
           <input type="date" value={form.requestDate} onChange={e => setForm(prev => ({ ...prev, requestDate: e.target.value }))} className={smallInput} data-autofocus="" />
           <label className="text-[11px] font-bold text-slate-500 ml-2">공장 납기</label>
           <input type="date" value={form.factoryDue} onChange={e => setForm(prev => ({ ...prev, factoryDue: e.target.value }))} className={smallInput} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-[11px] font-bold text-slate-500" htmlFor="redip-sample-yd">시료 투입 YD</label>
+          <input id="redip-sample-yd" value={form.sampleYd} onChange={e => setForm(prev => ({ ...prev, sampleYd: e.target.value }))} inputMode="decimal" placeholder="예: 1" className={`${smallInput} w-20 font-mono font-bold placeholder:font-sans placeholder:font-normal`} />
+          {sampleStatus && <SampleStockChip yd={sampleStatus.yd} state={sampleStatus.state} />}
+          <SampleAfterText after={sampleAfter} />
+          {sampleYd !== null && sampleStatus && !sampleStatus.sample && <span className="text-[11px] font-extrabold text-red-600">재고에 넣은 적 없는 시료예요 — 저장은 되지만 재고에서 빠지지 않아요</span>}
+          <span className="text-[11px] text-slate-500">이번에 다시 의뢰하는 컬러 모두 합쳐서</span>
         </div>
         {form.rows.length === 0 ? (
           <div className="py-6 text-center text-xs text-slate-400">리젝된 컬러가 없어요.</div>
