@@ -161,19 +161,21 @@ const normalizeSampleUses = (list) => (Array.isArray(list) ? list : []).filter(B
 export const cleanSampleUses = (list) => normalizeSampleUses(list)
   .map(u => ({ ...u, yd: sampleYdOrNull(u.yd) }))
   .filter(u => u.yd !== null);
-/** 처음 저장하는 투입 줄에 시각 · 담당자 — 저장돼 있던 줄은 그때 것 그대로 */
+/** 처음 저장하는 투입 줄에 시각 · 담당자 — 저장돼 있던 줄은 그때 것 그대로 (지워서 저장했다가 다시 적은 줄은 새로 쓴 것 — 화면에 남은 예전 시각은 안 씀) */
 export const stampSampleUses = (list, savedList, { at = '', by = '' } = {}) => {
   const saved = new Map(normalizeSampleUses(savedList).map(u => [u.id, u]));
   return cleanSampleUses(list).map(u => ({
     ...u,
-    at: u.at || saved.get(u.id)?.at || at,
-    by: u.by || saved.get(u.id)?.by || by,
+    at: saved.get(u.id)?.at || at,
+    by: saved.get(u.id)?.by || by,
   }));
 };
-/** 시료 투입 칸에 숫자가 아닌 글자 · 마이너스를 적었으면 알림 글자 (빈칸 · 0은 '안 넣음'), 괜찮으면 '' */
+/** 시료 투입 칸에 숫자가 아닌 글자 · 마이너스 · 0.01보다 작은 숫자를 적었으면 알림 글자 (빈칸 · 0은 '안 넣음'), 괜찮으면 '' */
 export const sampleYdIssue = (v) => {
   const text = str(v).replace(/,/g, '').trim();
-  return text && !(Number(text) >= 0) ? `시료 투입 YD는 숫자로 적어 주세요. (지금 '${str(v).trim()}')` : '';
+  if (!text || Number(text) === 0) return '';
+  if (!(Number(text) > 0)) return `시료 투입 YD는 숫자로 적어 주세요. (지금 '${str(v).trim()}')`;
+  return sampleYdOrNull(v) === null ? `시료 투입 YD는 0.01부터 적을 수 있어요. (지금 '${str(v).trim()}')` : '';
 };
 /** 1차 시료 투입 줄 (없으면 null) */
 export const firstSampleUse = (ld) => (ld?.sampleUses || []).find(u => u.id === FIRST_SAMPLE_USE_ID) || null;
@@ -184,16 +186,25 @@ export const withSampleYd = (ld, useId, yd) => {
   if (useId !== FIRST_SAMPLE_USE_ID) return ld;
   return { ...ld, sampleUses: [...normalizeSampleUses([{ id: FIRST_SAMPLE_USE_ID, yd }]), ...list] };
 };
+/** 투입 줄 하나 더 — 2차부터 ([2차 의뢰] 창). YD가 없으면 그대로 */
+export const withExtraSampleUse = (ld, yd, { date = '', colors = [] } = {}) => (sampleYdOrNull(yd) === null ? ld
+  : { ...ld, sampleUses: [...(ld?.sampleUses || []), { id: newLocalId('use'), yd: sampleYdOrNull(yd), date: str(date), colors, at: '', by: '' }] });
 /** 투입 줄의 차수 — 1차 · 2차 (한 번에 의뢰한 컬러 차수가 섞이면 가장 큰 차수) */
 export const sampleUseRoundNo = (use) => Math.max(1, ...(use?.colors || []).map(c => Number(c.no) || 1));
 /** 그 의뢰에 넣은 시료 합계 */
 export const sampleUsedYd = (ld) => Math.round(cleanSampleUses(ld?.sampleUses).reduce((sum, u) => sum + u.yd, 0) * 100) / 100;
-/** 2차 의뢰를 되돌리면 그 컬러를 투입 줄에서 뺌 — 그때 의뢰한 컬러가 다 빠지면 투입 줄도 없어짐 (시료가 재고로 돌아감) */
-const sampleUsesWithoutRound = (list, colorId, no) => (list || []).flatMap(u => {
-  if (!(u.colors || []).some(c => c.id === colorId && c.no === no)) return [u];
-  const colors = u.colors.filter(c => !(c.id === colorId && c.no === no));
-  return colors.length ? [{ ...u, colors }] : [];
-});
+/**
+ * 2차 의뢰를 되돌리면 그 컬러를 투입 줄에서 뺌 — 그때 의뢰한 컬러가 다 빠지면 투입 줄도 없어짐 (시료가 재고로 돌아감)
+ *  L/D에서 칸째 뺀 컬러는 남은 컬러로 안 침
+ */
+const sampleUsesWithoutRound = (ld, colorId, no) => {
+  const kept = new Set((ld?.colors || []).map(c => c.id));
+  return (ld?.sampleUses || []).flatMap(u => {
+    if (!(u.colors || []).some(c => c.id === colorId && c.no === no)) return [u];
+    const colors = u.colors.filter(c => kept.has(c.id) && !(c.id === colorId && c.no === no));
+    return colors.length ? [{ ...u, colors }] : [];
+  });
+};
 
 export const makeBlankLabdip = (mode = 'factory', today = todayLocalISO()) => ({
   schemaVersion: LD_SCHEMA_VERSION,
@@ -908,10 +919,9 @@ export const withRedip = (ld, entries, { requestDate, factoryDue, sampleYd = '' 
       letters: clampInt(e.letters, 1, 26, LD_LETTERS_DEFAULT),
     })],
   }));
-  if (sampleYdOrNull(sampleYd) === null) return next;
   const picked = new Set((entries || []).map(e => e.colorId));
   const colors = next.colors.filter(c => picked.has(c.id)).map(c => ({ id: c.id, no: c.rounds.length }));
-  return { ...next, sampleUses: [...(ld.sampleUses || []), { id: newLocalId('use'), yd: sampleYdOrNull(sampleYd), date: str(requestDate), colors, at: '', by: '' }] };
+  return withExtraSampleUse(next, sampleYd, { date: requestDate, colors });
 };
 
 /** 컬러 Drop (바이어가 이 컬러를 안 하기로) */
@@ -938,7 +948,7 @@ export const stepBackText = (color, ld) => {
     case 'factory': {
       if (r.no <= 1) return '';
       // 그때 넣은 시료도 같이 없던 일로 (같이 의뢰한 다른 컬러가 남아 있으면 시료는 그대로)
-      const back = Math.round((sampleUsedYd(ld) - sampleUsedYd({ sampleUses: sampleUsesWithoutRound(ld?.sampleUses, color.id, r.no) })) * 100) / 100;
+      const back = Math.round((sampleUsedYd(ld) - sampleUsedYd({ sampleUses: sampleUsesWithoutRound(ld, color.id, r.no) })) * 100) / 100;
       return `${r.no}차 의뢰를 지우고 ${r.no - 1}차 리젝으로 되돌려요${back > 0 ? ` (시료 투입 ${back} YD도 지워요)` : ''}`;
     }
     default: return '';
@@ -958,7 +968,7 @@ export const withStepBack = (ld, colorId) => {
       default: return c;
     }
   });
-  return undoRound > 1 ? { ...next, sampleUses: sampleUsesWithoutRound(ld.sampleUses, colorId, undoRound) } : next;
+  return undoRound > 1 ? { ...next, sampleUses: sampleUsesWithoutRound(ld, colorId, undoRound) } : next;
 };
 
 /** 복제 — 같은 바이어 · 원단 · 컬러로 새 의뢰 (번호 · 진행 기록은 빼고 1차부터) */

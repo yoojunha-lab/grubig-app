@@ -5,6 +5,7 @@ import {
   withArrival, withSend, withResults, withRedip, withColorDrop, withDropOpen, withRestoreDropped, withLegacyReopen, withStepBack,
   stampSampleUses, sampleUsedYd, sampleYdIssue,
 } from '../../utils/labdipModel';
+import { lastSampleMoveAt, sampleTimeAfter } from '../../utils/labdipSampleModel';
 import { applyLabdipExtension } from '../../utils/dueExtension';
 
 // ============================================================
@@ -16,6 +17,7 @@ import { applyLabdipExtension } from '../../utils/dueExtension';
 //    새 L/D는 문서 id = L/D NO.(ldDocId)로 '없을 때만 만들기'(createDocToCloud) — 두 PC가 동시에 저장해도 번호가 겹치지 않음
 //  - 진행 버튼(도착 · 발송 · 결과 · 2차 의뢰 · Drop · 되돌리기)은 누르면 바로 저장 — 그때 고쳐 둔 다른 칸도 같이 저장
 //  - 시료 투입 YD(sampleUses)는 L/D에만 저장 — 시료 재고(labdipSamples)는 이 기록을 읽어 자동으로 빠짐 (2026-12-24)
+//    sampleData { samples, savedFabrics, devRequests, designSheets } — 투입 시각이 그 시료의 마지막 기록보다 앞서지 않게 (PC 시계가 느려도)
 //  - 계산 규칙은 utils/labdipModel.js
 // ============================================================
 
@@ -26,7 +28,7 @@ const snapshotOf = (ld) => {
   return JSON.stringify({ ...clean, sampleUses: clean.sampleUses.map(u => ({ ...u, at: '', by: '' })) });
 };
 
-export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user) => {
+export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user, sampleData = {}) => {
   const [labdipInput, setLabdipInput] = useState(() => makeBlankLabdip('factory'));
   const [editingLabdipId, setEditingLabdipId] = useState(null);
   // 마지막으로 불러오거나 저장했을 때의 모양 — 지금 값과 다르면 '저장 안 한 변경'
@@ -93,7 +95,9 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       // 폼에 없는 칸(나중에 생길 칸)은 저장소 값 유지 — 예전 기록은 새 모양으로 바꿔 씀 (예전 칸은 normalize에서 옮김)
       ...(existing?.schemaVersion ? existing : {}),
       ...clean,
-      sampleUses: stampSampleUses(clean.sampleUses, existing?.sampleUses, { at: now, by: who }),
+      sampleUses: stampSampleUses(clean.sampleUses, existing?.sampleUses, {
+        at: clean.sampleUses.length ? sampleTimeAfter(now, lastSampleMoveAt(clean, sampleData)) : now, by: who,
+      }),
       authorName: existing?.authorName || src.authorName || who,
       createdAt: existing?.createdAt || src.createdAt || now,
       updatedAt: now,
@@ -176,7 +180,6 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
   const reopenLegacy = () => act(withLegacyReopen, '예전 기록을 다시 진행해요 — 보낸 컬러는 컨펌대기로 넘어갔어요.');
   const stepBackColor = (colorId) => act(ld => withStepBack(ld, colorId), '한 단계 되돌렸어요.');
 
-  /** 삭제 (복구 불가 확인) — 지금 열려 있는 의뢰면 빈 양식으로. 반환: 지웠으면 true */
   /**
    * 납기 연장 (홈 대시보드 [연장] — 2026-12-20) — 공장 진행중 컬러의 공장 납기 (+ 바이어 납기) · 사유 기록 ld.dueExtensions
    *  작성 화면을 건드리지 않고 저장 (다른 L/D 를 고치던 중이어도 그대로). 이 L/D 를 열어 두고 고치는 중이면 막음
@@ -216,6 +219,7 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
     }
   };
 
+  /** 삭제 (복구 불가 확인) — 지금 열려 있는 의뢰면 빈 양식으로. 반환: 지웠으면 true */
   const deleteLabdip = async (id) => {
     const target = findDoc(id);
     if (!target) return false;

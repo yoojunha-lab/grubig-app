@@ -56,7 +56,7 @@ export const LabdipForm = ({
   partners = [], savePartner, deletePartner, makeEmptyPartner, onOpenFactoryMaster,
   onSave, onClose, onPrintFactory, onPrintBuyer, onDuplicate, onDelete,
   onArrival, onSend, onResult, onRedip, onStepBack, onDropColor, onDropOpen, onRestoreDropped, onReopenLegacy,
-  sampleBook, onAddSample, onOpenSampleHistory,
+  savedLd = null, sampleBook, onAddSample, onOpenSampleHistory,
 }) => {
   const patch = (fields) => setLd(prev => ({ ...prev, ...fields }));
   const patchColor = (colorId, fields) => setLd(prev => ({
@@ -374,7 +374,7 @@ export const LabdipForm = ({
             </LdField>
             <div className="hidden md:block" />
 
-            <LabdipSampleField ld={ld} savedLd={isSaved ? labdips.find(l => String(l.id) === String(editingId)) || null : null} book={sampleBook}
+            <LabdipSampleField ld={ld} savedLd={savedLd} book={sampleBook}
               onChangeYd={(useId, yd) => setLd(prev => withSampleYd(prev, useId, yd))} onAddSample={onAddSample} onOpenHistory={onOpenSampleHistory} />
             <LdField label="울 종류" className="col-span-2 md:col-span-6">
               <div className="flex flex-wrap items-center gap-1.5">

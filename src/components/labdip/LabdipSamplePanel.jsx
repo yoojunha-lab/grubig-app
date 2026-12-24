@@ -46,6 +46,14 @@ const YdText = ({ row, className = '' }) => {
   );
 };
 
+/** 개발 건 칩 · '같은 아이템이 두 줄' (PC 표 · 휴대폰 카드) */
+const ItemChips = ({ row }) => (
+  <>
+    <LabdipDevChip link={row.item.devLink} />
+    {row.extra && <span className={`${DEV_T.chip} bg-amber-50 text-amber-700 border-amber-200`} title="개발 건으로 넣은 시료와 원단으로 넣은 시료가 같은 아이템이 됐어요 — 한 줄에 모아 넣고 이 줄은 지워 주세요">같은 아이템이 두 줄</span>}
+  </>
+);
+
 const LastUse = ({ row, onOpenLabdip }) => {
   const u = row.lastUse;
   if (!u) return <span className="text-slate-400">-</span>;
@@ -124,7 +132,7 @@ export const LabdipSamplePanel = ({ book, rows, onBack, onMove, onOpenHistory, o
             <colgroup>{COLS.map(c => <col key={c.key} className={c.cls} />)}</colgroup>
             <thead>
               <tr className={DEV_T.headRow}>
-                {COLS.map((c, i) => <th key={c.key} className={i === COLS.length - 1 ? DEV_T.td.replace('border-r border-slate-100', '') : DEV_T.th}>{c.label}</th>)}
+                {COLS.map((c, i) => <th key={c.key} className={i === COLS.length - 1 ? DEV_T.tdLast : DEV_T.th}>{c.label}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -134,8 +142,7 @@ export const LabdipSamplePanel = ({ book, rows, onBack, onMove, onOpenHistory, o
                   <td className={DEV_T.td}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[13px] font-mono font-extrabold text-slate-800">{row.item.article || '-'}</span>
-                      <LabdipDevChip link={row.item.devLink} />
-                      {row.extra && <span className={`${DEV_T.chip} bg-amber-50 text-amber-700 border-amber-200`} title="개발 건으로 넣은 시료와 원단으로 넣은 시료가 같은 아이템이 됐어요 — 한 줄에 모아 넣고 이 줄은 지워 주세요">같은 아이템이 두 줄</span>}
+                      <ItemChips row={row} />
                     </div>
                     {row.item.itemName && <div className="text-[11px] text-slate-500 truncate" title={row.item.itemName}>{row.item.itemName}</div>}
                   </td>
@@ -163,7 +170,7 @@ export const LabdipSamplePanel = ({ book, rows, onBack, onMove, onOpenHistory, o
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-sm font-mono font-extrabold text-slate-800">{row.item.article || '-'}</span>
-                  <LabdipDevChip link={row.item.devLink} />
+                  <ItemChips row={row} />
                 </div>
                 {row.item.itemName && <div className="text-xs text-slate-500 truncate">{row.item.itemName}</div>}
               </div>

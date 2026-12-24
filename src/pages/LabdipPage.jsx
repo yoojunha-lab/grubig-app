@@ -10,7 +10,7 @@ import { buildSampleBook, buildSampleRows, labdipSampleStatus, sampleRefOf } fro
 import { todayLocalISO, formatMonthDay } from '../utils/helpers';
 import {
   normalizeLabdip, labdipTabKeys, labdipTiming, labdipSearchText, realColors, colorStage, currentRound, isFinishedStage,
-  dueBadge, nextLdNo, buildBuyerSheet, buildFactorySheet, factoryPrintColorIds, buyerReprint, isAllDropped, labdipDevLink, roundLdNo,
+  dueBadge, nextLdNo, buildBuyerSheet, buildFactorySheet, factoryPrintColorIds, buyerReprint, isAllDropped, labdipDevLink, roundLdNo, withExtraSampleUse,
   LD_TABS, LD_STAGES, LD_STAGE_ORDER, WAITING_WARN_DAYS,
 } from '../utils/labdipModel';
 
@@ -153,6 +153,7 @@ export const LabdipPage = ({
   const sampleBook = useMemo(() => buildSampleBook({ samples: labdipSamples, labdips, savedFabrics, devRequests, designSheets }),
     [labdipSamples, labdips, savedFabrics, devRequests, designSheets]);
   const sampleRows = useMemo(() => buildSampleRows(sampleBook), [sampleBook]);
+  const savedLd = editingLabdipId ? labdips.find(l => String(l.id) === String(editingLabdipId)) || null : null; // 작성 중인 L/D의 저장돼 있는 모양
   const historyRow = sampleDialog?.kind === 'history' ? sampleRows.find(r => r.key === sampleDialog.key && r.registered) || null : null;
   const openSampleMove = (type, target, backKey = null) => setSampleDialog({ kind: 'move', type, target, backKey });
   // 기록 창에서 연 넣기 · 쓰기 창은 닫으면 기록 창으로 돌아감 (창을 겹쳐 띄우지 않음)
@@ -382,7 +383,7 @@ export const LabdipPage = ({
                 onResult={() => setDialog('result')} onRedip={() => setDialog('redip')}
                 onStepBack={askStepBack} onDropColor={askDropColor} onDropOpen={askDropOpen}
                 onRestoreDropped={restoreDropped} onReopenLegacy={reopenLegacy}
-                sampleBook={sampleBook} onAddSample={status => openSampleMove('in', { ...status, ref: sampleRefOf(labdipInput) })}
+                savedLd={savedLd} sampleBook={sampleBook} onAddSample={status => openSampleMove('in', { ...status, ref: sampleRefOf(labdipInput) })}
                 onOpenSampleHistory={key => setSampleDialog({ kind: 'history', key })}
               />
             </div>
@@ -396,7 +397,7 @@ export const LabdipPage = ({
       {dialog === 'result' && <ResultDialog ld={labdipInput} onClose={() => setDialog(null)} onSave={recordResults} />}
       {dialog === 'redip' && (
         <RedipDialog ld={labdipInput} onClose={() => setDialog(null)} canPrint={labdipInput.mode === 'factory'}
-          sampleStatus={labdipSampleStatus(labdipInput, labdips.find(l => String(l.id) === String(editingLabdipId)) || null, sampleBook)}
+          sampleStatusOf={yd => labdipSampleStatus(withExtraSampleUse(labdipInput, yd), savedLd, sampleBook)}
           onSave={async (entries, meta, { print }) => {
             const saved = await requestRedip(entries, meta);
             if (saved && print) printFactory(entries.map(e => e.colorId), saved);

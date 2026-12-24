@@ -996,7 +996,8 @@ const App = () => {
   } = useProformaInvoice(proformaInvoices, saveDocToCloud, deleteDocFromCloud, showToast, user);
 
   // ⚓️ 생산 ▾ LAB-DIP 훅 — 공장 의뢰 · L/D 도착 · 바이어 발송 · 결과 · 2차 의뢰 (LabdipPage에 통째로 넘김)
-  const labdipHook = useLabdip(labdips, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
+  const labdipHook = useLabdip(labdips, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user,
+    { samples: labdipSamples, savedFabrics, devRequests, designSheets });
 
   // ⚓️ LAB-DIP [시료 관리] 훅 — 넣기 · 쓰기 · 세어서 맞추기 (L/D 시료 투입은 labdipHook 쪽, 2026-12-24)
   const labdipSampleHook = useLabdipSample({ mutateDocInCloud, showToast, user });

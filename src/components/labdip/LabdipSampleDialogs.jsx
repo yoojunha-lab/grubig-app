@@ -15,17 +15,17 @@ import { SAMPLE_MOVES, SAMPLE_STATES, sampleInfoOf, sampleRefOf, sampleMoveProbl
 //  · L/D 의뢰에 넣는 시료는 여기서 안 씀 — L/D 작성 화면 '시료 투입 YD' (두 번 빠지지 않게 안내)
 // ============================================================
 
+const blankMoveForm = () => ({ fabricId: '', devOption: '', article: '', yd: '', date: todayLocalISO(), memo: '' });
+
 /**
  * ① 넣기 · 쓰기 · 세어서 맞추기
- *  type: 'in' | 'out' | 'count' · target: { item, sample, yd, ref } (없으면 아이템부터 고름 — 넣기만)
+ *  type: 'in' | 'out' | 'count' · target: { item, sample, yd, ref, lastAt } (없으면 아이템부터 고름 — 넣기만)
  *  onSave(target, type, { yd, date, memo }) → 저장됐으면 true
  */
 export const SampleMoveDialog = ({ type, target = null, book, onSave, onClose }) => {
   const meta = SAMPLE_MOVES[type];
   const picking = !target;
-  const { form, setForm, dirty, problem, setProblem, busy, run } = useDialogForm(() => ({
-    fabricId: '', devOption: '', article: '', yd: '', date: todayLocalISO(), memo: '',
-  }));
+  const { form, setForm, dirty, problem, setProblem, busy, run } = useDialogForm(blankMoveForm);
   const patch = (fields) => setForm(prev => ({ ...prev, ...fields }));
   const fabricOptions = useMemo(() => labdipFabricOptions(book.ctx.savedFabrics), [book]);
   const devOptions = useMemo(() => labdipDevOptions(book.ctx).options, [book]);
@@ -49,7 +49,7 @@ export const SampleMoveDialog = ({ type, target = null, book, onSave, onClose })
     if (issue) { setProblem(issue); return; }
     const ok = await onSave(picked, type, { yd: form.yd, date: form.date || todayLocalISO(), memo: form.memo });
     if (!ok) return;
-    if (keepOpen) setForm({ fabricId: '', devOption: '', article: '', yd: '', date: todayLocalISO(), memo: '' });
+    if (keepOpen) setForm(blankMoveForm());
     else onClose();
   });
 
@@ -132,6 +132,7 @@ const actionBtn = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-
 /**
  * ② 시료 기록 — 언제 · 누가 · 몇 YD를 넣고 썼는지 (최근 것이 위) + 메모
  *  L/D 투입 줄은 L/D NO.를 누르면 그 L/D로 (거기서 고침), 나머지 줄은 🗑로 지움
+ *  메모를 고치다 [넣기] · [쓰기] · [세어서 맞추기] · L/D NO.를 눌러도 '저장할까요?'를 물음 (leave)
  */
 export const SampleHistoryDialog = ({ row, onMove, onRemoveMove, onSaveMemo, onDelete, onOpenLabdip, onClose }) => {
   const [memo, setMemo] = useState(row.memo);
@@ -140,7 +141,7 @@ export const SampleHistoryDialog = ({ row, onMove, onRemoveMove, onSaveMemo, onD
   const list = [...row.timeline].reverse();
   return (
     <DialogShell width={720} title={`${row.item.article || '시료'} — 시료 기록`} subtitle={row.item.itemName}
-      onClose={onClose} dirty={memoDirty} onSaveDirty={async () => { if (await saveMemo()) onClose(); }} dirtyMessage="메모를 저장하지 않았어요. 저장할까요?"
+      onClose={onClose} dirty={memoDirty} onSaveDirty={async (go) => { if (await saveMemo()) go(); }} dirtyMessage="메모를 저장하지 않았어요. 저장할까요?"
       footer={close => (
         <div className="flex items-center justify-between gap-2">
           <button type="button" onClick={async () => { if (await onDelete(row)) onClose(); }} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-red-600 bg-white border border-slate-300 rounded-lg hover:bg-red-50">
@@ -149,14 +150,14 @@ export const SampleHistoryDialog = ({ row, onMove, onRemoveMove, onSaveMemo, onD
           <button type="button" onClick={close} className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100">닫기</button>
         </div>
       )}>
-      <div className="p-4 space-y-3">
+      {leave => (<div className="p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <SampleStockChip yd={row.yd} state={row.state} />
           <LabdipDevChip link={row.item.devLink} size="md" />
           <div className="flex flex-wrap gap-1.5 md:ml-auto">
-            <button type="button" onClick={() => onMove('in', row)} className={`${actionBtn} bg-teal-600 border-teal-600 text-white hover:bg-teal-700`}><PackagePlus className="w-3.5 h-3.5" /> 넣기</button>
-            <button type="button" onClick={() => onMove('out', row)} className={`${actionBtn} bg-white border-slate-300 text-slate-600 hover:bg-slate-50`}><PackageMinus className="w-3.5 h-3.5" /> 쓰기</button>
-            <button type="button" onClick={() => onMove('count', row)} className={`${actionBtn} bg-white border-slate-300 text-slate-600 hover:bg-slate-50`}><ClipboardCheck className="w-3.5 h-3.5" /> 세어서 맞추기</button>
+            <button type="button" onClick={() => leave(() => onMove('in', row))} className={`${actionBtn} bg-teal-600 border-teal-600 text-white hover:bg-teal-700`}><PackagePlus className="w-3.5 h-3.5" /> 넣기</button>
+            <button type="button" onClick={() => leave(() => onMove('out', row))} className={`${actionBtn} bg-white border-slate-300 text-slate-600 hover:bg-slate-50`}><PackageMinus className="w-3.5 h-3.5" /> 쓰기</button>
+            <button type="button" onClick={() => leave(() => onMove('count', row))} className={`${actionBtn} bg-white border-slate-300 text-slate-600 hover:bg-slate-50`}><ClipboardCheck className="w-3.5 h-3.5" /> 세어서 맞추기</button>
           </div>
         </div>
         <LdField label="메모" hint="생지 · 프리세팅 구분, 보관 자리">
@@ -189,7 +190,7 @@ export const SampleHistoryDialog = ({ row, onMove, onRemoveMove, onSaveMemo, onD
                   <td className={`px-2 py-1.5 text-xs font-mono font-extrabold text-right ${r.balance < 0 ? 'text-red-600' : 'text-slate-800'}`}>{r.skipped ? '–' : r.balance}</td>
                   <td className="px-2 py-1.5 text-xs text-slate-600">
                     {r.kind === 'ld'
-                      ? <button type="button" onClick={() => onOpenLabdip(r.ldId)} title="이 L/D 열기 — 투입 YD는 거기서 고쳐요" className="font-mono font-bold text-blue-700 hover:underline">{r.ldNo || 'L/D 열기'}</button>
+                      ? <button type="button" onClick={() => leave(() => onOpenLabdip(r.ldId))} title="이 L/D 열기 — 투입 YD는 거기서 고쳐요" className="font-mono font-bold text-blue-700 hover:underline">{r.ldNo || 'L/D 열기'}</button>
                       : r.memo}
                     {r.skipped && <span className="ml-1.5 text-[10px] text-slate-500">시료를 처음 넣기 전 — 재고에 안 셈</span>}
                   </td>
@@ -204,7 +205,7 @@ export const SampleHistoryDialog = ({ row, onMove, onRemoveMove, onSaveMemo, onD
             </tbody>
           </table>
         </div>
-      </div>
+      </div>)}
     </DialogShell>
   );
 };

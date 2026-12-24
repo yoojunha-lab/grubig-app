@@ -6,14 +6,19 @@ import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 // ============================================================
 // LAB-DIP 창 공용 틀 — 진행 창 4개(LabdipDialogs) · 시료 창(LabdipSampleDialogs)이 같이 씀 (2026-12-24 따로 뺌)
 //  팝업 규약 (terminology §4): 배경 ModalBackdrop · 닫기 전 '저장할까요?' — [취소] · X · ESC · 배경 모두 같은 확인
+//   창 안 버튼으로 다른 창 · 다른 화면에 갈 때도 같은 확인 — 내용을 함수로 주면 leave(갈 곳)을 받음
 //  입력 값 · 저장 중 잠금은 hooks/useDialogForm
 // ============================================================
 
-/** 진행 창 틀 — 머리(제목 · X) · 내용 · 아래 버튼(footer(close) — close = 고친 게 있으면 묻고 닫기) */
+/**
+ * 진행 창 틀 — 머리(제목 · X) · 내용 · 아래 버튼(footer(close) — close = 고친 게 있으면 묻고 닫기)
+ *  children: 내용 또는 (leave) => 내용 — leave(go) = 고친 게 있으면 묻고 go() (묻는 창에서 [저장하고 나가기]면 onSaveDirty(go))
+ */
 export const DialogShell = ({ width, title, subtitle, onClose, dirty, onSaveDirty, dirtyMessage, footer, children }) => {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(null); // 묻는 중이면 { go } — 저장 · 저장 안 함 뒤에 갈 곳
   const panelRef = useRef(null);
-  const requestClose = () => { if (dirty) setAsking(true); else onClose(); };
+  const leave = (go) => { if (dirty) setAsking(prev => prev || { go }); else go(); }; // 이미 묻는 중이면 (ESC) 그대로
+  const requestClose = () => leave(onClose);
   const closeRef = useRef(requestClose);
   useEffect(() => { closeRef.current = requestClose; });
   // 열리면 첫 칸(data-autofocus)에 커서 · ESC = 닫기 (묻는 창이 떠 있으면 그 창이 받음)
@@ -40,16 +45,16 @@ export const DialogShell = ({ width, title, subtitle, onClose, dirty, onSaveDirt
             </div>
             <button type="button" onClick={requestClose} className="text-white/80 hover:text-white shrink-0" title="닫기 (ESC)"><X className="w-4 h-4" /></button>
           </div>
-          <div className="overflow-y-auto flex-1">{children}</div>
+          <div className="overflow-y-auto flex-1">{typeof children === 'function' ? children(leave) : children}</div>
           {footer && <div className="border-t border-slate-200 bg-slate-50 px-3 py-2 shrink-0">{footer(requestClose)}</div>}
         </div>
       </ModalBackdrop>
       <UnsavedChangesDialog
-        open={asking}
+        open={!!asking}
         message={dirtyMessage}
-        onSave={() => { setAsking(false); onSaveDirty?.(); }}
-        onDiscard={onClose}
-        onKeepEditing={() => setAsking(false)}
+        onSave={() => { const { go } = asking; setAsking(null); onSaveDirty?.(go); }}
+        onDiscard={() => asking.go()}
+        onKeepEditing={() => setAsking(null)}
       />
     </>
   );

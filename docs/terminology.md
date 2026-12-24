@@ -784,6 +784,6 @@
 - **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.
 - **홈에서 줄을 눌러 뜨는 입력 창 = 생산 현황 창 그대로** (`home/DashEditPopover` — 현황표 · 간트와 같은 `ProcessPopover` · `YarnPopover` · `LotEditor` … · 같은 저장 함수). 어느 줄 → 어느 창은 `dashboardEdit.dashEditTargetOf` 한 곳, 창 보조 값(원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙)은 `hooks/useOrderEditHelpers` 한 곳 (생산 현황 · 홈 — 2026-12-20). 홈에 새 줄 종류를 넣으면 여기에도 이어 줄 것.
 - **비축사 ↔ 오더 사종 줄은 비축사가 기준** — 줄 만들기 `stockYarnModel.yarnRowFromStock` · 따라오기 `applyStockToOrder` · 나눔/남음 `stockAllocation` (2026-12-20).
-- **LAB-DIP 시료 재고는 저장하지 않고 계산** — 시료 기록 + L/D 시료 투입 `labdipSampleModel.sampleTimeline` · 어느 아이템인지 `sampleItemOf` · L/D 화면 '저장하면 N YD' `labdipSampleStatus` (2026-12-24, `docs/labdip.md` §14)
-- **작은 입력 창(LAB-DIP) 틀은 `components/labdip/LabdipDialogShell` + `hooks/useDialogForm`** — 제목 · '저장할까요?' · ESC · 저장 중 잠금 (진행 창 4개 · 시료 창 2개가 같이 씀)
+- **LAB-DIP 시료 재고는 저장하지 않고 계산** — 시료 기록 + L/D 시료 투입 `labdipSampleModel.sampleTimeline` · 어느 아이템인지 `sampleItemOf` · L/D 화면 '저장하면 N YD' `labdipSampleStatus` + 안내 글 `LabdipSampleParts.SampleUseNote` (작성 화면 · 2차 의뢰 창 — 2026-12-24, `docs/labdip.md` §14)
+- **작은 입력 창(LAB-DIP) 틀은 `components/labdip/LabdipDialogShell` + `hooks/useDialogForm`** — 제목 · '저장할까요?' · ESC · 저장 중 잠금 (진행 창 4개 · 시료 창 2개가 같이 씀). 창 안 버튼으로 다른 창 · 화면에 갈 때도 `leave(go)`로 같은 확인
 - 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.

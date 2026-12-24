@@ -21,17 +21,17 @@ export const useLabdipSample = ({ mutateDocInCloud, showToast, user }) => {
   };
 
   /**
-   * 넣기 · 쓰기 · 세어서 맞추기 — target: { item, sample, ref } (목록 줄 또는 고른 아이템), type: 'in' | 'out' | 'count'
+   * 넣기 · 쓰기 · 세어서 맞추기 — target: { item, sample, ref, lastAt } (목록 줄 또는 고른 아이템), type: 'in' | 'out' | 'count'
    *  반환: 저장됐으면 true
    */
   const addSampleMove = (target, type, { yd, date, memo = '' }) => locked(async () => {
     const problem = sampleMoveProblem(type, yd);
     if (problem) { showToast?.(problem, 'error'); return false; }
-    const { item, sample } = target;
+    const { item, sample, lastAt } = target;
     const now = new Date().toISOString();
     const move = { id: `mv_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, type, yd: sampleMoveYd(yd), date, memo: String(memo).trim() };
     const ref = sampleRefForItem(sample || target.ref, item);
-    const ok = await mutateDocInCloud(SAMPLE_COLLECTION, sample?.id || sampleDocId(item.key), doc => withSampleMove(doc, { move, ref, now, by: userName() }));
+    const ok = await mutateDocInCloud(SAMPLE_COLLECTION, sample?.id || sampleDocId(item.key), doc => withSampleMove(doc, { move, ref, now, by: userName(), existed: !!sample, lastAt }));
     if (ok) showToast?.(`${item.article || '시료'} — ${sampleYdText(move.yd)}${{ in: ' 넣었어요', out: ' 썼어요', count: '로 맞췄어요' }[type]}.`, 'success');
     return ok;
   });

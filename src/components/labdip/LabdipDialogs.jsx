@@ -3,7 +3,7 @@ import { PackageCheck, Send, ClipboardCheck, RotateCcw, Printer, Info } from 'lu
 import { useDialogForm } from '../../hooks/useDialogForm';
 import { DialogShell, Problem, FooterButtons, primaryBtn } from './LabdipDialogShell';
 import { StageChip, RoundLdChip, LettersSelect, StartLetterSelect, ldSmallCls as smallInput } from './LabdipParts';
-import { SampleStockChip, SampleAfterText } from './LabdipSampleParts';
+import { SampleStockChip, SampleUseNote } from './LabdipSampleParts';
 import { todayLocalISO } from '../../utils/helpers';
 import {
   sampleYdOrNull, sampleYdIssue, realColors, colorStage, currentRound, prevRound, arrivalStartIdx, roundLetters, roundNoText, letterRangeText, roundLdNo, redipRoundNos, SENT_METHODS,
@@ -279,9 +279,9 @@ export const ResultDialog = ({ ld, onClose, onSave }) => {
 
 // ════════════════════════════════════════════════════════════
 // ④ 다음 차수 의뢰 — 리젝 컬러를 같은 L/D NO.로 공장에 다시 (2차 · 3차 …)
-//   sampleStatus: 이 원단 시료 재고 (labdipSampleModel.labdipSampleStatus) — 시료 투입 YD를 적으면 저장할 때 재고에서 빠짐
+//   sampleStatusOf(yd): 이번에 yd를 넣고 저장하면 시료 재고가 어떻게 되는지 (labdipSampleModel.labdipSampleStatus — 작성 화면과 같은 계산)
 // ════════════════════════════════════════════════════════════
-export const RedipDialog = ({ ld, onClose, onSave, canPrint = false, sampleStatus = null }) => {
+export const RedipDialog = ({ ld, onClose, onSave, canPrint = false, sampleStatusOf }) => {
   const colors = realColors(ld).filter(c => colorStage(c, ld) === 'reject');
   const byId = new Map(colors.map(c => [c.id, c]));
   const { form, setForm, patchRow, dirty, problem, setProblem, busy, run } = useDialogForm(() => ({
@@ -297,8 +297,7 @@ export const RedipDialog = ({ ld, onClose, onSave, canPrint = false, sampleStatu
   const nextLdNo = nextNos.length === 1 ? roundLdNo(ld.ldNo, nextNos[0]) : '';
   const subtitle = `${ld.factory || '공장 미정'} — ${nextLdNo ? `${nextLdNo}로 다시 의뢰해요` : ld.ldNo ? `${ld.ldNo}-2 · -3처럼 차수 번호를 붙여 다시 의뢰해요` : '같은 L/D NO.로 다시 의뢰해요'}`;
 
-  const sampleYd = sampleYdOrNull(form.sampleYd);
-  const sampleAfter = sampleYd !== null && sampleStatus?.sample ? Math.round((sampleStatus.after - sampleYd) * 100) / 100 : null;
+  const sampleStatus = sampleStatusOf?.(form.sampleYd) || null;
 
   const submit = (print = false) => run(async () => {
     const picked = form.rows.filter(r => r.on);
@@ -339,8 +338,7 @@ export const RedipDialog = ({ ld, onClose, onSave, canPrint = false, sampleStatu
           <label className="text-[11px] font-bold text-slate-500" htmlFor="redip-sample-yd">시료 투입 YD</label>
           <input id="redip-sample-yd" value={form.sampleYd} onChange={e => setForm(prev => ({ ...prev, sampleYd: e.target.value }))} inputMode="decimal" placeholder="예: 1" className={`${smallInput} w-20 font-mono font-bold placeholder:font-sans placeholder:font-normal`} />
           {sampleStatus && <SampleStockChip yd={sampleStatus.yd} state={sampleStatus.state} />}
-          <SampleAfterText after={sampleAfter} />
-          {sampleYd !== null && sampleStatus && !sampleStatus.sample && <span className="text-[11px] font-extrabold text-red-600">재고에 넣은 적 없는 시료예요 — 저장은 되지만 재고에서 빠지지 않아요</span>}
+          {sampleYdOrNull(form.sampleYd) !== null && <SampleUseNote status={sampleStatus} />}
           <span className="text-[11px] text-slate-500">이번에 다시 의뢰하는 컬러 모두 합쳐서</span>
         </div>
         {form.rows.length === 0 ? (
