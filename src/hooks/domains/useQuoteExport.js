@@ -14,7 +14,14 @@ import {
 //  · kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — 바이어에게 따로 보냄
 //  · PDF는 인쇄할 견적을 따로 담아(pdfQuote) PDFRenderer가 그림 — 편집 중인 견적(quoteInput)은 건드리지 않음
 //  · M 견적서 (2026-11-16, quote.priceUnit 'M'): PDF와 같이 단가·g/M·MCQ·수량·구간을 M로, 파일 이름에 '_M'
-//  · 소량 견적 방식 (2026-12-13, quote.priceModel 'moq'): PDF와 같이 MOQ 칸 · 'MOQ –' 단가 칸(기본 단가),[서차지 표 넣기]면 표 아래에 서차지 표·예시 줄
+//  · 소량 견적 방식 (2026-12-13, quote.priceModel 'moq'): PDF와 같이 MOQ 칸 · 'MOQ –' 단가 칸(기본 단가), [서차지 표 넣기]면 표 아래에 서차지 표·예시 줄
+
+// 엑셀 칸 폭 — 정한 폭보다 글자가 길면 그만큼 넓힘 (칸 이름 · 원단명 · 'NO MOQ (RUNNING ITEM)' · 서차지 표 머리가 옆 칸에 잘리지 않게 — 2026-12-24)
+//  한글은 두 칸으로 셈. 한 칸짜리 줄(서차지 표 제목 · 예시)은 옆으로 넘쳐 보이므로 안 셈
+const textWidth = (v) => [...String(v ?? '')].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2E80 ? 2 : 1), 0);
+const fitCols = (cols, lines) => cols.map((c, i) => ({
+  wch: lines.reduce((max, cells) => (cells.length > 1 ? Math.max(max, Math.min(40, textWidth(cells[i]) + 1)) : max), c.wch),
+}));
 
 // 파일 이름 앞부분 — 'Quotation' / 'Quotation_Special', M 견적서는 끝에 '_M' (PDF·엑셀 같이)
 const quoteFilePrefix = (quote, isSpecial) =>
@@ -124,7 +131,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
         tiers.forEach(t => { row[`${tierUnitLabel(t, targetQuote).replace(/ (YD|M)$/, '$1')} (${cur})`] = cell(calcQuotePrice(item, t.key, targetQuote, cur)); });
         return row;
       });
-      cols = [{ wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, ...(isMoq ? [{ wch: 14 }] : []), { wch: 13 }, ...tiers.map(() => ({ wch: isMoq ? 20 : 14 }))];
+      cols = [{ wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, ...(isMoq ? [{ wch: 14 }] : []), { wch: 13 }, ...tiers.map(() => ({ wch: 14 }))];
       if (hasSurchargeTable(targetQuote)) {   // [서차지 표 넣기] + 칸이 하나 이상 (PDF·약관과 같은 판단)
         // 품목마다 MOQ 서차지(원단 총수량) · MCQ 서차지(컬러당) — 숫자 칸 (0 = '–', 그 품목에 없는 구간은 빈칸)
         const sc = quoteSurchargeColumns(targetQuote);
@@ -210,7 +217,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     window.XLSX.utils.sheet_add_json(ws, rows, { origin: 'A5' });
     if (surchargeBlock.length) window.XLSX.utils.sheet_add_aoa(ws, surchargeBlock, { origin: -1 }); // 서차지 표 (소량 견적 방식)
     window.XLSX.utils.sheet_add_aoa(ws, [[], ...notes.map(n => [n])], { origin: -1 }); // 표 아래 조건 (PDF 약관과 같은 문구)
-    ws['!cols'] = cols;
+    ws['!cols'] = fitCols(cols, [Object.keys(rows[0] || {}), ...rows.map(r => Object.values(r)), ...surchargeBlock]);
 
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, isSpecial ? 'Special Quotation' : 'Quotation');

@@ -142,11 +142,11 @@ export const RunningGreigeBadge = ({ greigeQty }) => (
   </span>
 );
 
-// 생지 러닝 아이템 표시 (원단 관리 [생지 러닝] 체크 — 2026-12-13 7차). 예전 [러닝 생지 견적] 줄 표시(RunningGreigeBadge)와 다른 것:
+// 생지 러닝 아이템 표시 (설계서 '단가' 탭 [생지 러닝 아이템] 체크 — 2026-12-13 7차). 예전 [러닝 생지 견적] 줄 표시(RunningGreigeBadge)와 다른 것:
 //  이건 원단에 붙는 표시 — MOQ 없음 · 수량 상관없이 2,000YD 단가부터 · MCQ 서차지만 (바이어 견적서에는 'NO MOQ' · 'ANY Q'TY'로)
 export const GreigeRunningBadge = () => (
   <span
-    title={`${GREIGE_RUNNING_HELP} (원단 관리 MOQ · MCQ 칸에서 체크)`}
+    title={`${GREIGE_RUNNING_HELP} (설계서 '단가' 탭에서 체크)`}
     className="ml-1 inline-block align-middle normal-case whitespace-nowrap text-[10px] font-extrabold leading-none text-teal-800 bg-teal-100 border border-teal-300 rounded px-1 py-0.5"
   >
     생지 러닝

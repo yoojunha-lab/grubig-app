@@ -507,7 +507,7 @@ export const QuotationPage = ({
                     {/* 중량 · MOQ · MCQ — 견적서 단위로 (PDF·엑셀과 같은 함수: toUnitWeight · toUnitBreak · toUnitMcq — YD 견적은 값 그대로) */}
                     <td className="px-2 py-2 text-right text-slate-500 font-mono text-[13px]">{num(toUnitWeight(item.gYd, quoteInput))}</td>
                     {isMoq && (greigeRunning
-                      ? <td className="px-2 py-2 text-right text-teal-700 font-bold bg-teal-50/30 text-[12px]" title="생지 러닝 아이템 — MOQ 없음 (원단 관리 [생지 러닝] 체크)">없음</td>
+                      ? <td className="px-2 py-2 text-right text-teal-700 font-bold bg-teal-50/30 text-[12px]" title="생지 러닝 아이템 — MOQ 없음 (설계서 '단가' 탭 [생지 러닝 아이템] 체크)">없음</td>
                       : <td className="px-2 py-2 text-right text-teal-700 font-bold font-mono bg-teal-50/30 text-[13px]">{item.moqYd ? num(toUnitBreak(item.moqYd, quoteInput)) : '—'}</td>)}
                     <td className="px-2 py-2 text-right text-orange-600 font-bold font-mono bg-orange-50/30 text-[13px]">{num(toUnitMcq(item.mcqYd, quoteInput))}</td>
 

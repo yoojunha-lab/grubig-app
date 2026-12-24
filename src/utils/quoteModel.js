@@ -24,7 +24,7 @@
 //   · 'moq'   소량 견적 방식 (새 견적은 늘 — 내수·수출 같음, 고르는 칸 없음): 단가 = 기본(원단 MOQ ~ 1,999YD — 1,000YD 원가) ·
 //     2,000 · 3,000 · 5,000YD, 소량은 구간 단가 대신 MOQ·MCQ 서차지 (품목에 원단 MOQ·MCQ와 서차지 원가 smallLot 저장 —
 //     utils/surchargeModel.js). 서차지 표는 [서차지 표 넣기]를 켤 때만 바이어 견적서에 (7절)
-//     시험성적서: [시험성적서 제외]로 고름 (기본 포함 — 단가 구간 컬러수만큼 단가·MOQ 서차지에. 제외면 '컬러당 금액 별도' 한 줄 — 2026-12-13 2차)
+//     시험성적서: [시험성적서 제외]로 고름 (기본 포함 — 단가 구간 컬러수만큼 단가·MOQ 서차지에. 제외면 '시험성적서 비용 미포함' 한 줄 — 2026-12-13)
 //   · 거래 구분 quote.salesChannel: 'brand' 브랜드 직거래(기본 — YD당 정액 더함) / 'wholesale' 도매상(정액 없음) — 두 방식 모두
 //   · 소량 견적 (별도 견적 줄의 한 종류 — row.smallOrder): 원단 하나 · 컬러별 수량 → 컬러마다 단가 + MOQ·MCQ 서차지 (7-A절)
 //   · 생지 러닝 아이템 (2026-12-13 7차 — item.greigeRunning): MOQ 없음 · 기본 단가 칸 = 2,000YD 단가 (견적서는 두 칸 합침) ·
@@ -265,13 +265,6 @@ export const getShownTiers = (quote) => {
 };
 
 /**
- * 견적 방식 바꾸기 — 구간 방식 → 소량 견적 방식 (새 견적 · 복제(다시 계산) 때, 다시 계산하기 전에. 시장 구분 전환은 같은 방식 그대로)
- *  ([견적 방식] 고르는 칸은 2026-12-13 2차에 없앰 — 예전 6구간 견적은 6구간 그대로)
- *  · 견적서 표시: 그 방식의 기본 (구간 방식 500·700·1,000·3,000YD / 소량 견적 방식 넷 다)
- *  · 구간 이익율·YD당 정액·품목별 이익율: 새 방식 구간에 값이 없으면 기본값 (있던 값은 그대로 — 되돌리면 다시 씀)
- *  · 품목 기준원가는 부르는 쪽이 새 방식으로 다시 계산 (소량 견적 방식은 시험성적서를 빼고 원단 MOQ·MCQ를 같이 저장)
- */
-/**
  * 빈 2,000YD는 3,000YD 값을 따라감 (견적서 방식 바꾸기 · 가설계서 판매가 칸 공용 — 2026-12-13)
  *  2,000YD는 소량 견적 방식에서 새로 생긴 구간이라 예전 값에는 없음 → 기본값(20%·₩900)이 들어가면 1,000·3,000YD 사이에서
  *  판가가 뒤집힘(3,000YD가 15%·₩300이면 2,000YD가 더 비쌈). 새 견적·새 가설계서는 2,000YD 기본값을 미리 넣어 둬서 해당 없음
@@ -284,6 +277,13 @@ export const twoKFollowsThreeK = (raw, filled) => {
   return filled?.['3k'] === undefined ? filled : { ...filled, '2k': filled['3k'] };
 };
 
+/**
+ * 견적 방식 바꾸기 — 구간 방식 → 소량 견적 방식 (새 견적 · 복제(다시 계산) 때, 다시 계산하기 전에. 시장 구분 전환은 같은 방식 그대로)
+ *  ([견적 방식] 고르는 칸은 2026-12-13 2차에 없앰 — 예전 6구간 견적은 6구간 그대로)
+ *  · 견적서 표시: 그 방식의 기본 (구간 방식 500·700·1,000·3,000YD / 소량 견적 방식 넷 다)
+ *  · 구간 이익율·YD당 정액·품목별 이익율: 새 방식 구간에 값이 없으면 기본값 (있던 값은 그대로 — 되돌리면 다시 씀)
+ *  · 품목 기준원가는 부르는 쪽이 새 방식으로 다시 계산 (시험성적서는 포함/제외대로 · 원단 MOQ·MCQ를 같이 저장)
+ */
 export const withPriceModel = (quote, model) => {
   const priceModel = model === PRICE_MODEL_MOQ ? PRICE_MODEL_MOQ : PRICE_MODEL_TIERS;
   // 같은 방식이면 그대로 (값이 없는 예전 견적은 방식 이름만 적어 둠 — 견적서 표시·이익율은 건드리지 않음)
@@ -478,7 +478,7 @@ export const getShownCustomItems = (quote) => (quote?.customItems || []).filter(
 
 /**
  * 별도 견적 전체 — 외관검사 / 시험성적서 제외 (두 방식 모두 버튼으로 — 기본 포함, 2026-12-13 2차)
- *  소량 견적 방식에서 제외면 별도 견적서에 '시험성적서 컬러당 금액 별도' 한 줄
+ *  제외면 별도 견적서 약관에 '외관검사 비용 미포함' · '시험성적서 비용 미포함' 한 줄 (buildQuoteTerms)
  */
 export const getCustomExclude = (quote) => ({
   excludeVisual: quote?.customExcludeVisual === true,
@@ -659,7 +659,7 @@ const TERMS_TEXT = {
     chemBase: 'BASE',
     smallValid: 'SMALL LOT PRICES (PER COLOR, INCL. SURCHARGES) ARE VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY. IF QUANTITY PER COLOR CHANGES, THE PRICE WILL BE RE-QUOTED',
     // 생지 러닝 아이템 (2026-12-13 7차) — 표에 'NO MOQ' · 합친 칸 'ANY Q'TY'
-    running: (start, unit) => `RUNNING ITEMS: NO MOQ — ${start} ${unit} PRICE APPLIES TO ANY QUANTITY (MCQ SURCHARGE ONLY BELOW MCQ PER COLOR)`,
+    running: (column) => `RUNNING ITEMS: NO MOQ — ${column} PRICE APPLIES TO ANY QUANTITY (MCQ SURCHARGE ONLY BELOW MCQ PER COLOR)`,
     runningTest: (max, unit) => `RUNNING ITEMS: TEST REPORT CHARGED SEPARATELY FOR ORDERS OF ${max} ${unit} OR LESS`,
   },
   ko: {
@@ -686,7 +686,7 @@ const TERMS_TEXT = {
     chemBase: '기본 단가',
     smallValid: '소량 오더 단가(컬러별 · 서차지 포함)는 적힌 수량·컬러 구성에만 적용되며, 컬러별 수량이 바뀌면 다시 견적합니다',
     // 생지 러닝 아이템 (2026-12-13 7차) — 표에 '없음 · 생지 러닝' · 합친 칸 '수량 무관'
-    running: (start, unit) => `생지 러닝 아이템: MOQ 없음 — 수량 상관없이 ${start}${unit} 단가 (컬러당 MCQ보다 적을 때만 MCQ 서차지)`,
+    running: (column) => `생지 러닝 아이템: MOQ 없음 — 수량 상관없이 ${column} 단가 (컬러당 MCQ보다 적을 때만 MCQ 서차지)`,
     runningTest: (max, unit) => `생지 러닝 아이템: ${max}${unit} 이하 오더는 시험성적서 비용 별도`,
   },
 };
@@ -761,7 +761,7 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     }
     // 생지 러닝 아이템이 있으면 — MOQ 없음 · 2,000YD 단가 한 줄 + (시험성적서 포함이면) 1,000YD 이하 시험성적서 별도 (7-B절)
     if ((quote?.items || []).some(isGreigeRunningItem)) {
-      lines.push(T.running(num(GREIGE_RUNNING_START_QTY), unit));
+      lines.push(T.running(greigeRunningColumnName(quote)));
       if (quote?.excludeChem !== true) lines.push(T.runningTest(num(GREIGE_RUNNING_TEST_SEPARATE_MAX), unit));
     }
     if (quote?.excludeChem === true) lines.push(T.chem);
@@ -1224,7 +1224,7 @@ export const smallLotRowPricing = (row, quote, currency, opts = {}) => {
 
 // ----------------------------------------------------------------------
 // 7-B. 생지 러닝 아이템 (대표님 결정 2026-12-13 7차 — docs/costing-model.md §5-E)
-//  · 원단 관리 [생지 러닝] 체크 (fabric.greigeRunning) → 소량 견적 방식 품목·줄에 greigeRunning: true (넣을 때 값 — 다시 계산하면 지금 원단 값)
+//  · 설계서 '단가' 탭 [생지 러닝 아이템] 체크 (fabric.greigeRunning) → 소량 견적 방식 품목·줄에 greigeRunning: true (넣을 때 값 — 다시 계산하면 지금 원단 값)
 //  · 기준 견적: 원단 MOQ 없음 · 기본 단가 칸 = 2,000YD 단가 (기준원가 · 이익율 · 정액 모두 2,000YD — calcQuotePrice) →
 //    바이어 견적서는 기본 · 2,000YD 두 칸을 합쳐 한 단가 + 'ANY Q'TY' (itemTierCells), MOQ 칸 'NO MOQ' / '없음'
 //  · 서차지: MOQ 서차지 없음 · MCQ 서차지 그대로 / 소량 견적 줄 단가 구간 2,000YD부터 (smallOrderTierKey)
@@ -1265,6 +1265,17 @@ export const itemTierCells = (item, tiers, quote) => {
     out.push({ key, keys: [t.key], span: 1, anyQty: merge });
   });
   return out;
+};
+
+/**
+ * 약관에 적을 생지 러닝 아이템 단가 칸 이름 — '2,000 YD'(내수 '2,000YD' · M 견적서는 M).
+ *  2,000YD 칸을 견적서에서 뺐으면 그 단가가 적힌 기본 단가 칸 이름 'MOQ –' (예전엔 표에 없는 2,000YD 칸을 가리켰음 — 2026-12-24)
+ */
+const greigeRunningColumnName = (quote) => {
+  const shown = getShownTiers(quote);
+  const base = shown.find(t => t.key === MOQ_BASE_TIER_KEY);
+  if (base && !shown.some(t => t.key === GREIGE_RUNNING_START_TIER_KEY)) return `'${tierUnitLabel(base, quote)}'`;
+  return `${num(GREIGE_RUNNING_START_QTY)}${quoteTermsLang(quote) === 'ko' ? '' : ' '}${quoteUnit(quote)}`;
 };
 
 /** 생지 러닝 아이템 글자 — 견적서 말(내수 한글 · 수출 영문)로: MOQ 칸 · 합친 단가 칸 아래 줄 */

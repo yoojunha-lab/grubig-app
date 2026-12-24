@@ -24,9 +24,9 @@ export const QUOTE_TIERS = [
 export const QUOTE_TIER_KEYS = QUOTE_TIERS.map(t => t.key);
 
 // ■ 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E)
-//   · 'tiers' 구간 방식: 위 6구간 단가 (예전 견적 · 내수 견적 — quote.priceModel 이 없으면 이 방식)
+//   · 'tiers' 구간 방식: 위 6구간 단가 (예전 견적만 — quote.priceModel 이 없으면 이 방식)
 //   · 'moq'   소량 견적 방식(MOQ·MCQ 서차지): 단가 = 기본(1,000YD 원가 — 원단 MOQ ~ 1,999YD) · 2,000 · 3,000 · 5,000YD,
-//             소량은 구간 단가 대신 서차지 (총수량 MOQ 서차지 + 컬러당 MCQ 서차지 — utils/surchargeModel.js). 새 수출 견적의 기본
+//             소량은 구간 단가 대신 서차지 (총수량 MOQ 서차지 + 컬러당 MCQ 서차지 — utils/surchargeModel.js). 새 견적은 늘 이것 (내수 · 수출 같음)
 export const PRICE_MODEL_TIERS = 'tiers';
 export const PRICE_MODEL_MOQ = 'moq';
 
@@ -39,14 +39,14 @@ export const MOQ_QUOTE_TIERS = [...QUOTE_TIERS.filter(t => ['1k', '3k', '5k'].in
   .sort((a, b) => a.qty - b.qty);
 export const MOQ_BASE_TIER_KEY = '1k';
 // ■ 생지 러닝 아이템 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E 7차)
-//   원단 관리에서 [생지 러닝]을 체크한 원단 = 생지를 크게 짜 두고 파는 아이템 → MOQ 없음 · 수량 상관없이 2,000YD 단가부터
+//   설계서 '단가' 탭에서 [생지 러닝 아이템]을 체크한 원단 = 생지를 크게 짜 두고 파는 아이템 → MOQ 없음 · 수량 상관없이 2,000YD 단가부터
 //   (기본 단가 칸 = 2,000YD 단가 — 견적서는 두 칸을 합쳐 보여 줌), 컬러당 MCQ보다 적으면 MCQ 서차지만.
 //   1,000YD 이하 오더는 시험성적서 비용 별도 (시험성적서 포함 견적만 — 견적서 약관 한 줄), 적은 오더의 운임 차이는 그루빅 부담
 export const GREIGE_RUNNING_START_TIER_KEY = '2k';
 export const GREIGE_RUNNING_TEST_SEPARATE_MAX = 1000;
 //   시작 구간 수량 (2,000YD) — 화면 글자 · 원가 엔진 옵션 · [러닝 생지 견적] 기본 생지 수량이 같이 씀 (숫자를 따로 적지 말 것)
 export const GREIGE_RUNNING_START_QTY = MOQ_QUOTE_TIERS.find(t => t.key === GREIGE_RUNNING_START_TIER_KEY)?.qty || 2000;
-//   마우스를 올리면 보이는 설명 (원단 관리 칩 · [생지 러닝] 체크 · 원가 계산기/설계서 MOQ 칸 · 견적서 칩 — 한 곳)
+//   마우스를 올리면 보이는 설명 (원단 관리 칩 · 설계서 '단가' 탭 체크 · MOQ 칸 · 견적서 칩 — 한 곳)
 const fmtQty = (v) => Number(v).toLocaleString('en-US');
 export const GREIGE_RUNNING_HELP = `생지 러닝 아이템 — 생지를 크게 짜 두고 파는 원단이라 MOQ가 없고, 견적서는 수량 상관없이 ${fmtQty(GREIGE_RUNNING_START_QTY)}YD 단가부터 (컬러당 MCQ보다 적을 때만 MCQ 서차지). ${fmtQty(GREIGE_RUNNING_TEST_SEPARATE_MAX)}YD 이하 오더는 시험성적서 비용 별도 · 적은 오더의 운임 차이는 그루빅 부담`;
 // 소량 견적 방식 새 견적서에서 바이어 견적서에 기본으로 보여줄 단가 구간 — 넷 다 (기본 · 2,000 · 3,000 · 5,000YD)
