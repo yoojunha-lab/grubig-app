@@ -209,7 +209,7 @@
 ### 통일 확인
 
 - 성적서 올리기 · FDS 창 · 인쇄는 시험성적서 화면과 **같은 훅** (예전 화면 안 코드를 옮김) · 생산 현황 합격/불합격 연결도 같은 `saveRecord`
-- MOQ · MCQ = `fabricRowModel.fabricLotQty`(원가 엔진) — 원단 관리 · 견적서 · 가견적서와 같은 값 · 서차지 줄은 견적서 약관과 같은 뜻
+- MOQ · MCQ = `fabricRowModel.fabricLotQty`(원가 엔진) — 원단 관리 · 견적서와 같은 값 · 서차지 줄은 견적서 약관과 같은 뜻
 - 설계서 칸 모양 = 샘플 오더 칸(`SheetSampleOrderPanel`)과 같은 띠 모양 · 글자 11px · 배지 10px · 번호 font-mono (terminology §5)
 - 주의사항 설정 = 헹거 스티커 [⚙ 설정] CARE 목록과 같은 '목록 + 체크' 방식
 - CARE = 아이템 TAG CARE (`tagInfo.care` — 설계서 → 원단) 하나 · 목록 'TAG 목록 설정' 하나 — 헹거 스티커 `stickerTagOf` · SWATCH TAG 와 같은 기준. '다름' + [맞추기]는 ARTICLE SPEC(`fdsDiffs` · `applyFdsSource`)과 같은 방식

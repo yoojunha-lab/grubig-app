@@ -46,7 +46,7 @@
 ## 4. 화면
 
 ### 설계서 — `pages/DesignSheetPage.jsx` (+ `components/tag/TagInfoFields.jsx`)
-- '원단 리스트 연동' 위 **'TAG · 부가 정보'** 칸 (인쇄에는 안 나옴 · 가설계서에는 없음).
+- '원단 리스트 연동' 위 **'TAG · 부가 정보'** 칸 (인쇄에는 안 나옴).
   CATEGORY / WEIGHT 구분 고르기 · FABRICATION(자주 쓰는 값 목록) · CONTENT + [섬유 혼용률로 채우기] · REMARK · CARE / FUNCTION 체크 칩 · QR(주소 · 번호 · **QR 그림 올리기/끌어 놓기/붙여 넣기**) · [목록 고치기]
 - 머리줄 **[TAG ▾]** → SWATCH TAG 엑셀 / 헹거 스티커 엑셀 (지금 화면 값 — 저장 전이어도). 칸 머리에도 같은 버튼 2개.
 - 설계서를 저장하면 연결된 원단 `tagInfo`도 같이 (`useDesignSheet` — 원단 비고와 같은 자리).

@@ -158,7 +158,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 - 화면: 원단 관리 상단 **[⚙ 원가 설정]**, 원가 표 머리의 **[원가 설정]** 버튼 → `CostSettingsModal`
 - 저장: Firestore `settings/general.costSettings` (통째로 교체, `updatedAt`·`updatedBy` 기록)
 - 저장값이 없거나 일부 빠지면 `resolveCostSettings()`가 기본값으로 채움
-- 사용 중인 편직 난이도·가공 유형·외관검사 검사소는 삭제 불가 (원단·설계서·가설계서에서 쓰는 수를 셈. 값이 없는 옛 품목은 A·일반·기본 검사소로 셈)
+- 사용 중인 편직 난이도·가공 유형·외관검사 검사소는 삭제 불가 (원단·설계서·고객 상담 원단기타견적(미완료)에서 쓰는 수를 셈. 값이 없는 옛 품목은 A·일반·기본 검사소로 셈)
 - **세 목록 같은 규칙** (대표님 '같이 맞춰줘' 2026-12-09):
   - 사용 수 = **실제 계산에 쓰는 줄**로 셈 (`findKnitGrade` · `findProcessType` · `findVisualInspector`). 기본 줄(A · 일반 · 기본 검사소)을 지웠으면 값이 없는 품목은 첫 줄로 계산되므로 그 첫 줄의 사용 수에 들어가 지울 수 없음.
     예전 난이도·유형은 지운 'A'·'일반'으로 세서, 실제로 쓰는 첫 줄이 '사용 0'으로 보여 지울 수 있었고 지우면 그 품목들 원가가 말없이 바뀌었음.
@@ -286,7 +286,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
   - 원단 엑셀 일괄 등록의 원사 찾기도 같은 기준 ('2/48WOOL'도 '2/48 WOOL'을 찾음).
 - 원단 엑셀 업로드 (2026-10-06): 염가공료 0은 0 그대로(빈 칸만 기본 8,800원), '320g'·'2,000'·% 서식 혼용률도 읽음,
   0~100% 밖 혼용률이 있는 행은 등록하지 않음, 예전 백업의 '원사명 [업체]'도 원사를 찾음. 원단 백업은 원사 이름만 씀.
-- 가설계서에서 단가를 직접 입력한 원사(`priceOverride`)는 관세·운반비 없이 그 단가 그대로 (예전과 같음).
+- 단가를 직접 적은 원사(`priceOverride` — 원단기타견적의 이름만 적은 원사)는 관세·운반비 없이 그 단가 그대로 (예전과 같음).
 - 화면 표시: 원사 목록은 운반비·내수 단가를 **범위**(예: ₩20,940~21,940)로, 원가 표 ①은 '+ 중국 운반비 (kg 구간)',
   ③ 구간별 표는 '└ 수입 원사 운반비' 줄에 수량마다 적용된 원/kg와 원사 kg.
 
@@ -298,11 +298,11 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 |---|---|
 | 원단 등록·수정 | 저장 버튼, 변경사항 확인 창의 '저장하고 나가기' (`CalculatorPage`, `FabricWorkspacePage`) |
 | 설계서 | 설계서 저장, 아이템화 단계 전환, '설계서 내용으로 새 원단 등록' (`useDesignSheet`) |
-| 가설계서 | 저장 (`useTempDesignSheet`) |
+| 고객 상담 원단기타견적 | [견적에 넣기] (`etcQuoteModel.validateEtcLine`) |
 | 원단 엑셀 일괄 등록 | 그 행만 등록하지 않고, 끝나면 Article(합계%) 목록으로 알림 (`hooks/domains/useExcelIO.js` 업로드) |
 
 - 합계는 소수 둘째 자리에서 반올림해서 본다 (`sumYarnRatio`) — 33.33 + 33.33 + 33.34 = 100 → 통과.
-- 새 원단·설계서·가설계서는 첫 칸이 100%로 시작 → **원사를 아직 안 고른 초안도 저장은 됨** (아래 경고만 뜸).
+- 새 원단·설계서·원단기타견적 줄은 첫 칸이 100%로 시작 → **원사를 아직 안 고른 초안도 저장은 됨** (아래 경고만 뜸).
 - 이미 저장된 옛 데이터(합계 ≠ 100)는 그대로 두고, 열어서 고쳐야 저장된다. 원단 목록·견적에는 경고로 보임.
 
 **'원가 확인 필요' 경고** — 저장은 되지만 원가가 덜 잡히거나 틀릴 수 있는 경우 (`calculateCostTiers().costWarnings`, 문구 배열)
@@ -317,7 +317,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 염가공료가 비어 있음 (0원으로 계산) | 염가공료 칸을 비웠을 때 — 염색이 없으면 0을 넣음 (2026-10-06) |
 | 원사 정보가 없음 (원가 0원) | 원사가 한 칸도 없는 원단 — 원사 없이 등록된 옛 데이터 등 (2026-10-06) |
 
-- 보이는 곳: 원가 표 맨 위 빨간 안내(원단 등록·설계서·가설계서, 인쇄 제외), 원단 리스트 Article 옆 **'원가 확인' 배지**
+- 보이는 곳: 원가 표 맨 위 빨간 안내(설계서 단가 탭·원단기타견적 창, 인쇄 제외), 원단 리스트 Article 옆 **'원가 확인' 배지**
   (마우스를 올리면 사유, 펼치면 사유 목록 — 모바일은 카드를 펼쳐서), 견적서 품목 Spec 옆 배지.
 - 견적 품목: 넣을 때의 사유를 품목에 `costWarnings`로 저장 (기준원가와 같이 그 시점 값). 품목을 넣을 때 알림도 띄움.
   원단을 고쳐도 견적 배지는 그대로, **[현재 원가로 다시 계산]**을 누르면 새로 판단. 이 기능 전에 저장된 견적 품목은 배지 없음.
@@ -353,11 +353,8 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
   작성자·작성일은 복제한 사람·지금으로.
 - 아주 옛날 방식(추가 마크업 `extraMargin`) 견적은 시장 구분 전환·다시 계산을 막고 새 견적으로 작성하라고 안내 (`isNewMarginModel`).
   원단 추가(기준·별도 — 팝업·Article 입력·복붙·별도 견적으로 복사)도 막음 (2026-10-06: 더 넣으면 기존 품목 단가가 새 방식으로 바뀌어서).
-- **가설계서 YD당 정액**(판매가 시뮬레이션): 원화로 입력·저장(`quoteMarginAdd`). 수출 가설계서에서도 원화로 입력하고 (2026-11-24부터 보기 대신 가설계서마다 시장 구분 — §5-D),
-  칸 아래에 수출 환율로 환산한 $를 보여 줌 (견적서와 같은 방식, 2026-10-05).
 - **생산 오더 / PI**: 원가를 저장하지 않음 → 영향 없음.
-- **원단 리스트·설계서·가설계서**: 열 때마다 공통 환율(내수 보기 = 내수 환율, 수출 보기 = 수출 환율)로 계산하는 화면이라 새 방식 숫자로 보임.
-  가설계서는 2026-11-24부터 화면 위 보기 대신 **그 가설계서의 시장 구분**(내수 = 내수 환율, 수출 = 수출 환율 — §5-D).
+- **원단 리스트·설계서**: 열 때마다 공통 환율(내수 보기 = 내수 환율, 수출 보기 = 수출 환율)로 계산하는 화면이라 새 방식 숫자로 보임.
 
 ### 5-A. 공통 환율 — 내수 환율 · 수출 환율 (대표님 결정 2026-10-03, 두 칸은 2026-10-07)
 
@@ -605,30 +602,21 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 - 의뢰 문서는 통째로 덮어써서 저장(setDoc)되므로 **의뢰 수정 저장도 기존 문서를 먼저 깔고 폼 값을 얹음** → 수정해도 원가 견적·Drop 사유가 지워지지 않음.
   단계는 목록에서 바로 바뀌는 값이라 수정 창이 열려 있는 동안 바뀌었어도 저장된 값을 씀 (2026-10-06).
 
-### 5-D. 가설계서 판매가 · 가견적서 (대표님 요청 2026-11-24 — "가설계서 costing을 견적서처럼")
+### 5-D. 고객 상담 원단기타견적 (대표님 요청 2026-12-28) — 가설계서 판매가 · 가견적서는 **없앰**
 
-> **2026-12-13**: 가설계서는 내수·수출 모두 견적서와 같은 **소량 견적 방식** (기본·2,000·3,000·5,000YD · 원단 MOQ·MCQ · 서차지 · 시험성적서 컬러당 — 처음엔 수출만, 같은 날 내수도). 아래 6구간 설명은 예전 규칙. 거래 구분도 같이 (§5-E '가설계서 가견적서').
+> 2026-11-24 ~ 2026-12-28에는 여기가 '가설계서 판매가 · 가견적서'였음 (가설계서마다 시장 구분 · 판매가 · 가견적서 PDF/엑셀 — `tempQuoteModel.js` · `TempQuotePanel.jsx`). 가설계서를 없애면서 지움 (git 기록에 있음).
+> 이 문서의 다른 절(§1 ~ §5-E)에 나오는 '가설계서 · 가견적서'는 그때 기록 — 지금은 같은 자리에 원단기타견적.
 
-가설계서 편집 창의 '영업 견적 시뮬레이션'을 **견적서와 같은 계산**으로 바꾸고, 가설계서 값으로 바이어에게 보낼 **가견적서** PDF·엑셀을 만듦.
+화면 · 정한 것 · 데이터는 **`docs/counsel.md` §8**. 원가 쪽 규칙만:
 
-| 무엇 | 정한 것 |
+| 무엇 | 규칙 |
 |---|---|
-| **시장 구분** [내수 ₩ \| 수출 $] | 가설계서마다 저장 (`marketType`). 원가 표 머리줄('최종 스펙 및 원가' 오른쪽). **원가 표·판매가·가견적서가 같이** 그 시장으로 — 내수 = 관세 포함·내수 환율, 수출 = 관세 제외·수출 환율 $. 화면 위 [내수\|수출] 보기와는 상관없음. 값이 없는 예전 가설계서 = 내수 |
-| **외관검사 제외 · 시험성적서(이화학) 제외** | 가설계서마다 저장 (`excludeVisual`·`excludeChem`). 견적서와 같은 원가 조각 방식 — `기준원가 = 반올림((raw − 뺄 항목) × (1 + 위험마진%))`. 판매가 표에 뺀 값 + 빼기 전 값(취소선) — 줄 이름 아래 실제로 뺀 항목('외관검사 뺀 값' / '시험성적서 뺀 값' / 둘 다). 가견적서 약관에 '외관검사 비용 미포함'·'시험성적서 비용 미포함' (수출은 영문) |
-| **구간** | 견적서와 같은 6구간 300·500·700YD(2컬러 기준) / 1,000·3,000·5,000YD(MCQ 충족 기준) — 원가 표 구간 그대로 |
-| **매출이익율 · YD당 정액** | 6구간 각각 (`quoteMarginRate`·`quoteMarginAdd` — 키 `300`·`500`·`700`·`1k`·`3k`·`5k`). 새 가설계서 = **견적서 기본값** (25/25/23/20/20/20% · 2,000/2,000/1,500/1,000/800/500원 — 대표님 결정, 예전 22/20/18% · 0원). [기본값으로] 버튼. 정액은 늘 원화로 적고 수출이면 수출 환율로 나눠 $ |
-| **예전 가설계서** | 1K/3K/5K 값은 그대로 (빈칸 = 0, 예전과 같음), 새 구간(300·500·700)만 견적서 기본값으로 채움 → **예전 판매가 그대로** (2026-11-24 대조: 무작위 가설계서 400개 × 내수·수출 × 1K/3K/5K = 2,400칸 모두 예전 `computeSellPrice`와 같은 값). 편집 창을 열 때 6구간으로 맞춰 보여 주고 저장하면 그 모양으로 기록 (열기만 해서는 '저장할까요?' 안 뜸) |
-| **목록** | 판매가 칸은 1K/3K/5K 그대로 (→ 2026-12-13 6차부터 기본·2K·3K·5K 4칸 — 편집 창 판매가 칸과 같음), 가설계서마다 **자기 시장 통화**(₩/$) + '수출 $'·'외관검사 제외'·'성적서 제외' 표시. 마진 배지 = 목록 판매가 구간(1K·3K·5K)의 이익율 범위 (6구간으로 잡으면 예전 가설계서가 '0~25%'처럼 보여서 — 2026-11-24 리팩토링). 판매가 정렬은 $를 그 가설계서 환율로 원화로 바꿔 비교. 목록 판매가·[PDF]·[엑셀]은 **편집 창에 열었을 때와 같은 값**으로 계산 (`toEditableTempInput` — 빈 칸은 새 가설계서 기본값. 2026-11-24 리팩토링 전엔 저장된 문서를 그대로 계산해서 염가공료가 빈 옛 가설계서가 목록 0원 · 편집 창 8,800원으로 판매가가 달랐음) |
-
-**가견적서** (대표님 결정 — 스펙 확정 전 가설계서로 내는 견적이라 이름은 '가견적서'. 개발 의뢰의 '원가 견적'과는 다름)
-
-- 버튼: 편집 창 판매가 칸 머리 **[가견적서 PDF] [엑셀]** (지금 화면 값 — 저장 전이어도), 목록 줄 **[PDF] [엑셀]**(모바일은 PDF) (저장된 값).
-- 양식 = 견적서의 **기준 견적서**와 같음 (`PDFRenderer`·`handleDownloadQuoteExcel` 그대로) — FABRIC QUOTATION, 내수는 약관만 한글.
-  - **Article = 원단명**, Spec = **가견적서 Spec** 칸(선택, `quoteSpec` — 비우면 빈칸), Cut·Full·GSM·g/YD = 가설계서 내폭·외폭·GSM·이론 G/YD, MCQ = 견적서 자동값(100kg 기준, 최소 300YD).
-  - 구간 = 판매가 표의 **'가견적서 표시'** 체크(`quoteShownTiers`, 기본 500·700·1,000·3,000YD — 1개 이상), 유효기간 = 칸 아래 선택(`quoteValidityOption`, 기본 2주), 견적일 = 오늘, 환율 = 그 시장의 지금 공통 환율.
-- 막음: 바이어명·원단명 없음, 원사 혼용률 ≠ 100%. 물어봄: '원가 확인 필요'(원사 미선택 칸·단가 0원 등).
-- 파일 이름: `Quotation_바이어_원단명_날짜` (PDF·엑셀 같음). **견적 이력에는 남기지 않음** (대표님 결정 — 내보낼 때마다 지금 원가로 만듦).
-- 정식 설계서로 보낼 때(`loadTempToSheet`) 판매가 칸(시장·제외·이익율·정액·가견적서 칸)은 넘어가지 않음 (설계서에는 판매가가 없음).
+| **엔진** | 견적서와 같은 `calculateCostTiers` · `computeCostAtQty` → `calcQuotePrice` · 서차지. 아티클을 그대로 불러오면 견적서와 같은 단가 (1,344칸 대조 — 다름 0) |
+| **직접 넣는 조건** | 편직 LOSS · 염가공 LOSS · 편직 정액 · 운임 · 외관검사(원/yd) · 시험성적서(원/컬러) — 넣으면 모든 수량에 그 값 (원가 설정 구간 대신). 비우면 원가 설정 (`applyEtcAdjust`) |
+| **직접 적은 원사 단가** | 원화/kg. 내수는 관세까지 든 값, 수입 원사 **운반비(§1-A kg 구간)는 그대로 따로** 붙음 (`withYarnPrices`). 라이브러리에 없는 이름만 적은 원사는 적은 값이 최종 단가 (엔진 `priceOverride`) |
+| **스펙을 바꾸면** | 생산 G/YD · MCQ(외폭 · GSM) / MOQ · 생지 러닝(외폭 · GSM · 원사)은 자동으로 되돌림 — 그 스펙에서만 맞던 값이라 (`settleEtcLine`) |
+| **고정** | 넣을 때 원가 조각 · 환율을 줄에 적어 둠(`priced`) — 원가 설정이 바뀌어도 그대로, [현재 원가로 다시 계산] · 내수/수출 전환 때만 다시 (§5와 같은 원칙) |
+| **KG 견적** | 품목마다 기준 수량(kg) 하나 → 그 수량 원가 → kg당 단가 하나. (YD당 기준원가 ÷ (1 − 이익율) + 정액) × 1,000 ÷ G/YD, 반올림은 마지막에 한 번. 구간 · 서차지 표 없음. MCQ 이상 오더 기준 — 기준 수량이 염색 최소 100kg보다 적으면 한 컬러로 최소 청구까지 (`quoteModel` 6-A절) |
 
 ---
 
@@ -709,15 +697,11 @@ PDF 표 머리 기본 단가는 **두 줄 고정** 'BASE (MOQ–' / '1,999 YD)' 
   약관 'SMALL LOT PRICES (PER COLOR, INCL. SURCHARGES) ARE VALID FOR THIS QUANTITY/COLOR BREAKDOWN ONLY. IF QUANTITY PER COLOR CHANGES, THE PRICE WILL BE RE-QUOTED' / '소량 오더 단가(컬러별 · 서차지 포함)는 적힌 수량·컬러 구성에만 적용되며, 컬러별 수량이 바뀌면 다시 견적합니다'.
 - 견적 목록: '소량' 배지 · 컬러별 수량 · 컬러별 단가.
 
-#### 가설계서 가견적서 (§5-D)
+#### 고객 상담 원단기타견적 (§5-D)
 
-- **가설계서 = 내수·수출 모두 소량 견적 방식** (견적서와 같은 구조 — `tempQuoteModel.tempPriceModel`은 늘 'moq'): 기본·2,000·3,000·5,000YD · 원단 MOQ·MCQ · 서차지 줄 · [서차지 표 넣기](`quoteShowSurcharge`, 기본 끔) · 시험성적서 컬러당(제외 버튼 잠금).
-  처음(같은 날 1차)엔 수출만이었고 내수는 6구간 → 대표님 "수출이랑 내수 동일한 시스템" (2차). 내수 가설계서 판매가도 시험성적서를 뺀 값 (컬러당 따로).
-- 거래 구분 [브랜드 직거래 \| 도매상] (`quoteSalesChannel`) — 두 시장 모두.
-- 가견적서 표시 구간은 `quoteShownTiersMoq` (기본 넷 다 — 예전 6구간 표시 칸 `quoteShownTiers`는 문서에 남지만 안 씀). [기본값으로] = 소량 견적 방식 기본 마진.
-- 가설계서 목록: '도매' 표시 (모두 소량 견적 방식이라 'MOQ' 표시는 뺌), 판매가 칸은 기본·2K·3K·5K 4칸 (6차 — 전엔 1K/3K/5K).
+- 견적서와 같은 소량 견적 방식 (기본·2,000·3,000·5,000YD · MOQ·MCQ · 서차지 줄 · [서차지 표 넣기] 기본 끔 · 거래 구분 · 시험성적서/외관검사 제외). KG 견적만 구간 · 서차지 없음. (예전 가설계서 가견적서는 2026-12-28 없앰)
 
-**공용 부품** (견적서 · 가설계서 · 견적 목록 같이 — `components/quote/QuoteParts.jsx`): `SurchargeLine`(품목 아래 서차지 줄) · `SurchargeTableToggle`([서차지 표 넣기] 띠 + 시험성적서 '단가 포함 (…) · 추가 컬러는 컬러당' / '컬러당 — 단가에서 빼고') · `TiersQuoteBadge`('예전 6구간 견적') · `WholesaleBadge` · `SmallLotBadge` · `MeterUnitBadge` (배지 글자는 10px — 2026-12-13 검토, §5 9px 이하 안 씀).
+**공용 부품** (견적서 · 원단기타견적 · 견적 목록 같이 — `components/quote/QuoteParts.jsx`): `SurchargeLine`(품목 아래 서차지 줄) · `SurchargeTableToggle`([서차지 표 넣기] 띠 + 시험성적서 '단가 포함 (…) · 추가 컬러는 컬러당' / '컬러당 — 단가에서 빼고') · `TiersQuoteBadge`('예전 6구간 견적') · `WholesaleBadge` · `SmallLotBadge` · `MeterUnitBadge` (배지 글자는 10px — 2026-12-13 검토, §5 9px 이하 안 씀).
 
 #### 검토 고친 것 (3차 — 대표님 "견적서 논리가 전반적으로 문제 없는지 한번 더 검토")
 
@@ -842,7 +826,7 @@ MCQ 300·MOQ 500 직접 → 원가 표 '직접 (자동 400)'·구간 250–299·
 | 설정 기본값·상수 | `src/constants/costing.js` — `DEFAULT_COST_SETTINGS`, `COST_TABLE_TIERS`(화면 4구간 — 견적서 단가 구간과 같음: key·quoteKey·이름·수량·3K 강조) · `COST_TABLE_GROUPS`(묶음 머리 '단가 구간'), `COST_DISPLAY_TIERS`(예전 6구간 — 원가 엔진만, 예전 견적 다시 계산용) |
 | 설정 저장/구독 | `src/apps/App.jsx` — `costSettingsRaw` → `costSettings`(useMemo), `saveCostSettings` |
 | 설정 화면 | `src/components/cost/CostSettingsModal.jsx` |
-| 원가 표 (계산기·설계서·가설계서 공용) | `src/components/cost/CostBreakdownTable.jsx` |
+| 원가 표 (설계서 단가 탭·원단기타견적 창 공용) | `src/components/cost/CostBreakdownTable.jsx` |
 | 훅 연결 | `src/hooks/domains/useFabric.js` — `calculateCost`(3구간), `calculateCostAtQty`(임의 수량) |
 | 원단 리스트 | `src/components/fabric/DesktopFabricRow.jsx`, `MobileFabricCard.jsx` (memo 비교에 `costSettings` 포함) |
 | 견적 MCQ | `src/hooks/domains/useQuotation.js` — 100kg ÷ (G/YD × (1 + 가공 LOSS%)), 100YD 단위 올림, 자동값은 최소 300YD (원가 계산기 화면도 같은 값) |
@@ -864,12 +848,12 @@ MCQ 300·MOQ 500 직접 → 원가 표 '직접 (자동 400)'·구간 250–299·
 | 견적 환율·다시 계산·복제 | `src/hooks/domains/useQuotation.js` — `currentRateFor`(시장의 공통 환율), `rebuildItems`, `handleRecalcQuote`, `handleQuoteSettingChange`(시장 구분), `handleDuplicateQuote` / `quoteModel.js` — `quoteMarket`, `convertMarginAdd`, `convertBasePrice`(원가 조각 없는 기준원가 환산), `isNewMarginModel` |
 | 공통 환율(내수·수출) 저장·입력 | `src/apps/App.jsx` — `exchangeRates`·`exchangeRatesMeta`, `saveExchangeRate(market, value)` / `src/components/layout/Sidebar.jsx` (두 칸 입력·확인 창) / `helpers.js` — `rateForMarket`·`rateLabel`·`DEFAULT_EXCHANGE_RATE` / `costModel.js` — `resolveRates` |
 | 실시간 환율 (참고용) | `src/hooks/useMarketRate.js` (서비스·주기·네이버 바로가기) → `Sidebar.jsx` 환율 칸 옆 |
-| 가설계서 판매가 · 가견적서 (§5-D) | `src/utils/tempQuoteModel.js` — 시장 `tempMarket`, 6구간 이익율·정액 `toTempTierRate`·`toTempTierAdd`(예전 1k/3k/5k 빈칸 0 · 새 구간 견적서 기본값), 새 양식 `makeTempQuoteDefaults`·판매가 칸 맞춤 `normalizeTempQuoteFields`(`buildTempQuote`도 이걸로), 제외 `tempExclude`·뺀 항목 이름 `tempExcludeLabel`, 유효기간 기본 `TEMP_DEFAULT_VALIDITY`, 견적서 모양 `buildTempQuoteItem`·`buildTempQuote`(→ `calcQuotePrice`·PDF·엑셀 그대로), 판매가 `tempSellPrice`, 막는 사유 `validateTempSheetForQuote`, 파일 이름 `tempQuoteFileName` / `src/components/design-sheet/TempQuotePanel.jsx`(판매가 표·제외 버튼·가견적서 표시·Spec·유효기간 + `TempMarketToggle` 원가 표 머리줄) / `DesignSheetPage.jsx` 가설계서면 원가 표 `sheetViewMode` = 그 시장 / `TempDesignSheetListPage.jsx` 목록 시장·제외 표시·[PDF]·[엑셀] `exportTempQuote` / `useQuoteExport.js` `opts`(`docLabel`·`extraErrors`·`fileName`) · 파일 이름 글자 `helpers.safeFilePart`(견적서·가견적서 같이) / `useTempDesignSheet.js` 새 칸 · 빈 양식 `makeBlankTempInput` · 저장된 가설계서 → 편집 창 값 `toEditableTempInput`(목록 판매가·[PDF]·[엑셀]도 이 값 — 편집 창과 같은 값) |
+| 고객 상담 원단기타견적 (§5-D) | `src/utils/etcQuoteModel.js` — 줄 `etcLineFromFabric`·`makeBlankEtcLine`·`etcLineFromTemp`(예전 가설계서), 원가 `calcEtcLine`·`applyEtcAdjust`, 고정 `priceEtcLine`·`repriceEtcQuote`, 견적서 모양 `buildEtcQuote`, 판매가 `etcPriceCells`, 바꾼 것 `etcChanges`, 쓰는 곳 `etcLinesOfCounsels` / 화면 `components/counsel/EtcQuoteSection`·`EtcLineModal`·`EtcQuoteParts` |
+| KG 견적서 | `quoteModel.js` 6-A절 — `isKgQuote`·`getKgRate`·`calcKgBase`·`calcKgPrice` / `PDFRenderer`·`useQuoteExport` |
 | 소량 견적 방식 — 서차지 계산 (§5-E) | `src/utils/surchargeModel.js` — 원단 MCQ 100kg 기준 `autoMcqYd`·직접 넣은 값 `fabricMcqInfo`(→ `calc.mcq`)·`manualQtyOf`, 원단 MOQ·MCQ·서차지 원가 `buildSmallLotCosts`(원가 엔진 `calculateCostTiers`가 부름 → `calc.smallLot`), 시장 스냅샷 `smallLotOf`, 견적서 서차지 `surchargePrice`·구간별 `smallLotBrackets`, 정확한 수량 `smallLotExact`, 단가 구간 `priceTierForQty`, 글자 `formatSurcharge`, 서차지 위험마진 `surchargeRiskFactor`, 삭제 원단 스냅샷 환산 `convertSmallLotSnap`·`convertSmallCalc` / `costModel.js` — 염색 청구 kg `dyeBillOf`, 운임 이어 붙임 `getFreightAmount` / `constants/costing.js` `smallLot`·`SMALL_LOT_BASE_QTY`·`MCQ_ROUND_YD`·`MCQ_MIN_YD` / 원가 설정 ⑨ `CostSettingsModal`·`costSettingsForm.checkBreaks` / 원가 표 `CostBreakdownTable.SmallLotBox`(`QtySourceTag` '직접'·'자동') /
 원가 계산기 MOQ·MCQ 칸 `CalculatorPage`·`useFabric`(`moqYd`·`mcqYd` 빈칸 = 자동) / 원단 목록 `fabricRowModel.fabricLotQty`·`components/fabric/FabricLotQty.jsx`(`FabricLotQtyCell` PC · `FabricLotQtyLine` 모바일) / 원단 엑셀 `useExcelIO` `MoqYd`·`McqYd` |
 | 소량 견적 방식 — 견적서 (§5-E) | `constants/quote.js` — `PRICE_MODEL_MOQ`·`PRICE_MODEL_TIERS`, `MOQ_QUOTE_TIERS`(1k·2k·3k·5k)·`MOQ_EXTRA_TIERS`(2k)·`MOQ_BASE_TIER_KEY`·`DEFAULT_MOQ_SHOWN_TIERS`·`MOQ_TIER_GROUPS`, `SALES_CHANNELS` / `quoteModel.js` — `quotePriceModel`·`isMoqQuote`·`isWholesaleQuote`·`withPriceModel`(방식 바꾸기)·`twoKFollowsThreeK`(빈 2,000YD = 3,000YD 값 — 견적서·가설계서 공용), 7절 서차지 `itemSurcharges`·`surchargeRangeLabel`·`quoteSurchargeColumns`·`quoteSmallLotMin`·`quoteTestFeePerColor`·`surchargeExampleLine`, 7-A절 소량 견적 `normalizeSmallOrder`·`isSmallLotRow`·`validateSmallOrder`·`smallLotMinWarning`·`smallLotRowPricing`(서차지 이익율 `surRate`)·`smallColorLabel`·`smallOrderTierKey`(소량 줄 단가 구간 — M 견적서는 M 합계), 시험성적서 포함 안내 `chemIncludedParts`(화면만), 서차지 표 넣을지 `hasSurchargeTable`, 판가 뒤집힘 `tierPriceInversion`(출력 전 확인), 약관 `TERMS_TEXT`(chem·chemPart·chemBase·smallValid·서차지 줄 — 4차에 moqBase·testFee·testIncl 없앰), PDF 머리 줄 `tierHeaderLines` / `useQuotation.js` — `makeBlankQuote`(새 견적 기본·2,000·3,000·5,000YD 기본 이익율·정액)·`createCustomItem`(소량 줄 — `meter`면 M 합계로 단가 구간)·`handlePriceUnitChange`(견적서 단위를 바꾸면 소량 줄 단가 구간 다시)·`costRateOf`(수출 견적도 내수 환율 같이)·`previewSmallLotRow`·`handleSaveSmallLotRow`·`handleReleaseSmallLotRow` · 복제 확인 창(소량 견적 방식으로 바꾸기 — [견적 방식] 칸·`handlePriceModelChange`는 3차에 없앰) / `QuotationPage.jsx` [거래 구분]·서차지 줄·[소량 견적]·'예전 6구간 견적' 안내 줄 / `components/quote/SmallLotModal.jsx` / `QuoteParts` `SurchargeLine`·`SurchargeTableToggle`·`TiersQuoteBadge`·`WholesaleBadge`·`SmallLotBadge` / `PDFRenderer.jsx`(MOQ 칸·서차지 표·`SmallLotLines`) / `useQuoteExport.js`(엑셀 같은 줄) / `QuoteHistoryPage.jsx` |
-| 소량 견적 방식 — 가설계서 (§5-E) | `tempQuoteModel.js` — `tempPriceModel`(늘 'moq')·`tempTiers`·`tempSalesChannel`·`tempShownTiersField`·`tempDefaultMargins` / `TempQuotePanel.jsx` / `TempDesignSheetListPage.jsx` '도매' |
-| 원가 칸 초기값 (원단·설계서·가설계서 새 양식) | `src/utils/costFields.js` — `makeInitialCostFields()` |
+| 원가 칸 초기값 (원단·설계서·원단기타견적 새 양식) | `src/utils/costFields.js` — `makeInitialCostFields()` |
 | ~~개발 의뢰 원가 견적 (순수 함수)~~ 없앰 2026-11-29 | (지움) `src/utils/devQuoteModel.js` — 양식(`makeBlankDevCostQuote`·`toDevCostQuoteForm`·`normalizeDevQuoteForm`), 원단 모양 변환(`devQuoteToFabric`·`toEngineYarns`·`cleanDevQuoteYarns`), 저장 전 확인(`validateDevCostQuote`), 미리보기·저장값(`makeDevPreviewQuote`·`buildDevQuoteSnapshot`), 견적서 연결·배지(`indexDevQuotes`·`findDevQuotes`·`getDevQuoteBadge`), 설계서 이어받기(`devQuoteToSheetFields`) |
 | Drop 사유 창 (원가 견적 창 · 배지는 2026-11-29 없앰) | `DevDropModal.jsx`(타겟 단가) / 보관함 사유별 보기 `DevArchiveModal.jsx` / 사유 목록 `constants/common.js` `DEV_DROP_REASONS` / 짧은 날짜 `helpers.formatMonthDay` |
 | Drop · 설계 시작 | `useDevRequest.js` — `dropDevRequest`·`createDesignSheetFromDev` / `useDesignSheet.initFromDevRequest` (원가 견적 저장 `saveDevCostQuote`·견적서 만들기 `startQuoteFromDevRequest`·`handleStartQuoteFromDev`·`initialMode`·`findFabric`의 개발 의뢰 찾기는 2026-11-29 없앰) |
