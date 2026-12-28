@@ -23,7 +23,6 @@ import { useQuotation } from '../hooks/domains/useQuotation';
 import { useDevRequest } from '../hooks/domains/useDevRequest';
 import { useDesignSheet } from '../hooks/domains/useDesignSheet';
 import { useMainDetail } from '../hooks/domains/useMainDetail';
-import { useTempDesignSheet } from '../hooks/domains/useTempDesignSheet';
 import { useOrder } from '../hooks/domains/useOrder';
 import { useCollection } from '../hooks/domains/useCollection';
 import { useProformaInvoice } from '../hooks/domains/useProformaInvoice';
@@ -64,7 +63,6 @@ import { DevStatusPage } from '../pages/DevStatusPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { StockYarnPage } from '../pages/StockYarnPage';
 import { MainDetailPage } from '../pages/MainDetailPage';
-import { TempDesignSheetListPage } from '../pages/TempDesignSheetListPage';
 import { OrderListPage } from '../pages/OrderListPage';
 import { ReportPage } from '../pages/ReportPage';
 import { ProductionCalcPage } from '../pages/ProductionCalcPage';
@@ -144,7 +142,7 @@ const App = () => {
   const [devRequests, setDevRequests] = useState([]);
   const [designSheets, setDesignSheets] = useState([]);
   const [mainDetails, setMainDetails] = useState([]);
-  const [tempDesignSheets, setTempDesignSheets] = useState([]);
+  const [tempDesignSheets, setTempDesignSheets] = useState([]); // 예전 가설계서 — 메뉴는 없앰(2026-12-28), 고객 상담 원단기타견적 [예전 가설계서에서] 불러오기만
   const [orders, setOrders] = useState([]);
   const [collections, setCollections] = useState([]);
   const [proformaInvoices, setProformaInvoices] = useState([]);
@@ -224,7 +222,6 @@ const App = () => {
   const [yarnSearchTerm, setYarnSearchTerm] = useState('');
 
   const [isDesignSheetModalOpen, setIsDesignSheetModalOpen] = useState(false);
-  const [isTempDesignSheetModalOpen, setIsTempDesignSheetModalOpen] = useState(false);
 
   const printRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -358,7 +355,7 @@ const App = () => {
     const unsubDevReqs = onSnapshot(collection(db, 'devRequests'), (snapshot) => setDevRequests(snapshot.docs.map(doc => doc.data())));
     const unsubDesignSheets = onSnapshot(collection(db, 'designSheets'), (snapshot) => setDesignSheets(snapshot.docs.map(doc => withSheetStage(doc.data()))));
     const unsubMainDetails = onSnapshot(collection(db, 'mainDetails'), (snapshot) => setMainDetails(snapshot.docs.map(doc => doc.data())));
-    // 가설계서(레시피) 컬렉션 구독 — 기존 designSheets와 완전 분리
+    // 예전 가설계서 — 읽기만 (고객 상담 원단기타견적에서 불러오기)
     const unsubTempDesignSheets = onSnapshot(collection(db, 'tempDesignSheets'), (snapshot) => setTempDesignSheets(snapshot.docs.map(doc => doc.data())));
     // 생산 오더 컬렉션 구독
     const unsubOrders = onSnapshot(collection(db, 'orders'), (snapshot) => setOrders(snapshot.docs.map(doc => doc.data())));
@@ -901,17 +898,8 @@ const App = () => {
     handleQuickStatusChange, handleBulkPaste, getBlankDetailInput
   } = useMainDetail(mainDetails, saveDocToCloud, deleteDocFromCloud, showToast, saveBatchToCloud);
 
-  // ⚓️ 가설계서(레시피) 전용 훅 — 기존 useDesignSheet와 완전 독립
-  const {
-    tempInput, setTempInput, editingTempId,
-    handleTempChange, handleTempSectionChange,
-    handleTempYarnChange, handleTempCostInputChange, handleTempCostNestedChange,
-    handleSaveTemp, handleEditTemp, handleDeleteTemp,
-    resetTempForm, getTempDesignCost, loadTempToSheet, loadSheetToTemp, getBlankTempInput
-  } = useTempDesignSheet(tempDesignSheets, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost);
-
-  // 설계서 작성 창(정식) — 닫기 때 저장 안 한 변경이 있으면 '저장할까요?' (원단 편집과 같음, 2026-10-06)
-  //  새 설계서(개발 의뢰·가설계서에서 채운 것 포함)는 빈 양식 기준.
+  // 설계서 작성 창 — 닫기 때 저장 안 한 변경이 있으면 '저장할까요?' (원단 편집과 같음, 2026-10-06)
+  //  새 설계서(개발 의뢰에서 채운 것 포함)는 빈 양식 기준.
   //  단계·연결·상태·이력은 누르는 즉시 저장되면서 열린 화면도 바뀌는 칸이라 비교에서 뺌
   const SHEET_INSTANT_SAVE_KEYS = ['stage', 'stageEnteredAt', 'samplingSub', 'samplingSubEnteredAt', 'devRequestId', 'devOrderNo', 'linkedFabricId', 'status', 'changeHistory', 'fieldMeta', 'createdBy'];
   const [sheetLeavePending, setSheetLeavePending] = useState(false);
@@ -1074,33 +1062,30 @@ const App = () => {
     fdsSettings, onSaveFdsSettings: saveFdsSettings,
   };
   // 편직처 이름을 바꾸면 그 이름으로 적힌 곳도 같이 (2026-11-24 빈틈 막기 — 예전엔 설계서가 옛 이름으로 남아 '기계 현황에 없음' 알람)
-  //  설계서(변경 이력 '편직처 이름 변경') · 가설계서 · 생산 오더(편직처) · 설계서 편직처 목록의 옛 이름은 뺌
+  //  설계서(변경 이력 '편직처 이름 변경') · 생산 오더(편직처) · 설계서 편직처 목록의 옛 이름은 뺌
   const factoryRefCounts = (id, name) => ({
     sheets: designSheets.filter(s => sheetUsesFactory(s, id, name)).length,
-    temps: tempDesignSheets.filter(s => sheetUsesFactory(s, id, name)).length,
     orders: orders.filter(o => orderUsesFactory(o, name)).length,
   });
   const renameFactoryRefs = async (id, oldName, newName) => {
     const now = new Date().toISOString();
-    const fixSheet = (s, withHistory) => (s.knitting?.factory === newName && (!s.knitLink || s.knitLink.factoryName === newName) ? null : {
+    const fixSheet = (s) => (s.knitting?.factory === newName && (!s.knitLink || s.knitLink.factoryName === newName) ? null : {
       ...s,
       knitting: { ...(s.knitting || {}), factory: newName },
       ...(s.knitLink ? { knitLink: { ...s.knitLink, factoryName: newName } } : {}),
-      ...(withHistory && s.knitting?.factory !== newName
+      ...(s.knitting?.factory !== newName
         ? { changeHistory: [{ date: now, fields: { 'knitting.factory': s.knitting?.factory || '' }, to: { 'knitting.factory': newName }, by: editorNameOf(user), reason: '편직처 이름 변경' }, ...(s.changeHistory || [])] } : {}),
       updatedAt: now,
     });
-    const sheetDocs = designSheets.filter(s => sheetUsesFactory(s, id, oldName)).map(s => fixSheet(s, true)).filter(Boolean);
-    const tempDocs = tempDesignSheets.filter(s => sheetUsesFactory(s, id, oldName)).map(s => fixSheet(s, false)).filter(Boolean);
+    const sheetDocs = designSheets.filter(s => sheetUsesFactory(s, id, oldName)).map(fixSheet).filter(Boolean);
     const orderDocs = orders.filter(o => orderUsesFactory(o, oldName) && o.steps.knitting.vendor !== newName)
       .map(o => ({ ...o, steps: { ...o.steps, knitting: { ...o.steps.knitting, vendor: newName } }, updatedAt: now }));
     if (sheetDocs.length && (await saveBatchToCloud('designSheets', sheetDocs)) === false) return false;
-    if (tempDocs.length && (await saveBatchToCloud('tempDesignSheets', tempDocs)) === false) return false;
     if (orderDocs.length && (await saveBatchToCloud('orders', orderDocs)) === false) return false;
     const old = knittingFactories.filter(n => n === oldName);
     if (old.length) await removeKnittingFactoryNames(old);
-    const n = sheetDocs.length + tempDocs.length + orderDocs.length;
-    if (n) showToast(`설계서 ${sheetDocs.length}건 · 가설계서 ${tempDocs.length}건 · 생산 오더 ${orderDocs.length}건의 편직처 이름도 '${newName}'(으)로 바꿨어요.`, 'success');
+    const n = sheetDocs.length + orderDocs.length;
+    if (n) showToast(`설계서 ${sheetDocs.length}건 · 생산 오더 ${orderDocs.length}건의 편직처 이름도 '${newName}'(으)로 바꿨어요.`, 'success');
     return true;
   };
   const knitFactoryHook = useKnitFactory({
@@ -1111,11 +1096,10 @@ const App = () => {
   });
   // [설계서 맞추기] — 예전 설계서 편직 사양을 편직처 기계 현황에 맞춤 (대표님 2026-11-24)
   //  바뀐 칸은 설계서 변경 이력에 '편직처 기계 현황에 맞춤' (syncEztexFromOrder 와 같은 방식) · knitLink = 연결한 기계
-  //  가설계서(p.kind === 'temp')도 같이 — 가설계서는 변경 이력이 없어서 칸만 (2026-11-24 빈틈 막기)
   const alignSheetsToKnit = async (proposals) => {
     const now = new Date().toISOString();
-    const build = (p, list, withHistory) => {
-      const s = list.find(x => x.id === p.sheet.id) || p.sheet;
+    const build = (p) => {
+      const s = designSheets.find(x => x.id === p.sheet.id) || p.sheet;
       const knitting = { ...(s.knitting || {}) };
       const fields = {};
       const toFields = {};
@@ -1124,15 +1108,13 @@ const App = () => {
         ...s,
         knitting,
         knitLink: { ...p.link, at: now },
-        ...(withHistory && Object.keys(fields).length ? { changeHistory: [{ date: now, fields, to: toFields, by: editorNameOf(user), reason: '편직처 기계 현황에 맞춤' }, ...(s.changeHistory || [])] } : {}),
+        ...(Object.keys(fields).length ? { changeHistory: [{ date: now, fields, to: toFields, by: editorNameOf(user), reason: '편직처 기계 현황에 맞춤' }, ...(s.changeHistory || [])] } : {}),
         updatedAt: now,
       };
     };
-    const sheetDocs = (proposals || []).filter(p => p.kind !== 'temp').map(p => build(p, designSheets, true));
-    const tempDocs = (proposals || []).filter(p => p.kind === 'temp').map(p => build(p, tempDesignSheets, false));
+    const sheetDocs = (proposals || []).map(build);
     if (sheetDocs.length && (await saveBatchToCloud('designSheets', sheetDocs)) === false) return false;
-    if (tempDocs.length && (await saveBatchToCloud('tempDesignSheets', tempDocs)) === false) return false;
-    if (sheetDocs.length + tempDocs.length) showToast(`설계서 ${sheetDocs.length}건 · 가설계서 ${tempDocs.length}건의 편직 사양을 기계 현황에 맞췄어요.`, 'success');
+    if (sheetDocs.length) showToast(`설계서 ${sheetDocs.length}건의 편직 사양을 기계 현황에 맞췄어요.`, 'success');
     return true;
   };
   // 기계 종류 설정 창 [저장] — 설정 저장 뒤, 이름을 바꾼 종류는 그 종류를 쓰는 편직처도 같이 바꿈
@@ -1142,25 +1124,23 @@ const App = () => {
       const ok = await knitFactoryHook.renameTypeInFactories(r.from, r.to);
       if (!ok) { showToast(`'${r.from}' → '${r.to}' 편직처 줄 바꾸기에 실패했어요. 다시 저장해 주세요.`, 'error'); return false; }
     }
-    // 설계서 · 가설계서 기종도 같이 (2026-11-24 빈틈 막기 — 예전엔 설계서에 '기종이 달라요'가 떴음)
+    // 설계서 기종도 같이 (2026-11-24 빈틈 막기 — 예전엔 설계서에 '기종이 달라요'가 떴음)
     const now = new Date().toISOString();
-    const retype = (s, withHistory) => {
+    const retype = (s) => {
       const r = renames.find(x => x.from === s.knitting?.machineType || x.from === s.knitLink?.type);
       if (!r) return null;
       return {
         ...s,
         knitting: { ...(s.knitting || {}), machineType: s.knitting?.machineType === r.from ? r.to : s.knitting?.machineType },
         ...(s.knitLink?.type === r.from ? { knitLink: { ...s.knitLink, type: r.to } } : {}),
-        ...(withHistory && s.knitting?.machineType === r.from
+        ...(s.knitting?.machineType === r.from
           ? { changeHistory: [{ date: now, fields: { 'knitting.machineType': r.from }, to: { 'knitting.machineType': r.to }, by: editorNameOf(user), reason: '기계 종류 이름 변경' }, ...(s.changeHistory || [])] } : {}),
         updatedAt: now,
       };
     };
     if (renames.length) {
-      const sheetDocs = designSheets.map(s => retype(s, true)).filter(Boolean);
-      const tempDocs = tempDesignSheets.map(s => retype(s, false)).filter(Boolean);
+      const sheetDocs = designSheets.map(retype).filter(Boolean);
       if (sheetDocs.length && (await saveBatchToCloud('designSheets', sheetDocs)) === false) return false;
-      if (tempDocs.length && (await saveBatchToCloud('tempDesignSheets', tempDocs)) === false) return false;
     }
     showToast('기계 종류 목록을 저장했어요.', 'success');
     return true;
@@ -1945,8 +1925,6 @@ const App = () => {
                 setActiveMasterModal={setActiveMasterModal}
                 savedFabrics={savedFabrics}
                 saveSheetAndRegisterFabric={saveSheetAndRegisterFabric}
-                tempDesignSheets={tempDesignSheets}
-                onLoadTempSheet={loadTempToSheet}
                 onLoadDesignSheet={loadSheetAsTemplate}
                 detailInput={detailInput}
                 setDetailInput={setDetailInput}
@@ -2003,54 +1981,6 @@ const App = () => {
             onSave={tagHook.saveFabricTagInfos}
             onClose={() => setTagImportOpen(false)}
             showToast={showToast}
-          />
-        )}
-
-        {/* TAB: 가설계서(레시피) 관리 */}
-        {activeTab === 'tempDesign' && (
-          <TempDesignSheetListPage
-            getBlankTempInput={getBlankTempInput}
-            yarnLibrary={yarnLibrary}
-            tempDesignSheets={tempDesignSheets}
-            tempInput={tempInput}
-            setTempInput={setTempInput}
-            editingTempId={editingTempId}
-            handleTempChange={handleTempChange}
-            handleTempSectionChange={handleTempSectionChange}
-            handleTempYarnChange={handleTempYarnChange}
-            handleTempCostInputChange={handleTempCostInputChange}
-            handleTempCostNestedChange={handleTempCostNestedChange}
-            handleSaveTemp={handleSaveTemp}
-            handleEditTemp={handleEditTemp}
-            handleDeleteTemp={handleDeleteTemp}
-            resetTempForm={resetTempForm}
-            getTempDesignCost={getTempDesignCost}
-            yarnSelectOptions={yarnSelectOptions}
-            user={user}
-            viewMode={viewMode}
-            exchangeRates={exchangeRates}
-            knittingFactories={knittingFactories}
-            knitFactories={knitFactories}
-            knitConfig={knitConfig}
-            onAddKnitCylinder={knitFactoryHook.addCylinderFromSheet}
-            dyeingFactories={dyeingFactories}
-            machineTypes={machineTypes}
-            structures={structures}
-            addMasterItem={addMasterItem}
-            setActiveMasterModal={setActiveMasterModal}
-            isTempModalOpen={isTempDesignSheetModalOpen}
-            setIsTempModalOpen={setIsTempDesignSheetModalOpen}
-            DesignSheetPage={DesignSheetPage}
-            resetSheetForm={resetSheetForm}
-            setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
-            setSheetInput={setSheetInput}
-            loadTempToSheet={loadTempToSheet}
-            designSheets={designSheets}
-            loadSheetToTemp={loadSheetToTemp}
-            costSettings={costSettings}
-            onOpenCostSettings={openCostSettings}
-            onDownloadPDF={handleDownloadPDF}
-            onDownloadQuoteExcel={handleDownloadQuoteExcel}
           />
         )}
 
@@ -2149,7 +2079,6 @@ const App = () => {
             geocode={geocodeKnitFactory}
             navGuardRef={navGuardRef}
             onAlignSheets={alignSheetsToKnit}
-            tempDesignSheets={tempDesignSheets}
             savedFabrics={savedFabrics}
             {...knitFactoryHook}
             onOpenSheet={(sheet) => { handleEditSheet(sheet); setIsDesignSheetModalOpen(true); }}

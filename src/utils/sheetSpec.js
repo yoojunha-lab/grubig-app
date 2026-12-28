@@ -51,7 +51,7 @@ export const sheetRevision = (sheet) => 1 + (sheet?.changeHistory || [])
 //  · 편직: 생지 목표(폭 · 중량 · 롤 무게) · 스판(원사 · 투입 · 드래프트) · 침 배열(다이얼 · 실린더)
 //  · 염가공: 염색 방식(후염 · 선염 — 생산 현황과 같은 말) · 프리세팅(안 함 · 함 + 온도)
 //  · 후가공: 가공 후 밀도(코스 · 웨일 /인치 — Ten Thousand FDS 등 바이어 자료에 씀)
-//  빈 양식은 정식 설계서 · 가설계서가 같이 씀 (useDesignSheet · useTempDesignSheet)
+//  빈 양식 (useDesignSheet)
 // ============================================================
 
 const s = (v) => String(v ?? '').trim();

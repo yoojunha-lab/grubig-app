@@ -3,7 +3,7 @@ import { resolveKnitKgRate, normalizeExtraCosts, normalizeYarnSlots } from './co
 import { isTagInfoEmpty } from './tagInfo';
 
 // ============================================================
-// 원가 칸 초기값 — 원단(fabricInput) · 설계서 costInput · 가설계서 costInput 공통 (새로 작성할 때)
+// 원가 칸 초기값 — 원단(fabricInput) · 설계서 costInput · 고객 상담 원단기타견적 줄 공통 (새로 작성할 때)
 //  (2026-10-06 세 훅에 똑같이 적혀 있던 값을 한 곳으로 — 값은 그대로)
 //  [원가 개편 2026-10] 편직비 = max(난이도 정액, 생지kg × kg단가), 가공 LOSS = 가공 유형별 (정액·LOSS 값은 원가 설정)
 //  이화학·운임은 원가 설정에서 공통 계산, 외관검사는 품목마다 검사소를 고름 (검사소별 YD당 단가는 원가 설정 — 2026-12-09)
@@ -26,7 +26,7 @@ export const makeInitialCostFields = () => ({
 });
 
 // ============================================================
-// 원가 모델 칸을 다른 문서에서 옮겨 올 때 — 원단(맨 위 칸) ↔ 설계서 · 가설계서(costInput) (리팩토링 2026-12-09)
+// 원가 모델 칸을 다른 문서에서 옮겨 올 때 — 원단(맨 위 칸) ↔ 설계서(costInput) (리팩토링 2026-12-09)
 //  예전엔 원단 수정 열기 · 설계서에 원단 불러오기 · 아이템화 원단 등록 · 가설계서 ↔ 설계서 불러오기 · 저장 동기화 2곳에
 //  같은 칸 목록이 따로 적혀 있어서, 칸 하나(외관검사 검사소)를 늘릴 때 여섯 군데를 고쳐야 했음
 //  → 새 원가 칸은 makeInitialCostFields · pickItemCostFields · ITEM_COST_SYNC_KEYS 세 곳에만 넣으면 됨
@@ -51,8 +51,8 @@ export const pickItemCostFields = (src) => {
 };
 
 /**
- * 원단 MOQ · MCQ 직접 넣은 값 ('' = 자동) — 원단은 맨 위 칸, 설계서 · 가설계서는 costInput (2026-12-13 설계서에도 칸)
- *  원단마다 정하는 값이라 pickItemCostFields(다른 설계서 · 가설계서 불러오기에도 씀)에는 안 넣음 — 원단 ↔ 설계서 연결 때만 옮김
+ * 원단 MOQ · MCQ 직접 넣은 값 ('' = 자동) — 원단은 맨 위 칸, 설계서는 costInput (2026-12-13 설계서에도 칸)
+ *  원단마다 정하는 값이라 pickItemCostFields(다른 설계서 불러오기에도 씀)에는 안 넣음 — 원단 ↔ 설계서 연결 때만 옮김
  */
 export const ITEM_LOT_KEYS = ['moqYd', 'mcqYd'];
 

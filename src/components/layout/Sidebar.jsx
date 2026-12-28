@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Cloud, Menu, Layers, Home, Globe, FileSpreadsheet, Box, FileText, LogOut, DollarSign, Activity,
-  FileCheck, FlaskConical, LayoutDashboard, TrendingUp, ChevronDown, X, Boxes, FileSignature, SwatchBook, ExternalLink, Calculator, Tag, Factory,
+  FileCheck, LayoutDashboard, TrendingUp, ChevronDown, X, Boxes, FileSignature, SwatchBook, ExternalLink, Calculator, Tag, Factory,
   ClipboardCheck, MessagesSquare, PackageCheck,
 } from 'lucide-react';
 import { rateLabel } from '../../utils/helpers';
@@ -53,7 +53,6 @@ const NAV_GROUPS = [
     items: [
       { tab: 'devStatus',  label: '개발/설계 현황', icon: Activity },
       { tab: 'list',       label: '원단 관리', icon: FileSpreadsheet },  // 원단 + 설계서 보관함 합침 (설계서 있는 원단 · 설계 없이 등록한 원단 — 2026-12-13)
-      { tab: 'tempDesign', label: '가설계서 (레시피)', icon: FlaskConical },
       { tab: 'yarns',      label: '원사 라이브러리', icon: Box },
       { tab: 'knitFactory', label: '편직처 기계 현황', icon: Factory },   // 예전 편직처 엑셀 — 게이지·인치로 기계 찾기 (2026-11-23)
       { tab: 'mainDetail', label: '메인/QC 디테일 시트', icon: FileCheck },

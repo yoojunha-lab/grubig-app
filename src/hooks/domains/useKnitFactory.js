@@ -32,7 +32,7 @@ export const useKnitFactory = ({
   saveKnitConfig,              // (config) => 기계 종류 · 계열 설정 저장 (성공 true)
   geocode,                     // (factory) => 좌표 | null — 카카오맵 키가 없으면 null 함수
   factoryRefCounts,            // (편직처 id, 예전 이름) => { sheets, temps, orders } — 이름 바꿀 때 같이 바뀔 곳 수 (2026-11-24)
-  renameFactoryRefs,           // (편직처 id, 예전 이름, 새 이름) => 설계서 · 가설계서 · 생산 오더의 편직처 이름도 같이
+  renameFactoryRefs,           // (편직처 id, 예전 이름, 새 이름) => 설계서 · 생산 오더의 편직처 이름도 같이
 }) => {
   const busyRef = useRef(false);
   const who = () => user?.displayName || user?.email?.split('@')[0] || 'Unknown';
@@ -85,11 +85,11 @@ export const useKnitFactory = ({
     const noType = [...clean.machines, ...clean.cylinders].filter(x => !x.type).length;
     if (noType) { showToast(`종류를 고르지 않은 줄이 ${noType}개 있어요. 기계 · 가마 줄마다 종류를 골라 주세요.`, 'error'); return null; }
 
-    // 이름을 바꾸면 — 그 편직처로 적힌 설계서 · 가설계서 · 생산 오더의 편직처 이름도 같이 (2026-11-24 빈틈 막기 — 예전엔 설계서가 옛 이름으로 남아 알람이 떴음)
+    // 이름을 바꾸면 — 그 편직처로 적힌 설계서 · 생산 오더의 편직처 이름도 같이 (2026-11-24 빈틈 막기 — 예전엔 설계서가 옛 이름으로 남아 알람이 떴음)
     const renamed = !!existing && existing.name !== clean.name;
     if (renamed) {
-      const c = factoryRefCounts ? factoryRefCounts(existing.id, existing.name) : { sheets: 0, temps: 0, orders: 0 };
-      const parts = [c.sheets && `설계서 ${c.sheets}건`, c.temps && `가설계서 ${c.temps}건`, c.orders && `생산 오더 ${c.orders}건`].filter(Boolean);
+      const c = factoryRefCounts ? factoryRefCounts(existing.id, existing.name) : { sheets: 0, orders: 0 };
+      const parts = [c.sheets && `설계서 ${c.sheets}건`, c.orders && `생산 오더 ${c.orders}건`].filter(Boolean);
       if (!window.confirm(
         `편직처 이름을 '${existing.name}' → '${clean.name}'(으)로 바꿉니다.\n\n`
         + (parts.length ? `${parts.join(' · ')}에 적힌 편직처 이름도 같이 바꿔요 (설계서는 변경 이력에 남아요).\n\n` : '')

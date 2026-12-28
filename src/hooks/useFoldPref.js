@@ -3,7 +3,7 @@ import { useState } from 'react';
 // ============================================================
 // 칸 펼침 · 접힘 — 이 컴퓨터에 기억 (대표님 요청 2026-12-13 '너무 긴 것들 구간별 산출 이런 건 눌러야 보이게')
 //  원가 표 ③ 구간별 산출 'grubig.cost.tiers.open' · 소량 견적 칸 'grubig.cost.smallLot.open'
-//  (원가 계산기 · 설계서 · 가설계서가 같은 표라 같은 기억). 머리 버튼은 components/common/FoldHead
+//  (설계서 · 고객 상담 원단기타견적이 같은 표라 같은 기억). 머리 버튼은 components/common/FoldHead
 // ============================================================
 
 const readOpen = (storageKey, fallback) => {

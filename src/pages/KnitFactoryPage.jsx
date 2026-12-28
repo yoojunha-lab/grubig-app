@@ -60,7 +60,6 @@ export const KnitFactoryPage = ({
   onOpenSheet,              // (설계서) => 설계서 열기
   navGuardRef,              // App 위 메뉴로 나갈 때 묻기 (기계 수정 중 저장 안 한 변경)
   onAlignSheets,            // (맞출 안 목록) => [설계서 맞추기] 저장
-  tempDesignSheets = [],    // 가설계서 — [설계서 맞추기]에 같이
   savedFabrics = [],        // 원단 — 생산 오더 → 원단 → 설계서 (편직 중 기계 찾기)
 }) => {
   const today = todayLocalISO();
@@ -86,7 +85,7 @@ export const KnitFactoryPage = ({
     return m;
   }, [jobsByFactory]);
   // 설계서 편직 사양이 기계 현황에 없는 것 (머리 버튼 숫자)
-  const sheetAlarmCount = useMemo(() => [...designSheets, ...tempDesignSheets].filter(s => sheetKnitAlarm(s.knitting, knitFactories, knitConfig)).length, [designSheets, tempDesignSheets, knitFactories, knitConfig]);
+  const sheetAlarmCount = useMemo(() => designSheets.filter(s => sheetKnitAlarm(s.knitting, knitFactories, knitConfig)).length, [designSheets, knitFactories, knitConfig]);
   const listScrollRef = useRef(0);
   const restoreScrollRef = useRef(false);
   const equipDirtyRef = useRef(false);   // 상세 [기계 수정] 중 저장 안 한 변경
@@ -426,7 +425,6 @@ export const KnitFactoryPage = ({
       {alignOpen && (
         <KnitSheetAlignModal
           designSheets={designSheets}
-          tempDesignSheets={tempDesignSheets}
           knitFactories={knitFactories}
           config={knitConfig}
           onApply={onAlignSheets}

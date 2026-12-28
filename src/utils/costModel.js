@@ -398,7 +398,7 @@ export const clampYarnRatio = (value) => Math.min(100, Math.max(0, Number(value)
 export const sumYarnRatio = (yarns) =>
   Math.round((Array.isArray(yarns) ? yarns : []).reduce((s, y) => s + (Number(y?.ratio) || 0), 0) * 100) / 100;
 
-/** 혼용률 합계가 100%인지 — 원단·설계서·가설계서 저장, 아이템화, 엑셀 등록 때 확인 (대표님 결정: 100% 아니면 저장 막기) */
+/** 혼용률 합계가 100%인지 — 원단·설계서·고객 상담 견적 저장, 아이템화, 엑셀 등록 때 확인 (대표님 결정: 100% 아니면 저장 막기) */
 export const isYarnRatioComplete = (yarns) => sumYarnRatio(yarns) === 100;
 
 /**
@@ -416,7 +416,7 @@ export const resolveRates = (exchangeRate) => {
 /**
  * 원사 배합 → 라인별 kg당 금액(단가 × 혼용률, 원화). 내수 = 관세포함, 수출 = 관세제외.
  * 달러 원사는 내수 = 내수 환율, 수출 = 수출 환율로 원화로 바꿈 (exchangeRate: 숫자 또는 { domestic, export })
- * 가설계서 전용 priceOverride(직접 입력 단가, 원/kg)가 있으면 내수·수출 동일하게 그 값을 쓴다.
+ * priceOverride(직접 적은 최종 단가, 원/kg — 고객 상담 원단기타견적의 이름만 적은 원사)가 있으면 내수·수출 동일하게 그 값을 쓴다.
  * 수입사 원사(isImport)는 운반비를 빼고 담는다 — 운반비가 그 원사 kg 구간으로 정해져서 수량별로
  * costAtQty 에서 더함. 그래서 perKgDomestic/perKgExport 에도 수입 원사 운반비는 빠져 있다.
  */

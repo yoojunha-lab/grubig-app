@@ -67,5 +67,5 @@ export const TSelect = ({ children, ...props }) => (
 );
 
 // 칸 묶음 제목 막대 · 영어 (제목 글자 모양 SECTION_TITLE 은 sheetCellStyle.js)
-export const SectionBar = ({ temp }) => <span className={`w-1 h-4 rounded-full shrink-0 ${temp ? 'bg-amber-500' : 'bg-indigo-500'}`} />;
+export const SectionBar = () => <span className="w-1 h-4 rounded-full shrink-0 bg-indigo-500" />;
 export const SectionEn = ({ children }) => <span className="text-[11px] font-semibold text-slate-400">{children}</span>;

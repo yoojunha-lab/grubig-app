@@ -5,8 +5,6 @@ import { YarnPickField } from '../components/yarn/YarnPickerModal';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
 import { MainDetailFormModal } from '../components/main-detail/MainDetailFormModal';
 import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers';
-import { TempQuotePanel, TempMarketToggle } from '../components/design-sheet/TempQuotePanel';
-import { tempMarket } from '../utils/tempQuoteModel';
 import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots } from '../utils/costModel';
 import { sheetPatchFromFabric, greigeRunningOf } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
@@ -21,7 +19,7 @@ import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrd
 import { SheetTestFdsPanel } from '../components/design-sheet/SheetTestFdsPanel';
 import { HistoryFieldLine, HistoryWho } from '../components/design-sheet/HistoryFieldLine';
 import { historyReasonLabel } from '../components/design-sheet/constants';
-import { promotedSheetsOfTemp, sheetShortLabel, qcDetailsFor, liveSheetsOfDev, devItemNo, devItemLabel } from '../utils/devFlowModel';
+import { qcDetailsFor, liveSheetsOfDev, devItemNo, devItemLabel } from '../utils/devFlowModel';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo, isNewItemSheet } from '../utils/sheetSpec';
 import { SheetTabs } from '../components/design-sheet/SheetTabs';
@@ -46,13 +44,12 @@ import { cellSpan, SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_DANGER } fr
  * 설계서 스펙 칸 (대표님 요청 2026-11-30 — 담당자 확인칸(초록/노랑 체크) 없앰)
  * - 오른쪽 위 작은 🕘 = 칸 이력 (처음 씀 · 누가 · 언제 · 무슨 사유로 바꿨는지) — 값이 있거나 이력이 있는 칸은 늘, 빈 칸은 마우스를 올릴 때만 (2026-12-18)
  * - 저장돼 있던 값을 바꾼 칸은 노란 테두리 (저장할 때 사유를 물어요)
- * - 가설계서(plain)는 일반 칸 (사유 · 이력 없음)
  *  field: { items, pending, keys } (DesignSheetPage.fieldInfo) — 없으면 버튼 없음
  *  bg: 칸 바탕색 (따로 색을 줄 칸 — 바꾼 칸은 노랑이 먼저. 생산 G/YD 는 2026-12-20부터 자동 계산 칸 하늘색(TInput auto))
  *  span · sm: PC · 폰 칸 수 (Th · Td 와 같음)
  */
-const SpecCell = ({ span = 1, sm, className = "", bg = 'bg-white', plain, field, children }) => {
-  if (plain || !field) {
+const SpecCell = ({ span = 1, sm, className = "", bg = 'bg-white', field, children }) => {
+  if (!field) {
     return (
       <div className={`sheet-cell ${bg} border-r border-b border-slate-200 relative ${className}`} style={cellSpan(span, sm)}>
         {children}
@@ -124,13 +121,7 @@ export const DesignSheetPage = ({
   setActiveMasterModal,
   savedFabrics,
   saveSheetAndRegisterFabric,
-  // === 가설계서(Temp) 관련 props (모두 optional) ===
-  isTempMode = false,           // true이면 가설계서 작성 모드
-  tempBuyerName = '',           // 가설계서 모드 전용 바이어명
-  onTempBuyerChange,            // 바이어명 변경 콜백
-  onLoadTempSheet,              // 가설계서 → 정식 설계서 불러오기 콜백
-  tempDesignSheets = [],        // 저장된 가설계서 목록 (불러오기 모달용)
-  // === 기존 설계서 불러오기 (정식 · 새 설계서 전용 — 대표님 요청 2026-11-11) ===
+  // === 기존 설계서 불러오기 (새 설계서 전용 — 대표님 요청 2026-11-11) ===
   designSheets = [],            // 설계서 목록 (불러올 설계서 고르는 창 — Drop 제외)
   onLoadDesignSheet,            // (설계서) => 불러왔으면 true — useDesignSheet.loadSheetAsTemplate
   // === 생산 현황 샘플 오더 (개발 고도화 3단계 2026-11-24 — 설계서 안 '샘플 오더 진행' 칸) ===
@@ -140,8 +131,6 @@ export const DesignSheetPage = ({
   // === 원가 설정 (편직 정액·LOSS 구간·가공 유형 등 — 원가 표 / 소요 중량 계산용) ===
   costSettings = null,
   onOpenCostSettings,
-  // === 가견적서 (가설계서 전용 — 2026-11-24) ===
-  onExportTempQuote,            // (가설계서, 'pdf' | 'excel') => 지금 화면 값으로 가견적서 PDF·엑셀
   // === TAG · 부가 정보 (SWATCH TAG · 헹거 스티커 — 2026-12-13) ===
   tagOptions = null,            // TAG 목록 설정 { categories, weightClasses, careItems, functions }
   onOpenTagSettings,            // [⚙ 목록 고치기]
@@ -163,13 +152,13 @@ export const DesignSheetPage = ({
   // 연결된 원단 (설계서 열기 · 저장 · getDesignCost 와 같은 찾기 — fabricRowModel.findLinkedFabric) — 단가 탭 생지 러닝 체크 · 마지막 기록
   const linkedFabricRow = findLinkedFabric({ id: editingSheetId, linkedFabricId: sheetInput.linkedFabricId }, savedFabrics);
   // Drop된 설계서 (보관함·생산 현황 [설계서 열기]로 연 것) — 보기·고치기만, 단계·원단 등록은 복원 뒤 (2026-10-10)
-  const isDropped = !isTempMode && sheetInput.status === 'dropped';
+  const isDropped = sheetInput.status === 'dropped';
   // 원단 관리 [+ 새 원단 ▾] '아이템으로 바로 등록'으로 연 새 설계서 — [저장]이 원단 등록까지 (utils/sheetSpec.isNewItemSheet)
-  const isNewItem = !isTempMode && isNewItemSheet(sheetInput, editingSheetId);
+  const isNewItem = isNewItemSheet(sheetInput, editingSheetId);
   // 원단 관리 ✎ · [설계서 만들기]로 원단 값을 채워 연 새 설계서 — 저장하면 그 원단에 연결
-  const isNewFromFabric = !isTempMode && !editingSheetId && isLinkedToFabric;
+  const isNewFromFabric = !editingSheetId && isLinkedToFabric;
 
-  // 설계서 창 탭 — 설계서 · 단가 · 정보 (대표님 요청 2026-12-18 — 정보가 많아져서). 가설계서는 설계서 · 단가만
+  // 설계서 창 탭 — 설계서 · 단가 · 정보 (대표님 요청 2026-12-18 — 정보가 많아져서)
   //  모든 탭을 그려 두고 고른 탭만 보임 (탭을 오가도 칸 값 · 접힘 그대로)
   const [sheetTab, setSheetTab] = React.useState('spec');
   // 탭을 바꾸면 새 탭 맨 위부터 — 스크롤이 내려가 있었을 때만 (머리판은 늘 위에 붙어 있음 · 2026-12-18)
@@ -206,8 +195,6 @@ export const DesignSheetPage = ({
     await setStage(editingSheetId, target, saved ? { base: saved } : undefined);
   };
 
-  // 가설계서 불러오기 모달 상태
-  const [isTempLoadModalOpen, setIsTempLoadModalOpen] = React.useState(false);
   // 기존 설계서 불러오기 창 — 새 설계서(저장 전)에서만 (저장된 설계서를 다른 설계서 값으로 덮어쓰면 변경 이력이 꼬임)
   const [isSheetLoadModalOpen, setIsSheetLoadModalOpen] = React.useState(false);
   // 설계서 인쇄 (편직처용 / 염색소용 — 개발 고도화 3단계 2026-11-24). 저장된 설계서만, 저장 안 한 변경이 있으면 먼저 저장
@@ -215,7 +202,7 @@ export const DesignSheetPage = ({
   // [TAG ▾] — SWATCH TAG · 헹거 스티커 엑셀 (지금 화면 값으로 이 원단 하나 — 2026-12-13)
   const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
   const tagItem = () => tagItemFromSheet(sheetInput);
-  const canTag = !isTempMode && typeof onDownloadSwatch === 'function';
+  const canTag = typeof onDownloadSwatch === 'function';
   const [printJob, setPrintJob] = React.useState(null); // { sheet, mode }
   const yarnNameOf = (yarnId) => {
     const id = String(yarnId || '').split('::')[0];
@@ -254,19 +241,19 @@ export const DesignSheetPage = ({
       }
     }, 300);
   };
-  //  원단 관리 ✎ · [설계서 만들기]로 연 창(이미 있는 원단 — isNewFromFabric)에는 [설계서 불러오기] · [가설계서 불러오기] 없음
+  //  원단 관리 ✎ · [설계서 만들기]로 연 창(이미 있는 원단 — isNewFromFabric)에는 [설계서 불러오기] 없음
   //   (누르면 그 원단의 원사 · 폭 · GSM · 원가가 다른 설계서 값으로 바뀌고, 저장하면 원단에도 들어갔음 — 디버깅 2026-12-18)
-  const canLoadIntoSheet = !isTempMode && !editingSheetId && !isNewFromFabric;
+  const canLoadIntoSheet = !editingSheetId && !isNewFromFabric;
   const canLoadDesignSheet = canLoadIntoSheet && typeof onLoadDesignSheet === 'function'
     && (designSheets || []).some(s => s && s.status !== 'dropped');
-  // 분석표 옆 칸 (2026-12-20) — 정식 설계서만. 이 설계서의 개발 의뢰 분석표 수 · 새 설계서를 분석표 있는 의뢰에서 시작하면 처음부터 열림
+  // 분석표 옆 칸 (2026-12-20) — 이 설계서의 개발 의뢰 분석표 수 · 새 설계서를 분석표 있는 의뢰에서 시작하면 처음부터 열림
   //  (개발 의뢰가 바뀔 때만 다시 찾음 — 설계서 칸을 칠 때마다 안 셈. sheetDevId 는 L/D 요약 · 아이템 목록도 같이 씀)
   const sheetDevId = sheetInput.devRequestId || null;
   const analysisList = analysisBag?.analyses;
-  const sheetAnalyses = React.useMemo(() => (analysisList && !isTempMode ? analysesForSheet(analysisList, { devRequestId: sheetDevId }) : []),
-    [analysisList, isTempMode, sheetDevId]);
-  const [analysisPanelOpen, setAnalysisPanelOpen] = React.useState(() => !!analysisBag && !isTempMode && !editingSheetId && sheetAnalyses.length > 0);
-  const showAnalysisPanel = !!analysisBag && !isTempMode && analysisPanelOpen;
+  const sheetAnalyses = React.useMemo(() => (analysisList ? analysesForSheet(analysisList, { devRequestId: sheetDevId }) : []),
+    [analysisList, sheetDevId]);
+  const [analysisPanelOpen, setAnalysisPanelOpen] = React.useState(() => !!analysisBag && !editingSheetId && sheetAnalyses.length > 0);
+  const showAnalysisPanel = !!analysisBag && analysisPanelOpen;
   // 분석표 칸에서 고친 설계안이 저장 안 됐으면 — 칸 닫기 · 설계서 [닫기] · [설계서 저장] · [원단 리스트에 등록] 전에 한 번 물음 (2026-12-20 디버깅)
   //  (설계서 저장은 설계안을 같이 저장하지 않음 — 설계안은 분석표 칸 [설계안 저장])
   const [analysisDraftDirty, setAnalysisDraftDirty] = React.useState(false);
@@ -442,10 +429,10 @@ export const DesignSheetPage = ({
   // [칸 사유 · 칸 이력 — 대표님 요청 2026-11-30] 담당자 확인칸(체크) 대신
   //  · 칸 이력: 저장돼 있는 설계서의 변경 이력 · 처음 씀 (utils/sheetFieldLog.fieldTimeline)
   //  · 저장 전 바뀐 값: 저장돼 있는 설계서 ↔ 지금 화면 (적혀 있던 칸을 바꿨으면 노란 테두리 — 저장할 때 사유 창)
-  //  가설계서 · 저장 전 새 설계서는 이력 없음
+  //  저장 전 새 설계서는 이력 없음
   const storedSheet = React.useMemo(
-    () => (!isTempMode && editingSheetId ? (designSheets || []).find(s => s.id === editingSheetId) || null : null),
-    [isTempMode, editingSheetId, designSheets]
+    () => (editingSheetId ? (designSheets || []).find(s => s.id === editingSheetId) || null : null),
+    [editingSheetId, designSheets]
   );
   const yarnNameForLog = React.useCallback((yarnId) => yarnNameById(yarnLibrary, yarnId, (id) => `(지운 원사 ${id})`), [yarnLibrary]);
   const pendingByKey = React.useMemo(() => {
@@ -474,8 +461,7 @@ export const DesignSheetPage = ({
   const specProps = (key, span = 1, className = '') => ({
     span,
     className,
-    field: fieldInfo(key),
-    plain: isTempMode   // 가설계서는 일반 칸 (사유 · 이력 없음)
+    field: fieldInfo(key)
   });
   // 칸 밖의 입력(침 배열)용 — 바꾼 값이면 노란 테두리
   const reasonPending = (key) => !!pendingByKey[key] && !pendingByKey[key].first;
@@ -498,20 +484,9 @@ export const DesignSheetPage = ({
     ? `가공 ${calcFlow.processLossPct + calcFlow.finishingLossPct}% + 편직 ${calcFlow.knitLossPct}% · 생지 ${num(calcFlow.greige)}kg`
     : `가공 LOSS ${(costData?.processLossPct ?? 0) + (costData?.finishingLossPct ?? 0)}% + 편직 LOSS(생지 kg 구간)`;
 
-  // [가설계서] 원가 표·판매가는 그 가설계서의 시장 구분으로 (화면 위 [내수|수출] 보기와 상관없이 — 2026-11-24)
-  //  판매가 시뮬레이션·가견적서는 components/design-sheet/TempQuotePanel (utils/tempQuoteModel — 견적서와 같은 계산)
-  const sheetViewMode = isTempMode ? tempMarket(sheetInput) : viewMode;
-
   const handleSaveAndGo = async () => {
     if (!analysisLeaveOk()) return; // 분석표 칸 설계안을 저장 안 했으면 먼저 물음
-    // [REF-2] 가설계서 모드에서는 의뢰 연결(onLink) 불필요
     // 저장이 실제로 성공(truthy id 반환)했을 때만 모달을 닫는다. (실패 시 입력값 유지)
-    if (isTempMode) {
-      const savedId = await handleSaveSheet(user);
-      if (!savedId) return;
-      if (closeModal) closeModal();
-      return;
-    }
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
     //  '아이템으로 바로 등록' 새 설계서는 저장 + 원단 등록 (App '저장하고 나가기'와 같은 규칙)
     const savedId = isNewItem && saveSheetAndRegisterFabric
@@ -537,24 +512,24 @@ export const DesignSheetPage = ({
 
       {/* ── 머리판 (늘 위에 붙어 있음): 제목 · 버튼 / 탭 · 단계 (2026-12-18 대표님 "ui ux 좀 예쁘게" —
             예전엔 반투명 제목 줄 · 큰 단계 바 · 탭 줄이 따로 떠 있었음 → 흰 판 하나). 휴대폰은 판이 높아 안 붙임 ── */}
-      <div className={`relative md:sticky top-0 z-40 mb-3 rounded-xl border bg-white shadow-md print:hidden ${isTempMode ? 'border-amber-200' : 'border-slate-200'}`}>
+      <div className="relative md:sticky top-0 z-40 mb-3 rounded-xl border bg-white shadow-md print:hidden border-slate-200">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 md:px-5 pt-3 pb-2.5">
           <div className="flex items-center gap-3 min-w-0">
-            <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isTempMode ? 'bg-amber-100 text-amber-700' : 'bg-indigo-50 text-indigo-600'}`}>
-              {isTempMode ? <FlaskConical className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
+            <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-indigo-50 text-indigo-600">
+              <FileText className="w-5 h-5" />
             </span>
             <div className="min-w-0">
               <h1 className="flex items-center gap-2 flex-wrap text-lg font-extrabold text-slate-800 leading-tight">
-                {isTempMode ? '가설계서 (레시피)' : '원단 설계서'}
+                원단 설계서
                 {/* 지금 고치는 아이템 — Article · 원단명 (탭을 오가도 무엇을 고치는지 보이게) */}
-                {!isTempMode && sheetInput.articleNo && (
+                {sheetInput.articleNo && (
                   <span className="font-mono text-sm font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-md px-1.5">{sheetInput.articleNo}</span>
                 )}
                 {sheetInput.fabricName && <span className="text-sm font-bold text-slate-500 truncate max-w-[280px]">{sheetInput.fabricName}</span>}
               </h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
                 <span className="text-slate-500 font-semibold">
-                  {isTempMode ? (editingSheetId ? '레시피 수정 중' : '새 레시피 작성') : (editingSheetId ? '문서 수정 중' : isNewItem ? '새 아이템 등록 — 저장하면 원단 관리 목록에 바로 들어가요' : isNewFromFabric ? `원단 ${sheetInput.articleNo || ''} 설계서 만들기 — 저장하면 이 원단에 연결돼요` : '새 문서 작성')}
+                  {editingSheetId ? '문서 수정 중' : isNewItem ? '새 아이템 등록 — 저장하면 원단 관리 목록에 바로 들어가요' : isNewFromFabric ? `원단 ${sheetInput.articleNo || ''} 설계서 만들기 — 저장하면 이 원단에 연결돼요` : '새 문서 작성'}
                 </span>
                 {/* 연결 의뢰 — 개발번호 · 바이어 · 아이템 몇 번째 (예전 탭 위 띠) */}
                 {linkedDevReq && (
@@ -579,14 +554,14 @@ export const DesignSheetPage = ({
                 )}
                 {linkedDevReq?.targetSpec?.feeling && <span className="text-slate-500">목표 느낌: {linkedDevReq.targetSpec.feeling}</span>}
                 {/* 기존 설계서에서 불러와 만든 설계서 — 어느 설계서를 바탕으로 했는지 (저장하면 같이 남음) */}
-                {!isTempMode && sheetInput.copiedFrom?.label && (
+                {sheetInput.copiedFrom?.label && (
                   <span className="text-indigo-600 font-bold" title="이 설계서는 기존 설계서의 스펙을 복사해서 시작했어요 (원본은 그대로)">
                     📋 '{sheetInput.copiedFrom.label}' 설계서에서 불러옴
                   </span>
                 )}
-                {/* 가설계서에서 가져온 설계서 — 어느 레시피 · 바이어 (2026-11-24) */}
-                {!isTempMode && sheetInput.fromTemp?.tempId && (
-                  <span className="text-amber-700 font-bold" title="가설계서(레시피)의 스펙으로 시작한 설계서예요 — 가설계서 목록에 '정식 전환됨'으로 보여요">
+                {/* 예전 가설계서로 시작한 설계서 — 기록만 (가설계서 메뉴는 2026-12-28 없앰) */}
+                {sheetInput.fromTemp?.tempId && (
+                  <span className="text-amber-700 font-bold" title="예전 가설계서(레시피)의 스펙으로 시작한 설계서예요">
                     🧪 가설계서 '{sheetInput.fromTemp.fabricName || '레시피'}'에서 가져옴{sheetInput.fromTemp.buyerName ? ` · 바이어 ${sheetInput.fromTemp.buyerName}` : ''}
                   </span>
                 )}
@@ -621,7 +596,7 @@ export const DesignSheetPage = ({
               </div>
             )}
             {/* 분석표 옆 칸 — 받은 스와치 분석 · 번수 바꿔보기 · 분석표 값으로 채우기 (2026-12-20) */}
-            {analysisBag && !isTempMode && (
+            {analysisBag && (
               <button onClick={() => { if (analysisPanelOpen && !analysisLeaveOk()) return; setAnalysisPanelOpen(o => !o); }}
                 title={analysisPanelOpen ? '분석표 칸 닫기' : '분석표를 설계서 옆에 띄워요 — 번수 바꿔보기 · 새 설계서는 분석표 값으로 채우기'}
                 className={`${HEAD_BTN} ${analysisPanelOpen ? 'bg-sky-50 border-sky-300 text-sky-700 shadow-sm' : HEAD_BTN_PLAIN}`}>
@@ -630,7 +605,7 @@ export const DesignSheetPage = ({
               </button>
             )}
             {/* 설계서 인쇄 — 편직처용 / 염색소용 (원가 없이, 제 N판) */}
-            {editingSheetId && !isTempMode && (
+            {editingSheetId && (
               <div className="relative">
                 <button onClick={() => setPrintMenuOpen(v => !v)}
                   title="공장에 보낼 설계서 인쇄 — 원가 · 판매가 · 바이어는 안 찍혀요"
@@ -654,7 +629,7 @@ export const DesignSheetPage = ({
                 )}
               </div>
             )}
-            {/* 정식 · 새 설계서: 기존 설계서 불러오기 버튼 (스펙만 복사 — 원본은 그대로) */}
+            {/* 새 설계서: 기존 설계서 불러오기 버튼 (스펙만 복사 — 원본은 그대로) */}
             {canLoadDesignSheet && (
               <button onClick={() => setIsSheetLoadModalOpen(true)}
                 title="기존 설계서를 골라 그 스펙(원사·편직·염가공·후가공·원가 칸)을 이 새 설계서에 복사해요 — 원본은 그대로"
@@ -662,44 +637,31 @@ export const DesignSheetPage = ({
                 <Copy className="w-3.5 h-3.5 text-indigo-600" /> 설계서 불러오기
               </button>
             )}
-            {/* 정식 모드 · 새 설계서: 가설계서 불러오기 버튼 — 저장된 설계서에서는 안 보임 (2026-11-24 — 원단명·원사·원가가 덮어써지고
-                연결된 원단까지 바뀌던 것 막음. 설계서 불러오기와 같은 규칙 — 원단 관리 ✎ 로 연 원단 창도 없음, 2026-12-18) */}
-            {canLoadIntoSheet && (tempDesignSheets || []).length > 0 && (
-              <button onClick={() => setIsTempLoadModalOpen(true)} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
-                <Download className="w-3.5 h-3.5 text-amber-600" /> 가설계서 불러오기
-              </button>
-            )}
-            {editingSheetId && !isFullyLocked && !isTempMode && sheetInput.stage !== 'articled' && (
+            {editingSheetId && !isFullyLocked && sheetInput.stage !== 'articled' && (
               <button onClick={async () => { if (!(await handleDeleteSheet(editingSheetId))) return; if (closeModal) closeModal(); else setActiveTab('devStatus'); }} className={`${HEAD_BTN} ${HEAD_BTN_DANGER}`}><Trash2 className="w-3.5 h-3.5" /> 삭제</button>
             )}
             {/* [EZ-TEX 단계로] 버튼은 없앰 (대표님 결정 2026-11-28 — EZ-TEX 단계를 설계서 작성에 합침).
                 생산 현황(샘플)으로 넘어가는 건 EZ-TEX O/D NO. 를 넣고 저장 · 개발/설계 현황 [등록] · 단계 바 '샘플 진행' */}
-            {/* 가설계서 모드: 삭제 버튼 */}
-            {isTempMode && editingSheetId && (
-              <button onClick={async () => { if (!(await handleDeleteSheet(editingSheetId))) return; if (closeModal) closeModal(); }} className={`${HEAD_BTN} ${HEAD_BTN_DANGER}`}><Trash2 className="w-3.5 h-3.5" /> 삭제</button>
-            )}
-            {/* [REF-3] 닫기 버튼 — 가설계서 모드에서는 closeModal만, 정식에서는 devStatus로 fallback */}
-            <button onClick={() => { if (!analysisLeaveOk()) return; if (onRequestClose) { onRequestClose(); return; } resetSheetForm(); if (closeModal) closeModal(); else if (!isTempMode && setActiveTab) setActiveTab('devStatus'); }} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}><X className="w-3.5 h-3.5 text-slate-500" /> 닫기</button>
-            <button onClick={handleSaveAndGo} className={`${HEAD_BTN} px-4 text-white shadow ${isTempMode ? 'bg-amber-600 border-amber-600 hover:bg-amber-700' : 'bg-indigo-600 border-indigo-600 hover:bg-indigo-700'}`}><Save className="w-3.5 h-3.5" /> {isTempMode ? '가설계서 저장' : isNewItem ? '저장 · 아이템 등록' : '설계서 저장'}</button>
+            {/* 닫기 버튼 — 창이면 closeModal, 아니면 개발/설계 현황으로 */}
+            <button onClick={() => { if (!analysisLeaveOk()) return; if (onRequestClose) { onRequestClose(); return; } resetSheetForm(); if (closeModal) closeModal(); else if (setActiveTab) setActiveTab('devStatus'); }} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}><X className="w-3.5 h-3.5 text-slate-500" /> 닫기</button>
+            <button onClick={handleSaveAndGo} className={`${HEAD_BTN} px-4 text-white shadow bg-indigo-600 border-indigo-600 hover:bg-indigo-700`}><Save className="w-3.5 h-3.5" /> {isNewItem ? '저장 · 아이템 등록' : '설계서 저장'}</button>
           </div>
         </div>
 
-        {/* 탭: 설계서 · 단가 · 정보 (2026-12-18) + 단계 (설계서 작성 → 샘플 진행 → 아이템화 — 가설계서는 없음, Drop된 설계서는 못 누름) */}
+        {/* 탭: 설계서 · 단가 · 정보 (2026-12-18) + 단계 (설계서 작성 → 샘플 진행 → 아이템화 — Drop된 설계서는 못 누름) */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 bg-slate-50/80 rounded-b-xl px-3 md:px-4 py-2">
-          <SheetTabs tab={sheetTab} onChange={pickTab} temp={isTempMode} badges={{
+          <SheetTabs tab={sheetTab} onChange={pickTab} badges={{
             spec: specReasonCount > 0 ? { n: specReasonCount, title: `적혀 있던 스펙 칸 ${specReasonCount}개를 바꿨어요 — 저장할 때 칸마다 사유를 물어요 (노란 칸)` } : null,
             cost: costWarningCount > 0 ? { n: costWarningCount, title: `원가 확인 필요 ${costWarningCount}건 — '단가' 탭 원가 표 위에 있어요` } : null,
           }} />
           <div className="flex items-center gap-3 ml-auto">
             {sheetTab !== 'info' && <ZoomToggle value={zoomKey} onChange={setZoomKey} where="설계서 · 단가 탭" />}
-            {!isTempMode && (
-              <DesignStepper
-                currentStage={sheetInput.stage || 'draft'}
-                onStageClick={editingSheetId && typeof setStage === 'function' && !isFullyLocked && !isDropped
-                  ? (target) => changeStage(target)
-                  : undefined}
-              />
-            )}
+            <DesignStepper
+              currentStage={sheetInput.stage || 'draft'}
+              onStageClick={editingSheetId && typeof setStage === 'function' && !isFullyLocked && !isDropped
+                ? (target) => changeStage(target)
+                : undefined}
+            />
           </div>
         </div>
       </div>
@@ -739,45 +701,33 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 1. 문서 식별 · 규격 (2026-12-18 칸 배치 — 한 줄에 '이름 | 값' 4쌍, 폰은 2쌍) */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar temp={isTempMode} /> {isTempMode ? '가설계서 정보' : '문서 식별 정보'} <SectionEn>Document &amp; Size</SectionEn></h3>
+        <h3 className={SECTION_TITLE}><SectionBar /> 문서 식별 정보 <SectionEn>Document &amp; Size</SectionEn></h3>
         <div className="border-t border-l border-slate-200 grid grid-cols-4 md:grid-cols-8 mb-3">
-          {/* 가설계서 모드: 개발번호·EZ-TEX·Article·납기 숨기고 바이어명 표시 */}
-          {isTempMode ? (
-            <>
-              <Th className="bg-amber-50 text-amber-800">바이어명</Th>
-              <Td span={3}><TInput name="buyerName" value={tempBuyerName || ''} onChange={e => onTempBuyerChange?.(e.target.value)} placeholder="바이어 상호명 입력" className="text-sm font-extrabold text-amber-800" /></Td>
-              <Th>원단명</Th>
-              <Td span={3}><TInput name="fabricName" value={sheetInput.fabricName || ''} onChange={handleSheetChange} placeholder="원단명 (예: Wool Interlock)" className="text-sm font-extrabold text-slate-900 border-b-2 focus:border-amber-400" /></Td>
-            </>
-          ) : (
-            <>
-              <Th>개발번호 {isDevOrderLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
-              <Td><TInput name="devOrderNo" value={sheetInput.devOrderNo || ''} onChange={handleSheetChange} readOnly={isDevOrderLocked} placeholder={isSelfDesignSheet ? '자체 설계서' : '자동 발번'} className={`font-mono font-extrabold ${isSelfDesignSheet ? 'text-slate-400 bg-slate-100' : 'text-blue-700 bg-slate-50'}`} /></Td>
-              <Th>EZ-TEX NO {isEztexLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
-              <Td><TInput name="eztexOrderNo" value={sheetInput.eztexOrderNo || ''} onChange={handleSheetChange} readOnly={isEztexLocked || isFullyLocked} placeholder="품번" className={`font-mono font-extrabold text-violet-700 ${isEztexLocked ? 'bg-slate-50' : ''}`} /></Td>
-              <Th className={isNewItem ? 'text-emerald-800 bg-emerald-50' : ''}>Article No. {isFullyLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
-              <Td><TInput name="articleNo" value={sheetInput.articleNo || ''} onChange={handleSheetChange} readOnly={isFullyLocked}
-                placeholder={isNewItem ? '필수 (예: PW1060)' : '아티클'}
-                title={isLinkedToFabric ? '저장하면 연결된 원단 Article · 생산 현황 샘플 오더 article# 도 같이 바뀌어요 (같은 Article 원단이 있으면 저장 안 돼요)' : undefined}
-                className={`font-mono font-extrabold text-emerald-700 ${isFullyLocked ? 'bg-slate-50' : ''}`} /></Td>
-              <Th className="text-red-700 bg-red-50/50">샘플 납기</Th>
-              <Td><TInput type="date" name="deadline" value={sheetInput.deadline || ''} onChange={handleSheetChange} readOnly={isFullyLocked} className="font-mono font-bold text-red-600" /></Td>
+          <Th>개발번호 {isDevOrderLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
+          <Td><TInput name="devOrderNo" value={sheetInput.devOrderNo || ''} onChange={handleSheetChange} readOnly={isDevOrderLocked} placeholder={isSelfDesignSheet ? '자체 설계서' : '자동 발번'} className={`font-mono font-extrabold ${isSelfDesignSheet ? 'text-slate-400 bg-slate-100' : 'text-blue-700 bg-slate-50'}`} /></Td>
+          <Th>EZ-TEX NO {isEztexLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
+          <Td><TInput name="eztexOrderNo" value={sheetInput.eztexOrderNo || ''} onChange={handleSheetChange} readOnly={isEztexLocked || isFullyLocked} placeholder="품번" className={`font-mono font-extrabold text-violet-700 ${isEztexLocked ? 'bg-slate-50' : ''}`} /></Td>
+          <Th className={isNewItem ? 'text-emerald-800 bg-emerald-50' : ''}>Article No. {isFullyLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
+          <Td><TInput name="articleNo" value={sheetInput.articleNo || ''} onChange={handleSheetChange} readOnly={isFullyLocked}
+            placeholder={isNewItem ? '필수 (예: PW1060)' : '아티클'}
+            title={isLinkedToFabric ? '저장하면 연결된 원단 Article · 생산 현황 샘플 오더 article# 도 같이 바뀌어요 (같은 Article 원단이 있으면 저장 안 돼요)' : undefined}
+            className={`font-mono font-extrabold text-emerald-700 ${isFullyLocked ? 'bg-slate-50' : ''}`} /></Td>
+          <Th className="text-red-700 bg-red-50/50">샘플 납기</Th>
+          <Td><TInput type="date" name="deadline" value={sheetInput.deadline || ''} onChange={handleSheetChange} readOnly={isFullyLocked} className="font-mono font-bold text-red-600" /></Td>
 
-              <Th>원단명</Th>
-              <SpecCell {...specProps('fabricName', 5)} sm={3}><TInput name="fabricName" value={sheetInput.fabricName || ''} onChange={handleSheetChange} readOnly={isFullyLocked} placeholder="직관적인 원단명 (예: Wool Interlock)" className="text-sm font-extrabold text-slate-900 border-b-2 focus:border-blue-400 pr-5" /></SpecCell>
-              <Th className="text-blue-700 bg-blue-50/50">등록 날짜</Th>
-              <Td sm={3}><TInput type="date" name="registeredDate" value={sheetInput.registeredDate || ''} onChange={handleSheetChange} readOnly={isFullyLocked} className="font-mono font-bold text-blue-700" /></Td>
-            </>
-          )}
+          <Th>원단명</Th>
+          <SpecCell {...specProps('fabricName', 5)} sm={3}><TInput name="fabricName" value={sheetInput.fabricName || ''} onChange={handleSheetChange} readOnly={isFullyLocked} placeholder="직관적인 원단명 (예: Wool Interlock)" className="text-sm font-extrabold text-slate-900 border-b-2 focus:border-blue-400 pr-5" /></SpecCell>
+          <Th className="text-blue-700 bg-blue-50/50">등록 날짜</Th>
+          <Td sm={3}><TInput type="date" name="registeredDate" value={sheetInput.registeredDate || ''} onChange={handleSheetChange} readOnly={isFullyLocked} className="font-mono font-bold text-blue-700" /></Td>
 
           {/* 규격 — 가공 후 폭 · 중량 · 밀도 (원가 · 바이어 FDS에 들어감) */}
           <GroupRow>규격 — 가공 후 (원가 · 바이어 FDS에 들어가요)</GroupRow>
           <Th>내폭 (")</Th>
-          <SpecCell {...specProps('costInput.widthCut', 1)}><TInput type="number" name="widthCut" value={sheetInput.costInput?.widthCut ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '56' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
+          <SpecCell {...specProps('costInput.widthCut', 1)}><TInput type="number" name="widthCut" value={sheetInput.costInput?.widthCut ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="입력" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th>외폭 (")</Th>
-          <SpecCell {...specProps('costInput.widthFull', 1)}><TInput type="number" name="widthFull" value={sheetInput.costInput?.widthFull ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '58' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
+          <SpecCell {...specProps('costInput.widthFull', 1)}><TInput type="number" name="widthFull" value={sheetInput.costInput?.widthFull ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="입력" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th>GSM</Th>
-          <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder={isTempMode ? '300' : '입력'} className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
+          <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="입력" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th auto title="비우면 GSM × 외폭으로 계산한 값(하늘색 칸)을 써요 · 직접 적은 값이 그 값과 3% 넘게 다르면 칸 구석에 '자동 …'">생산 G/YD</Th>
           {/* 자동 계산 칸 (2026-12-20 — 비면 하늘색 '= GSM × 외폭' · 적으면 흰 칸, common/autoCellStyle) — 예전 연보라 칸 + 흐린 글자 */}
           <SpecCell {...specProps('costInput.costGYd', 1)}>
@@ -805,17 +755,16 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 2. 원사 혼용률 Grid */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar temp={isTempMode} /> 원사 배합 <SectionEn>Yarn &amp; Composition</SectionEn> {getCompStatus()}{isTempMode && <span className="ml-2 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-200 rounded">단가 직접 입력 가능 (가설계서 전용)</span>}</h3>
+        <h3 className={SECTION_TITLE}><SectionBar /> 원사 배합 <SectionEn>Yarn &amp; Composition</SectionEn> {getCompStatus()}</h3>
         <div className="border-t border-l border-slate-200 grid grid-cols-12 mb-3">
           <Th span={2} className="justify-center">No.</Th>
-          <Th span={isTempMode ? 6 : 8}>원사명 (Yarn Name / Count)</Th>
+          <Th span={8}>원사명 (Yarn Name / Count)</Th>
           <Th span={2} className="justify-center">비율(%)</Th>
-          {isTempMode && <Th span={2} className="justify-center bg-amber-50 !border-b-amber-200 text-amber-900">단가(원/kg)</Th>}
 
           {yarnRows.map((_, idx) => (
             <React.Fragment key={idx}>
               <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[10px] font-mono font-bold text-slate-400">Yarn #{idx + 1}</span></Td>
-              <SpecCell {...specProps(`yarns.${idx}.yarnId`, isTempMode ? 6 : 8, isTempMode ? 'p-1' : 'p-1 pr-6')}>
+              <SpecCell {...specProps(`yarns.${idx}.yarnId`, 8, 'p-1 pr-6')}>
                 {/* 원사 고르는 창 (2026-12-20 — 검색 고르기 → 창 · 번수 바꿔보기와 같은 창, 설계서는 원사 라이브러리에서만 · 잠긴 설계서는 보기만) */}
                 <YarnPickField yarns={yarnLibrary} value={sheetInput.yarns?.[idx]?.yarnId || ''} onPick={(y) => pickYarn(idx, y ? String(y.id) : '')} disabled={isFullyLocked} showSupplier
                   missingName={sheetInput.yarns?.[idx]?.tempName} />
@@ -823,20 +772,6 @@ export const DesignSheetPage = ({
               <SpecCell {...specProps(`yarns.${idx}.ratio`, 2)}>
                 <TInput type="number" value={sheetInput.yarns?.[idx]?.ratio || ''} onChange={(e) => handleSheetYarnChange(idx, 'ratio', e.target.value)} readOnly={isFullyLocked} min="0" max="100" className="text-center font-bold font-mono text-blue-700 text-sm" placeholder="0" />
               </SpecCell>
-              {isTempMode && (
-                <Td span={2} className="bg-amber-50/40">
-                  <TInput
-                    type="number"
-                    value={sheetInput.yarns?.[idx]?.priceOverride ?? ''}
-                    onChange={(e) => handleSheetYarnChange(idx, 'priceOverride', e.target.value)}
-                    readOnly={isFullyLocked}
-                    min="0"
-                    placeholder="library가"
-                    title="비워두면 yarn library 기본 공급처 단가를 사용합니다. 입력 시 관세/운임 없이 최종 KRW/kg로 적용됩니다."
-                    className="text-center font-mono font-bold text-amber-800 text-sm placeholder:text-amber-300 placeholder:font-normal placeholder:text-[10px]"
-                  />
-                </Td>
-              )}
             </React.Fragment>
           ))}
 
@@ -885,7 +820,7 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 3. 편직 사양 Grid */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar temp={isTempMode} /> 편직 사양 <SectionEn>Knitting Specification</SectionEn> {!isTempMode && <SpecHint />}
+        <h3 className={SECTION_TITLE}><SectionBar /> 편직 사양 <SectionEn>Knitting Specification</SectionEn> <SpecHint />
           {!isFullyLocked && (
             <button type="button" onClick={() => setKnitPickerOpen(true)}
               title="개발 ▾ 편직처 기계 현황에서 기계를 골라 편직처 · 게이지 · 인치 · 침수 · 피더를 채워요"
@@ -1027,7 +962,7 @@ export const DesignSheetPage = ({
                     <input value={kn[f] || ''} onChange={e => handleSectionChange('knitting', f, e.target.value)} readOnly={isFullyLocked}
                       placeholder={ph} className={`w-28 border px-1.5 py-0.5 font-mono text-xs outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-400 ${changed ? 'border-amber-400 bg-amber-50 ring-1 ring-amber-300' : 'border-slate-300 bg-white'}`} />
                   </label>
-                  {info && !isTempMode && <FieldHistoryButton items={info.items} pending={info.pending} keys={info.keys} hoverEmpty />}
+                  {info && <FieldHistoryButton items={info.items} pending={info.pending} keys={info.keys} hoverEmpty />}
                 </span>
               );
             })}
@@ -1073,7 +1008,7 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 4. 염색 & 후가공 Grid */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar temp={isTempMode} /> 염색 및 가공 <SectionEn>Dyeing &amp; Finishing</SectionEn> {!isTempMode && <SpecHint />}</h3>
+        <h3 className={SECTION_TITLE}><SectionBar /> 염색 및 가공 <SectionEn>Dyeing &amp; Finishing</SectionEn> <SpecHint /></h3>
         {/* 염색 · 후가공 칸 (2026-12-18 칸 배치 — 한 줄에 '이름 | 값' 4쌍, 머리 줄 '염색' · '후가공') */}
         <div className="border-t border-l border-slate-200 grid grid-cols-4 md:grid-cols-8 mb-3">
           <GroupRow>염색</GroupRow>
@@ -1148,10 +1083,8 @@ export const DesignSheetPage = ({
         {/* =========================================== */}
         <div style={zoomStyle} className={`${tabCls('cost')} md:[zoom:var(--sheet-zoom)] bg-white rounded-xl border border-slate-200 shadow-sm mx-auto w-full transition-colors flex flex-col px-4 md:px-10 pt-5 pb-6`}>
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-          <h3 className={`${SECTION_TITLE} !mb-0`}><SectionBar temp={isTempMode} /> 원가 · 단가 <SectionEn>Cost</SectionEn></h3>
-          {isTempMode
-            ? <TempMarketToggle sheet={sheetInput} setSheet={setSheetInput} exchangeRates={exchangeRates} />
-            : <p className="text-[11px] text-slate-500 font-bold bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">저장하면 원단 관리 · 견적서 원가가 같이 바뀌어요{isLinkedToFabric ? '' : ' (원단이 연결된 뒤부터)'}</p>}
+          <h3 className={`${SECTION_TITLE} !mb-0`}><SectionBar /> 원가 · 단가 <SectionEn>Cost</SectionEn></h3>
+          <p className="text-[11px] text-slate-500 font-bold bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">저장하면 원단 관리 · 견적서 원가가 같이 바뀌어요{isLinkedToFabric ? '' : ' (원단이 연결된 뒤부터)'}</p>
         </div>
 
         {/* 원가 표 — 맨 위 영업 기준원가 · 왼쪽 바꾸는 칸 · 오른쪽 ① 재료비(보기만 — 원사 · 비율은 '설계서' 탭, 원사 단가는 원사 라이브러리) (2026-12-18 칸 배치)
@@ -1164,9 +1097,9 @@ export const DesignSheetPage = ({
                 mcqYd={sheetInput.costInput?.mcqYd}
                 calc={costData}
                 onChange={(name, value) => setSheetInput?.(prev => ({ ...prev, costInput: { ...(prev.costInput || {}), [name]: value } }))}
-                // 생지 러닝 — 설계서에서만 고름 (가설계서는 없음 · 아이템화된 뒤 잠긴 설계서는 못 바꿈) — 대표님 2026-12-18
-                greigeRunning={isTempMode ? undefined : greigeRunningOf(sheetInput.costInput, linkedFabricRow)}
-                onToggleGreigeRunning={isTempMode || isFullyLocked ? undefined
+                // 생지 러닝 — 설계서에서만 고름 (아이템화된 뒤 잠긴 설계서는 못 바꿈) — 대표님 2026-12-18
+                greigeRunning={greigeRunningOf(sheetInput.costInput, linkedFabricRow)}
+                onToggleGreigeRunning={isFullyLocked ? undefined
                   : (on) => setSheetInput?.(prev => ({ ...prev, costInput: { ...(prev.costInput || {}), greigeRunning: on } }))}
                 runningLog={linkedFabricRow?.greigeRunningLog || null}
               />
@@ -1175,22 +1108,16 @@ export const DesignSheetPage = ({
           cost={sheetInput.costInput || {}}
           yarns={sheetInput.yarns}
           calc={costData}
-          viewMode={sheetViewMode}
+          viewMode={viewMode}
           exchangeRates={exchangeRates}
           yarnSelectOptions={yarnSelectOptions}
           yarnLibrary={yarnLibrary}
           showMaterial="view"
-          tempMode={isTempMode}
           compact={true}
           setCost={(fn) => setSheetInput?.(prev => ({ ...prev, costInput: fn(prev.costInput || {}) }))}
           costSettings={costSettings}
           onOpenCostSettings={onOpenCostSettings}
         />
-
-        {/* [가설계서 전용] 영업 견적 시뮬레이션 · 가견적서 — 견적서와 같은 계산 (시장 구분·외관검사/시험성적서 제외·6구간) */}
-        {isTempMode && (
-          <TempQuotePanel sheet={sheetInput} setSheet={setSheetInput} calc={costData} exchangeRates={exchangeRates} onExport={onExportTempQuote} />
-        )}
 
         {/* 예전 '원가 · 번호 칸 변경 사유' 칸은 없앰 (2026-12-18 대표님 '어차피 저장하고 나가면서 사유를 써야 하니') —
             원가 칸 사유는 저장할 때 '바꾼 칸의 사유' 창에서 한 줄 (SpecReasonDialog '원가 칸', sheetFieldLog.costReasonChanges) */}
@@ -1199,9 +1126,8 @@ export const DesignSheetPage = ({
         </div>
 
         {/* =========================================== */}
-        {/* 정보 탭 (샘플 오더 · 성적서 · FDS · QC · 원단 비고 · TAG · 원단 연동 · 변경 이력) — 가설계서는 없음 */}
+        {/* 정보 탭 (샘플 오더 · 성적서 · FDS · QC · 원단 비고 · TAG · 원단 연동 · 변경 이력) */}
         {/* =========================================== */}
-        {!isTempMode && (
         <div className={`${tabCls('info')} bg-white rounded-xl border border-slate-200 shadow-sm mx-auto w-full transition-colors flex flex-col px-4 md:px-10 pt-5 pb-6`}>
 
         {/* 생산 현황 샘플 오더 진행 · 실측 vs 설계 (개발 고도화 3단계 2026-11-24) */}
@@ -1261,7 +1187,7 @@ export const DesignSheetPage = ({
           </div>
         )}
 
-        {/* 원단 리스트 연동 섹션 (가설계서는 정보 탭이 없음 — 원단 연결 불필요) */}
+        {/* 원단 리스트 연동 섹션 */}
         <div className="mb-3 px-3 py-2 bg-white rounded-lg border border-slate-200">
           <h3 className="text-xs font-extrabold text-slate-800 mb-1.5 flex items-center gap-1.5">
             <LinkIcon className="w-4 h-4 text-blue-600" /> 원단 리스트 연동
@@ -1368,7 +1294,6 @@ export const DesignSheetPage = ({
         </div>
         {/* 정보 탭 끝 */}
         </div>
-        )}
 
       {/* === 편직 사양 조직/기종 선택 모달 (칩 나열 대신 클릭→창에서 선택) === */}
       {optionPicker && (
@@ -1415,24 +1340,22 @@ export const DesignSheetPage = ({
       )}
 
       {/* === 메인 디테일 시트 작성 팝업 (공용 컴포넌트 재사용) === */}
-      {!isTempMode && (
-        <MainDetailFormModal
-          isOpen={mdFormOpen}
-          onClose={() => setMdFormOpen(false)}
-          detailInput={detailInput}
-          setDetailInput={setDetailInput}
-          editingDetailId={editingDetailId}
-          handleDetailChange={handleDetailChange}
-          handleTestChange={handleTestChange}
-          addTest={addTest}
-          removeTest={removeTest}
-          handleSaveDetail={handleSaveDetail}
-          resetDetailForm={resetDetailForm}
-          getBlankDetailInput={getBlankDetailInput}
-          savedFabrics={savedFabrics}
-          productionOrders={sampleOrder ? [sampleOrder] : []}
-        />
-      )}
+      <MainDetailFormModal
+        isOpen={mdFormOpen}
+        onClose={() => setMdFormOpen(false)}
+        detailInput={detailInput}
+        setDetailInput={setDetailInput}
+        editingDetailId={editingDetailId}
+        handleDetailChange={handleDetailChange}
+        handleTestChange={handleTestChange}
+        addTest={addTest}
+        removeTest={removeTest}
+        handleSaveDetail={handleSaveDetail}
+        resetDetailForm={resetDetailForm}
+        getBlankDetailInput={getBlankDetailInput}
+        savedFabrics={savedFabrics}
+        productionOrders={sampleOrder ? [sampleOrder] : []}
+      />
 
       {/* === 메인 디테일 시트 연동 현황 보기 팝업 === */}
       {mdViewOpen && (
@@ -1501,7 +1424,7 @@ export const DesignSheetPage = ({
         />
       )}
 
-      {/* === 기존 설계서 불러오기 창 (정식 · 새 설계서 전용) === */}
+      {/* === 기존 설계서 불러오기 창 (새 설계서 전용) === */}
       {canLoadDesignSheet && isSheetLoadModalOpen && (
         <SheetTemplatePickerModal
           sheets={designSheets}
@@ -1509,60 +1432,6 @@ export const DesignSheetPage = ({
           onPick={(sheet) => onLoadDesignSheet(sheet)}
           onClose={() => setIsSheetLoadModalOpen(false)}
         />
-      )}
-
-      {/* === 가설계서 불러오기 모달 (정식 모드 전용) === */}
-      {!isTempMode && isTempLoadModalOpen && (
-        <ModalBackdrop className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClose={() => setIsTempLoadModalOpen(false)}>
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl p-6 relative max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <button onClick={() => setIsTempLoadModalOpen(false)} className="absolute right-4 top-4 text-slate-400 hover:text-slate-600">
-              <X className="w-5 h-5" />
-            </button>
-            <h3 className="text-lg font-extrabold text-slate-800 mb-1 flex items-center gap-2">
-              <FlaskConical className="w-5 h-5 text-amber-600" /> 가설계서 불러오기
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">레시피를 선택하면 현재 설계서 폼에 스펙 데이터가 복사됩니다.</p>
-
-            {(tempDesignSheets || []).length === 0 ? (
-              <div className="py-8 text-center text-sm text-slate-400">저장된 가설계서가 없습니다.</div>
-            ) : (
-              <div className="space-y-2">
-                {[...(tempDesignSheets || [])].sort((a,b) => (b.updatedAt||'').localeCompare(a.updatedAt||'')).map(ts => {
-                  const promoted = promotedSheetsOfTemp(ts.id, designSheets);
-                  return (
-                  <button key={ts.id} onClick={() => {
-                    if (onLoadTempSheet) {
-                      // 이미 정식 설계서로 만든 가설계서면 한 번 더 확인 (2026-11-24) — 그 확인을 했으면 덮어쓰기 확인은 다시 안 물음
-                      if (promoted.length && !window.confirm(`"${ts.fabricName || '가설계서'}"는 이미 정식 설계서로 만들었어요.\n· ${promoted.map(sheetShortLabel).join('\n· ')}\n\n그래도 이 설계서에 불러올까요?`)) return;
-                      const loaded = onLoadTempSheet(ts, setSheetInput, promoted.length ? { skipConfirm: true } : {});
-                      if (loaded !== false) setIsTempLoadModalOpen(false);
-                    }
-                  }} className="w-full text-left p-3 border border-slate-200 rounded-xl hover:border-amber-400 hover:bg-amber-50/50 transition-colors group">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <p className="text-sm font-extrabold text-slate-800 group-hover:text-amber-800">
-                          {ts.fabricName || '(이름없음)'}
-                          {promoted.length > 0 && <span className="ml-1.5 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1">정식 전환됨</span>}
-                        </p>
-                        <p className="text-[10px] text-slate-500 mt-0.5">
-                          {ts.buyerName ? `바이어: ${ts.buyerName}` : ''}
-                          {ts.buyerName && ts.createdAt ? ' · ' : ''}
-                          {ts.createdAt ? new Date(ts.createdAt).toLocaleDateString('ko-KR') : ''}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-xs font-mono font-bold text-indigo-700">
-                          {ts.costInput?.gsm || '-'}g / {ts.costInput?.widthCut || '-'}" / {ts.costInput?.widthFull || '-'}"
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </ModalBackdrop>
       )}
 
       {/* 설계서 인쇄 시트 — body 직속 포털 (인쇄할 때만 보임) */}

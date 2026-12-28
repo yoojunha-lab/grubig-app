@@ -12,7 +12,7 @@ import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../.
 /**
  * 원가 분해 표 — 견적서 단가 구간과 같은 4구간: 기본 단가(1,000YD 원가) · 2,000 · 3,000 · 5,000YD (MCQ 충족 기준 — 2026-12-13).
  *  그보다 적은 수량은 '소량 견적' 칸 (원단 MOQ·MCQ 서차지). 예전 300·500·700YD는 원가 엔진만 계산 (예전 6구간 견적 다시 계산용)
- * 설계서 · 가설계서 '단가' 탭 (예전 원단 원가 계산기는 2026-12-18 설계서로 합침). 계산식은 utils/costModel.js (docs/costing-model.md):
+ * 설계서 '단가' 탭 · 고객 상담 원단기타견적 창 (예전 원단 원가 계산기는 2026-12-18 설계서로 합침). 계산식은 utils/costModel.js (docs/costing-model.md):
  * · 생지 kg = 가공지 kg × (1 + 가공 LOSS%) → 편직 LOSS% = 생지 kg 구간 → 원사 kg = 생지 kg × (1 + 편직 LOSS%)
  * · 재료비 = 원사 kg × 원사 단가,  편직비 = max(난이도 정액, 생지 kg × kg단가)
  * · 염가공 = 생지 청구 kg × 원/kg (MCQ 충족 기준이라 최소 청구 없음 — 적은 수량의 최소 청구는 MCQ 서차지),
@@ -23,7 +23,7 @@ import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../.
  * · 소량 견적 칸 (2026-12-13): 원단 MOQ · MCQ와 견적서 서차지 (이익율 20% 기준 — calc.smallLot, utils/surchargeModel.js)
  *
  * props: cost, yarns, calc, viewMode, yarnSelectOptions, yarnLibrary, exchangeRates({ domestic, export }), setCost(fn),
- *        showMaterial('view' | false), tempMode(가설계서), compact,
+ *        showMaterial('view' | false), compact, showResult(맨 위 기준원가 카드),
  *        costSettings(원가 설정), onOpenCostSettings(⚙ 원가 설정 열기), inputsExtra(왼쪽 '바꾸는 칸' 아래에 더 넣을 것 — 설계서: MOQ · MCQ · 생지 러닝)
  *
  * 칸 배치 (2026-12-18 대표님 '단가쪽도 칸 배정 · 가시성'):
@@ -52,13 +52,12 @@ export const CostBreakdownTable = ({
   //  2026-12-18 대표님 "그 원사 단가를 바꾸면 그 원사를 쓰는 모든 아이템이 바뀌어") / false = 숨김
   //  (예전 true = 원사 고르기 · 비율 고치기는 원가 계산기를 없애면서 뺌 — 디버깅 2026-12-18)
   showMaterial = 'view',
-  tempMode = false,    // 가설계서 — ① 재료비 안내 글 (원사 단가를 '설계서' 탭에 직접 넣을 수 있음)
   compact = false,     // 설계서 압축 — 패딩·폰트 축소
   showResult = true,   // 맨 위 영업 기준원가 카드 (고객 상담 원단기타견적 창은 오른쪽에 결과 칸이 따로 있어서 false — 2026-12-28)
   costSettings = null, onOpenCostSettings,
   inputsExtra = null,
 }) => {
-  // ③ 구간별 산출 접기 — 처음엔 접힘, 이 컴퓨터에 기억 (설계서 · 가설계서 같은 기억 — 2026-12-13)
+  // ③ 구간별 산출 접기 — 처음엔 접힘, 이 컴퓨터에 기억 (2026-12-13)
   const tierFold = useFoldPref('grubig.cost.tiers.open', false);
   const isExport = viewMode === 'export';
   const sym = isExport ? '$' : '₩';
@@ -277,10 +276,7 @@ export const CostBreakdownTable = ({
           </>
         )}
         <p className="text-[11px] text-slate-500 mt-1 px-1 leading-snug">
-          {tempMode
-            // 가설계서 — 원사 단가를 '설계서' 탭 원사 배합 칸에 직접 넣을 수 있음 (가설계서 전용, 비우면 원사 라이브러리 단가)
-            ? "원사 · 비율 · 단가는 '설계서' 탭 원사 배합에서 고쳐요 (단가 칸은 가설계서 전용 — 비우면 원사 라이브러리 단가)."
-            : "원사 · 비율은 '설계서' 탭 원사 배합에서, 원사 단가는 개발 ▾ 원사 라이브러리에서 고쳐요 (그 원사를 쓰는 모든 아이템 원가가 같이 바뀌어요)."}
+          {"원사 · 비율은 '설계서' 탭 원사 배합에서, 원사 단가는 개발 ▾ 원사 라이브러리에서 고쳐요 (그 원사를 쓰는 모든 아이템 원가가 같이 바뀌어요)."}
           {hasImportSlot ? ' LOSS · 수입 원사 운반비는 아래 ③ 표에서 수량별로.' : ' LOSS는 아래 ③ 표에서 수량별로.'}
         </p>
       </div>

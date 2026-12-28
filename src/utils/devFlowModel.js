@@ -303,14 +303,6 @@ export const devChangePlan = ({ before, after, sheet = null, order = null, items
   return plan;
 };
 
-// ── 가설계서 → 정식 설계서 (개발 고도화 3단계 2026-11-24) ──
-/** 이 가설계서로 만든 정식 설계서 (Drop 빼고) — 설계서 fromTemp.tempId 로 찾음 */
-export const promotedSheetsOfTemp = (tempId, designSheets = []) => (tempId
-  ? (designSheets || []).filter(s => s && s.status !== 'dropped' && String(s.fromTemp?.tempId || '') === String(tempId))
-  : []);
-/** 설계서를 가리키는 짧은 이름 — 'PW1050 · 코튼 스판 저지' */
-export const sheetShortLabel = (s) => [s?.articleNo || s?.eztexOrderNo || s?.devOrderNo, s?.fabricName].map(v => String(v || '').trim()).filter(Boolean).join(' · ') || '이름 없는 설계서';
-
 // ── 개발 의뢰 '아이템화 완료' ↔ '개발 확정' 바꾸는 값 (리팩토링 2026-11-24 — useDesignSheet 네 곳이 따로 만들던 것을 하나로) ──
 /** 아이템화 완료로 — { status, linkedDesignSheetId, articledInfo, statusEnteredAt, updatedAt }
  *  linkAndConfirm 이 바로 앞에서 '개발 확정'으로 바꾸고 아직 목록에 안 들어온 경우에도 확정 날짜가 비지 않게 confirmed 도 채움 */
@@ -406,7 +398,7 @@ export const rowTitle = (row) => (row?.dev
   : (row?.sheet?.fabricName || '원단명 미입력'));
 /** 의뢰 + 설계서 줄: 설계서 원단명을 둘째 줄에 (품목명과 같으면 한 번만) */
 export const showSheetName = (row) => !!(row?.dev && row?.sheet) && str(row.sheet.fabricName) !== str(rowTitle(row));
-/** 바이어 — 의뢰 바이어 / 설계서가 가리키는 의뢰(Drop 등) / 가설계서에 적은 바이어 */
+/** 바이어 — 의뢰 바이어 / 설계서가 가리키는 의뢰(Drop 등) / 예전 가설계서로 시작한 설계서의 바이어 */
 export const rowBuyerName = (row) => row?.dev?.buyerName || row?.linkedDev?.buyerName || row?.sheet?.fromTemp?.buyerName || '';
 
 // ── 단계별 칸 (대표님 요청 2026-11-28) ──

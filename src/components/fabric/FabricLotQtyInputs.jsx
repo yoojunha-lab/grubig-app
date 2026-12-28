@@ -7,13 +7,13 @@ import { AUTO_BORDER, AUTO_FILL, AUTO_GAP_TEXT, AUTO_LABEL_PILL, autoFillOn, aut
 
 // ============================================================
 // 원단 MOQ(총수량) · MCQ(컬러당) 직접 넣는 칸 — 비우면 자동 (원가 엔진 calc.smallLot · calc.mcq)
-//  설계서 '단가' 탭 · 가설계서가 같이 씀 (2026-12-13 — 원가 계산기는 2026-12-18 설계서로 합침)
+//  설계서 '단가' 탭 · 고객 상담 원단기타견적 창이 같이 씀 (2026-12-13 — 원가 계산기는 2026-12-18 설계서로 합침)
 //  견적서(내수·수출) · 가견적서 · 원단 목록 · 원가 표 소량 견적 칸이 같은 값
 //
 //  moqYd · mcqYd: 칸 값 ('' = 자동) · onChange(name, value) · calc: 원가 엔진 결과
 //  생지 러닝 아이템 (2026-12-13 7차): MOQ 칸 대신 'MOQ 없음' 글자 (적어 둔 MOQ 값은 남지만 안 씀)
 //   [생지 러닝 아이템] 체크는 여기 한 곳 — 설계서 '단가' 탭 (2026-12-18 대표님 '설계서 안에서만 선택').
-//   greigeRunning: 체크 값 · onToggleGreigeRunning(켬/끔): 없으면 체크 칸 없음 (가설계서) · runningLog: 원단의 마지막 켬/끔 기록
+//   greigeRunning: 체크 값 · onToggleGreigeRunning(켬/끔): 없으면 체크 칸 없음 · runningLog: 원단의 마지막 켬/끔 기록
 //   설계서를 저장하면 원단으로 같이 넘어가요 (costFields.ITEM_COST_SYNC_KEYS) — 원단 관리 목록은 배지만
 //  모양 (2026-12-18): CostBreakdownTable 왼쪽 '바꾸는 칸' 아래 — 칸 이름 위 · 값 아래 (위 ② 칸과 같은 모양)
 // ============================================================
@@ -77,7 +77,7 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning
         </div>
       </div>
 
-      {/* [생지 러닝 아이템] 체크 — 이 칸 한 곳에서만 (가설계서는 없음) */}
+      {/* [생지 러닝 아이템] 체크 — 아이템 값은 설계서 단가 탭에서만 (원단기타견적은 그 견적에만) */}
       {onToggleGreigeRunning && (
         <label className={`flex items-start gap-1.5 rounded border px-2 py-1 cursor-pointer select-none ${running ? 'bg-teal-50 border-teal-300' : 'bg-white border-slate-200 hover:bg-slate-50'}`}
           title={`${GREIGE_RUNNING_HELP}${logText ? `\n마지막: ${logText}` : ''}`}>

@@ -76,7 +76,7 @@ export const convertAmount = (value, toUsd, rate) => {
 };
 
 /** 구간 기본 YD당 정액 — 견적 통화로 (수출은 원화 기본값을 견적 환율로 환산) */
-export const defaultTierAdd = (key, currency, rate) => {
+const defaultTierAdd = (key, currency, rate) => {
   const krw = findQuoteTier(key)?.defaultAddKrw || 0;
   return currency === 'USD' ? convertAmount(krw, true, rate) : krw;
 };
@@ -101,7 +101,7 @@ export const toQuoteTierRate = (val, fallback = defaultTierRate, keys = QUOTE_TI
   }));
 
 /** YD당 정액 { 구간: 금액 } 정규화. 빈 구간은 fallback(key). keys: 그 견적의 구간 (기본: 지금 구간) */
-export const toQuoteTierAdd = (val, fallback, keys = QUOTE_TIER_KEYS) =>
+const toQuoteTierAdd = (val, fallback, keys = QUOTE_TIER_KEYS) =>
   Object.fromEntries(keys.map(k => {
     const v = pickTierValue(val, k);
     return [k, Math.max(0, Number(isBlank(v) ? fallback(k) : v) || 0)];
@@ -272,13 +272,13 @@ export const getShownTiers = (quote) => {
  *  · 품목 기준원가는 부르는 쪽이 새 방식으로 다시 계산 (소량 견적 방식은 시험성적서를 빼고 원단 MOQ·MCQ를 같이 저장)
  */
 /**
- * 빈 2,000YD는 3,000YD 값을 따라감 (견적서 방식 바꾸기 · 가설계서 판매가 칸 공용 — 2026-12-13)
+ * 빈 2,000YD는 3,000YD 값을 따라감 (견적서 방식 바꾸기 — 2026-12-13)
  *  2,000YD는 소량 견적 방식에서 새로 생긴 구간이라 예전 값에는 없음 → 기본값(20%·₩900)이 들어가면 1,000·3,000YD 사이에서
- *  판가가 뒤집힘(3,000YD가 15%·₩300이면 2,000YD가 더 비쌈). 새 견적·새 가설계서는 2,000YD 기본값을 미리 넣어 둬서 해당 없음
+ *  판가가 뒤집힘(3,000YD가 15%·₩300이면 2,000YD가 더 비쌈). 새 견적은 2,000YD 기본값을 미리 넣어 둬서 해당 없음
  * @param {*} raw 저장된 값 (구간 객체 · 아주 예전 단일 숫자 · 없음)
  * @param {Object} filled 다른 구간을 채운 객체 (3,000YD 값이 들어 있음)
  */
-export const twoKFollowsThreeK = (raw, filled) => {
+const twoKFollowsThreeK = (raw, filled) => {
   const src = raw && typeof raw === 'object' ? raw : null;
   if (src && !isBlank(src['2k'])) return filled;
   return filled?.['3k'] === undefined ? filled : { ...filled, '2k': filled['3k'] };
@@ -1269,7 +1269,7 @@ export const smallLotRowPricing = (row, quote, currency, opts = {}) => {
 //    바이어 견적서는 기본 · 2,000YD 두 칸을 합쳐 한 단가 + 'ANY Q'TY' (itemTierCells), MOQ 칸 'NO MOQ' / '없음'
 //  · 서차지: MOQ 서차지 없음 · MCQ 서차지 그대로 / 소량 견적 줄 단가 구간 2,000YD부터 (smallOrderTierKey)
 //  · 시험성적서 포함 견적이면 약관 '1,000YD 이하 오더는 시험성적서 비용 별도' (단가는 2,000YD 단가 그대로 — 적은 오더의 운임은 그루빅 부담)
-//  · 예전 6구간 견적 · 가설계서는 해당 없음 (소량 견적 방식 품목만)
+//  · 예전 6구간 견적은 해당 없음 (소량 견적 방식 품목만)
 // ----------------------------------------------------------------------
 
 /** 생지 러닝 아이템 품목·별도 견적 줄인지 (소량 견적 방식 견적에서 넣을 때 적어 둔 값) */

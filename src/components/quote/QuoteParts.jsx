@@ -111,7 +111,7 @@ export const ToggleButton = ({ on, onClick, children }) => (
   </button>
 );
 
-//  기준 견적 · 별도 견적 · 가설계서 판매가 표 공용 (시험성적서는 두 방식 모두 버튼 — 기본 포함, 2026-12-13 2차)
+//  기준 견적 · 별도 견적 · 고객 상담 원단기타견적 공용 (시험성적서는 두 방식 모두 버튼 — 기본 포함, 2026-12-13 2차)
 export const ExcludeToggles = ({ label, visual, chem, onChange, note }) => (
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
     <span className="font-extrabold text-slate-600">{label}</span>
@@ -203,7 +203,7 @@ export const AddFromListButton = ({ onClick, tone = 'indigo' }) => (
 );
 
 /**
- * 품목 아래 서차지 줄 (소량 견적 방식 — 내부 화면에는 늘 보임, 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
+ * 품목 아래 서차지 줄 (소량 견적 방식 — 내부 화면에는 늘 보임, 2026-12-13) — 견적서 기준 견적 · 고객 상담 원단기타견적 공용
  *  sur: quoteModel.itemSurcharges 결과 (없으면 안내 글자 — emptyText)
  *  'MOQ 서차지 300–499 +$1.85 · 500–699 +$0.70 · 700–999 –  |  MCQ 서차지 150–249 +$3.05 · 250–399 +$0.95' + 경고
  *  생지 러닝 아이템(sur.greigeRunning)은 MOQ 자리에 'MOQ 없음 · 2,000YD 단가부터' (+ testSeparate면 '1,000YD 이하 시험성적서 별도')
@@ -247,7 +247,7 @@ export const SurchargeLine = ({ sur, currency, unit, warnings = [], testSeparate
 };
 
 /**
- * [서차지 표 넣기] 띠 + 시험성적서 안내 (소량 견적 방식 — 2026-12-13) — 견적서 기준 견적 · 가설계서 판매가 표 공용
+ * [서차지 표 넣기] 띠 + 시험성적서 안내 (소량 견적 방식 — 2026-12-13) — 견적서 기준 견적 · 고객 상담 원단기타견적 공용
  *  checked: 바이어 견적서(가견적서)에 서차지 표를 넣을지 · testFee: quoteModel.quoteTestFeePerColor 결과 (없으면 안내)
  *  chemIncluded: 시험성적서를 단가에 넣는 견적 (기본 — [시험성적서 제외]를 안 누름) · chemParts: quoteModel.chemIncludedParts 글자
  *   ('기본 단가 2컬러까지, 2,000 / 3,000YD 4컬러까지 …') — 직원용 안내. 바이어 견적서에는 포함이면 아무 말 없음, 제외면 '시험성적서 비용 미포함' 한 줄만 (2026-12-13)

@@ -395,7 +395,7 @@ export const QuotationPage = ({
               </p>
             </div>
 
-            {/* 소량 견적 방식 — 서차지 표 넣기 · 시험성적서 컬러당 (2026-12-13 · 가설계서 판매가 표와 같은 부품) */}
+            {/* 소량 견적 방식 — 서차지 표 넣기 · 시험성적서 컬러당 (2026-12-13 · 고객 상담 원단기타견적과 같은 부품) */}
             {isMoq && (
               <SurchargeTableToggle
                 checked={quoteInput.showSurchargeTable === true}

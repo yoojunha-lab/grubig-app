@@ -174,7 +174,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       widthCut: '',
       gsm: '',
       costGYd: '',
-      ...makeInitialCostFields() // 원가 칸 초기값 (utils/costFields — 원단·설계서·가설계서 같음)
+      ...makeInitialCostFields() // 원가 칸 초기값 (utils/costFields — 원단·설계서 같음)
     }
   });
 

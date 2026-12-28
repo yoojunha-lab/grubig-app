@@ -600,7 +600,7 @@ export const matchSheetKnitting = (knitting, factories, config) => {
   const gauge = numOrNull(k.gauge);
   const inch = numOrNull(k.machineInch);
   if (!name && !gauge && !inch && !str(k.machineType)) return { status: 'empty' };
-  // 편직처가 비어 있으면 '덜 채워짐' (노란 안내) — 가설계서(레시피)는 편직처 없이 쓰는 게 보통이라 빨간 알람은 안 띄움 (2026-11-24)
+  // 편직처가 비어 있으면 '덜 채워짐' (노란 안내) — 빨간 알람은 안 띄움
   if (!name) return { status: 'incomplete', factory: null, typeHint: typeFromSheetMachine(k.machineType, config) };
   const factory = (factories || []).find(f => sameFactoryName(f.name, name)) || null;
   if (!factory) return { status: 'no-factory', name };
@@ -695,7 +695,7 @@ export const proposeSheetAlignment = (sheet, factories, config, allSheets = []) 
 };
 
 // ── 이름으로 이어진 곳 (편직처 이름 바꾸기 — 2026-11-24 빈틈 막기) ──
-/** 설계서 · 가설계서가 이 편직처를 쓰는지 (knitLink 편직처 번호 또는 이름) */
+/** 설계서가 이 편직처를 쓰는지 (knitLink 편직처 번호 또는 이름) */
 export const sheetUsesFactory = (sheet, factoryId, name) => (!!factoryId && sheet?.knitLink?.factoryId === factoryId)
   || (!!str(name) && sameFactoryName(sheet?.knitting?.factory, name));
 /** 생산 오더가 이 편직처에 편직을 맡겼는지 (이름) */
