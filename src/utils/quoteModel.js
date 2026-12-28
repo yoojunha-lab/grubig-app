@@ -18,6 +18,7 @@
 //   [현재 원가로 다시 계산]·시장 구분 전환·복제(다시 계산) 때 700YD로 바꿈 (1-A. getQuoteTiers · upgradeQuoteTiers)
 // ■ 견적서 단위 YD / M (대표님 요청 2026-11-16 — M로 견적을 원하는 바이어): 원가·화면은 늘 YD, 바이어 견적서(PDF·엑셀)만
 //   M로 환산해서 내보냄 (quote.priceUnit 'M' — 견적마다 저장, 없으면 YD). 구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산 — 6절)
+// ■ kg 견적서 (대표님 2026-12-28 — 고객 상담 '원단기타견적'만, quote.priceUnit 'KG'): 품목마다 기준 수량(kg) 하나 → kg당 단가 하나 (6-A절)
 // ■ 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E): quote.priceModel
 //   · 'tiers' 구간 방식 (값이 없는 예전 견적): 300~5,000YD 6구간 단가 — 6구간 그대로 보고·고침
 //   · 'moq'   소량 견적 방식 (새 견적은 늘 — 내수·수출 같음, 고르는 칸 없음): 단가 = 기본(원단 MOQ ~ 1,999YD — 1,000YD 원가) ·
@@ -577,6 +578,16 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
     return { errors, warnings };
   }
   const items = quote?.items || [];
+  // kg 견적서 (6-A절) — 품목마다 kg당 단가 하나라 구간 단가 · 서차지 확인은 없음
+  if (isKgQuote(quote)) {
+    if (items.length === 0) errors.push('견적에 품목이 없어요.');
+    const cur = quote?.currency === 'USD' ? 'USD' : 'KRW';
+    const noPrice = items.filter(it => calcKgPrice(it, quote, cur) === null);
+    if (noPrice.length) errors.push(`기준 수량(kg)이 비어 있거나 원가가 없는 품목이 있어요: ${listOf(noPrice.map(it => it.article))}`);
+    const warnedKg = items.filter(it => (it.costWarnings || []).length > 0);
+    if (warnedKg.length) warnings.push(`'원가 확인 필요' 품목 ${warnedKg.length}개: ${listOf(warnedKg.map(it => it.article))}`);
+    return { errors, warnings };
+  }
   if (items.length === 0) errors.push('기준 견적에 품목이 없어요.');
   const tiers = getShownTiers(quote);
   const missing = [];
@@ -649,6 +660,10 @@ const TERMS_TEXT = {
     specialUneven: (unit) => `IF AN UNEVEN SPLIT LEAVES ANY COLOR BELOW MCQ (${unit} PER COLOR), THE PRICE MAY BE ADJUSTED`,
     specialStated: 'WHERE QUANTITY PER COLOR IS STATED, THE PRICE IS BASED ON THAT SPLIT AND MAY BE ADJUSTED IF IT CHANGES',
     specialOther: 'OTHER QUANTITIES OR COLORS: PLEASE ASK FOR A NEW QUOTATION',
+    // kg 견적서 (2026-12-28 — 원단기타견적)
+    kgPerUnit: "PRICES ARE PER KG, FOR ORDERS OF THE STATED MOQ OR MORE (TOTAL PER ARTICLE)",
+    kgMcq: 'MCQ PER COLOR REQUIRED',
+    kgOther: 'SMALLER QUANTITIES: PLEASE ASK FOR A NEW QUOTATION',
     // 소량 견적 방식 (2026-12-13)
     moqPerUnit: (unit) => `PRICES ARE PER ${unit === 'M' ? 'METER' : 'YARD'}, BASED ON ORDER QUANTITY PER PO (SAME ARTICLE, SAME DELIVERY ONLY)`,
     moqTable: (unit) => `SMALL LOT: SURCHARGES PER ${unit} IN THE SURCHARGE TABLE ARE ADDED TO THE BASE PRICE ONLY BELOW EACH ARTICLE'S MOQ (TOTAL) / MCQ (PER COLOR). SURCHARGES ARE CUMULATIVE (MOQ + MCQ)`,
@@ -677,6 +692,10 @@ const TERMS_TEXT = {
     specialUneven: (unit) => `컬러별 수량이 고르지 않아 어느 컬러가 MCQ(컬러당 ${unit})보다 적으면 단가가 조정될 수 있습니다`,
     specialStated: '컬러별 수량이 적힌 줄은 그 수량 기준의 단가이며, 수량이 바뀌면 단가가 조정될 수 있습니다',
     specialOther: '다른 수량·컬러는 새로 견적을 요청해 주세요',
+    // kg 견적서 (2026-12-28 — 원단기타견적)
+    kgPerUnit: '단가는 kg당 가격이며, 적힌 MOQ(원단별 총수량) 이상 오더 기준입니다',
+    kgMcq: '컬러별 MCQ 이상 오더 기준',
+    kgOther: '그보다 적은 수량은 새로 견적을 요청해 주세요',
     // 소량 견적 방식 (2026-12-13)
     moqPerUnit: (unit) => `단가는 ${unit}당 가격이며, 오더(PO)별 수량 기준입니다 (같은 원단 · 같은 납기만 합산)`,
     moqTable: (unit) => `소량 오더: 원단별 MOQ(총수량)·MCQ(컬러당)보다 적을 때만 서차지 표의 ${unit}당 서차지를 기본 단가에 더합니다 (MOQ 서차지 + MCQ 서차지 합산)`,
@@ -745,6 +764,15 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     }
     if (isKrw) lines.push(T.vat);
     lines.push(T.specialOther);
+    return lines;
+  }
+  if (isKgQuote(quote)) {
+    // kg 견적서 (6-A절) — 서차지 표 · 구간 줄 없음. 제외 항목 · 부가세는 다른 견적서와 같은 말
+    lines.push(T.kgPerUnit, T.kgMcq);
+    if (quote?.excludeChem === true) lines.push(T.chem);
+    if (quote?.excludeVisual === true) lines.push(T.visual);
+    if (isKrw) lines.push(T.vat);
+    lines.push(T.kgOther);
     return lines;
   }
   if (isMoqQuote(quote)) {
@@ -921,6 +949,47 @@ export const tierUnitLabel = (tier, quote) => {
 export const tierHeaderLines = (tier, quote) => {
   if (isMoqQuote(quote) && tier?.key === MOQ_BASE_TIER_KEY) return ['BASE (MOQ–', `1,999 ${quoteUnit(quote)})`];
   return [tierUnitLabel(tier, quote)];
+};
+
+// ----------------------------------------------------------------------
+// 6-A. kg 견적서 — quote.priceUnit 'KG' (대표님 2026-12-28 — 고객 상담 '원단기타견적'에서만)
+//  · 품목마다 기준 수량(완성 kg) 하나를 정해 그 수량 원가로 kg당 단가 하나 — 구간 단가 · 서차지 표 없음
+//    견적서 MOQ 칸 = 기준 수량, '적힌 MOQ 이상 오더 기준' (수량이 늘면 원가는 줄기만 해서 그 위 수량에도 안전)
+//  · kg당 단가 = (YD당 기준원가 ÷ (1 − 이익율) + YD당 정액) × (1,000 ÷ G/YD) — 반올림은 마지막에 한 번만 (원 100원 / $ 센트)
+//    YD 판가를 먼저 반올림한 뒤 나누면 오차가 3배쯤 커져서 반올림 전 값으로
+//  · 이익율 · 정액은 기준 수량을 YD로 바꾼 수량이 속한 구간 값 (item.kg.rate가 있으면 그 이익율)
+//  · item.kg = { qtyKg, qtyYd, mcqKg, gYd(원가에 쓴 G/YD), parts(원가 조각), riskPct, tierKey, rate }
+//  · quoteUnit은 'YD' 그대로 — M 환산 함수들은 kg 견적서를 모름 (표 모양이 따로라 안 씀)
+// ----------------------------------------------------------------------
+
+/** kg 견적서인지 */
+export const isKgQuote = (quote) => quote?.priceUnit === 'KG';
+
+/** kg 품목 이익율 — 품목에 직접 넣은 값 → 그 수량 구간의 이익율 */
+export const getKgRate = (item, quote) => {
+  const kg = item?.kg;
+  return isBlank(kg?.rate) ? getItemTierRate(item, quote, kg?.tierKey || MOQ_BASE_TIER_KEY) : clampRate(kg.rate);
+};
+
+// YD당 금액 → kg당 (반올림 전)
+const perKg = (ydAmount, gYd) => cleanFloat((ydAmount * 1000) / gYd);
+// 원가 조각 → 위험마진까지 붙인 YD당 기준원가 (반올림 전 — computeBaseFromParts와 같은 식)
+const exactBaseYd = (parts, riskPct, exclude) => Math.max(0, (Number(parts?.raw) || 0)
+  - (exclude.excludeVisual === true ? Number(parts?.visual) || 0 : 0)
+  - (exclude.excludeChem === true ? Number(parts?.chem) || 0 : 0)) * (1 + (Number(riskPct) || 0) / 100);
+const kgReady = (item) => !!item?.kg?.parts && Number(item.kg.gYd) > 0 && Number(item.kg.qtyKg) > 0;
+
+/** kg당 영업 기준원가 (없으면 null) */
+export const calcKgBase = (item, quote, currency) => (kgReady(item)
+  ? smartRound(perKg(exactBaseYd(item.kg.parts, item.kg.riskPct, quote || {}), Number(item.kg.gYd)), currency)
+  : null);
+
+/** kg당 판매가 (기준 수량 · 원가가 없으면 null) */
+export const calcKgPrice = (item, quote, currency) => {
+  if (!kgReady(item)) return null;
+  const { kg } = item;
+  const yd = applyGrossMargin(exactBaseYd(kg.parts, kg.riskPct, quote || {}), getKgRate(item, quote)) + getTierAdd(quote, kg.tierKey);
+  return smartRound(perKg(yd, Number(kg.gYd)), currency);
 };
 
 // ----------------------------------------------------------------------

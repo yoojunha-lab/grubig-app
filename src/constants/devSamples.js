@@ -633,6 +633,16 @@ export const DEV_SAMPLE_COUNSELS = [
   },
 ];
 
+// ── [DEV 검증 전용] 예전 가설계서 샘플 (메뉴는 2026-12-28 없앰 — 고객 상담 원단기타견적 [예전 가설계서에서] 확인용) ──
+export const DEV_SAMPLE_TEMP_SHEETS = [
+  {
+    id: 'temp_dev_1', fabricName: 'C/SP 40/1 SINGLE JERSEY', buyerName: '영원무역', quoteSpec: '', marketType: 'domestic',
+    yarns: [{ yarnId: '', ratio: 95, tempName: 'COTTON 40수', priceOverride: 6500 }, { yarnId: '', ratio: 5, tempName: 'SPAN 20D', priceOverride: 12000 }],
+    costInput: { widthFull: 62, widthCut: 60, gsm: 180, dyeingFee: 7500, knitGrade: 'A', knitKgRate: 1500, processType: 'normal', finishing: [], etcCosts: [], riskMarginPct: 3 },
+    quoteMarginRate: { '1k': 22, '3k': 18, '5k': 15 }, createdAt: '2026-12-02T02:00:00.000Z', updatedAt: '2026-12-10T02:00:00.000Z',
+  },
+];
+
 // ── [DEV 검증 전용] 개발 ▾ 분석표 샘플 (2026-12-20 — docs/dev-flow.md '분석표') ─────────────
 //  F-26D011(설계서 작성 중 — 설계서 옆 분석표 칸) · F-26D013(분석 중) · 의뢰 없는 참고 스와치(대표님 예시 210g/yd 75D 75% · 25D 25%)
 //  F-26D012(의뢰 접수)는 일부러 비워 둠 — 분석표를 처음 저장하면 '분석 중'으로 넘어가는지 보려고

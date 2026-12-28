@@ -2,10 +2,11 @@ import React from 'react';
 import { Home, Globe, Star, Trash2 } from 'lucide-react';
 import { formatMonthDay } from '../../utils/helpers';
 import { fabricView, swatchStatus, quoteStatus, marketLabel } from '../../utils/counselModel';
+import { hasEtcQuote } from '../../utils/etcQuoteModel';
 
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 화면 부품 (목록 · 작성 화면 공용, 2026-12-13)
-//  내수/수출 색은 견적서 · 가설계서와 같음 (내수 파랑 · 수출 초록 — TempMarketToggle)
+//  내수/수출 색은 견적서와 같음 (내수 파랑 · 수출 초록)
 // ============================================================
 
 /** 내수/수출 배지 (목록) */
@@ -57,18 +58,21 @@ export const SwatchCell = ({ c }) => {
   );
 };
 
-/** 목록 — 견적 칸 ('12/08 · 완료' / '12/08 · 미완료' · 연결 견적서 수) */
+/** 목록 — 견적 칸 ('12/28 · 완료 · 3개' — 원단기타견적, 없으면 예전 견적 칸 '12/08 · 미완료 · 견적서 1') */
 export const QuoteCell = ({ c }) => {
   const s = quoteStatus(c);
   if (s === 'none') return <span className="text-slate-400">—</span>;
-  const q = c.quote || {};
-  const linked = (q.quoteIds || []).length;
+  const etc = hasEtcQuote(c.etcQuote);
+  const q = (etc ? c.etcQuote : c.quote) || {};
+  const lines = etc ? (q.items || []).length : 0;
+  const linked = etc ? 0 : (q.quoteIds || []).length;
   return (
     <div className="text-[11px] whitespace-nowrap">
       {q.date && <span className="font-mono text-slate-500 mr-1">{formatMonthDay(q.date)}</span>}
       {s === 'done'
         ? <span className="font-bold text-slate-500">완료</span>
         : <span className="font-extrabold text-amber-600">미완료</span>}
+      {lines > 0 && <span className="ml-1 font-mono font-bold text-slate-700">{lines}개</span>}
       {linked > 0 && <span className="ml-1 text-[10px] font-bold text-indigo-600">견적서 {linked}</span>}
     </div>
   );

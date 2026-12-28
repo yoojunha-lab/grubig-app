@@ -25,6 +25,7 @@ export const CounselPage = ({
   counsels = [], savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
   partners = [], savePartner, deletePartner, makeEmptyPartner,
   navGuardRef, user, showToast = () => {}, onPrintQuote, onDownloadSwatchTags,
+  exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote,
   counselInput, setCounselInput, editingCounselId, counselDirty, favoriteKey,
   newCounsel, openCounsel, duplicateCounsel, discardCounsel, saveCounsel, deleteCounsel, toggleFavorite,
 }) => {
@@ -240,6 +241,7 @@ export const CounselPage = ({
                 <MarketBadge market={c.marketType} />
                 {sw === 'waiting' && <span className="font-extrabold text-amber-600">스와치 미발송</span>}
                 {sw === 'sent' && <span className="font-bold text-slate-500">스와치 보냄</span>}
+                {quoteStatus(c) === 'waiting' && <span className="font-extrabold text-amber-600">견적 미완료</span>}
                 {isFav(c) && <Star className="w-3 h-3 text-amber-500" fill="currentColor" />}
               </div>
             </button>
@@ -268,6 +270,7 @@ export const CounselPage = ({
                 favoriteOn={isFav(counselInput)} onToggleFavorite={() => toggleFavorite(editingCounselId)}
                 onSave={handleSave} onClose={backToList} onDuplicate={() => duplicate(editingCounselId)} onDelete={() => remove(editingCounselId)}
                 onPrintQuote={onPrintQuote}
+                exchangeRates={exchangeRates} costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExportEtcQuote={onExportEtcQuote}
                 onDownloadSwatchTags={onDownloadSwatchTags}
                 partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
                 showToast={showToast}

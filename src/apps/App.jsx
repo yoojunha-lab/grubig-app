@@ -13,7 +13,7 @@ import { saveDocument, createDocument, deleteDocument, saveBatchDocuments, updat
 import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '../constants/common';
 import { getStepDefs, normalizeCustomSteps } from '../constants/production';
 import { DEV_SAMPLE_STOCK_YARNS } from '../constants/devSamplesStock';
-import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES, DEV_SAMPLE_COUNSELS, DEV_SAMPLE_ANALYSES } from '../constants/devSamples';
+import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES, DEV_SAMPLE_COUNSELS, DEV_SAMPLE_TEMP_SHEETS, DEV_SAMPLE_ANALYSES } from '../constants/devSamples';
 import { useXLSX } from '../hooks/useExternalScripts';
 
 // ⚓️ 도메인 로직 훅 연동
@@ -270,6 +270,7 @@ const App = () => {
       setOrders(DEV_SAMPLE_ORDERS);            // 생산 현황 v8 샘플 (옛 형식 1건 포함)
       setLabdips(DEV_SAMPLE_LABDIPS);          // LAB-DIP 샘플 (예전 기록 1건 포함)
       setCounsels(DEV_SAMPLE_COUNSELS);        // 고객 상담 샘플 (스와치 미발송 · 보냄 · 견적 미완료)
+      setTempDesignSheets(DEV_SAMPLE_TEMP_SHEETS); // 예전 가설계서 샘플 (고객 상담 원단기타견적 [예전 가설계서에서])
       setSwatchAnalyses(DEV_SAMPLE_ANALYSES);  // 분석표 샘플 (F-26D012 바이어 스와치 · 참고 스와치)
       setDyeingFactories(DEV_SAMPLE_DYEING_FACTORIES);
       setSyncStatus('saved');
@@ -573,7 +574,7 @@ const App = () => {
     yarnInput, setYarnInput, editingYarnId,
     handleSaveYarn, handleEditYarn, handleDeleteYarn, resetYarnForm,
     handleAddSupplier, handleRemoveSupplier, handleSupplierChange, handleDeleteHistoryItem
-  } = useYarn(yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFromCloud, showToast, designSheets, costSettings, tempDesignSheets);
+  } = useYarn(yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFromCloud, showToast, designSheets, costSettings, counsels);
 
   const {
     quoteInput, setQuoteInput, handleQuoteSettingChange, handleRecalcQuote, createQuoteItem,
@@ -960,7 +961,7 @@ const App = () => {
   // ⚓️ 생산 ▾ LAB-DIP 훅 — 공장 의뢰 · L/D 도착 · 바이어 발송 · 결과 · 2차 의뢰 (LabdipPage에 통째로 넘김)
   const labdipHook = useLabdip(labdips, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
 
-  // ⚓️ 영업 ▾ 고객 상담 관리 훅 — 상담 · 상담 원단 · 스와치 발송 · 견적 연결 (CounselPage에 통째로 넘김, 2026-12-13)
+  // ⚓️ 영업 ▾ 고객 상담 관리 훅 — 상담 · 상담 원단 · 스와치 발송 · 원단기타견적 (CounselPage에 통째로 넘김, 2026-12-13)
   const counselHook = useCounsel(counsels, savedFabrics, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
 
   // ⚓️ 개발 ▾ 분석표 훅 — 바이어 · 참고 스와치 분석 · 번수 바꿔보기 (개발/설계 현황 · 설계서 옆 칸에 같은 묶음, 2026-12-20)
@@ -1719,7 +1720,7 @@ const App = () => {
           />
         )}
 
-        {/* TAB: 고객 상담 관리 (영업) — 상담 · 상담 원단 · 스와치 발송 · 견적 연결 (EZ-TEX 상담을 GRP로, 2026-12-13) */}
+        {/* TAB: 고객 상담 관리 (영업) — 상담 · 상담 원단 · 스와치 발송 · 원단기타견적 (EZ-TEX 상담을 GRP로 2026-12-13 · 원단기타견적 2026-12-28) */}
         {activeTab === 'counsel' && (
           <CounselPage
             {...counselHook}
@@ -1729,6 +1730,10 @@ const App = () => {
             collections={collections}
             quotes={savedQuotes}
             onPrintQuote={(q) => handleDownloadPDF(q, 'standard')}
+            exchangeRates={exchangeRates}
+            costSettings={costSettings}
+            tempDesignSheets={tempDesignSheets}
+            onExportEtcQuote={(quote, type, fileName) => (type === 'excel' ? handleDownloadQuoteExcel : handleDownloadPDF)(quote, 'standard', { docLabel: '견적서', fileName })}
             onDownloadSwatchTags={tagHook.downloadSwatches}
             navGuardRef={navGuardRef}
             user={user}
@@ -2246,7 +2251,7 @@ const App = () => {
             showToast={showToast}
             savedFabrics={savedFabrics}
             designSheets={designSheets}
-            tempDesignSheets={tempDesignSheets}
+            counsels={counsels}
             yarnLibrary={yarnLibrary}
             initialFocus={costSettingsFocus}
           />

@@ -8,6 +8,7 @@ import {
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
   isSmallLotRow, smallLotRowPricing, smallColorLabel, formatQuotePrice,
   isGreigeRunningItem, itemTierCells, greigeRunningLabels,
+  isKgQuote, calcKgPrice,
 } from '../../utils/quoteModel';
 import { formatSurcharge } from '../../utils/surchargeModel';
 
@@ -31,6 +32,51 @@ import { formatSurcharge } from '../../utils/surchargeModel';
 //    + 합계 — 단가 칸은 'BY COLOR' (quoteModel 7-A절 smallLotRowPricing). 시험성적서 줄은 없음 (약관 '시험성적서 비용 미포함' 한 줄만 — 2026-12-13)
 //  · [2026-12-13 7차] 생지 러닝 아이템: MOQ 칸 'NO MOQ / RUNNING ITEM'(내수 '없음 / 생지 러닝'), 기본 · 2,000YD 칸을 합쳐 2,000YD 단가 +
 //    'ANY Q'TY'(내수 '수량 무관') — quoteModel 7-B절 itemTierCells. 약관에 MOQ 없음 · 1,000YD 이하 시험성적서 별도 줄
+//  · [2026-12-28] kg 견적서 (고객 상담 '원단기타견적' — quote.priceUnit 'KG'): 구간 칸 대신 MOQ(kg) · MCQ(kg) · PRICE / KG 한 칸 (KgItemsTable, quoteModel 6-A절)
+
+const inch = (v) => (v === '' || v === null || v === undefined ? '—' : `${v}"`);   // 폭을 안 적은 새 스펙은 '—'
+
+// kg 견적서 표 — 품목마다 기준 수량(MOQ) 하나 · kg당 단가 하나
+const KgItemsTable = ({ quote, currency }) => (
+  <table className="w-full text-[11px] text-left border-collapse" style={{ tableLayout: 'fixed' }}>
+    <colgroup>
+      {[14, 25, 6, 6, 7, 7, 11, 10, 14].map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
+    </colgroup>
+    <thead>
+      <tr>
+        <th colSpan={9} className="text-left font-bold text-slate-400 uppercase pt-0 pb-1" style={{ fontSize: '9px', letterSpacing: '0.04em' }}>
+          {quote.buyerName || ''} · {quote.date} · {currency} · PER KG
+        </th>
+      </tr>
+      <tr className="border-b-2 border-slate-800">
+        <th className="py-2 font-bold text-slate-900 uppercase">Article</th>
+        <th className="py-2 font-bold text-slate-900 uppercase">Spec</th>
+        <th className="py-2 font-bold text-slate-900 text-center uppercase">Cut</th>
+        <th className="py-2 font-bold text-slate-900 text-center uppercase">Full</th>
+        <th className="py-2 font-bold text-slate-900 text-right uppercase">GSM</th>
+        <th className="py-2 font-bold text-slate-900 text-right uppercase">g/YD</th>
+        <th className="py-2 font-bold text-slate-900 text-right uppercase">MOQ<span className="block text-[8px] font-semibold">PER ARTICLE</span></th>
+        <th className="py-2 font-bold text-right text-orange-600 uppercase">MCQ<span className="block text-[8px] font-semibold">PER COLOR</span></th>
+        <th className="py-2 font-bold text-slate-900 text-right uppercase">Price / KG</th>
+      </tr>
+    </thead>
+    <tbody className="divide-y divide-slate-200">
+      {(quote.items || []).map((item, idx) => (
+        <tr key={idx} className="avoid-break">
+          <td className="py-3 font-bold text-slate-800 uppercase break-words">{item.article}</td>
+          <td className="py-3 text-slate-600 break-words leading-tight">{item.itemName}</td>
+          <td className="py-3 text-center text-slate-500">{inch(item.widthCut)}</td>
+          <td className="py-3 text-center text-slate-500">{inch(item.widthFull)}</td>
+          <td className="py-3 text-right text-slate-500">{item.gsm}</td>
+          <td className="py-3 text-right text-slate-500 font-mono">{num(item.gYd)}</td>
+          <td className="py-3 text-right text-slate-900 font-mono font-bold whitespace-nowrap">{num(item.kg?.qtyKg)} KG</td>
+          <td className="py-3 text-right text-slate-900 font-mono font-bold whitespace-nowrap">{item.kg?.mcqKg ? `${num(item.kg.mcqKg)} KG` : '—'}</td>
+          <td className="py-3 text-right font-mono font-bold">{formatQuotePrice(calcKgPrice(item, quote, currency), currency)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+);
 
 // 기준 견적서 열 너비(%) — 구간 수에 따라 스펙 칸과 가격 칸을 나눔 (소량 견적 방식은 MOQ 칸이 하나 더)
 const standardColumns = (n, withMoq = false) => {
@@ -65,6 +111,7 @@ export const PDFRenderer = ({
   const validUntil = quoteValidUntilLine(quoteInput);                           // '견적 유효기간: …까지' / 'VALID UNTIL: …'
   const unit = quoteUnit(quoteInput);                                           // 견적서 단위 'YD' / 'M'
   const isM = unit === 'M';
+  const isKg = isKgQuote(quoteInput);                                           // kg 견적서 (원단기타견적)
   const unitPrice = (ydPrice) => formatUnitPrice(ydPrice, quoteInput, currency); // YD 판가 → 견적서 단위 판가
   const runningText = greigeRunningLabels(quoteInput);                          // 생지 러닝 아이템 글자 (내수 한글 · 수출 영문)
 
@@ -112,12 +159,12 @@ export const PDFRenderer = ({
               <div className="w-1/2 text-right">
                 <p className="text-[10px] text-slate-400 uppercase font-bold mb-1">Date</p>
                 <h2 className="text-lg font-bold text-slate-900">{quoteInput.date}</h2>
-                <p className="text-[10px] text-slate-500 mt-1">Currency: {quoteInput.currency}{isM ? ' · Unit: METER' : ''}</p>
+                <p className="text-[10px] text-slate-500 mt-1">Currency: {quoteInput.currency}{isM ? ' · Unit: METER' : isKg ? ' · Unit: KG' : ''}</p>
               </div>
             </div>
           </div>
 
-          {!isSpecial ? (
+          {isKg ? <KgItemsTable quote={quoteInput} currency={currency} /> : !isSpecial ? (
             /* ── 기준 견적서: 단일 연속 표 — thead(바이어 띠 + 컬럼헤더)가 매 인쇄 페이지 상단에 자동 반복 ── */
             <table className={`w-full ${shownTiers.length >= 6 ? 'text-[10px]' : 'text-[11px]'} text-left border-collapse`} style={{ tableLayout: 'fixed' }}>
               {/* [D1] colgroup 명시 - Article·Spec 잘림 방지 + 가격 컬럼 일관 폭 */}
@@ -163,8 +210,8 @@ export const PDFRenderer = ({
                     <tr key={idx} className="avoid-break">
                       <td className="py-3 font-bold text-slate-800 uppercase break-words">{item.article}</td>
                       <td className="py-3 text-slate-600 break-words leading-tight">{item.itemName}</td>
-                      <td className="py-3 text-center text-slate-500">{item.widthCut}"</td>
-                      <td className="py-3 text-center text-slate-500">{item.widthFull}"</td>
+                      <td className="py-3 text-center text-slate-500">{inch(item.widthCut)}</td>
+                      <td className="py-3 text-center text-slate-500">{inch(item.widthFull)}</td>
                       <td className="py-3 text-right text-slate-500">{item.gsm}</td>
                       <td className="py-3 text-right text-slate-500 font-mono">{num(toUnitWeight(item.gYd, quoteInput))}</td>
                       {isMoq && (running

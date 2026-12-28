@@ -54,6 +54,7 @@ export const CostBreakdownTable = ({
   showMaterial = 'view',
   tempMode = false,    // 가설계서 — ① 재료비 안내 글 (원사 단가를 '설계서' 탭에 직접 넣을 수 있음)
   compact = false,     // 설계서 압축 — 패딩·폰트 축소
+  showResult = true,   // 맨 위 영업 기준원가 카드 (고객 상담 원단기타견적 창은 오른쪽에 결과 칸이 따로 있어서 false — 2026-12-28)
   costSettings = null, onOpenCostSettings,
   inputsExtra = null,
 }) => {
@@ -314,7 +315,7 @@ export const CostBreakdownTable = ({
       )}
 
       {/* 결과 — 견적서 단가 구간 칸마다 영업 기준원가 /yd (큰 글자) · /m · /kg (2026-12-18 맨 위로 — 예전엔 맨 아래 '④ 납품 단위' 표) */}
-      <div className={`${compact ? 'px-3 py-2' : 'px-4 py-3'} border-b border-slate-200`}>
+      {showResult && <div className={`${compact ? 'px-3 py-2' : 'px-4 py-3'} border-b border-slate-200`}>
         <div className="flex items-baseline justify-between gap-x-3 gap-y-0.5 flex-wrap mb-1.5">
           <span className="text-xs font-extrabold text-slate-700">영업 기준원가 <span className="font-semibold text-slate-500">— 순원가 + 위험 마진 {Number(cost.riskMarginPct || 0)}% (판매 마진은 견적서에서)</span></span>
           <span className="text-[11px] text-slate-500">
@@ -335,7 +336,7 @@ export const CostBreakdownTable = ({
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* 왼쪽: 바꾸는 칸 (② 편직 · 가공 조건 · 위험 마진 + 아래 칸 — 설계서는 원단 MOQ · MCQ · 생지 러닝) / 오른쪽: ① 재료비 (보기) — 2026-12-18 칸 배치 */}
       <div className={`grid ${materialBlock ? 'lg:grid-cols-2 lg:divide-x divide-slate-200' : ''} border-b border-slate-200`}>

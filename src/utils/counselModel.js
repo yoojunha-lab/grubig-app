@@ -1,11 +1,13 @@
 import { compareArticle, todayLocalISO, getQuoteValidUntil } from './helpers';
 import { stickerFieldsFromFabric } from './hangerSticker';
+import { blankEtcQuote, normalizeEtcQuote, hasEtcQuote, etcArticleLabel } from './etcQuoteModel';
 
 // ============================================================
 // GRUBIG ERP (GRP) - 영업 ▾ 고객 상담 관리 계산 — 대표님 요청 2026-12-13 (docs/counsel.md)
 //  EZ-TEX '고객 상담 관리'를 GRP로 옮김 (EZ-TEX 상담은 더 안 씀 — 예전 상담은 가져오지 않음)
 //  - 상담 한 건: 상담 번호(상담일-순번) · 상담일 · 고객사 · 브랜드 · 내수/수출 · 상담자 · 비고
-//               + 상담 원단 · 스와치 발송(보낸 날 · 완료 · 원단) · 견적(견적일 · 유효기간 · 완료 · 비고 · GRP 견적서 연결)
+//               + 상담 원단 · 스와치 발송(보낸 날 · 완료 · 원단) · 원단기타견적(etcQuote — 2026-12-28, 계산은 etcQuoteModel)
+//  - 예전 견적(quote — 견적일 · 비고 · GRP 견적서 연결)은 2026-12-28부터 새로 적지 않음. 적어 둔 상담에만 읽기로 보임 (지우지 않음)
 //  - 원단 줄은 fabricId로 원단 관리를 가리킴 — Article · 원단명 · 폭 · 중량은 늘 지금 원단 값
 //    (헹거 스티커 · 컬렉션과 같은 규칙). 담을 때 적어 둔 값은 원단이 지워졌을 때만 씀
 //  - 화면 없는 순수 함수만 (저장은 hooks/domains/useCounsel.js)
@@ -13,7 +15,7 @@ import { stickerFieldsFromFabric } from './hangerSticker';
 
 export const COUNSEL_SCHEMA = 1;
 
-/** 내수/수출 — 견적서 · 가설계서와 같은 값 ('domestic' | 'export') */
+/** 내수/수출 — 견적서와 같은 값 ('domestic' | 'export') */
 export const COUNSEL_MARKETS = [
   { key: 'domestic', label: '내수' },
   { key: 'export', label: '수출' },
@@ -43,6 +45,7 @@ export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO() } = {
   fabrics: [],
   swatch: blankSwatch(),
   quote: blankQuote(),
+  etcQuote: blankEtcQuote(),
   favoriteBy: [],
 });
 
@@ -92,6 +95,7 @@ export const normalizeCounsel = (raw = {}) => {
       note: String(q.note ?? ''),
       quoteIds: [...new Set((Array.isArray(q.quoteIds) ? q.quoteIds : []).map(str).filter(Boolean))],
     },
+    etcQuote: normalizeEtcQuote(raw.etcQuote),
     favoriteBy: [...new Set((Array.isArray(raw.favoriteBy) ? raw.favoriteBy : []).map(str).filter(Boolean))],
     authorName: str(raw.authorName),
     createdAt: raw.createdAt || '',
@@ -118,6 +122,7 @@ export const cleanCounselForSave = (c) => {
     fabrics: n.fabrics,
     swatch: n.swatch,
     quote: { ...n.quote, note: String(c?.quote?.note ?? '').replace(/\s+$/, '') },
+    etcQuote: n.etcQuote,
   };
 };
 
@@ -232,11 +237,17 @@ export const swatchStatus = (c) => {
   return sw.done ? 'sent' : 'waiting';
 };
 
-/** 견적 — 'none'(견적 없음) | 'waiting'(견적 내야 함) | 'done'(완료) */
-export const quoteStatus = (c) => {
+/** 예전 견적 칸(2026-12-28 전 — 견적일 · 비고 · 견적서 연결)에 적은 것이 있는지 — 있는 상담에만 읽기로 보임 */
+export const hasLegacyQuote = (c) => {
   const q = c?.quote || {};
-  if (q.done) return 'done';
-  return q.date || (q.quoteIds || []).length || str(q.note) ? 'waiting' : 'none';
+  return !!(q.done || q.date || (q.quoteIds || []).length || str(q.note));
+};
+
+/** 견적 — 'none'(견적 없음) | 'waiting'(견적 내야 함) | 'done'(완료). 원단기타견적을 적은 상담은 그 완료로, 아니면 예전 견적 칸으로 */
+export const quoteStatus = (c) => {
+  if (hasEtcQuote(c?.etcQuote)) return c.etcQuote.done ? 'done' : 'waiting';
+  if (!hasLegacyQuote(c)) return 'none';
+  return c.quote.done ? 'done' : 'waiting';
 };
 
 /** 견적 유효기간 끝나는 날 글자 (견적일 없으면 '') — 견적서와 같은 계산 */
@@ -257,12 +268,13 @@ export const withSwatchPatch = (swatch, patch, today = todayLocalISO()) => {
 // 5. 목록 — 찾기 · 거르기 · 정렬
 // ------------------------------------------------------------
 
-/** 찾기 글자 — 상담 번호 · 고객사 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 */
+/** 찾기 글자 — 상담 번호 · 고객사 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
 export const counselSearchText = (c, fabricMap) => {
   const rows = [...(c.fabrics || []), ...(c.swatch?.fabrics || [])].map(r => fabricView(r, fabricMap));
   return [
-    c.counselNo, c.buyerName, c.brand, c.counselor, c.note, c.quote?.note,
+    c.counselNo, c.buyerName, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
     ...rows.flatMap(r => [r.article, r.itemName]),
+    ...(c.etcQuote?.items || []).flatMap(l => [etcArticleLabel(l, c.marketType), l.name, l.specText, l.memo]),
   ].filter(Boolean).join(' ').toUpperCase();
 };
 
@@ -271,6 +283,7 @@ export const COUNSEL_ART_SCOPES = [
   { key: 'any', label: '어디든' },
   { key: 'counsel', label: '상담 원단' },
   { key: 'swatch', label: '스와치 원단' },
+  { key: 'quote', label: '견적' },
 ];
 
 export const blankCounselFilters = () => ({
@@ -310,11 +323,11 @@ export const filterCounsels = (items, f, { me = '', meKey = '', fabricMap } = {}
       if (f.quote === 'has' ? s === 'none' : s !== f.quote) return false;
     }
     if (art) {
-      const rows = [
-        ...(f.articleIn === 'swatch' ? [] : c.fabrics || []),
-        ...(f.articleIn === 'counsel' ? [] : c.swatch?.fabrics || []),
-      ];
-      if (!rows.some(r => fabricView(r, fabricMap).article.includes(art))) return false;
+      const inScope = (key) => f.articleIn === 'any' || f.articleIn === key;
+      const rows = [...(inScope('counsel') ? c.fabrics || [] : []), ...(inScope('swatch') ? c.swatch?.fabrics || [] : [])];
+      const quoted = inScope('quote') ? c.etcQuote?.items || [] : [];
+      if (!rows.some(r => fabricView(r, fabricMap).article.includes(art))
+        && !quoted.some(l => etcArticleLabel(l, c.marketType).toUpperCase().includes(art))) return false;
     }
     return true;
   });

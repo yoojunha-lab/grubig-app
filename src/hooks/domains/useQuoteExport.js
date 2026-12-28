@@ -7,6 +7,7 @@ import {
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
   isSmallLotRow, smallLotRowPricing, smallColorLabel,
   isGreigeRunningItem, greigeRunningLabels,
+  isKgQuote, calcKgPrice,
 } from '../../utils/quoteModel';
 
 // GRUBIG ERP - 바이어 견적서 내보내기 (PDF 인쇄 · 엑셀)
@@ -14,6 +15,7 @@ import {
 //  · kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — 바이어에게 따로 보냄
 //  · PDF는 인쇄할 견적을 따로 담아(pdfQuote) PDFRenderer가 그림 — 편집 중인 견적(quoteInput)은 건드리지 않음
 //  · M 견적서 (2026-11-16, quote.priceUnit 'M'): PDF와 같이 단가·g/M·MCQ·수량·구간을 M로, 파일 이름에 '_M'
+//  · kg 견적서 (2026-12-28, 고객 상담 '원단기타견적' — quote.priceUnit 'KG'): MOQ(kg) · MCQ(kg) · Price/KG 한 칸 (PDF와 같음)
 //  · 소량 견적 방식 (2026-12-13, quote.priceModel 'moq'): PDF와 같이 MOQ 칸 · BASE 단가 칸, [서차지 표 넣기]면 표 아래에 서차지 표·예시 줄
 
 // 파일 이름 앞부분 — 'Quotation' / 'Quotation_Special', M 견적서는 끝에 '_M' (PDF·엑셀 같이)
@@ -25,7 +27,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
   const [pdfQuote, setPdfQuote] = useState(null);     // 인쇄할 견적 (목록에서 고른 견적) — 편집 중인 견적(quoteInput)은 건드리지 않음
 
   // 바이어 견적서로 내보내기 전 확인 — 못 보내는 문제(errors)는 막고, 확인할 것(warnings)은 물어봄. 진행하면 true
-  //  opts (가설계서 가견적서 — 2026-11-24): docLabel 안내 문구의 문서 이름('가견적서'), extraErrors 부르는 쪽이 먼저 찾은 막는 사유
+  //  opts (고객 상담 원단기타견적처럼 견적 모양을 따로 만들어 넘길 때): docLabel 안내 문구의 문서 이름, extraErrors 부르는 쪽이 먼저 찾은 막는 사유
   const confirmQuoteExport = (quote, kind, opts = {}) => {
     const { errors, warnings } = validateQuoteForExport(quote, kind);
     const allErrors = [...(opts.extraErrors || []), ...errors];
@@ -41,7 +43,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
   };
 
   // kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — 바이어에게 따로 보냄 (대표님 요청 2026-10-05)
-  //  opts: { docLabel, extraErrors, fileName } — 가설계서 가견적서처럼 견적 모양을 따로 만들어 넘길 때 (파일 이름도 그쪽에서)
+  //  opts: { docLabel, extraErrors, fileName } — 고객 상담 원단기타견적처럼 견적 모양을 따로 만들어 넘길 때 (파일 이름도 그쪽에서)
   const handleDownloadPDF = (targetQuoteFromHistory = null, kind = 'standard', opts = {}) => {
     // History 페이지 등에서 특정 견적서 출력 시 해당 견적서 데이터를 최우선으로 적용합니다.
     const targetQuote = (targetQuoteFromHistory && targetQuoteFromHistory.id) ? targetQuoteFromHistory : quoteInput;
@@ -84,7 +86,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     }
     const targetQuote = (targetQuoteFromHistory && targetQuoteFromHistory.id) ? targetQuoteFromHistory : quoteInput;
     // kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — PDF와 같이 따로 내보냄
-    //  opts: { docLabel, extraErrors, fileName } — PDF와 같음 (가설계서 가견적서)
+    //  opts: { docLabel, extraErrors, fileName } — PDF와 같음
     const isSpecial = kind === 'special';
     const specialRows = getShownCustomItems(targetQuote);
     if (!confirmQuoteExport(targetQuote, kind, opts)) return;
@@ -103,7 +105,23 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     let rows;
     let cols;
     let surchargeBlock = [];   // 소량 견적 방식 서차지 표 (기준 견적서 · [서차지 표 넣기] — 표와 약관 사이)
-    if (!isSpecial) {
+    const isKg = isKgQuote(targetQuote);
+    if (isKg) {
+      // kg 견적서: 품목마다 기준 수량(MOQ) 하나 · kg당 단가 하나 (quoteModel 6-A절 — PDF KgItemsTable과 같은 칸)
+      rows = (targetQuote.items || []).map((item, idx) => ({
+        'No': idx + 1,
+        'Article': item.article || '',
+        'Spec': item.itemName || '',
+        'Cut(inch)': item.widthCut ?? '',
+        'Full(inch)': item.widthFull ?? '',
+        'GSM': item.gsm ?? '',
+        'g/YD': item.gYd || '',
+        'MOQ(KG/article)': item.kg?.qtyKg || '',
+        'MCQ(KG/color)': item.kg?.mcqKg || '',
+        [`Price/KG (${cur})`]: calcKgPrice(item, targetQuote, cur) ?? '',
+      }));
+      cols = [{ wch: 5 }, { wch: 18 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, { wch: 16 }, { wch: 14 }, { wch: 16 }];
+    } else if (!isSpecial) {
       // 기준 견적서: 고른 구간만 (PDF와 같은 판매가·같은 조건 문구)
       const tiers = getShownTiers(targetQuote);
       const isMoq = isMoqQuote(targetQuote);
@@ -203,7 +221,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     const meta = [
       [`GRUBIG FABRIC QUOTATION${isSpecial ? ' - SPECIAL CONDITIONS' : ''} (${priceBasis})`],
       [`Buyer: ${targetQuote.buyerName || ''}${targetQuote.attention ? `    Attn: ${targetQuote.attention}` : ''}`],
-      [`Date: ${targetQuote.date || ''}    Currency: ${cur}${unit === 'M' ? '    Unit: METER' : ''}    Valid Until: ${validUntil}`],
+      [`Date: ${targetQuote.date || ''}    Currency: ${cur}${unit === 'M' ? '    Unit: METER' : isKg ? '    Unit: KG' : ''}    Valid Until: ${validUntil}`],
       [],
     ];
     const ws = window.XLSX.utils.aoa_to_sheet(meta);

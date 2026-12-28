@@ -1,18 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { Save, X, Copy, Trash2, Plus, Boxes, FileText, Tag, Printer, ListChecks } from 'lucide-react';
+import { Save, X, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks } from 'lucide-react';
 import { PartnerSelectField } from '../common/PartnerSelectField';
 import { AddArticleModal } from '../collection/AddArticleModal';
-import { QUOTE_VALIDITY_OPTIONS, todayLocalISO } from '../../utils/helpers';
+import { formatMonthDay, num, rateForMarket } from '../../utils/helpers';
 import {
-  addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer,
+  addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, hasLegacyQuote, marketLabel,
 } from '../../utils/counselModel';
 import { MarketToggle, FavoriteStar, FabricRowsTable } from './CounselParts';
-import { CollectionPickModal, QuotePickModal, quoteLineText } from './CounselPickers';
+import { repriceEtcQuote } from '../../utils/etcQuoteModel';
+import { CollectionPickModal } from './CounselPickers';
+import { EtcQuoteSection } from './EtcQuoteSection';
 
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 작성 화면 (2026-12-13, EZ-TEX '고객 상담 관리'와 같은 칸)
 //  기본 정보: 상담 번호(저장할 때 자동) · 상담일 · 고객사(거래처) · 브랜드 · 내수/수출 · 상담자 · 즐겨찾기
-//  비고 / 상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 견적(견적일 · 유효기간 · 완료 · 비고 · GRP 견적서 연결)
+//  비고 / 상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 원단기타견적(EtcQuoteSection — 2026-12-28, 예전 '견적서 연결' 자리)
+//  예전 견적 칸에 적어 둔 상담은 맨 아래 '예전 견적'으로 읽기만 (지우지 않음)
+//  내수/수출을 바꾸면 원단기타견적 단가를 그 시장 원가 · 환율로 다시 계산 (물어보고)
 //  원단 담기: [+ 원단 추가](컬렉션 관리와 같은 창) · [컬렉션에서 담기] · 스와치는 [상담 원단 그대로]
 //  [TAG 뽑기] = 스와치 발송 원단 SWATCH TAG 엑셀 한 번에 (EZ-TEX TAG 양식 — 원단 하나 = 시트 하나, 2026-12-13 useTagInfo.downloadSwatches)
 // ============================================================
@@ -45,12 +49,20 @@ export const CounselForm = ({
   c, setC, isSaved, dirty, busy, nextNo, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
   counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onDuplicate, onDelete, onPrintQuote, onDownloadSwatchTags,
   partners = [], savePartner, deletePartner, makeEmptyPartner, showToast = () => {},
+  exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote,
 }) => {
-  // 고르는 창 — { kind: 'fabric' | 'collection' | 'quote', target: 'counsel' | 'swatch' }
+  // 고르는 창 — { kind: 'fabric' | 'collection', target: 'counsel' | 'swatch' }
   const [picker, setPicker] = useState(null);
   const patch = (p) => setC(prev => ({ ...prev, ...p }));
   const patchSwatch = (p) => setC(prev => ({ ...prev, swatch: withSwatchPatch(prev.swatch, p) }));
-  const patchQuote = (p) => setC(prev => ({ ...prev, quote: { ...prev.quote, ...p } }));
+  // 내수/수출 — 견적 줄이 있으면 원가(관세) · 환율 · 통화가 달라져서 단가를 다시 계산
+  const changeMarket = (m) => {
+    if (m === c.marketType) return;
+    const n = c.etcQuote.items.length;
+    const rate = rateForMarket(exchangeRates, m);
+    if (n && !window.confirm(`${marketLabel(m)}로 바꾸면 원단기타견적 ${n}줄을 ${marketLabel(m)} 원가 · 환율(₩${num(rate)})로 다시 계산해요. 바꿀까요?${c.etcQuote.items.some(l => l.yarns.some(y => Number(y.priceOverride) > 0)) ? '\n(직접 적은 원사 단가는 그대로 써요 — 내수는 관세 포함, 수출은 관세 제외 값이라 확인해 주세요)' : ''}`)) return;
+    setC(prev => ({ ...prev, marketType: m, etcQuote: n ? repriceEtcQuote(prev.etcQuote, m, { yarnLibrary, exchangeRates, costSettings }) : prev.etcQuote }));
+  };
 
   const brandOptions = useMemo(() => brandsOfBuyer(counsels, c.buyerName), [counsels, c.buyerName]);
   const rowsOf = (target) => (target === 'swatch' ? c.swatch.fabrics : c.fabrics);
@@ -91,19 +103,8 @@ export const CounselForm = ({
     addTo('swatch', fabrics);
   };
 
-  // ── 견적서 연결 ──
+  // ── 예전 견적 (2026-12-28 전에 적은 것 — 읽기만) ──
   const linkedQuotes = (c.quote.quoteIds || []).map(id => ({ id, q: (quotes || []).find(x => String(x.id) === String(id)) || null }));
-  const linkQuote = (q) => {
-    patchQuote({
-      quoteIds: [...new Set([...(c.quote.quoteIds || []), String(q.id)])],
-      // 견적일이 비어 있으면 그 견적서 날짜로
-      ...(c.quote.date ? {} : { date: q.date || '' }),
-      ...(c.quote.date || !q.validityOption ? {} : { validityOption: q.validityOption }),
-    });
-    setPicker(null);
-  };
-  const unlinkQuote = (id) => patchQuote({ quoteIds: (c.quote.quoteIds || []).filter(x => String(x) !== String(id)) });
-
   const validUntil = quoteValidUntilText(c.quote);
   const pickerTarget = picker?.target || 'counsel';
 
@@ -164,7 +165,7 @@ export const CounselForm = ({
               <datalist id="counsel-brand-list">{brandOptions.map(b => <option key={b} value={b} />)}</datalist>
             </Field>
             <Field label="내수/수출" className="col-span-1 lg:col-span-1">
-              <MarketToggle value={c.marketType} onChange={m => patch({ marketType: m })} />
+              <MarketToggle value={c.marketType} onChange={changeMarket} />
             </Field>
             <Field label="상담자" className="col-span-1 lg:col-span-1">
               <input value={c.counselor || ''} onChange={e => patch({ counselor: e.target.value })} list="counsel-counselor-list" placeholder="상담자" className={inputCls} />
@@ -224,61 +225,40 @@ export const CounselForm = ({
             emptyText="보낼 스와치 원단을 담아요 — [상담 원단 그대로] · [원단 추가] · [컬렉션에서 담기]" />
         </Section>
 
-        {/* ── 견적 ── */}
-        <Section title="견적" tone="bg-indigo-50/20"
-          right={(
-            <button type="button" onClick={() => setPicker({ kind: 'quote' })} className={`${subBtn} bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100`}>
-              <FileText className="w-3.5 h-3.5" /> 견적서 연결
-            </button>
-          )}>
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-            <Field label="견적일">
-              <input type="date" value={c.quote.date || ''} onChange={e => patchQuote({ date: e.target.value })} className={`${inputCls} font-mono`} />
-            </Field>
-            <Field label="유효기간" hint={validUntil ? `~ ${validUntil}` : ''} className="lg:col-span-2">
-              <select value={c.quote.validityOption || '2weeks'} onChange={e => patchQuote({ validityOption: e.target.value })} className={inputCls}>
-                {QUOTE_VALIDITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </Field>
-            <Field label="견적 완료" className="lg:col-span-1">
-              <label className="flex items-center gap-2 text-sm font-bold text-slate-700 h-[38px] cursor-pointer select-none">
-                <input type="checkbox" checked={!!c.quote.done} onChange={e => patchQuote({ done: e.target.checked, ...(e.target.checked && !c.quote.date ? { date: todayLocalISO() } : {}) })} className="w-4 h-4 accent-indigo-600" />
-                견적서 보냄
-              </label>
-            </Field>
-          </div>
-          <Field label="견적 비고" className="mt-3">
-            <textarea value={c.quote.note || ''} onChange={e => patchQuote({ note: e.target.value })} rows={2}
-              placeholder="예) 타겟 단가 $9 — 재견적 필요" className={`${inputCls} resize-y`} />
-          </Field>
-          <div className="mt-3">
-            <div className="text-[11px] font-bold text-slate-500 mb-1">연결한 견적서 <span className="font-medium text-slate-400">단가는 견적서에서 — 상담에는 연결만</span></div>
-            {linkedQuotes.length === 0 ? (
-              <div className="text-[11px] text-slate-400 py-2">연결한 견적서가 없어요. [견적서 연결]로 영업 ▾ 견적서에 저장한 견적서를 고를 수 있어요.</div>
-            ) : (
-              <ul className="space-y-1.5">
+        {/* ── 원단기타견적 ── */}
+        <EtcQuoteSection c={c} setC={setC} savedFabrics={savedFabrics} fabricMap={fabricMap} yarnLibrary={yarnLibrary} exchangeRates={exchangeRates}
+          costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExport={onExportEtcQuote} showToast={showToast} />
+
+        {/* ── 예전 견적 (읽기만) — 적어 둔 상담에만 ── */}
+        {hasLegacyQuote(c) && (
+          <Section title="예전 견적" tone="bg-slate-50/60" right={<span className="text-[11px] text-slate-500">예전 견적 칸에 적어 둔 내용 — 보기만</span>}>
+            <div className="text-sm text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+              <span>견적일 <b className="font-mono">{c.quote.date || '-'}</b></span>
+              {validUntil && <span>유효기간 <b className="font-mono">~ {validUntil}</b></span>}
+              <span className="font-bold">{c.quote.done ? '완료' : '미완료'}</span>
+            </div>
+            {c.quote.note && <p className="mt-1.5 text-sm text-slate-700 whitespace-pre-line">{c.quote.note}</p>}
+            {linkedQuotes.length > 0 && (
+              <ul className="mt-2 space-y-1.5">
                 {linkedQuotes.map(({ id, q }) => (
                   <li key={id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
                     {q ? (
                       <span className="text-sm min-w-0">
-                        <b className="text-slate-800">{quoteLineText(q)}</b>
+                        <b className="text-slate-800">견적서 {[formatMonthDay(q.date), String(q.buyerName || '').toUpperCase()].filter(Boolean).join(' · ')}</b>
                         <span className="ml-2 text-[11px] text-slate-500">품목 {(q.items || []).length + (q.customItems || []).length}개{q.authorName ? ` · ${q.authorName}` : ''}</span>
                       </span>
                     ) : <span className="text-sm text-red-500 font-bold">지워진 견적서</span>}
-                    <span className="flex items-center gap-1 shrink-0">
-                      {q && onPrintQuote && (
-                        <button type="button" onClick={() => onPrintQuote(q)} title="기준 견적서 PDF" className="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1">
-                          <Printer className="w-3 h-3" /> PDF
-                        </button>
-                      )}
-                      <button type="button" onClick={() => unlinkQuote(id)} title="연결 풀기 (견적서는 그대로)" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"><X className="w-4 h-4" /></button>
-                    </span>
+                    {q && onPrintQuote && (
+                      <button type="button" onClick={() => onPrintQuote(q)} title="기준 견적서 PDF" className="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1 shrink-0">
+                        <Printer className="w-3 h-3" /> PDF
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
-          </div>
-        </Section>
+          </Section>
+        )}
       </div>
 
       {/* ── 고르는 창 ── */}
@@ -291,9 +271,6 @@ export const CounselForm = ({
       {picker?.kind === 'collection' && (
         <CollectionPickModal collections={collections} fabricMap={fabricMap} targetLabel={targetLabel(pickerTarget)}
           onClose={() => setPicker(null)} onPick={(fabrics) => { addTo(pickerTarget, fabrics); setPicker(null); }} />
-      )}
-      {picker?.kind === 'quote' && (
-        <QuotePickModal quotes={quotes} buyerName={c.buyerName} linkedIds={c.quote.quoteIds} onClose={() => setPicker(null)} onPick={linkQuote} />
       )}
     </div>
   );

@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { X, Search, Boxes, FileText, Check } from 'lucide-react';
+import { X, Search, Boxes, Archive } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
-import { formatMonthDay } from '../../utils/helpers';
 import { fabricsOfCollection } from '../../utils/counselModel';
-import { MarketBadge } from './CounselParts';
 
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 고르는 창 2개 (2026-12-13)
 //  · CollectionPickModal: 영업 ▾ 컬렉션 관리의 컬렉션 하나를 골라 그 아티클을 한 번에 담기
 //    (EZ-TEX에서 'F/W 북 발송' · 'Full Collection 발송'처럼 30개씩 담던 것)
-//  · QuotePickModal: GRP 견적서를 상담에 연결 (같은 고객사 견적서 먼저)
+//  · TempSheetPickModal: 예전 가설계서 하나를 원단기타견적 줄로 (같은 고객사 먼저 — 2026-12-28)
+//    (GRP 견적서를 상담에 연결하던 QuotePickModal은 2026-12-28 없앰 — 견적은 상담 안 원단기타견적에서)
 //  고르기만 하는 창이라 '저장할까요?'는 없음 (누르면 바로 담고 닫힘)
 // ============================================================
 
@@ -77,54 +76,41 @@ export const CollectionPickModal = ({ collections = [], fabricMap, targetLabel =
   );
 };
 
-/** 견적서 연결 — onPick(quote). linkedIds: 이미 연결한 견적서 id */
-export const QuotePickModal = ({ quotes = [], buyerName = '', linkedIds = [], onPick, onClose }) => {
+/** 예전 가설계서에서 — 저장돼 있는 가설계서 하나의 스펙 · 원가를 원단기타견적 줄로 (가설계서 메뉴는 2026-12-28 없앰, 저장된 것은 그대로). onPick(sheet) */
+export const TempSheetPickModal = ({ sheets = [], buyerName = '', onPick, onClose }) => {
   const [term, setTerm] = useState('');
   const buyerKey = String(buyerName || '').trim().toUpperCase();
-  const linked = useMemo(() => new Set((linkedIds || []).map(String)), [linkedIds]);
   const list = useMemo(() => {
     const t = term.trim().toUpperCase();
-    return [...(quotes || [])]
-      .filter(q => !t || [q.buyerName, q.date, q.authorName, q.attention].filter(Boolean).join(' ').toUpperCase().includes(t))
-      .map(q => ({ q, same: !!buyerKey && String(q.buyerName || '').trim().toUpperCase() === buyerKey }))
-      .sort((a, b) => Number(b.same) - Number(a.same) || String(b.q.date || '').localeCompare(String(a.q.date || '')));
-  }, [quotes, term, buyerKey]);
+    const dateOf = (s) => String(s.updatedAt || s.createdAt || s.date || '').slice(0, 10);
+    return [...(sheets || [])]
+      .filter(s => !t || [s.fabricName, s.buyerName, s.quoteSpec].filter(Boolean).join(' ').toUpperCase().includes(t))
+      .map(s => ({ s, date: dateOf(s), same: !!buyerKey && String(s.buyerName || '').trim().toUpperCase() === buyerKey }))
+      .sort((a, b) => Number(b.same) - Number(a.same) || b.date.localeCompare(a.date));
+  }, [sheets, term, buyerKey]);
 
   return (
     <ModalBackdrop className="fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4" onClose={onClose}>
       <div className={shellCls}>
-        <Header icon={FileText} title="견적서 연결" onClose={onClose}
-          hint="영업 ▾ 견적서에 저장한 견적서를 이 상담에 연결해요. 같은 고객사 견적서가 위에 나와요." />
-        <SearchBox value={term} onChange={setTerm} placeholder="고객사 · 견적일 · 작성자 검색" />
+        <Header icon={Archive} title="예전 가설계서에서" onClose={onClose}
+          hint="예전에 저장한 가설계서의 원사 · 폭 · 중량 · 원가를 견적 줄로 불러와요. 지금 원사 단가 · 원가 설정으로 다시 계산돼요." />
+        <SearchBox value={term} onChange={setTerm} placeholder="원단명 · 바이어 검색" />
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          {list.length === 0 && <div className="py-12 text-center text-sm text-slate-400">{(quotes || []).length === 0 ? '저장한 견적서가 없어요.' : '찾는 견적서가 없어요.'}</div>}
-          {list.map(({ q, same }) => {
-            const isLinked = linked.has(String(q.id));
-            const count = (q.items || []).length + (q.customItems || []).length;
-            return (
-              <button key={q.id} type="button" disabled={isLinked} onClick={() => onPick(q)}
-                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 disabled:bg-slate-50 disabled:cursor-not-allowed">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-800 uppercase truncate">{q.buyerName || '(고객사 없음)'}</span>
-                  <span className="flex items-center gap-1 shrink-0">
-                    {same && <span className="text-[10px] font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-px rounded">같은 고객사</span>}
-                    {isLinked && <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-px rounded flex items-center gap-0.5"><Check className="w-3 h-3" />연결됨</span>}
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                  <span className="font-mono">{q.date || '날짜 없음'}</span>
-                  <MarketBadge market={q.marketType} />
-                  <span>품목 {count}개</span>
-                  {q.authorName && <span>· {q.authorName}</span>}
-                </div>
-              </button>
-            );
-          })}
+          {list.length === 0 && <div className="py-12 text-center text-sm text-slate-400">찾는 가설계서가 없어요.</div>}
+          {list.map(({ s, date, same }) => (
+            <button key={s.id} type="button" onClick={() => onPick(s)} className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-800 truncate">{s.fabricName || '(이름 없음)'}</span>
+                {same && <span className="shrink-0 text-[10px] font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-px rounded">같은 고객사</span>}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                {s.buyerName && <span className="uppercase">{s.buyerName} · </span>}
+                <span className="font-mono">{s.costInput?.widthCut || '-'}/{s.costInput?.widthFull || '-'}" · {s.costInput?.gsm || '-'} GSM{date ? ` · ${date}` : ''}</span>
+              </div>
+            </button>
+          ))}
         </div>
       </div>
     </ModalBackdrop>
   );
 };
-
-/** 연결한 견적서 한 줄 글자 (작성 화면 견적 칸) */
-export const quoteLineText = (q) => [formatMonthDay(q?.date), String(q?.buyerName || '').toUpperCase()].filter(Boolean).join(' · ');

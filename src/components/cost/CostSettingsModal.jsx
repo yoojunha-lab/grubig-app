@@ -4,6 +4,7 @@ import { X, Save, Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { num } from '../../utils/helpers';
 import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier, findKnitGrade, findProcessType, findVisualInspector } from '../../utils/costModel';
+import { etcLinesOfCounsels } from '../../utils/etcQuoteModel';
 import { COST_TABLE_TIERS, DEFAULT_IMPORT_COUNTRY_ID, SMALL_LOT_BASE_QTY } from '../../constants/costing';
 import { buildNext, isBlank, checkBrackets, checkBreaks, checkNames, nextGradeName } from './costSettingsForm';
 import { inCls, txtCls, Section, BracketEditor, BreakListEditor, DefaultBadge } from './CostSettingsParts';
@@ -24,7 +25,8 @@ import { inCls, txtCls, Section, BracketEditor, BreakListEditor, DefaultBadge } 
 
 export const CostSettingsModal = ({
   onClose, costSettings, onSave, showToast,
-  savedFabrics = [], designSheets = [], tempDesignSheets = [],
+  savedFabrics = [], designSheets = [],
+  counsels = [],       // 고객 상담 원단기타견적(미완료) — 등급 · 유형 · 검사소 사용 확인 (2026-12-28, 가설계서 대신)
   yarnLibrary = [],    // 수입 국가별 사용 원사 수 표시·삭제 차단용
   initialFocus = null, // 'importFreight' → ⑧ 수입 원사 운반비로 스크롤
 }) => {
@@ -47,13 +49,13 @@ export const CostSettingsModal = ({
   const setSmall = (key, value) => { setError(''); setLocal(prev => ({ ...prev, smallLot: { ...prev.smallLot, [key]: value } })); };
   const setListItem = (key, i, field, value) => { setError(''); setLocal(prev => ({ ...prev, [key]: prev[key].map((x, idx) => (idx === i ? { ...x, [field]: value } : x)) })); };
 
-  // 등급/유형/검사소 사용 현황 — 원단(품목) / 설계서·가설계서. 값이 없는 기존 품목은 기본(A·일반·기본 검사소)으로 셈
+  // 등급/유형/검사소 사용 현황 — 원단(품목) / 설계서 · 고객 상담 견적(미완료 — 보낸 견적은 단가가 고정이라 안 셈). 값이 없는 기존 품목은 기본(A·일반·기본 검사소)으로 셈
   //  셋 다 저장된 설정으로 '실제 계산에 쓰는 줄'을 셈 — 기본 줄(A · 일반 · 기본 검사소)을 지웠으면 값이 없는 품목은
   //  첫 줄로 계산되므로 그 줄로 (디버깅 2026-12-09 — 예전 난이도·유형은 지운 'A'·'일반'으로 세서, 실제로 쓰는 첫 줄이
   //  '사용 0'이 되어 지울 수 있었고, 지우면 그 품목들 원가가 말없이 바뀌었음)
   const usage = useMemo(() => {
     const count = (list, pick) => list.reduce((m, x) => { const id = pick(x || {}); m[id] = (m[id] || 0) + 1; return m; }, {});
-    const sheets = [...(designSheets || []), ...(tempDesignSheets || [])].map(s => s?.costInput || {});
+    const sheets = [...(designSheets || []).map(s => s?.costInput || {}), ...etcLinesOfCounsels(counsels).open.map(l => l?.cost || {})];
     const savedSettings = resolveCostSettings(costSettings);
     const gradeOf = x => findKnitGrade(savedSettings, x.knitGrade).id;
     const typeOf = x => findProcessType(savedSettings, x.processType).id;
@@ -63,7 +65,7 @@ export const CostSettingsModal = ({
       typeFabric: count(savedFabrics || [], typeOf), typeSheet: count(sheets, typeOf),
       inspFabric: count(savedFabrics || [], inspOf), inspSheet: count(sheets, inspOf),
     };
-  }, [savedFabrics, designSheets, tempDesignSheets, costSettings]);
+  }, [savedFabrics, designSheets, counsels, costSettings]);
 
   const usedBy = (kind, id) => {
     const fab = usage[`${kind}Fabric`][id] || 0;
@@ -109,7 +111,7 @@ export const CostSettingsModal = ({
   const removeGrade = (i) => {
     const g = local.knitGrades[i];
     const u = usedBy('grade', g.id);
-    if (u.total > 0) { setError(`'${g.name}' 등급은 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 ${u.sheet}개) 먼저 품목의 편직 난이도를 바꿔 주세요.`); return; }
+    if (u.total > 0) { setError(`'${g.name}' 등급은 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 · 상담 견적 ${u.sheet}개) 먼저 품목의 편직 난이도를 바꿔 주세요.`); return; }
     if (local.knitGrades.length <= 1) { setError('편직 난이도는 최소 1개가 있어야 해요.'); return; }
     set('knitGrades', local.knitGrades.filter((_, idx) => idx !== i));
   };
@@ -117,7 +119,7 @@ export const CostSettingsModal = ({
   const removeType = (i) => {
     const t = local.processTypes[i];
     const u = usedBy('type', t.id);
-    if (u.total > 0) { setError(`'${t.name}' 유형은 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 ${u.sheet}개) 먼저 품목의 가공 유형을 바꿔 주세요.`); return; }
+    if (u.total > 0) { setError(`'${t.name}' 유형은 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 · 상담 견적 ${u.sheet}개) 먼저 품목의 가공 유형을 바꿔 주세요.`); return; }
     if (local.processTypes.length <= 1) { setError('가공 유형은 최소 1개가 있어야 해요.'); return; }
     set('processTypes', local.processTypes.filter((_, idx) => idx !== i));
   };
@@ -126,7 +128,7 @@ export const CostSettingsModal = ({
   const removeInspector = (i) => {
     const v = local.visualInspectors[i];
     const u = usedBy('insp', v.id);
-    if (u.total > 0) { setError(`'${v.name}' 검사소는 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 ${u.sheet}개) 먼저 품목의 외관검사 검사소를 바꿔 주세요.`); return; }
+    if (u.total > 0) { setError(`'${v.name}' 검사소는 사용 중이라 삭제할 수 없어요. (원단 ${u.fab}개, 설계서 · 상담 견적 ${u.sheet}개) 먼저 품목의 외관검사 검사소를 바꿔 주세요.`); return; }
     if (local.visualInspectors.length <= 1) { setError('외관검사 검사소는 최소 1개가 있어야 해요.'); return; }
     set('visualInspectors', local.visualInspectors.filter((_, idx) => idx !== i));
   };
@@ -236,7 +238,7 @@ export const CostSettingsModal = ({
                     <div className="text-[10px] text-slate-400 text-right mt-0.5">{num(g.fixedFee)}원</div>
                   </div>
                   <input type="text" value={g.desc} onChange={e => setListItem('knitGrades', i, 'desc', e.target.value)} className={`${txtCls} hidden sm:block`} placeholder="예: 싱글 등 쉬운 아이템" />
-                  <div className="hidden sm:block text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서/가설계서 ${u.sheet}개`}>{u.fab}</div>
+                  <div className="hidden sm:block text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서 · 상담 견적 ${u.sheet}개`}>{u.fab}</div>
                   <button type="button" onClick={() => removeGrade(i)} title={u.total > 0 ? '사용 중이라 삭제할 수 없어요' : '이 등급 삭제'} className={`justify-self-center ${u.total > 0 ? 'text-slate-200 cursor-not-allowed' : 'text-slate-300 hover:text-red-500'}`}><Trash2 className="w-4 h-4" /></button>
                 </div>
               );
@@ -268,7 +270,7 @@ export const CostSettingsModal = ({
                     <input type="number" min="0" max="99" value={t.lossPct} onChange={e => setListItem('processTypes', i, 'lossPct', e.target.value)} className={inCls} />
                     <span className="text-xs text-slate-500">%</span>
                   </div>
-                  <div className="text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서/가설계서 ${u.sheet}개`}>{u.fab}</div>
+                  <div className="text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서 · 상담 견적 ${u.sheet}개`}>{u.fab}</div>
                   <button type="button" onClick={() => removeType(i)} title={u.total > 0 ? '사용 중이라 삭제할 수 없어요' : '이 유형 삭제'} className={`justify-self-center ${u.total > 0 ? 'text-slate-200 cursor-not-allowed' : 'text-slate-300 hover:text-red-500'}`}><Trash2 className="w-4 h-4" /></button>
                 </div>
               );
@@ -319,7 +321,7 @@ export const CostSettingsModal = ({
                     <input type="number" min="0" value={v.perYd} onChange={e => setListItem('visualInspectors', i, 'perYd', e.target.value)} className={inCls} />
                     <span className="text-xs text-slate-500">원</span>
                   </div>
-                  <div className="text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서/가설계서 ${u.sheet}개`}>{u.fab}</div>
+                  <div className="text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서 · 상담 견적 ${u.sheet}개`}>{u.fab}</div>
                   <button type="button" onClick={() => removeInspector(i)} title={u.total > 0 ? '사용 중이라 삭제할 수 없어요' : '이 검사소 삭제'} className={`justify-self-center ${u.total > 0 ? 'text-slate-200 cursor-not-allowed' : 'text-slate-300 hover:text-red-500'}`}><Trash2 className="w-4 h-4" /></button>
                 </div>
               );
