@@ -512,6 +512,7 @@
 | **[거래처로 등록]** (2026-12-29) | 직접 적은 고객사를 거래처에 넣기 — 적어 둔 담당자 · 이메일 · 전화번호 · 주소가 채워진 등록 창 | `counselModel.partnerDraftOf`, `PartnerSelectField registerDraft` |
 | **이메일 · 전화번호 · 주소** (고객 상담, 2026-12-29) | 고객사 담당자 연락처 — 거래처에서 자동(전화번호 = 휴대폰 먼저, 없으면 회사 전화). 여기서 고쳐도 거래처는 그대로 | `email` · `phone` · `address`, `counselModel.partnerInfo` |
 | **첨부파일** · [파일 추가] · 저장 전 (고객 상담, 2026-12-29) | 작은 파일만 — 한 개 3MB까지. '저장 전' = 아직 안 올라감([저장]하면 올라감). 목록의 📎 숫자 = 첨부 개수 | `attachments`, `common/AttachField`, `utils/attachFiles` |
+| **[찾기]** (원단 추가 창) | 글자를 적고 Enter 또는 [찾기]를 눌러야 찾음 (적는 동안 표가 안 바뀜 — 2026-12-30). 20개씩 페이지 | `quote/FabricPickerModal` |
 | **[추가] · 추가됨 · [찾은 것 모두 추가] · [완료]** (원단 추가 창) | 줄마다 눌러 바로 담기 · 담긴 표시(다시 누르면 빠짐) · 찾은 원단 한 번에 · 창 닫기 | `quote/FabricPickerModal` |
 | **Article 붙여넣기** | 복사한 Article 여러 개를 한 번에 담기 (스와치 발송 · 상담 원단) — 원단 관리에 없는 것은 칸 아래에 알려 줌 | `fabricsFromPastedText`, `QuoteParts.ArticleQuickAdd` |
 | **담당자** (2026-12-29) | **고객사 쪽** 담당자 — 고객사를 고르면 거래처에 적힌 담당자가 자동으로. 견적서 받는 사람(ATTN)을 비우면 이 이름. **상담자**(상담한 우리 쪽 사람)와 다름 | `contact`, `counselModel.buyerPatch` · `etcQuoteModel.etcAttention` |
@@ -729,6 +730,7 @@
 - 긴 이름은 한 줄 '…' 대신 두 줄까지 (`line-clamp-2`), 전체는 마우스를 올리면.
 - 표 안 버튼: `px-2 py-0.5 text-[11px] font-bold rounded` + 색 — 주 동작은 진한 색(흰 글자), 보조는 `bg-○○-50 · border-○○-200`, Drop은 빨강, 🗑은 아이콘만.
 - **다른 곳이 기준인 칸은 잠금** — 칸을 누르면 기준 화면이 열리고, 잠금 표시 글자는 따로 쓰지 않음 (마우스를 올리면 설명. 예: 생산 현황 샘플 article# · detail → 설계서).
+- **긴 목록은 페이지로** (2026-12-30 대표님) — 버튼은 `components/common/Pager` '‹ 1 2 3 ›', 계산은 `utils/paging`. 한 페이지에 다 들어가면 버튼 없음 · 찾기/거르기는 전체에서 · 바꾸면 1페이지로 · 넘기면 맨 위부터. 지금: 고객 상담 목록 30개 · 원단 추가 창 20개 (다른 목록은 대표님이 정하면).
 - **긴 칸은 접어 둠** (2026-12-13 대표님 '긴 건 눌러야 보이게') — 머리는 `components/common/FoldHead` (▸ 접힘 · ▾ 펼침 · 접히면 요약 한 줄 · '눌러서 펼치기'),
   열고 닫은 건 `hooks/useFoldPref(localStorage 키, 처음 값)`로 이 컴퓨터에 기억 (키 `grubig.<화면>.<칸>.open`). **인쇄는 늘 펼친 내용** (내용은 `hidden print:block`, 머리는 `print:hidden`).
   경고 · 결과처럼 꼭 봐야 하는 건 접는 칸 밖에 둠 (예: 원가 표 — ③ 구간별 산출 · 소량 견적 칸은 접힘, 원가 확인 경고 · 맨 위 영업 기준원가 카드는 늘 보임).

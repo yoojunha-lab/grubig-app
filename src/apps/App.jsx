@@ -1703,7 +1703,6 @@ const App = () => {
             exchangeRates={exchangeRates}
             buyers={buyers}
             setIsBuyerModalOpen={setIsBuyerModalOpen}
-            yarnLibrary={yarnLibrary}
             // ── 히스토리 목록(QuoteHistoryPage)용 ──
             quoteBuyerFilter={quoteBuyerFilter}
             setQuoteBuyerFilter={setQuoteBuyerFilter}

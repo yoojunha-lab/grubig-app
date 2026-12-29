@@ -5,6 +5,9 @@
 //  .jsx 는 부품만 내보내야 화면 새로고침(Fast Refresh)이 깨지지 않아서 따로 (devTableStyle.js 와 같은 방식)
 // ============================================================
 
+// 목록 한 페이지에 보일 상담 수 (대표님 2026-12-30) — 넓은 목록 · 상세 왼쪽 목록 · 휴대폰 같이
+export const COUNSEL_PAGE_SIZE = 30;
+
 // 목록 칸 폭 (PC — 비고가 남는 폭)
 export const COUNSEL_COLS = [
   { key: 'open', label: '', cls: 'w-[26px]' },

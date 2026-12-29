@@ -150,12 +150,14 @@ export const CounselTable = ({ items, kinds, fabricMap, isFav, onToggleFavorite,
 /**
  * 상세 왼쪽 목록 (PC) — 지금 거른 상담들. 줄을 누르면 오른쪽 상세가 그 상담으로 (저장 안 한 변경이 있으면 먼저 물음)
  *  currentId: 지금 보는 상담 — 파란 줄 · 이전/다음으로 넘어가도 이 목록 안에서 보이게 스크롤 (새 상담이면 없음)
+ *  page: 지금 페이지 — 넘기면 맨 위부터 (보는 상담이 그 페이지에 있으면 그 줄이 보이게) · footer: 맨 아래 붙는 페이지 버튼
  *  담당자 칸은 넓은 화면(xl)에서만 · 칸을 줄이지 않고 이름을 … 으로 (마우스를 올리면 전체)
  */
-export const CounselSideList = ({ items, currentId, fabricMap, isFav, onToggleFavorite, onOpen, zoom = 1 }) => {
+export const CounselSideList = ({ items, currentId, page = 1, footer = null, fabricMap, isFav, onToggleFavorite, onOpen, zoom = 1 }) => {
   const { openIds, toggle } = useOpenRows();
   const boxRef = useRef(null);
   const currentRef = useRef(null);
+  useLayoutEffect(() => { if (boxRef.current) boxRef.current.scrollTop = 0; }, [page]);   // 아래 '보이게'보다 먼저
   // 이 상자만 움직임 (scrollIntoView 는 페이지까지 움직여서 안 씀)
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -166,9 +168,10 @@ export const CounselSideList = ({ items, currentId, fabricMap, isFav, onToggleFa
     const head = box.querySelector('thead')?.getBoundingClientRect().height || 0;
     if (r.top < b.top + head) box.scrollTop -= b.top + head - r.top;
     else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
-  }, [currentId]);
+  }, [currentId, page]);
   return (
-    <div ref={boxRef} className="h-full overflow-y-auto overflow-x-hidden">
+    <div className="h-full flex flex-col">
+    <div ref={boxRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
       <table className="w-full table-fixed text-left border-collapse" style={{ zoom }}>
         <thead className="sticky top-0 z-10">
           <tr className={CT.headRow}>
@@ -204,6 +207,8 @@ export const CounselSideList = ({ items, currentId, fabricMap, isFav, onToggleFa
           })}
         </tbody>
       </table>
+    </div>
+    {footer}
     </div>
   );
 };

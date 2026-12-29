@@ -371,7 +371,7 @@ export const CounselForm = ({
 
       {/* ── 고르는 창 ── */}
       {picker?.kind === 'fabric' && (
-        <FabricPickerModal isOpen onClose={() => setPicker(null)} fabrics={savedFabrics} yarnLibrary={yarnLibrary}
+        <FabricPickerModal isOpen onClose={() => setPicker(null)} fabrics={savedFabrics}
           existingFabricIds={rowsOf(pickerTarget).map(r => r.fabricId).filter(Boolean)} title={`${targetLabel(pickerTarget)} 추가`}
           onPick={(id) => addTo(pickerTarget, [fabricMap.get(String(id))], { quiet: true })}
           onUnpick={(id) => removeFrom(pickerTarget, { fabricId: id })}

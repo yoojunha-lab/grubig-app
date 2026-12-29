@@ -365,7 +365,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
 
     {/* 창 — 접는 칸 밖에 (칸이 접혀 있어도 [견적 넣기 ▾]에서 고르면 떠야 해서) */}
     {picker === 'fabric' && (
-      <FabricPickerModal isOpen repeat onClose={closePicker} fabrics={savedFabrics} yarnLibrary={yarnLibrary} existingFabricIds={[...inQuote]} counts={pickedCounts}
+      <FabricPickerModal isOpen repeat onClose={closePicker} fabrics={savedFabrics} existingFabricIds={[...inQuote]} counts={pickedCounts}
         title="견적할 아티클 불러오기" hint="하나만 넣고 [완료]하면 바로 고치기 창이 열려요."
         onPick={(id) => pickFabrics([fabricMap.get(String(id))])} onUnpick={unpickFabric} onPickAll={pickFabrics} />
     )}

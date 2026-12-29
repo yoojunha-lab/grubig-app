@@ -5,6 +5,9 @@ import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { useFitToViewport } from '../hooks/useFitToViewport';
 import { CounselForm } from '../components/counsel/CounselForm';
+import { Pager } from '../components/common/Pager';
+import { COUNSEL_PAGE_SIZE } from '../components/counsel/counselTableStyle';
+import { clampPage, pageOfIndex, pageSlice } from '../utils/paging';
 import { CounselKindSettingsModal } from '../components/counsel/CounselKindSettingsModal';
 import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
 import {
@@ -36,13 +39,15 @@ export const CounselPage = ({
 }) => {
   const [view, setView] = useState('list');      // 'list' | 'form'
   const [filters, setFilters] = useState(blankCounselFilters);
+  const [page, setPage] = useState(1);           // 목록 페이지 (30개씩 — 거르기 · 찾기를 바꾸면 1페이지)
+  const [followed, setFollowed] = useState('');  // 왼쪽 목록이 이미 따라간 상담 (아래 '페이지' 참고)
   const [pending, setPending] = useState(null);  // '저장할까요?' 뒤에 할 일
   const [busy, setBusy] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [kindSettings, setKindSettings] = useState(false);   // [구분 설정] 창
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.counsel.zoom', 'normal');
   const me = user?.displayName || user?.email?.split('@')[0] || '';
-  const setF = (p) => setFilters(prev => ({ ...prev, ...p }));
+  const setF = (p) => { setFilters(prev => ({ ...prev, ...p })); setPage(1); };
 
   // ── 저장 안 한 변경 확인 (다른 상담 · 새 상담 · 목록 · 다른 메뉴) ──
   const formDirty = view === 'form' && counselDirty;
@@ -104,6 +109,18 @@ export const CounselPage = ({
     onPrev: at > 0 ? () => openEdit(shown[at - 1].id) : null,
     onNext: at < shown.length - 1 ? () => openEdit(shown[at + 1].id) : null,
   };
+
+  // ── 페이지 (30개씩) ── 거르기 · 찾기 · 이전/다음은 전체에서, 보이는 것만 나눔
+  //  다른 상담을 열거나(이전 · 다음 포함) 새로 저장하거나 상담일을 바꿔 자리가 옮겨지면 그 상담이 있는 페이지로. 손으로 넘긴 페이지는 그대로 둠
+  const opened = view === 'form' && editingCounselId ? items.find(it => String(it.id) === String(editingCounselId)) : null;
+  const followKey = opened ? `${opened.id}@${opened.c.counselDate}` : '';
+  if (followKey !== followed) {
+    setFollowed(followKey);
+    if (at >= 0 && followKey) setPage(pageOfIndex(at, COUNSEL_PAGE_SIZE));
+  }
+  const pageNow = clampPage(page, shown.length, COUNSEL_PAGE_SIZE);
+  const pageItems = pageSlice(shown, pageNow, COUNSEL_PAGE_SIZE);
+  const pager = (props) => <Pager page={pageNow} total={shown.length} size={COUNSEL_PAGE_SIZE} onPage={setPage} label="상담 목록" {...props} />;
 
   // 상세 왼쪽 목록 — 두 칸 높이를 화면에 남은 높이로 (페이지는 안 움직이고 칸마다 스크롤)
   const splitRef = useRef(null);
@@ -173,12 +190,12 @@ export const CounselPage = ({
             )}
           </span>
           {filtered && (
-            <button type="button" onClick={() => setFilters(blankCounselFilters())} title="거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
+            <button type="button" onClick={() => setF(blankCounselFilters())} title="거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
               <FilterX className="w-3.5 h-3.5" /> 지우기
             </button>
           )}
           {/* 찾기 · 글자 크기 — 자리가 모자라면 둘이 같이 다음 줄로 (휴대폰은 찾기가 한 줄 전체) */}
-          <span className="w-full md:w-auto md:flex-1 md:min-w-[250px] flex items-center justify-end gap-1.5">
+          <span className="w-full md:w-auto md:flex-1 md:min-w-[210px] flex items-center justify-end gap-1.5">
             <span className="relative flex-1 md:max-w-[280px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
               <input value={filters.term} onChange={e => setF({ term: e.target.value })} placeholder="번호 · 고객사 · 담당자 · 비고 · Article" aria-label="상담 찾기"
@@ -209,9 +226,10 @@ export const CounselPage = ({
       ) : (
         <>
           <div className="hidden md:block [zoom:var(--cs-zoom)]" style={{ '--cs-zoom': zoom }}>
-            <CounselTable items={shown} kinds={counselKinds} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} onDuplicate={duplicate} onDelete={remove} />
+            <CounselTable items={pageItems} kinds={counselKinds} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} onDuplicate={duplicate} onDelete={remove} />
           </div>
-          <div className="md:hidden"><CounselCards items={shown} kinds={counselKinds} isFav={isFav} onOpen={openEdit} /></div>
+          <div className="md:hidden"><CounselCards items={pageItems} kinds={counselKinds} isFav={isFav} onOpen={openEdit} /></div>
+          {pager({ className: 'border-t border-slate-200 py-1.5', onPage: (p) => { setPage(p); window.scrollTo({ top: 0 }); } })}
         </>
       )}
     </div>
@@ -236,7 +254,7 @@ export const CounselPage = ({
                 <aside aria-label="상담 목록" className="hidden lg:block h-[var(--cs-h)] bg-white rounded-lg border border-slate-200 overflow-hidden">
                   {shown.length === 0
                     ? <div className="py-10 text-center text-slate-400 text-sm">찾는 상담이 없어요.</div>
-                    : <CounselSideList items={shown} currentId={editingCounselId} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} zoom={zoom} />}
+                    : <CounselSideList items={pageItems} currentId={editingCounselId} page={pageNow} footer={pager({ slots: 5, className: 'border-t border-slate-200 py-1 shrink-0' })} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} zoom={zoom} />}
                 </aside>
               )}
               <div ref={paneRef} className={sideList ? 'min-w-0 lg:max-h-[var(--cs-h)] lg:overflow-y-auto' : ''}>

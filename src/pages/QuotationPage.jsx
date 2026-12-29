@@ -80,7 +80,6 @@ export const QuotationPage = ({
   handleReleaseSmallLotRow,
   handleGridPaste,
   exchangeRates,          // 공통 환율 두 칸 { domestic, export } — 이 견적 시장의 '지금 환율'과 견적 환율 비교
-  yarnLibrary = [],
   onBackToList,           // 병합 화면(견적서 workspace)에서 목록으로 돌아가기 (없으면 버튼 미표시)
   partners = [], savePartner, deletePartner, makeEmptyPartner,   // 거래처 선택
 }) => {
@@ -851,7 +850,6 @@ export const QuotationPage = ({
       onClose={() => setPickerMode(null)}
       fabrics={savedFabrics}
       existingFabricIds={pickerMode === 'custom' ? customItems.map(r => r.fabricId) : items.map(i => i.fabricId)}
-      yarnLibrary={yarnLibrary}
       title={pickerMode === 'custom' ? '별도 견적에 넣을 원단' : undefined}
       onPick={(fabricId) => (pickerMode === 'custom' ? handleAddCustomFabric(fabricId) : handleAddFabricToQuote(fabricId, () => {}))}
     />
