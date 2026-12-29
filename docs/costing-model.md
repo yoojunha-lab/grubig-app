@@ -641,6 +641,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | **스펙을 바꾸면** | 생산 G/YD · MCQ(외폭 · GSM) / MOQ(외폭 · GSM · 원사)는 자동으로 되돌림 — 그 스펙에서만 맞던 값이라 (`settleEtcLine`) |
 | **고정** | 넣을 때 원가 조각 · 환율을 줄에 적어 둠(`priced`) — 원가 설정이 바뀌어도 그대로, [현재 원가로 다시 계산] · 내수/수출 전환 때만 다시 (§5와 같은 원칙) |
 | **KG 견적** | 품목마다 기준 수량(kg) 하나 → 그 수량 원가 → kg당 단가 하나. (YD당 기준원가 ÷ (1 − 이익율) + 정액) × 1,000 ÷ G/YD, 반올림은 마지막에 한 번. 구간 · 서차지 표 없음. MCQ 이상 오더 기준 — 기준 수량이 염색 최소 100kg보다 적으면 한 컬러로 최소 청구까지 (`quoteModel` 6-A절) |
+| **단일단가** (2026-12-30 · YD/M 견적) | 품목마다 MOQ · MCQ · 컬러 수 → 단가 하나. MOQ 수량의 원가를 (컬러 수 − 1)개는 MCQ만큼, 나머지 한 컬러가 남은 수량으로 염색한다고 보고 계산 — 염색 최소 청구(100kg)가 가장 많이 걸리는 나눔이라 어떻게 나눠 오더해도 손해가 안 남. 시험성적서는 컬러 수만큼. 기준원가를 먼저 반올림(100원 / $0.01) → ÷ (1 − 이익율) + YD당 정액. 이익율 · 정액이 비면 MOQ가 속한 구간 값. MCQ × 컬러 수 > MOQ면 막음. 구간 · 서차지 없음 (`quoteModel` 6-B절 · `etcQuoteModel.etcSingleSpec`) |
 
 ---
 
@@ -723,7 +724,7 @@ PDF 표 머리 기본 단가는 **두 줄 고정** 'BASE (MOQ–' / '1,999 YD)' 
 
 #### 고객 상담 원단기타견적 (§5-D)
 
-- 견적서와 같은 소량 견적 방식 (기본·2,000·3,000·5,000YD · MOQ·MCQ · 서차지 줄 · [서차지 표 넣기] 기본 끔 · 거래 구분 · 시험성적서/외관검사 제외). KG 견적만 구간 · 서차지 없음. (예전 가설계서 가견적서는 2026-12-28 없앰)
+- 견적서와 같은 소량 견적 방식 (기본·2,000·3,000·5,000YD · MOQ·MCQ · 서차지 줄 · [서차지 표 넣기] 기본 끔 · 거래 구분 · 시험성적서/외관검사 제외). KG 견적과 단일단가(2026-12-30)만 구간 · 서차지 없음. (예전 가설계서 가견적서는 2026-12-28 없앰)
 
 **공용 부품** (견적서 · 원단기타견적 · 견적 목록 같이 — `components/quote/QuoteParts.jsx`): `SurchargeLine`(품목 아래 서차지 줄) · `SurchargeTableToggle`([서차지 표 넣기] 띠 + 시험성적서 '단가 포함 (…) · 추가 컬러는 컬러당' / '컬러당 — 단가에서 빼고') · `TiersQuoteBadge`('예전 6구간 견적') · `WholesaleBadge` · `SmallLotBadge` · `MeterUnitBadge` (배지 글자는 10px — 2026-12-13 검토, §5 9px 이하 안 씀).
 
@@ -874,6 +875,7 @@ MCQ 300·MOQ 500 직접 → 원가 표 '직접 (자동 400)'·구간 250–299·
 | 공통 환율(내수·수출) 저장·입력 | `src/apps/App.jsx` — `exchangeRates`·`exchangeRatesMeta`, `saveExchangeRate(market, value)` / `src/components/layout/Sidebar.jsx` (두 칸 입력·확인 창) / `helpers.js` — `rateForMarket`·`rateLabel`·`DEFAULT_EXCHANGE_RATE` / `costModel.js` — `resolveRates` |
 | 실시간 환율 (참고용) | `src/hooks/useMarketRate.js` (서비스·주기·네이버 바로가기) → `Sidebar.jsx` 환율 칸 옆 |
 | 고객 상담 원단기타견적 (§5-D) | `src/utils/etcQuoteModel.js` — 줄 `etcLineFromFabric`·`makeBlankEtcLine`·`etcLineFromTemp`(예전 가설계서), 원가 `calcEtcLine`·`applyEtcAdjust`, 고정 `priceEtcLine`·`repriceEtcQuote`, 견적서 모양 `buildEtcQuote`, 판매가 `etcPriceCells`, 바꾼 것 `etcChanges`, 쓰는 곳 `etcLinesOfCounsels` / 화면 `components/counsel/EtcQuoteSection`·`EtcLineModal`·`EtcQuoteParts` |
+| 단일단가 견적서 | `quoteModel.js` 6-B절 — `isSinglePriceQuote`·`getSingleRate`·`getSingleAdd`·`calcSingleBase`·`calcSinglePrice`·`singleMinWarning` / `etcQuoteModel` `etcSingleSpec`·`etcSingleCost` / `PDFRenderer` `OnePriceTable`(KG와 같이)·`useQuoteExport` |
 | KG 견적서 | `quoteModel.js` 6-A절 — `isKgQuote`·`getKgRate`·`getKgAdd`·`calcKgBase`·`calcKgPrice` / `PDFRenderer`·`useQuoteExport` |
 | 소량 견적 방식 — 서차지 계산 (§5-E) | `src/utils/surchargeModel.js` — 원단 MCQ 100kg 기준 `autoMcqYd`·직접 넣은 값 `fabricMcqInfo`(→ `calc.mcq`)·`manualQtyOf`, 원단 MOQ·MCQ·서차지 원가 `buildSmallLotCosts`(원가 엔진 `calculateCostTiers`가 부름 → `calc.smallLot`), 시장 스냅샷 `smallLotOf`, 견적서 서차지 `surchargePrice`·구간별 `smallLotBrackets`, 정확한 수량 `smallLotExact`, 단가 구간 `priceTierForQty`, 글자 `formatSurcharge`, 서차지 위험마진 `surchargeRiskFactor`, 삭제 원단 스냅샷 환산 `convertSmallLotSnap`·`convertSmallCalc` / `costModel.js` — 염색 청구 kg `dyeBillOf`, 운임 이어 붙임 `getFreightAmount` / `constants/costing.js` `smallLot`·`SMALL_LOT_BASE_QTY`·`MCQ_ROUND_YD`·`MCQ_MIN_YD` / 원가 설정 ⑨ `CostSettingsModal`·`costSettingsForm.checkBreaks` / 원가 표 `CostBreakdownTable.SmallLotBox`(`QtySourceTag` '직접'·'자동') /
 원가 계산기 MOQ·MCQ 칸 `CalculatorPage`·`useFabric`(`moqYd`·`mcqYd` 빈칸 = 자동) / 원단 목록 `fabricRowModel.fabricLotQty`·`components/fabric/FabricLotQty.jsx`(`FabricLotQtyCell` PC · `FabricLotQtyLine` 모바일) / 원단 엑셀 `useExcelIO` `MoqYd`·`McqYd` |

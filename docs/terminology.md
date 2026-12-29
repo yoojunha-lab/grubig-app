@@ -532,6 +532,8 @@
 | **(수정) · (MOD)** | 불러온 아티클의 스펙(원사 · 비율 · 폭 · GSM)을 바꾼 표시 — 내수 / 수출 견적서 Article 뒤. 단가만 바꾸면 안 붙음 · 새 스펙(수기 견적)은 Article 자리에 원단명 · 직접 고칠 수 있음 | `etcArticleLabel` · `articleText` |
 | **바꾼 것** | 원래 → 지금 칩 ('염가공료 8,800 → 9,500') — 우리만 보고 견적서에는 안 나감 | `etcChanges` |
 | **KG 견적 · 기준 수량** | 품목마다 기준 수량(kg) 하나 → kg당 단가 하나. 견적 단위 [YD \| M \| KG]의 KG (원단기타견적에만) | `priceUnit: 'KG'` · `qtyKg`, `quoteModel` 6-A절 |
+| **단가 방식 · 구간 단가 · 단일단가** (2026-12-30) | 원단기타견적 YD · M 견적에서 고름. 구간 단가 = 기본 · 2,000 · 3,000 · 5,000YD / **단일단가** = MOQ · MCQ · 컬러 수를 적어 단가 하나. 견적서에는 COLORS (UP TO) | `etcQuote.priceMode` 'tiers' · 'single', `line.single`, `quoteModel` 6-B절 |
+| **견적서 보냄** | 원단기타견적 완료 체크 — 제목 줄에 (스와치 발송 [발송 완료]와 같은 자리, 2026-12-30) | `etcQuote.done` |
 | **현재 원가로 다시 계산** | 고정해 둔 단가를 지금 원사 단가 · 원가 설정 · 환율로 (견적서 버튼과 같은 말) | `repriceEtcQuote` |
 | **예전 견적** | 2026-12-28 전에 적은 '견적'(견적서 연결) 칸 — 보기만 | `quote` · `quote.quoteIds` |
 | **[상담 원단 그대로] · [컬렉션에서 담기]** | 상담 원단을 스와치 원단에 / 컬렉션 하나를 통째로 담기 (이미 있는 원단은 빼고) | `CounselForm`, `CounselPickers.CollectionPickModal` |

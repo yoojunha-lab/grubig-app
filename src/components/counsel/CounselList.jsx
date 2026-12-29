@@ -2,8 +2,8 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Trash2, Star } from 'lucide-react';
 import { MarketBadge, FavoriteStar, SwatchCell, QuoteCell, CountPill, AttachCount } from './CounselParts';
 import { COUNSEL_COLS, COUNSEL_GRID, COUNSEL_TABLE_CLS, CT } from './counselTableStyle';
-import { formatMonthDay } from '../../utils/helpers';
-import { formatQuotePrice, isKgQuote } from '../../utils/quoteModel';
+import { formatMonthDay, num } from '../../utils/helpers';
+import { formatQuotePrice, formatUnitPrice, isKgQuote, isSinglePriceQuote, quoteUnit, toUnitQty } from '../../utils/quoteModel';
 import { fileSizeText } from '../../utils/attachFiles';
 import { fabricView, swatchStatus, quoteStatus, hasLegacyQuote, kindLabel } from '../../utils/counselModel';
 import { buildEtcQuote, etcPriceCells } from '../../utils/etcQuoteModel';
@@ -40,12 +40,13 @@ const ArticleList = ({ rows, fabricMap }) => {
   );
 };
 
-// 견적 줄 — Article · 기본 단가 (견적서에 나가는 판매가. KG 견적은 kg당 단가)
+// 견적 줄 — Article · 기본 단가 (견적서에 나가는 판매가. KG 견적은 kg당 단가 · 단일단가는 견적서 단위 단가 하나 + 수량 · 컬러 수)
 const QuoteLines = ({ c }) => {
   const quote = buildEtcQuote(c);
   const lines = c.etcQuote.items;
   if (!lines.length) return hasLegacyQuote(c) ? <span className="text-slate-500">예전 견적 — 상담을 열면 보여요</span> : <Empty />;
-  const unit = isKgQuote(quote) ? '/kg' : '';
+  const single = isSinglePriceQuote(quote);
+  const unit = isKgQuote(quote) ? '/kg' : single ? `/${quoteUnit(quote) === 'M' ? 'M' : 'yd'}` : '';
   return (
     <span className="flex flex-wrap gap-x-3 gap-y-0.5">
       {lines.map((line, i) => {
@@ -54,11 +55,12 @@ const QuoteLines = ({ c }) => {
         return (
           <span key={line.id} className="whitespace-nowrap" title={item.itemName || undefined}>
             <b className="font-mono text-slate-800">{item.article || '(이름 없음)'}</b>{' '}
-            <span className="font-mono font-bold text-emerald-800">{formatQuotePrice(price, quote.currency)}{unit}</span>
+            <span className="font-mono font-bold text-emerald-800">{single ? formatUnitPrice(price, quote, quote.currency) : formatQuotePrice(price, quote.currency)}{unit}</span>
+            {single && item.single && <span className="text-slate-500"> ({num(toUnitQty(item.single.moqYd, quote))}{quoteUnit(quote)} · {item.single.colors}컬러)</span>}
           </span>
         );
       })}
-      {!unit && <span className="text-[10px] text-slate-500">기본 단가 · 견적일 {formatMonthDay(quote.date)}</span>}
+      {(!unit || single) && <span className="text-[10px] text-slate-500">{single ? '단일단가' : '기본 단가'} · 견적일 {formatMonthDay(quote.date)}</span>}
     </span>
   );
 };

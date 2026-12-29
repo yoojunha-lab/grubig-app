@@ -19,6 +19,7 @@
 // ■ 견적서 단위 YD / M (대표님 요청 2026-11-16 — M로 견적을 원하는 바이어): 원가·화면은 늘 YD, 바이어 견적서(PDF·엑셀)만
 //   M로 환산해서 내보냄 (quote.priceUnit 'M' — 견적마다 저장, 없으면 YD). 구간 이름은 같은 숫자에 M (300 M = 300YD 단가 환산 — 6절)
 // ■ kg 견적서 (대표님 2026-12-28 — 고객 상담 '원단기타견적'만, quote.priceUnit 'KG'): 품목마다 기준 수량(kg) 하나 → kg당 단가 하나 (6-A절)
+// ■ 단일단가 견적서 (대표님 2026-12-30 — '원단기타견적'만, quote.priceMode 'single'): 품목마다 MOQ · MCQ · 컬러 수 → 단가 하나 (6-B절)
 // ■ 견적 방식 (대표님 결정 2026-12-13 — docs/costing-model.md §5-E): quote.priceModel
 //   · 'tiers' 구간 방식 (값이 없는 예전 견적): 300~5,000YD 6구간 단가 — 6구간 그대로 보고·고침
 //   · 'moq'   소량 견적 방식 (새 견적은 늘 — 내수·수출 같음, 고르는 칸 없음): 단가 = 기본(원단 MOQ ~ 1,999YD — 1,000YD 원가) ·
@@ -35,7 +36,7 @@ import { normalizeColorQtys } from './costModel';
 import { smallLotBrackets, surchargePrice, surchargeRiskFactor, priceTierForQty } from './surchargeModel';
 import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
-  MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
+  MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODE_SINGLE, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
   SALES_CHANNEL_WHOLESALE, GREIGE_RUNNING_START_TIER_KEY, GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX,
   MARGIN_CHECK_MIN, MARGIN_CHECK_MAX,
 } from '../constants/quote';
@@ -636,15 +637,23 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
     return { errors, warnings };
   }
   const items = quote?.items || [];
-  // kg 견적서 (6-A절) — 품목마다 kg당 단가 하나라 구간 단가 · 서차지 확인은 없음
-  if (isKgQuote(quote)) {
+  // kg 견적서 (6-A절) · 단일단가 견적서 (6-B절) — 품목마다 단가 하나라 구간 단가 · 서차지 확인은 없음
+  const isKg = isKgQuote(quote);
+  if (isKg || isSinglePriceQuote(quote)) {
     if (items.length === 0) errors.push('견적에 품목이 없어요.');
     const cur = quote?.currency === 'USD' ? 'USD' : 'KRW';
-    const noPrice = items.filter(it => calcKgPrice(it, quote, cur) === null);
-    if (noPrice.length) errors.push(`기준 수량(kg)이 비어 있거나 원가가 없는 품목이 있어요: ${listOf(noPrice.map(it => it.article))}`);
-    const warnedKg = items.filter(it => (it.costWarnings || []).length > 0);
-    if (warnedKg.length) warnings.push(`'원가 확인 필요' 품목 ${warnedKg.length}개: ${listOf(warnedKg.map(it => it.article))}`);
-    warnings.push(...marginWarnings(items.map(it => ({ label: String(it.article || ''), rate: getKgRate(it, quote) })), listOf));
+    const noPrice = items.filter(it => (isKg ? calcKgPrice : calcSinglePrice)(it, quote, cur) === null);
+    if (noPrice.length) {
+      errors.push(isKg ? `기준 수량(kg)이 비어 있거나 원가가 없는 품목이 있어요: ${listOf(noPrice.map(it => it.article))}`
+        : `단일단가가 없는 품목이 있어요: ${listOf(noPrice.map(it => it.article))}\n→ [현재 원가로 다시 계산]을 누르거나, [고치기]에서 MOQ · MCQ · 컬러 수를 확인하세요.`);
+    }
+    const warnedOne = items.filter(it => (it.costWarnings || []).length > 0);
+    if (warnedOne.length) warnings.push(`'원가 확인 필요' 품목 ${warnedOne.length}개: ${listOf(warnedOne.map(it => it.article))}`);
+    if (!isKg) {
+      const under = items.map(it => ({ it, msg: singleMinWarning(it, quote) })).filter(x => x.msg);
+      if (under.length) warnings.push(`소량 최소 미달 ${under.length}개: ${listOf(under.map(x => `${x.it.article} (${x.msg})`), 4)}`);
+    }
+    warnings.push(...marginWarnings(items.map(it => ({ label: String(it.article || ''), rate: (isKg ? getKgRate : getSingleRate)(it, quote) })), listOf));
     return { errors, warnings };
   }
   if (items.length === 0) errors.push('기준 견적에 품목이 없어요.');
@@ -726,6 +735,10 @@ const TERMS_TEXT = {
     kgPerUnit: "PRICES ARE PER KG, FOR ORDERS OF THE STATED MOQ OR MORE (TOTAL PER ARTICLE)",
     kgMcq: 'MCQ PER COLOR REQUIRED',
     kgOther: 'SMALLER QUANTITIES: PLEASE ASK FOR A NEW QUOTATION',
+    // 단일단가 견적서 (2026-12-30 — 원단기타견적)
+    singlePerUnit: (unit) => `PRICES ARE PER ${unit === 'M' ? 'METER' : 'YARD'}, FOR ORDERS OF THE STATED MOQ OR MORE (TOTAL PER ARTICLE, PER PO)`,
+    singleColors: 'VALID UP TO THE STATED NUMBER OF COLORS, WITH EACH COLOR AT OR ABOVE THE STATED MCQ',
+    singleOther: 'SMALLER QUANTITIES OR MORE COLORS: PLEASE ASK FOR A NEW QUOTATION',
     // 소량 견적 방식 (2026-12-13)
     moqPerUnit: (unit) => `PRICES ARE PER ${unit === 'M' ? 'METER' : 'YARD'}, BASED ON ORDER QUANTITY PER PO (SAME ARTICLE, SAME DELIVERY ONLY)`,
     moqTable: (unit) => `SMALL LOT: SURCHARGES PER ${unit} IN THE SURCHARGE TABLE ARE ADDED TO THE BASE PRICE ONLY BELOW EACH ARTICLE'S MOQ (TOTAL) / MCQ (PER COLOR). SURCHARGES ARE CUMULATIVE (MOQ + MCQ)`,
@@ -758,6 +771,10 @@ const TERMS_TEXT = {
     kgPerUnit: '단가는 kg당 가격이며, 적힌 MOQ(원단별 총수량) 이상 오더 기준입니다',
     kgMcq: '컬러별 MCQ 이상 오더 기준',
     kgOther: '그보다 적은 수량은 새로 견적을 요청해 주세요',
+    // 단일단가 견적서 (2026-12-30 — 원단기타견적)
+    singlePerUnit: (unit) => `단가는 ${unit}당 가격이며, 적힌 MOQ(오더별 원단 총수량) 이상 오더 기준입니다`,
+    singleColors: '적힌 컬러 수까지, 컬러마다 적힌 MCQ 이상 오더 기준입니다',
+    singleOther: '그보다 적은 수량이나 더 많은 컬러는 새로 견적을 요청해 주세요',
     // 소량 견적 방식 (2026-12-13)
     moqPerUnit: (unit) => `단가는 ${unit}당 가격이며, 오더(PO)별 수량 기준입니다 (같은 원단 · 같은 납기만 합산)`,
     moqTable: (unit) => `소량 오더: 원단별 MOQ(총수량)·MCQ(컬러당)보다 적을 때만 서차지 표의 ${unit}당 서차지를 기본 단가에 더합니다 (MOQ 서차지 + MCQ 서차지 합산)`,
@@ -828,13 +845,14 @@ export const buildQuoteTerms = (quote, kind = 'standard') => {
     lines.push(T.specialOther);
     return lines;
   }
-  if (isKgQuote(quote)) {
-    // kg 견적서 (6-A절) — 서차지 표 · 구간 줄 없음. 제외 항목 · 부가세는 다른 견적서와 같은 말
-    lines.push(T.kgPerUnit, T.kgMcq);
+  if (isKgQuote(quote) || isSinglePriceQuote(quote)) {
+    // kg 견적서 (6-A절) · 단일단가 견적서 (6-B절) — 서차지 표 · 구간 줄 없음. 제외 항목 · 부가세는 다른 견적서와 같은 말
+    const isKg = isKgQuote(quote);
+    lines.push(...(isKg ? [T.kgPerUnit, T.kgMcq] : [T.singlePerUnit(unit), T.singleColors]));
     if (quote?.excludeChem === true) lines.push(T.chem);
     if (quote?.excludeVisual === true) lines.push(T.visual);
     if (isKrw) lines.push(T.vat);
-    lines.push(T.kgOther);
+    lines.push(isKg ? T.kgOther : T.singleOther);
     return lines;
   }
   if (isMoqQuote(quote)) {
@@ -1027,18 +1045,18 @@ export const tierHeaderLines = (tier, quote) => {
 /** kg 견적서인지 */
 export const isKgQuote = (quote) => quote?.priceUnit === 'KG';
 
-/** kg 품목 이익율 — 품목에 직접 넣은 값 → 그 수량 구간의 이익율 */
-export const getKgRate = (item, quote) => {
-  const kg = item?.kg;
-  return isBlank(kg?.rate) ? getItemTierRate(item, quote, kg?.tierKey || MOQ_BASE_TIER_KEY) : clampRate(kg.rate);
+// 단가가 하나인 품목(kg · 단일단가)의 이익율 · YD당 정액(견적 통화) — 품목에 직접 넣은 값 → 그 수량 구간 값 (도매상은 정액 0). spec: item.kg · item.single
+const onePriceRate = (item, quote, spec) => (isBlank(spec?.rate) ? getItemTierRate(item, quote, spec?.tierKey || MOQ_BASE_TIER_KEY) : clampRate(spec.rate));
+const onePriceAdd = (item, quote, spec) => {
+  if (isBlank(spec?.add) || isWholesaleQuote(quote)) return getTierAdd(quote, spec?.tierKey || MOQ_BASE_TIER_KEY, item);
+  return toQuoteCurrencyAdd(Math.max(0, Number(spec.add) || 0), quote);
 };
 
+/** kg 품목 이익율 — 품목에 직접 넣은 값 → 그 수량 구간의 이익율 */
+export const getKgRate = (item, quote) => onePriceRate(item, quote, item?.kg);
+
 /** kg 품목 YD당 정액 (견적 통화) — 품목에 직접 넣은 값 → 그 수량 구간의 정액 (도매상은 0) */
-export const getKgAdd = (item, quote) => {
-  const kg = item?.kg;
-  if (isBlank(kg?.add) || isWholesaleQuote(quote)) return getTierAdd(quote, kg?.tierKey || MOQ_BASE_TIER_KEY, item);
-  return toQuoteCurrencyAdd(Math.max(0, Number(kg.add) || 0), quote);
-};
+export const getKgAdd = (item, quote) => onePriceAdd(item, quote, item?.kg);
 
 // YD당 금액 → kg당 (반올림 전)
 const perKg = (ydAmount, gYd) => cleanFloat((ydAmount * 1000) / gYd);
@@ -1059,6 +1077,42 @@ export const calcKgPrice = (item, quote, currency) => {
   const { kg } = item;
   const yd = applyGrossMargin(exactBaseYd(kg.parts, kg.riskPct, quote || {}), getKgRate(item, quote)) + getKgAdd(item, quote);
   return smartRound(perKg(yd, Number(kg.gYd)), currency);
+};
+
+// ----------------------------------------------------------------------
+// 6-B. 단일단가 견적서 — quote.priceMode 'single' (대표님 2026-12-30 — 고객 상담 '원단기타견적'에서만 · YD · M)
+//  · 품목마다 MOQ(원단 총수량) · MCQ(컬러당 최소) · 컬러 수를 정해 그 오더의 원가로 단가 하나 — 구간 단가 · 서차지 표 없음
+//    염색 최소 청구 · 시험성적서 컬러 수 · 편직 정액 · 운임이 모두 단가 안에 (원가: etcQuoteModel.singleSnapshot)
+//  · 단가 = 기준원가(반올림) ÷ (1 − 이익율) + YD당 정액 → 반올림 — 구간 단가(calcQuotePrice)와 같은 식이라 같은 조건이면 같은 단가
+//  · 이익율 · 정액은 MOQ가 속한 구간 값 (item.single.rate · add(YD당 원화)를 적으면 그 값 — kg 견적서와 같은 규칙)
+//  · item.single = { moqYd, mcqYd, colors, parts(원가 조각), riskPct, tierKey, rate, add } · 견적서 단위로는 toUnitQty (M로 넣은 숫자 그대로)
+// ----------------------------------------------------------------------
+
+/** 단일단가 견적서인지 (kg 견적서는 원래 단가가 하나라 아님) */
+export const isSinglePriceQuote = (quote) => quote?.priceMode === PRICE_MODE_SINGLE && !isKgQuote(quote);
+
+/** 단일단가 품목 이익율 · YD당 정액(견적 통화) */
+export const getSingleRate = (item, quote) => onePriceRate(item, quote, item?.single);
+export const getSingleAdd = (item, quote) => onePriceAdd(item, quote, item?.single);
+
+/** 단일단가 품목의 YD당 영업 기준원가 (없으면 null) */
+export const calcSingleBase = (item, quote, currency) => (item?.single?.parts
+  ? computeBaseFromParts(item.single.parts, item.single.riskPct, quote || {}, currency)
+  : null);
+
+/** 단일단가 (YD당 판매가 — M 견적서는 toUnitPrice로 바꿔 나감). 원가가 없으면 null */
+export const calcSinglePrice = (item, quote, currency) => {
+  const base = calcSingleBase(item, quote, currency);
+  return base === null ? null : smartRound(applyGrossMargin(base, getSingleRate(item, quote)) + getSingleAdd(item, quote), currency);
+};
+
+/** 소량 최소(원단당 300 · 컬러당 150YD) 미달 글자 — 막지 않고 확인만 (소량 견적과 같은 규칙). 미달이 없으면 '' */
+export const singleMinWarning = (item, quote) => {
+  const { single, smallLot } = item || {};
+  if (!single) return '';
+  const unit = quoteUnit(quote);
+  const below = (label, yd, min) => (yd < min ? `${label} ${num(toUnitQty(yd, quote))}${unit} < ${num(toUnitQty(min, quote))}${unit}` : '');
+  return [below('MOQ', single.moqYd, smallLot?.minTotalYd ?? 300), below('MCQ', single.mcqYd, smallLot?.minColorYd ?? 150)].filter(Boolean).join(' · ');
 };
 
 // ----------------------------------------------------------------------

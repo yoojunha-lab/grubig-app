@@ -29,6 +29,8 @@ export const QUOTE_TIER_KEYS = QUOTE_TIERS.map(t => t.key);
 //             소량은 구간 단가 대신 서차지 (총수량 MOQ 서차지 + 컬러당 MCQ 서차지 — utils/surchargeModel.js). 새 수출 견적의 기본
 export const PRICE_MODEL_TIERS = 'tiers';
 export const PRICE_MODEL_MOQ = 'moq';
+/** 단일단가 (고객 상담 원단기타견적만 — quote.priceMode, 2026-12-30): 품목마다 MOQ · MCQ · 컬러 수를 정해 단가 하나 */
+export const PRICE_MODE_SINGLE = 'single';
 
 // 소량 견적 방식의 단가 구간 — 1k/3k/5k 는 6구간과 같은 키·기본값, 2k 만 새로 (YD당 정액 900원 — 1,000원과 800원 사이)
 //  1k 는 견적서에서 '기본 단가 (MOQ ~ 1,999YD)'로 보임 (quoteModel.tierUnitLabel)

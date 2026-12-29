@@ -14,12 +14,14 @@ import { CostBreakdownTable } from '../cost/CostBreakdownTable';
 import { FabricLotQtyInputs } from '../fabric/FabricLotQtyInputs';
 import { num, clampNum, calculateGYd } from '../../utils/helpers';
 import { sumYarnRatio, isYarnRatioComplete } from '../../utils/costModel';
-import { MOQ_QUOTE_TIERS } from '../../constants/quote';
-import { formatQuotePrice, getKgRate, getTierAddRaw, isWholesaleQuote } from '../../utils/quoteModel';
+import { MOQ_BASE_TIER_KEY, MOQ_QUOTE_TIERS } from '../../constants/quote';
+import {
+  formatQuotePrice, fromUnitQty, getKgRate, getSingleRate, getTierAddRaw, isSinglePriceQuote, isWholesaleQuote, quoteUnit, singleMinWarning, splitToUnit, toUnitPrice, toUnitQty,
+} from '../../utils/quoteModel';
 import { ToggleButton } from '../quote/QuoteParts';
 import {
   buildEtcQuote, calcEtcLine, priceEtcLine, settleEtcLine, etcPriceCells, etcChanges, etcCostGroups, etcAdjustAutoText, etcYarnAutoPrice, etcYarnImportCountry,
-  etcAutoArticle, etcAutoSpec, validateEtcLine, autoMcqKg, defaultEtcCond, ETC_ADJUST_FIELDS, ETC_AUTO_RESET_LABELS,
+  etcAutoArticle, etcAutoSpec, etcSingleSpec, validateEtcLine, autoMcqKg, defaultEtcCond, ETC_ADJUST_FIELDS, ETC_AUTO_RESET_LABELS, ETC_MAX_COLORS,
 } from '../../utils/etcQuoteModel';
 import { MarketBadge } from './CounselParts';
 import { COUNSEL_FOLD_KEYS, MINI_BTN, MINI_PLAIN } from './counselTableStyle';
@@ -34,6 +36,8 @@ import { EtcPriceTable, EtcPriceRow, EtcShownRow, EtcMarginRows, EtcChangeChips 
 //  [견적에 넣기] = 상담 화면 값에만 (실제 저장은 상담 [저장]) · 닫을 때 '저장할까요?' (useGuardedModal)
 //  2026-12-29: 판매가 조건(매출이익율 · YD당 정액 · 견적서에 넣을 구간)도 이 창에서 품목마다 (예전엔 창 밖 '판매가 조건' 칸에서 견적 전체에 하나).
 //   [모든 품목에 똑같이]를 켜고 넣으면 다른 품목 조건도 이 값으로 · 새 품목은 앞 품목 조건을 이어받음 · 생지 러닝 체크는 뺌
+//  2026-12-30 단일단가 견적(q.priceMode 'single'): 구간 표 대신 MOQ · MCQ · 컬러 수 · 이익율 · 정액 → 단가 하나 (kg 견적과 같은 초록 상자).
+//   비운 칸은 자동 · MCQ × 컬러 수가 MOQ보다 많으면 막고 [MOQ를 …으로 맞추기] · M 견적은 M로 넣음 (저장은 YD)
 //  계산은 utils/etcQuoteModel — 스펙을 바꾸면 그 스펙에서만 맞던 값(생산 G/YD · MOQ · MCQ)은 자동으로 되돌림 (settleEtcLine)
 // ============================================================
 
@@ -42,6 +46,19 @@ const Card = ({ title, en, className = '', children }) => (
     <h3 className="text-[13px] font-extrabold text-slate-800 mb-1.5 flex items-center gap-1.5 flex-wrap"><SectionBar /> {title} <SectionEn>{en}</SectionEn></h3>
     {children}
   </section>
+);
+
+const inputCls = 'w-full h-7 px-1.5 text-xs font-mono font-bold text-right border rounded outline-none focus:ring-1 ring-blue-400';
+const autoCls = (value, auto) => (autoFillOn(value, auto) ? `${AUTO_BORDER} ${AUTO_FILL}` : 'border-slate-300 bg-white placeholder-slate-400 placeholder:font-normal');
+
+// 단가가 하나인 견적(kg · 단일단가)의 숫자 칸 — 이름 | 칸 | 설명 한 줄. auto: 비우면 자동(파랑)
+const OneField = ({ label, auto = false, value, onValue, hint, ...props }) => (
+  <label className="block min-w-0">
+    <span className={`inline-block text-[11px] font-bold mb-0.5 whitespace-nowrap ${auto ? AUTO_LABEL_PILL : 'text-slate-600'}`}>{label}</span>
+    <input type="number" min="0" step="any" value={value} onChange={e => onValue(e.target.value)} {...props}
+      className={`${inputCls} ${auto ? autoCls(value, 'x') : 'border-slate-300 bg-white'} disabled:bg-slate-100`} />
+    <span className="block text-[10px] text-slate-500 mt-0.5 leading-tight">{hint}</span>
+  </label>
 );
 
 const isBlankYarnRow = (y) => !y.yarnId && !y.tempName && !(Number(y.ratio) > 0) && !(Number(y.priceOverride) > 0);
@@ -73,7 +90,27 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
   const item = quote.items[0];
   const cells = etcPriceCells(item, quote, priced);
   const cellOf = (key) => cells.find(x => x.key === key) || {};
-  const errors = validateEtcLine(line);
+  // 단일단가 — MOQ · MCQ · 컬러 수 (비운 칸은 자동). 칸은 견적서 단위(YD · M)로 보여 주고 YD로 적어 둠
+  const isSingle = isSinglePriceQuote(quote);
+  const unit = quoteUnit(quote);
+  const spec = isSingle ? etcSingleSpec(line.single, calcs.now.calc, calcs.settings) : null;
+  const setSingle = (p) => set({ single: { ...line.single, ...p } });
+  const qtyShown = (yd) => (yd === '' ? '' : toUnitQty(yd, quote));
+  const setSingleQty = (key, v) => setSingle({ [key]: Number(v) > 0 ? fromUnitQty(Math.round(Number(v)), quote) : '' });
+  const needQty = spec ? toUnitQty(spec.mcqYd, quote) * spec.colors : 0;   // 맞출 MOQ (견적서 단위)
+  const splitText = (() => {
+    if (!spec?.colorQtys.length) return '';
+    const each = splitToUnit(spec.colorQtys, quote).map(num);   // M는 합계가 MOQ와 맞게 (300 + 300 + 400)
+    return each.length <= 4 ? each.join(' + ') : `${each[0]} × ${each.length - 1}컬러 + ${each.at(-1)}`;
+  })();
+  const underMin = isSingle ? singleMinWarning(item, quote) : '';
+  // 단가가 하나인 견적(kg · 단일단가)의 이익율 · 정액 칸 — 비우면 그 수량이 속한 구간 값
+  const oneOf = (rate, add, part, getRate, put) => ({
+    rate, add, set: put, rateAuto: getRate({ ...item, [part]: { ...item[part], rate: '' } }, quote), addAuto: getTierAddRaw({ marginAdd: line.marginAdd }, item[part]?.tierKey || MOQ_BASE_TIER_KEY),
+  });
+  const one = isKg ? oneOf(line.kgRate, line.kgAdd, 'kg', getKgRate, p => set({ ...('rate' in p ? { kgRate: p.rate } : {}), ...('add' in p ? { kgAdd: p.add } : {}) }))
+    : isSingle ? oneOf(line.single.rate, line.single.add, 'single', getSingleRate, setSingle) : null;
+  const errors = validateEtcLine(line, spec);
   const money = (v) => (errors.length ? '—' : formatQuotePrice(v, quote.currency)); // 덜 채운 스펙으로 나온 값은 안 보여 줌
   const calc = calcs.now.calc;
   const changes = etcChanges(line, { yarnLibrary, costSettings: calcs.baseSettings });
@@ -94,7 +131,7 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
   const theoreticalGYd = calculateGYd(Number(line.cost.gsm) || 0, Number(line.cost.widthFull) || 0);
   const ratioSum = sumYarnRatio(line.yarns);
   const adjustAuto = etcAdjustAutoText(calcs.baseSettings, line.cost);
-  const groups = etcCostGroups(calcs, tierKey, market);
+  const groups = etcCostGroups(calcs, tierKey, market, spec);
   const mcqKgAuto = autoMcqKg(priced.priced.mcqYd, priced.priced.effGYd);
   // 원사 줄 — 채운 줄 + 빈 줄 하나만 보임 (칸은 늘 4개 이상 있어서 빈 줄이 자리를 차지하던 것)
   const yarnRowsShown = Math.min(line.yarns.length, Math.max(yarnMin, line.yarns.reduce((last, y, i) => (isBlankYarnRow(y) ? last : i), -1) + 2));
@@ -105,12 +142,11 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
   // 접는 칸에 직접 넣은 값 — 접혀 있어도 보이게
   const extraTyped = [
     ...ETC_ADJUST_FIELDS.filter(f => line.adjust[f.key] !== '' && line.adjust[f.key] !== undefined).map(f => `${f.label} ${num(line.adjust[f.key])}${f.unit}`),
-    Number(line.cost.moqYd) > 0 && `MOQ ${num(line.cost.moqYd)}YD`,
-    Number(line.cost.mcqYd) > 0 && `MCQ ${num(line.cost.mcqYd)}YD`,
+    !isSingle && Number(line.cost.moqYd) > 0 && `MOQ ${num(line.cost.moqYd)}YD`,
+    !isSingle && Number(line.cost.mcqYd) > 0 && `MCQ ${num(line.cost.mcqYd)}YD`,
   ].filter(Boolean);
   const resetNames = line.autoReset.map(k => ETC_AUTO_RESET_LABELS[k]).filter(Boolean);
-  const inputCls = 'w-full h-7 px-1.5 text-xs font-mono font-bold text-right border rounded outline-none focus:ring-1 ring-blue-400';
-  const autoCls = (value, auto) => (autoFillOn(value, auto) ? `${AUTO_BORDER} ${AUTO_FILL}` : 'border-slate-300 bg-white placeholder-slate-400 placeholder:font-normal');
+  const extraTitle = `LOSS · 정액 · 운임 · 검사비${isSingle ? '' : ' · MOQ · MCQ'}`;   // 단일단가는 오른쪽 판매가 칸에서 MOQ · MCQ를 정함
 
   return (
     <ModalBackdrop className="fixed inset-0 z-[130] bg-black/50 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-2 md:p-4" onClose={requestClose}>
@@ -212,7 +248,7 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
                   costSettings={calcs.settings} setCost={setCost} showMaterial={false} showResult={false} compact
                   inputsExtra={(
                     <div>
-                      <FoldHead open={extraFold.open} onToggle={extraFold.toggle} title="LOSS · 정액 · 운임 · 검사비 · MOQ · MCQ" titleCls="text-[11px] font-extrabold text-slate-600"
+                      <FoldHead open={extraFold.open} onToggle={extraFold.toggle} title={extraTitle} titleCls="text-[11px] font-extrabold text-slate-600"
                         summary={<span className="text-[11px] text-slate-500">{extraTyped.length ? <b className="text-slate-700">직접: {extraTyped.join(' · ')}</b> : '원가 설정대로'}</span>}
                         right={<span className="text-[10px] font-semibold text-slate-500">비우면 원가 설정대로</span>} />
                       {extraFold.open && (
@@ -227,7 +263,7 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
                               </label>
                             ))}
                           </div>
-                          <FabricLotQtyInputs moqYd={line.cost.moqYd} mcqYd={line.cost.mcqYd} calc={calc} onChange={setCostField} />
+                          {!isSingle && <FabricLotQtyInputs moqYd={line.cost.moqYd} mcqYd={line.cost.mcqYd} calc={calc} onChange={setCostField} />}
                         </div>
                       )}
                     </div>
@@ -237,27 +273,40 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
 
             {/* 원가 비교 · 판매가 — 고치면서 바로 보이게 따라다님 */}
             <Card title="원가 비교 · 판매가" en="PRICE" className="lg:sticky lg:top-[48px]">
-              {isKg ? (
+              {one ? (
                 <div className="rounded border border-emerald-200 bg-emerald-50/50 p-2 space-y-2">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <label className="block"><span className="block text-[11px] font-bold text-slate-600 mb-0.5">기준 수량 (kg)</span>
-                      <input type="number" min="0" step="any" value={line.qtyKg} onChange={e => set({ qtyKg: e.target.value })} className={`${inputCls} border-slate-300 bg-white`} />
-                      <span className="block text-[10px] text-slate-500 mt-0.5">{item.kg ? `≈ ${num(item.kg.qtyYd)} YD · 견적서 MOQ 칸` : '수량을 넣어 주세요'}</span></label>
-                    <label className="block"><span className={`inline-block text-[11px] font-bold mb-0.5 ${AUTO_LABEL_PILL}`}>MCQ (kg)</span>
-                      <input type="number" min="0" step="any" value={line.mcqKg} onChange={e => set({ mcqKg: e.target.value })} placeholder={mcqKgAuto > 0 ? `= ${num(mcqKgAuto)}` : '자동'} className={`${inputCls} ${autoCls(line.mcqKg, mcqKgAuto || '')}`} />
-                      <span className="block text-[10px] text-slate-500 mt-0.5">컬러당 최소</span></label>
-                    <label className="block"><span className={`inline-block text-[11px] font-bold mb-0.5 ${AUTO_LABEL_PILL}`}>매출이익율 (%)</span>
-                      <input type="number" min="0" max="99" step="any" value={line.kgRate} onChange={e => set({ kgRate: e.target.value === '' ? '' : clampNum(e.target.value, 0, 99) })}
-                        placeholder={item.kg ? `= ${getKgRate({ ...item, kg: { ...item.kg, rate: '' } }, quote)}` : ''} className={`${inputCls} ${autoCls(line.kgRate, 'x')}`} />
-                      <span className="block text-[10px] text-slate-500 mt-0.5">비우면 그 수량 이익율</span></label>
-                    <label className="block"><span className={`inline-block text-[11px] font-bold mb-0.5 ${AUTO_LABEL_PILL}`}>YD당 정액 (₩)</span>
-                      <input type="number" min="0" step="any" value={wholesale ? '' : line.kgAdd} disabled={wholesale} onChange={e => set({ kgAdd: e.target.value === '' ? '' : Math.max(0, Number(e.target.value) || 0) })}
-                        placeholder={wholesale ? '안 더함' : item.kg ? `= ${num(getTierAddRaw({ marginAdd: line.marginAdd }, item.kg.tierKey))}` : ''} className={`${inputCls} ${autoCls(line.kgAdd, 'x')} disabled:bg-slate-100`} />
-                      <span className="block text-[10px] text-slate-500 mt-0.5">{wholesale ? '도매상' : 'kg으로 환산해 더해요'}</span></label>
+                  <div className={`grid gap-2 ${isSingle ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-4'}`}>
+                    {isKg ? (
+                      <>
+                        <OneField label="기준 수량 (kg)" value={line.qtyKg} onValue={qtyKg => set({ qtyKg })} hint={item.kg ? `≈ ${num(item.kg.qtyYd)} YD · 견적서 MOQ 칸` : '수량을 넣어 주세요'} />
+                        <OneField auto label="MCQ (kg)" value={line.mcqKg} onValue={mcqKg => set({ mcqKg })} placeholder={mcqKgAuto > 0 ? `= ${num(mcqKgAuto)}` : '자동'} hint="컬러당 최소" />
+                      </>
+                    ) : (
+                      <>
+                        <OneField auto label={`MOQ (${unit})`} value={qtyShown(line.single.moq)} onValue={v => setSingleQty('moq', v)} placeholder={spec ? `= ${num(toUnitQty(spec.moqYd, quote))}` : '자동'} hint="원단 총수량" />
+                        <OneField auto label={`MCQ (${unit})`} value={qtyShown(line.single.mcq)} onValue={v => setSingleQty('mcq', v)} placeholder={spec ? `= ${num(toUnitQty(spec.mcqYd, quote))}` : '자동'} hint="컬러당 최소" />
+                        <OneField auto label="컬러 수" value={line.single.colors} max={ETC_MAX_COLORS} onValue={v => setSingle({ colors: Number(v) > 0 ? clampNum(Math.round(Number(v)), 1, ETC_MAX_COLORS) : '' })} placeholder={spec ? `= ${spec.colors}` : '자동'} hint="이 컬러 수까지" />
+                      </>
+                    )}
+                    <OneField auto label="매출이익율 (%)" value={one.rate} max={99} onValue={v => one.set({ rate: v === '' ? '' : clampNum(v, 0, 99) })} placeholder={`= ${one.rateAuto}`} hint="비우면 그 수량 이익율" />
+                    <OneField auto label="YD당 정액 (₩)" value={wholesale ? '' : one.add} disabled={wholesale} onValue={v => one.set({ add: v === '' ? '' : Math.max(0, Number(v) || 0) })}
+                      placeholder={wholesale ? '안 더함' : `= ${num(one.addAuto)}`} hint={wholesale ? '도매상' : isKg ? 'kg으로 환산해 더해요' : market === 'export' ? '환율로 환산해 더해요' : '비우면 그 수량 정액'} />
                   </div>
+                  {isSingle && spec && (spec.needMoqYd ? (
+                    <div role="alert" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded bg-red-50 border border-red-200 px-2 py-1 text-[11px] font-bold text-red-700">
+                      <span>MCQ {num(toUnitQty(spec.mcqYd, quote))} × {spec.colors}컬러 = {num(needQty)}{unit} — MOQ {num(toUnitQty(spec.moqYd, quote))}{unit}보다 많아요.</span>
+                      <button type="button" onClick={() => setSingleQty('moq', needQty)} className={`${MINI_BTN} bg-red-600 text-white border-red-600 hover:bg-red-700`}>MOQ를 {num(needQty)}으로 맞추기</button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-600 leading-snug" title="한 컬러만 나머지, 다른 컬러는 모두 MCQ만큼 — 염색 최소 비용이 가장 많이 드는 나눔이라, MCQ를 지키면 어떻게 나눠도 이 단가로 괜찮아요">
+                      염색은 <b className="font-mono text-slate-700">{splitText}</b>{unit}로 나눠 계산했어요{q.excludeChem ? '' : ` · 시험성적서 ${spec.colors}컬러 포함`}.
+                      {underMin && <b className="block text-amber-700">소량 최소보다 적어요: {underMin}</b>}
+                    </p>
+                  ))}
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-emerald-200 pt-2">
-                    <span className="text-xs text-slate-600">기준원가 {hasOrigin && cellOf('kg').originBase !== cellOf('kg').base && <><span className="font-mono text-slate-500 line-through">{money(cellOf('kg').originBase)}</span> → </>}<b className="font-mono text-slate-800">{money(cellOf('kg').base)}</b> / kg</span>
-                    <span className="text-sm font-extrabold text-emerald-800">판매가 <span className="font-mono text-xl">{money(cellOf('kg').price)}</span> / kg</span>
+                    <span className="text-xs text-slate-600">기준원가 {hasOrigin && cells[0].originBase !== cells[0].base && <><span className="font-mono text-slate-500 line-through">{money(cells[0].originBase)}</span> → </>}<b className="font-mono text-slate-800">{money(cells[0].base)}</b> / {isKg ? 'kg' : 'yd'}</span>
+                    <span className="text-sm font-extrabold text-emerald-800">판매가 <span className="font-mono text-xl">{money(cells[0].price)}</span> / {isKg ? 'kg' : 'yd'}
+                      {isSingle && unit === 'M' && <span className="block text-right text-xs">견적서 <span className="font-mono">{money(toUnitPrice(cells[0].price, quote, quote.currency))}</span> / M</span>}</span>
                   </div>
                 </div>
               ) : (
@@ -277,10 +326,11 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
               )}
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <span className="flex-1 min-w-[150px] text-[11px] text-slate-500 leading-snug" title="견적서에는 단가만 나가요">판매가 = 기준원가 ÷ (1 − 이익율) + 정액</span>
-                <button type="button" onClick={() => set(isKg ? { kgRate: '', kgAdd: '' } : { marginRate: defaultEtcCond().marginRate, marginAdd: defaultEtcCond().marginAdd })}
-                  title={isKg ? '이익율 · 정액을 비워 그 수량 구간 값으로' : '매출이익율 · YD당 정액을 견적서 기본값으로'} className={`${MINI_BTN} ${MINI_PLAIN}`}><RotateCcw className="w-3 h-3" /> 기본값으로</button>
+                <button type="button" onClick={() => (one ? one.set({ rate: '', add: '' }) : set({ marginRate: defaultEtcCond().marginRate, marginAdd: defaultEtcCond().marginAdd }))}
+                  title={one ? '이익율 · 정액을 비워 그 수량 구간 값으로' : '매출이익율 · YD당 정액을 견적서 기본값으로'} className={`${MINI_BTN} ${MINI_PLAIN}`}><RotateCcw className="w-3 h-3" /> 기본값으로</button>
                 {others > 0 && (
-                  <ToggleButton compact tone="teal" on={toAll} onClick={() => setToAll(v => !v)} title="켜고 [견적에 넣기]를 누르면 이 품목의 이익율 · 정액 · 견적서에 넣을 구간을 다른 품목에도 똑같이 넣어요 (원가는 품목마다 그대로)">
+                  <ToggleButton compact tone="teal" on={toAll} onClick={() => setToAll(v => !v)} title={isSingle ? '켜고 [견적에 넣기]를 누르면 이 품목의 MOQ · MCQ · 컬러 수 · 이익율 · 정액을 다른 품목에도 똑같이 넣고, 다른 품목 단가도 지금 원가로 다시 계산해요'
+                    : '켜고 [견적에 넣기]를 누르면 이 품목의 이익율 · 정액 · 견적서에 넣을 구간을 다른 품목에도 똑같이 넣어요 (원가는 품목마다 그대로)'}>
                     모든 품목에 똑같이 ({others + 1}개)
                   </ToggleButton>
                 )}
@@ -290,9 +340,9 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
               <div className="mt-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                   <span className="text-[11px] font-extrabold text-slate-600">원가 내역 <span className="font-semibold text-slate-500">YD당 · 바이어 견적서에는 안 나가요</span></span>
-                  <select value={tierKey} onChange={e => setTierKey(e.target.value)} aria-label="원가 내역 구간" className="border border-slate-200 rounded px-1 py-0.5 text-[11px] font-bold text-slate-600 bg-white outline-none focus:ring-1 ring-blue-400">
+                  {isSingle ? spec && <span className="text-[11px] font-bold text-slate-600">MOQ {num(toUnitQty(spec.moqYd, quote))}{unit} · {spec.colors}컬러</span> : <select value={tierKey} onChange={e => setTierKey(e.target.value)} aria-label="원가 내역 구간" className="border border-slate-200 rounded px-1 py-0.5 text-[11px] font-bold text-slate-600 bg-white outline-none focus:ring-1 ring-blue-400">
                     {MOQ_QUOTE_TIERS.map(t => <option key={t.key} value={t.key}>{t.key === '1k' ? '기본 단가' : t.label}</option>)}
-                  </select>
+                  </select>}
                 </div>
                 <table className="w-full text-xs border border-slate-200">
                   <thead><tr className="bg-slate-50 text-[11px] font-extrabold text-slate-500">
