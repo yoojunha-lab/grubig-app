@@ -8,7 +8,7 @@ import {
   ORDER_STEPS, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, PROCESS_THEME,
   COLOR_STAGES, ORDER_STATUSES, ORDER_STATUS_COLORS, ORDER_KINDS, SKIP_ITEMS,
   PROVISIONAL_DUE_STEPS, PROVISIONAL_STATES, GREIGE_OUT_KINDS, TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES,
-  INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS, YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE, getStepDefs,
+  INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS, YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE, ROW_TONES, getStepDefs,
   SHIP_OUT_KINDS, REPAIR_RATE, REPAIR_MIN_YD,
 } from '../../constants/production';
 import {
@@ -20,18 +20,17 @@ import {
   isClosingOutstanding, getCompleteCheck,
   getYarnState, getYarnRowInfo, canUseYarnDyeing,
   getOrderKind, getOrderKindMeta, isItemMissing, isSheetMissing,
-  isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, isSkipOn,
+  isStepSkipped, isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, isSkipOn, getColorRowTone,
   FABRIC_SPEC_SOURCE_LABELS,
   getShipState, getShipBalance, getShipOverDone, getOrderKgInfo, getRepairInfo, getDyeDoneBalance,
   describeOrderKg, describeDyeDone,
 } from '../../utils/orderModel';
-import { PresettingChip } from './common/PresettingChip';
 import { YarnDyeChip } from './common/YarnDyeChip';
 import { OrderKindChip } from './common/OrderKindChip';
-import { SkipChip, StockSkipChip } from './common/SkipChip';
+import { SkipChip, StockSkipChip, StepSkipChip } from './common/SkipChip';
 import { YarnPopover } from './sheet/YarnPopover';
 import { QcResultSection } from './common/QcResultSection';
-import { shortDate, isYmd, toNumberOrNull, fmtKg, todayYmd } from '../../utils/orderCalculations';
+import { shortDate, shortDateYear, isYmd, toNumberOrNull, fmtKg, todayYmd } from '../../utils/orderCalculations';
 import { CHANGE_ACTIONS } from '../../utils/auditLog';
 import { PartnerPickerModal } from '../common/PartnerPickerModal';
 import { ModalBackdrop } from '../common/ModalBackdrop';
@@ -435,6 +434,9 @@ const ArticleInput = ({ value, linked, savedFabrics, onCommitText, onPickFabric 
   );
 };
 
+// 끝난 상자 색 — 현황표 끝난 칸과 같은 규칙 (대표님 결정 2026-12-29): 진행 중인 오더 = 진한 회색('안 함'과 같은 색) · 완료된 오더 = 옅은 회색
+const doneBox = (order) => (order.status === 'completed' ? `${DONE_TONE.cell} border-slate-300` : SKIP_TONE.box);
+
 // ============================================================
 // 2. 공정 줄 (원사 ~ 이화학검사 + 추가 공정, 오더 단위 일정 한 세트)
 //    줄을 누르면 현황표·간트와 같은 공정 입력 창 (예상 시작/종료일 · 기록 · 상태 · 기계별 생산량)
@@ -451,9 +453,9 @@ const StepRow = ({ meta, step, order, stepDefs = null, onOpen, onStatus }) => {
   const endText = step.endDate ? shortDate(step.endDate) : est ? `${shortDate(est)} 계산` : '';
   const rangeText = step.startDate || endText ? `${shortDate(step.startDate)}~${endText}` : '';
 
-  // 편직 [재고 사용](생지 재고 — 2026-10-19)이면 편직 = '재고 사용', 사가공 · 편직 앞 추가 공정 = '생지 재고'
-  //  (회색 — 진행 안 함, 줄을 누르면 공정 창)
-  if (isStepSkippedByStock(order, meta.key, stepDefs)) {
+  // 편직 [재고 사용](생지 재고 — 2026-10-19)이면 편직 = '재고 사용', 사가공 · 편직 앞 추가 공정 = '생지 재고' /
+  //  사가공 · 선가공 · 후가공 [안 함] (2026-12-29) — 진한 회색, 줄을 누르면 공정 창에서 다시 진행
+  if (isStepSkipped(order, meta.key, stepDefs)) {
     return (
       <div
         role="button"
@@ -470,9 +472,11 @@ const StepRow = ({ meta, step, order, stepDefs = null, onOpen, onStatus }) => {
       >
         <span className="text-xs font-extrabold shrink-0 w-14 truncate">{meta.label}</span>
         <span className="min-w-0 flex-1 text-[11px]">
-          <StockSkipChip stepKey={meta.key} />
+          <StepSkipChip order={order} stepKey={meta.key} stepDefs={stepDefs} />
           <span className="ml-1.5 text-[10px] text-white/85">
-            {meta.key === 'knitting' ? '생지 재고로 진행 — 원사 · 편직 안 함 (눌러서 풀기)' : '편직 재고 사용 — 이 공정은 안 해요'}
+            {meta.key === 'knitting' ? '생지 재고로 진행 — 원사 · 편직 안 함 (눌러서 풀기)'
+              : isStepSkippedByStock(order, meta.key, stepDefs) ? '편직 재고 사용 — 이 공정은 안 해요'
+                : '이 오더는 안 해요 (눌러서 다시 진행)'}
           </span>
         </span>
       </div>
@@ -492,7 +496,10 @@ const StepRow = ({ meta, step, order, stepDefs = null, onOpen, onStatus }) => {
         }
       }}
       className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 ${
-        used ? `${theme.cell} border-slate-200` : 'bg-white text-slate-600 border-dashed border-slate-200 hover:bg-slate-50'
+        !used ? 'bg-white text-slate-600 border-dashed border-slate-200 hover:bg-slate-50'
+          : status === 'done' ? doneBox(order)
+            : status === 'issue' ? 'bg-rose-100 text-rose-900 border-rose-300'
+              : `${theme.cell} border-slate-200`
       }`}
     >
       <span className="text-xs font-extrabold shrink-0 w-14 truncate">{meta.label}</span>
@@ -512,7 +519,7 @@ const StepRow = ({ meta, step, order, stepDefs = null, onOpen, onStatus }) => {
           ) : null}
         </span>
       ) : (
-        <span className="flex-1 text-[11px] text-slate-300">눌러서 입력</span>
+        <span className="flex-1 text-[11px] text-slate-400">눌러서 입력</span>
       )}
       {used && (
         <StatusSelect
@@ -538,7 +545,7 @@ const YarnBox = ({ order, onOpen, onStock, onStatus }) => {
   // 진행 안 함 = 진한 회색 (편직 재고 사용 = 생지 재고 · 원사 재고 사용(원사염색도 안 함) — 대표님 요청 2026-12-20 ⑤, 현황표 원사 칸과 같은 규칙)
   const skipped = y.greige || (y.stock && !y.dyeUsed);
   return (
-    <div className={`rounded-xl border px-3 py-2 space-y-1.5 ${skipped ? SKIP_TONE.box : y.done || order.status === 'completed' ? `${DONE_TONE.cell} border-slate-300` : y.used ? `${PROCESS_THEME.yarn.cell} border-green-200` : 'bg-white border-dashed border-slate-200'}`}>
+    <div className={`rounded-xl border px-3 py-2 space-y-1.5 ${skipped ? SKIP_TONE.box : y.done || order.status === 'completed' ? doneBox(order) : y.used ? `${PROCESS_THEME.yarn.cell} border-green-200` : 'bg-white border-dashed border-slate-200'}`}>
       <div className="flex items-center gap-2">
         <span className={`text-xs font-extrabold shrink-0 ${skipped ? '' : 'text-green-800'}`}>원사</span>
         {!y.greige && (
@@ -647,6 +654,14 @@ const ColorCard = ({
   const shipBal = getShipBalance(color, ship);
   const shipOverDone = getShipOverDone(color, ship);
   const doneBal = getDyeDoneBalance(color, lotOv);
+  // 색 — 현황표와 같은 규칙 (2026-12-29): 머리줄 = 컬러 줄 색(노랑 · 초록 · 파랑) · 끝난 상자 = 진한 회색
+  const rowTone = ROW_TONES[getColorRowTone(order, color)] || null;
+  const lotsDone = lotStatus === 'done' && !insp.anyRedye;
+
+  const commitNotes = (v) => {
+    const t = v.trim();
+    if (t !== (color.notes || '')) onPatch({ notes: t });
+  };
 
   // 생지kg (예전 이름 '작지kg'): 자동값 그대로면 저장 안 함, 비우면 자동으로 되돌림
   const commitWorkKg = (n) => {
@@ -666,7 +681,10 @@ const ColorCard = ({
   return (
     <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
       {/* 머리줄: 번호 · 컬러명 · 현재 단계 · 삭제 */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100">
+      <div
+        className={`flex items-center gap-2 px-3 py-2 border-b border-slate-100 ${rowTone ? rowTone.cell : 'bg-slate-50'}`}
+        title={rowTone ? `${rowTone.label} (현황표 줄 색과 같아요)` : undefined}
+      >
         <span className="w-5 h-5 rounded bg-teal-100 text-teal-700 text-[10px] font-bold flex items-center justify-center shrink-0">
           {index + 1}
         </span>
@@ -756,7 +774,7 @@ const ColorCard = ({
             후염 — 생지 출고는 위 <b>'생지 출고 (오더 전체)'</b>에서 한 번에 기록해요.
           </div>
         ) : (
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${greige.fullDone ? `${PROCESS_THEME.greige.cell} border-lime-300` : greige.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${greige.fullDone ? doneBox(order) : greige.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500">
               생지 출고
@@ -778,12 +796,12 @@ const ColorCard = ({
         </div>
         )}
 
-        {/* 염가공 LOT 요약 (+ 배색량 → 예상 YD · 프리세팅) */}
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${lots.length ? `${PROCESS_THEME.dyeing.cell} border-orange-200` : 'border-dashed border-slate-200'}`}>
+        {/* 염가공 LOT 요약 (+ 염색처 · 배색량 → 예상 YD) */}
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${lotsDone ? doneBox(order) : lotStatus === 'issue' ? 'bg-rose-100 text-rose-900 border-rose-300' : lots.length ? `${PROCESS_THEME.dyeing.cell} border-orange-200` : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500 min-w-0 truncate">
               염가공 LOT
-              {order.dyeVendor && <span className="font-normal"> · {order.dyeVendor}</span>}
+              <span className="font-normal"> · {order.dyeVendor || '염색처 미정'}</span>
             </div>
             {onOpenLots && (
               <button type="button" onClick={onOpenLots} className={BTN_SUB}>
@@ -791,10 +809,9 @@ const ColorCard = ({
               </button>
             )}
           </div>
-          <PresettingChip order={order} className="mt-1" />
           {lots.length ? (
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              <span className="px-1.5 py-0.5 rounded bg-white/70 border border-orange-200 font-bold">
+              <span className="px-1.5 py-0.5 rounded bg-white/70 border border-orange-200 font-bold text-orange-900">
                 LOT {lotOv.count}개 · 완료 {lotOv.done}
               </span>
               {(lotOv.start || lotOv.end) && (
@@ -949,7 +966,7 @@ const ColorCard = ({
         {isInspectionSkipped(order) ? (
           <SkippedBox label="외관검사" />
         ) : (
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1 ${insp.anyDefect ? 'bg-rose-50 border-rose-200' : insp.anyRedye ? 'bg-orange-50 border-orange-200' : insp.used ? `${PROCESS_THEME.inspection.cell} border-violet-200` : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1 ${insp.anyDefect ? 'bg-rose-50 border-rose-200' : insp.anyRedye ? 'bg-orange-50 border-orange-200' : insp.allShipped ? doneBox(order) : insp.used ? `${PROCESS_THEME.inspection.cell} border-violet-200` : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500 min-w-0 truncate">
               외관검사 (LOT별)
@@ -992,7 +1009,7 @@ const ColorCard = ({
         )}
 
         {/* 출고 (줄마다 날짜 · 전체/부분 · YD — 체크 = 바로 저장, [출고 기록 편집] = 출고 창 — 3차 ④) */}
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${ship.fullDone ? `${PROCESS_THEME.ship.cell} border-blue-300` : ship.entries.length ? 'bg-blue-50/50 border-blue-200' : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${ship.fullDone ? doneBox(order) : ship.entries.length ? 'bg-blue-50/50 border-blue-200' : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500">
               출고
@@ -1000,7 +1017,11 @@ const ColorCard = ({
                 {ship.fullDone ? ' · 출고 끝' : ship.partialDone ? ` · 부분 출고 ${ship.doneCount}건` : ''}
                 {ship.doneYd ? ` · ${fmtKg(ship.doneYd)}yd` : ''}
               </span>
-              <ShipBalText bal={shipBal} className="ml-1.5 font-normal" />
+              {/* 오더보다 더 나갔으면(마이너스) 끝난 상자(진한 회색)에서도 빨간 바탕으로 — 현황표 balance 칸과 같게 */}
+              <ShipBalText
+                bal={shipBal}
+                className={`ml-1.5 font-normal ${shipBal?.state === 'minus' ? 'px-1 rounded bg-red-100 text-slate-700' : ''}`}
+              />
               {shipOverDone ? <span className="ml-1.5 font-bold text-amber-700">! 염색 완료보다 {fmtKg(shipOverDone)}yd 많음</span> : null}
             </div>
             <button type="button" onClick={onOpenShip} className={BTN_SUB}>
@@ -1013,6 +1034,14 @@ const ColorCard = ({
             <div className="mt-1 text-[11px] text-slate-400">출고 기록이 없어요. (전체 / 부분 출고 — 체크 안 한 줄은 예상)</div>
           )}
         </div>
+
+        {/* 메모 (컬러마다 — 대표님 요청 2026-12-29 ④ ⑤, 현황표 메모 칸과 같은 값 · 고치면 그날 날짜) */}
+        <Field
+          label={<>메모 {color.notes && color.notesDate ? <span className="font-mono font-normal text-slate-500">{shortDateYear(color.notesDate)}에 고침</span> : null}</>}
+          className="col-span-2"
+        >
+          <TextInput multiline rows={2} value={color.notes} placeholder="이 컬러 메모" className="[field-sizing:content]" onCommit={commitNotes} />
+        </Field>
       </div>
     </div>
   );
@@ -1026,7 +1055,7 @@ const OrderGreigeCard = ({ order, onOpen, onDone }) => {
   // 생지 출고 bal. = 체크한 출고 kg − 오더 전체 생지kg (현황표 생지출고 칸과 같은 값 — 2026-12-20 ⑧)
   const bal = getGreigeBalance(order, null, st);
   return (
-    <div className={`mb-3 rounded-xl border px-3 py-2 ${st.fullDone ? `${PROCESS_THEME.greige.cell} border-lime-300` : st.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200 bg-white'}`}>
+    <div className={`mb-3 rounded-xl border px-3 py-2 ${st.fullDone ? doneBox(order) : st.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200 bg-white'}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-bold text-slate-600">
           생지 출고 <span className="font-normal text-sky-700">(후염 · 오더 전체)</span>
@@ -1341,7 +1370,7 @@ const OrderDetailBody = ({
   const greigeOpen = greigeColorId === ORDER_GREIGE || !!greigeColor;
   const shipColor = shipColorId ? colors.find(c => c.id === shipColorId) || null : null;
   const inspectionColor = inspectionColorId ? colors.find(c => c.id === inspectionColorId) || null : null;
-  const stepDefs = stepDefsProp || getStepDefs([]); // 기본 공정 + 대표님이 추가한 공정 (흐름 순서 — 프리세팅은 LOT 창)
+  const stepDefs = stepDefsProp || getStepDefs([]); // 기본 공정 + 대표님이 추가한 공정 (흐름 순서)
   const processMeta = processKey ? stepDefs.find(m => m.key === processKey) || null : null;
   const usedStepCount = stepDefs.filter(m => isStepUsed(order.steps?.[m.key])).length;
   const piece = isPieceDyed(order);
@@ -1388,7 +1417,7 @@ const OrderDetailBody = ({
   const handleDelete = async () => {
     if (deleting) return;
     if (isDraft) {
-      const hasInput = !!(order.articleNo || order.detail || order.customer || order.notes || order.finalDueDate)
+      const hasInput = !!(order.articleNo || order.detail || order.customer || order.finalDueDate)
         || colors.some(colorHasData)
         || ORDER_STEPS.some(m => isStepUsed(order.steps?.[m.key]))
         || getYarnState(order).used;
@@ -1617,10 +1646,6 @@ const OrderDetailBody = ({
                   <Segment options={ORDER_STATUSES} value={order.status} colorOf={orderStatusCls} onChange={k => setField('status', k)} />
                 </Field>
               )}
-
-              <Field label="메모" className="sm:col-span-2">
-                <TextInput multiline rows={3} value={order.notes} placeholder="오더 메모" onCommit={commitText('notes')} />
-              </Field>
             </div>
           </Section>
 
@@ -1720,7 +1745,7 @@ const OrderDetailBody = ({
                 onDone={(entryId, done) => actions.setOrderGreigeOutDone(order.id, entryId, done)}
               />
             )}
-            {/* 진행 안 함 (오더 전체 — 대표님 요청 2026-10-19): 편직 재고 사용 · 컨펌 · 성적서 · 외관검사 — ⋯ 메뉴와 같은 목록
+            {/* 진행 안 함 (오더 전체 — 대표님 요청 2026-10-19): 편직 재고 사용 · 사가공 · 선가공 · 후가공 · 컨펌 · 성적서 · 외관검사 — ⋯ 메뉴와 같은 목록
                 (constants SKIP_ITEMS). 체크 = 바로 저장 */}
             {!isDraft && actions.setSkipItem && (
               <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex items-center gap-x-4 gap-y-1.5 flex-wrap">
@@ -1889,6 +1914,7 @@ const OrderDetailBody = ({
           onSave={patch => actions.setStep(order.id, processMeta.key, patch)}
           vendorOptions={collectVendorOptions(processMeta.vendorMaster ? masters?.[processMeta.vendorMaster] : [])}
           stepDefs={stepDefs}
+          onSetSkip={actions.setSkipItem ? (key, on) => actions.setSkipItem(order.id, key, on) : undefined}
         />
       )}
     </ModalBackdrop>

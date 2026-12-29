@@ -631,10 +631,11 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
     return { done, skipped, failed };
   };
 
-  // 컨펌 · 성적서 / 외관검사 '안 함' (오더 전체 — 대표님 요청 2026-10-19) { confirm?, inspection?, kc?, gb?, repair? } — 바로 저장
+  // 컨펌 · 성적서 / 외관검사 '안 함' (오더 전체 — 대표님 요청 2026-10-19) { confirm?, inspection?, kc?, gb?, repair?, yarnProcessing?, presetting?, finishing? } — 바로 저장
   //  편직 [재고 사용](생지 재고)은 편직 공정 칸 값 → setStep(id, 'knitting', { stock })
   const setSkip = (id, patch) => updateOrder(id, o => applySkip(o, patch));
-  // '진행 안 함' 체크 한 칸 (⋯ 메뉴 · 상세창 — constants/production SKIP_ITEMS 의 key: 'knit' | 'confirm' | 'kc' | 'gb' | 'inspection' | 'repair')
+  // '진행 안 함' 체크 한 칸 (⋯ 메뉴 · 상세창 — constants/production SKIP_ITEMS 의 key: 'knit' | 'confirm' | 'kc' | 'gb' | 'inspection' | 'repair' |
+  //  'yarnProcessing' | 'presetting' | 'finishing' — 사가공 · 선가공 · 후가공 '안 함' 2026-12-29)
   const setSkipItem = (id, key, on) => (key === 'knit'
     ? updateOrder(id, o => applyStepPatch(o, 'knitting', { stock: !!on }))
     : updateOrder(id, o => applySkip(o, { [key]: !!on })));

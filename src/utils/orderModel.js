@@ -7,7 +7,7 @@
 //     id, schemaVersion: 8,
 //     orderNumber, articleNo, detail, customer(buyer), type('main'|'sample'),
 //     sampleKind('new' 신제품 | 'resample' 재샘플 | '' 메인·종류 미정 — 2026-10-19 v12. 구분은 만들 때 정하고 잠김),
-//     finalDueDate, lossRate(%), status('active'|'on_hold'|'completed'), notes,
+//     finalDueDate, lossRate(%), status('active'|'on_hold'|'completed'), notes(예전 오더 메모 — v17 부터 컬러 메모로 옮기고 늘 ''),
 //     linkedFabricId, linkedFabricArticle, dyeVendor(염색소), inspectVendor(외관검사 검사처 — 오더 공통),
 //     gsm, widthFull (원단 스펙 — 원단 보관함에서 고르면 채워짐, 없으면 LOT 창에서 직접 — 배색량 → 예상 YD 환산용),
 //     linkedSheetId(설계서 id — 설계서 EZ-TEX O/D NO. 등록으로 만든 샘플 오더. 연결은 오더 쪽에만 저장),
@@ -21,6 +21,7 @@
 //     skipConfirm: 컨펌 · 성적서 '안 함' (오더 전체 — 브랜드 컨펌 · 시험성적서 둘 다, 2026-10-19 v12)
 //     skipInspection: 외관검사 '안 함' (오더 전체, 2026-10-19 v12) — 둘 다 이미 넣은 기록은 지우지 않고 진행 계산에서만 뺌
 //     skipKc · skipGb: 그 시험성적서만 '안 함' (엑셀 'X') · skipRepair: 수선감 '안 함' (오더 전체 — 2026-12-20 v15 엑셀 정리표 2차)
+//     skipYarnProcessing · skipPresetting · skipFinishing: 사가공 · 선가공 · 후가공 '안 함' (오더 전체 — 2026-12-29 v17, constants STEP_SKIPS)
 //     yarnOrders: [{ id, name(사종), vendor(원사처), expectedDate(입고 예정일), events: [{ id, status, date }], notes,
 //                    stockYarnId?(비축사 연결 — 있으면 원사처 · 입고 예정일 · 상태가 비축사를 따라옴), stockKg?(이 오더에 쓸 kg) }]
 //       (원사 사종 줄 — 상태 발주대기·발주완료·입고완료·중지, 드롭다운을 바꿀 때마다 그날 날짜로 기록. 기록이 없으면 발주대기)
@@ -31,7 +32,7 @@
 //                 endHistory: [{ date: 예전 예상 종료일, at: 바꾼 날 }] (오래된 것이 앞 — [0] = 최초 예상 종료일) }
 //            + knitting.machines: [{ id, name('1호기'), dailyKg }] (기계별 일일 생산량), knitting.dailyKg = 기계 합계
 //            + knitting.stock: 편직 [재고 사용] — 생지 재고로 진행 (편직 · 원사 모두 건너뜀, 2026-10-19 v12)
-//            presetting 은 공정 칸이 아니라 염가공 LOT 창에서 (오더 공통 — 2026-10-14)
+//            presetting = 선가공 (예전 이름 '프리세팅' — 염가공 바로 앞 공정 칸, 오더 공통 · 2026-12-29 v17)
 //     colors: [{ id, name, orderKg, workKg(null=자동),
 //                orderYd(오더 YD) · orderKgAuto(오더kg 이 오더 YD × 1야드 무게로 계산한 값인지 — 직접 고치면 false) ·
 //                requiredYd(재요척 YD — 비우면 오더 YD)  (2026-12-20 v16 엑셀 정리표 3차)
@@ -50,7 +51,8 @@
 //                brandConfirm: { events: [{ id, status('sent'|'confirmed'|'rejected'), date }] }
 //                  (상태 드롭다운을 바꿀 때마다 그날 날짜로 한 줄 — 마지막 줄 = 지금 상태. 예전 confirmRounds 는 자동 변환)
 //                shipDate, shipDone (← shipOuts 에서 계산해 같이 저장하는 값: 출고 끝이면 출고한 날 · 아니면 다음 출고 예정일 / 전체 출고 끝),
-//                notes, legacyYd?(예전 v2~v7 YD — 읽을 때 오더 YD 로) }]
+//                notes(컬러 메모) · notesDate(메모를 마지막으로 고친 날 'YYYY-MM-DD' — 예전 메모는 고치기 전까지 '')  (2026-12-29 v17),
+//                legacyYd?(예전 v2~v7 YD — 읽을 때 오더 YD 로) }]
 //     dailyNotes: [{ id, date, colorId(''=오더 전체), text, tone }]
 //     provisionalDue: { yarn, knitting, dyeing, visual_inspection }   // 가납기 ('YYYY-MM-DD', '' = 없음)
 //     provisionalPlan: { base: 기준일, days: { yarn, knitting, dyeing, visual_inspection } }  // 가납기 일수 (null = 날짜만)
@@ -70,7 +72,7 @@ import {
   ORDER_KINDS, SAMPLE_KIND_KEYS, UNKNOWN_ORDER_KIND,
   PROVISIONAL_DUE_STEPS, PROVISIONAL_DUE_KEYS, PROCESS_THEME, isCustomStepKey,
   TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES, INSPECTION_STATUSES, YARN_ORDER_STATUSES, findStatusMeta,
-  TEST_TRACKS, TEST_TRACK_KEYS, TEST_PASSED_STATUSES,
+  TEST_TRACKS, TEST_TRACK_KEYS, TEST_PASSED_STATUSES, STEP_SKIPS, findStepSkip,
   DEFAULT_DYE_METHOD, DYE_METHODS, CLOSING_ITEMS, CLOSING_KEYS, CLOSING_SINCE, KG_CONVERSION_COEFFICIENT, PRESETTING_KEY, YARN_DYEING_KEY,
   REPAIR_RATE, REPAIR_MIN_YD,
 } from '../constants/production';
@@ -92,10 +94,12 @@ import { addDaysYmd, diffDaysYmd, todayYmd, toYmd, round1, calcKgFromYd, shortDa
 //                   진행 안 함 skipKc · skipGb · skipRepair (예전 화면은 '바이어 승인' 기록과 GB 줄을 몰라 저장하면 지워질 수 있어서 버전을 올림)
 // v16 (2026-12-20): 엑셀 정리표 3차 — 오더 YD · 재요척 · 오더kg 자동(orderKgAuto) · 출고 줄(shipOuts — 예전 출고일 · 완료는 '전체' 한 줄) ·
 //                   LOT 염색 완료 kg · YD · 재염 (예전 화면은 출고 줄 · 재염을 몰라 저장하면 출고 칸과 줄이 어긋나서 버전을 올림)
-//  예전 문서는 읽을 때 자동으로 맞춤 (오더 단위 외관검사 → 컬러별 → LOT별, 예전 컨펌 라운드 → 상태 기록)
-export const ORDER_SCHEMA_VERSION = 16;
+// v17 (2026-12-29): 메모를 컬러마다(+ 고친 날 notesDate — 예전 오더 메모는 첫 컬러 메모로) · 사가공 · 선가공 · 후가공 '안 함'
+//                   (예전 화면은 오더 메모 칸에 저장하고 '안 함'을 몰라서 버전을 올림)
+//  예전 문서는 읽을 때 자동으로 맞춤 (오더 단위 외관검사 → 컬러별 → LOT별, 예전 컨펌 라운드 → 상태 기록, 오더 메모 → 첫 컬러 메모)
+export const ORDER_SCHEMA_VERSION = 17;
 
-// 공정 목록 기본값 (추가 공정이 없을 때 — 프리세팅은 LOT 창에서 관리하므로 빠짐)
+// 공정 목록 기본값 (추가 공정이 없을 때)
 const DEFAULT_STEP_DEFS = getStepDefs([]);
 
 // ============================================================
@@ -133,7 +137,8 @@ const COLOR_DEFAULTS = {
   shipOuts: [],          // 출고 줄 (2026-12-20 v16) — shipDate · shipDone 은 여기서 계산
   shipDate: '',
   shipDone: false,
-  notes: '',
+  notes: '',             // 컬러 메모 (2026-12-29 v17 — 예전엔 오더에 하나)
+  notesDate: '',         // 메모를 마지막으로 고친 날 (예전 메모는 고치기 전까지 빈칸)
 };
 
 // 시험성적서 · 브랜드 컨펌 빈 값 (컬러마다 새 객체)
@@ -229,6 +234,7 @@ export const createEmptyOrder = (userEmail = '', kind = 'main') => {
     skipKc: false,
     skipGb: false,
     skipRepair: false,
+    ...Object.fromEntries(STEP_SKIPS.map(s => [s.skipField, false])),
     yarnOrders: [],
     steps: createSteps(),
     colors: [createColor('')],
@@ -658,6 +664,7 @@ const normalizeColor = (raw, fallbackId) => {
     shipDone: ship.fullDone,
     shipAuto: null,
     notes: str(c.notes),
+    notesDate: str(c.notes).trim() ? str(c.notesDate) : '',
   };
 };
 
@@ -765,6 +772,13 @@ const normalizeV8 = (raw) => {
   }
   // v10 전 오더: 컬러별 외관검사 → LOT 마다 1차 검사로 (v10 문서는 컬러 칸만 지움)
   colors = colors.map(c => moveColorInspectionToLots(c, schema < 10));
+  // v17 전 오더: 오더 메모 하나 → 첫 컬러 메모로 (대표님 결정 2026-12-29 '메모는 컬러마다'). 고친 날은 모르니 빈칸
+  const orderMemo = str(raw.notes).trim();
+  if (schema < 17 && orderMemo) {
+    colors = colors.map((c, i) => (i === 0
+      ? { ...c, notes: [orderMemo, c.notes.trim()].filter(Boolean).join('\n') }
+      : c));
+  }
   const lossRate = numOrNull(raw.lossRate);
   const status = normalizeOrderStatus(raw.status);
   const { newerSchema: _oldFlag, ...rest } = raw;
@@ -782,7 +796,7 @@ const normalizeV8 = (raw) => {
     finalDueDate: str(raw.finalDueDate),
     lossRate: lossRate === null ? DEFAULT_LOSS_RATE : lossRate,
     status,
-    notes: str(raw.notes),
+    notes: schema < 17 ? '' : str(raw.notes),   // 오더 메모는 위에서 첫 컬러 메모로 옮김 (v17)
     linkedFabricId: raw.linkedFabricId || null,
     linkedFabricArticle: str(raw.linkedFabricArticle),
     linkedSheetId: raw.linkedSheetId || null,
@@ -803,6 +817,8 @@ const normalizeV8 = (raw) => {
     skipKc: !!raw.skipKc,
     skipGb: !!raw.skipGb,
     skipRepair: !!raw.skipRepair,
+    // 사가공 · 선가공 · 후가공 '안 함' (오더 전체 — 2026-12-29 v17)
+    ...Object.fromEntries(STEP_SKIPS.map(s => [s.skipField, !!raw[s.skipField]])),
     yarnOrders: Array.isArray(raw.yarnOrders) || schema >= 11
       ? normalizeYarnOrders(raw.yarnOrders, id)
       : legacyYarnOrders(steps.yarn, id),
@@ -1102,6 +1118,22 @@ export const isStepSkippedByStock = (order, key, stepDefs = null) => {
 };
 // 편직 재고 사용으로 건너뛴 칸 표시 글자 — 편직 = '재고 사용', 나머지(원사 · 사가공 · 원사염색 · 편직 앞 추가 공정) = '생지 재고'
 export const stockSkipLabel = (key) => (key === 'knitting' ? '재고 사용' : '생지 재고');
+// 사가공 · 선가공 · 후가공 [안 함] (오더 전체 — 대표님 요청 2026-12-29, constants STEP_SKIPS)
+export const isStepSkipOn = (order, key) => {
+  const meta = findStepSkip(key);
+  return !!(meta && order?.[meta.skipField]);
+};
+/**
+ * 이 오더가 안 하는 공정인지 — 편직 재고 사용(생지 재고)으로 건너뜀 또는 [안 함]
+ *  공정이 빠져야 하는 곳(컬러 단계 · 가납기 · 간트 · 남은 일 · 홈 · 리포트 · 간트 메뉴)은 모두 이것으로
+ */
+export const isStepSkipped = (order, key, stepDefs = null) => (
+  isStepSkippedByStock(order, key, stepDefs) || isStepSkipOn(order, key)
+);
+// 안 하는 공정 칸 글자 — '재고 사용' · '생지 재고' · '안 함'
+export const stepSkipLabel = (order, key, stepDefs = null) => (
+  isStepSkippedByStock(order, key, stepDefs) ? stockSkipLabel(key) : isStepSkipOn(order, key) ? '안 함' : ''
+);
 // 원사를 새로 들이지 않는 오더 — 원사 [재고 사용] 또는 편직 [재고 사용](생지 재고). 원사 상태 · 간트 원사 막대 · 리포트 공용
 export const isYarnFromStock = (order) => !!order?.yarnStock || isKnitStock(order);
 // 생지 출고 길 '대성니트 → 킹텍스' (생지 출고 창 · 간트 설명) — 편직 재고 사용이면 '생지 재고 → 킹텍스' (2026-10-19 검토)
@@ -1115,8 +1147,11 @@ export const isInspectionSkipped = (order) => !!order?.skipInspection;
 // 수선감 '안 함' (오더 전체 — 2026-12-20 v15)
 export const isRepairSkipped = (order) => !!order?.skipRepair;
 
-// '안 함' 켜고 끄기 — patch: { confirm?, inspection?, kc?, gb?, repair?: boolean } (주는 것만)
-const SKIP_FIELDS = { confirm: 'skipConfirm', inspection: 'skipInspection', kc: 'skipKc', gb: 'skipGb', repair: 'skipRepair' };
+// '안 함' 켜고 끄기 — patch: { confirm?, inspection?, kc?, gb?, repair?, yarnProcessing?, presetting?, finishing?: boolean } (주는 것만)
+const SKIP_FIELDS = {
+  confirm: 'skipConfirm', inspection: 'skipInspection', kc: 'skipKc', gb: 'skipGb', repair: 'skipRepair',
+  ...Object.fromEntries(STEP_SKIPS.map(s => [s.key, s.skipField])),
+};
 export const applySkip = (order, patch) => {
   const next = { ...order };
   Object.entries(SKIP_FIELDS).forEach(([k, field]) => {
@@ -1132,7 +1167,8 @@ export const isSkipOn = (order, key) => (
 
 // '안 함'으로 진행 계산에서 빠진 기록 수 (오더 전체 — '넣어 둔 기록 N줄은 그대로')
 //  컨펌: 모든 컬러의 시험성적서(KC · GB) · 브랜드 컨펌 기록 줄 / kc · gb: 그 시험성적서 기록 줄 /
-//  외관검사: 모든 컬러 LOT 의 검사 차수 중 입력이 있는 것 (자동으로 생긴 빈 차수는 빼고) / 수선감: 수선감 YD 를 적은 컬러
+//  외관검사: 모든 컬러 LOT 의 검사 차수 중 입력이 있는 것 (자동으로 생긴 빈 차수는 빼고) / 수선감: 수선감 YD 를 적은 컬러 /
+//  사가공 · 선가공 · 후가공: 공정 칸에 넣어 둔 게 있으면 1
 export const countSkippedRecords = (order, key) => (order?.colors || []).reduce((n, c) => {
   const testEvents = (track) => (c[track]?.events || []).length;
   if (key === 'confirm') return n + TEST_TRACK_KEYS.reduce((m, k) => m + testEvents(k), 0) + (c.brandConfirm?.events || []).length;
@@ -1141,7 +1177,7 @@ export const countSkippedRecords = (order, key) => (order?.colors || []).reduce(
   if (key === 'inspection') return n + (c.lots || []).reduce((m, l) => m + (l.inspections || []).filter(roundHasData).length, 0);
   if (key === 'repair') return n + (c.repairYd ? 1 : 0);
   return n;
-}, 0);
+}, 0) + (STEP_SKIPS.some(s => s.key === key && isStepUsed(order?.steps?.[s.step])) ? 1 : 0);
 
 // 진행 계산에 쓰는 외관검사 요약 — '안 함'(오더 전체)이면 기록이 없는 것처럼 (getColorInspection 과 같은 모양)
 //  컬러 단계 · 염가공 가납기(재가공) · LOT 칸 색 · 상세창이 같이 씀 — 기록이 남아 있어도 영향 없게 (2026-10-19 검토)
@@ -1285,7 +1321,8 @@ export const getDyeYield = (dyeKg, lossRate, spec) => {
 
 // ---------- bal. = 실적 − 목표 (대표님 결정 2026-12-20 엑셀 정리표 — 모든 bal. 부호 하나로) ----------
 //  모자라면 −(short) · 딱 맞으면 0(even) · 넘치면 +(over → 'OVER'). 글자는 숫자만 간단히 ('−120kg' · '+7.8kg OVER')
-//  쓰는 곳: 배색(생지kg 대비 LOT 배색 합계) · 생지 출고(생지kg 대비 출고 kg) — 나중에 검사소 · 염색처 YD 도 같은 함수
+//  쓰는 곳: 배색(생지kg 대비 LOT 배색 합계) · 생지 출고(생지kg 대비 출고 kg) · 염색 완료(재요척 대비)
+//  출고만 반대로 '오더 − 출고 = 남은 수량' (대표님 결정 2026-12-29 — getShipBalance)
 //  색은 constants/production.BAL_STATES (short 주황 · even 회색 · over 빨강)
 
 /** { target, actual, bal(실적 − 목표), state: 'short'|'even'|'over' } — 목표나 실적이 없으면(0 이하) null */
@@ -1422,16 +1459,43 @@ export const describeDyeDone = (color, done) => ({
 });
 
 /**
- * 출고 bal. (대표님 결정 2026-12-20 엑셀 정리표 3차 ④ — 검사소 오더 YD 대비 출고) — 출고 YD − 오더 YD
- *  { done: 체크한 출고만 getBalance | null, planned: 체크 안 한 줄(예상)까지 | null } — 둘 다 없으면 null
+ * 출고 balance = 오더 YD − 출고 YD (남은 수량 — 대표님 요청 2026-12-29, 마이너스 = 오더보다 더 나감 → 빨강)
+ *  ⚠️ 배색 · 생지 출고 · 염색 완료 bal.(실적 − 목표)과 부호가 반대 — 출고만 이렇게 (예전 2026-12-20 엔 출고도 출고 − 오더였음)
+ *  { orderYd, shippedYd(체크한 출고 합계 — 없으면 0), bal, state: 'left'|'zero'|'minus',
+ *    noYd(체크했는데 YD 를 안 적은 출고 줄 수 — 그만큼 balance 가 덜 빠짐), planned: { shippedYd, bal, state } | null(체크 안 한 예상 줄까지) }
+ *  오더 YD 가 없으면 null. 체크한 출고가 YD 없이만 있으면 bal = null (얼마 남았는지 모름)
  *  pp · 수선감은 넣지 않음 (2차 결정 ① — 옆에 참고). shipState: getShipState 결과 (입력 창은 편집 중인 줄로)
  */
 export const getShipBalance = (color, shipState = null) => {
+  const orderYd = positiveOrNull(color?.orderYd);
+  if (orderYd === null) return null;
   const st = shipState || getShipState(color);
-  const target = color?.orderYd;
-  const done = getBalance(target, st.doneYd);
-  const planned = st.totalYd !== null && st.totalYd !== st.doneYd ? getBalance(target, st.totalYd) : null;
-  return done || planned ? { done, planned } : null;
+  const leftOf = (shippedYd) => {
+    const bal = round1(orderYd - shippedYd);
+    return { shippedYd, bal, state: bal < 0 ? 'minus' : bal > 0 ? 'left' : 'zero' };
+  };
+  const noYd = st.entries.filter(g => g.done && positiveOrNull(g.yd) === null).length;
+  const done = st.doneYd === null && noYd > 0 ? { shippedYd: null, bal: null, state: '' } : leftOf(st.doneYd || 0);
+  const planned = st.totalYd !== null && st.totalYd !== st.doneYd ? leftOf(st.totalYd) : null;
+  return { orderYd, ...done, noYd, planned };
+};
+
+// 출고 balance 글자 — '1,234yd' · '0yd' · '−120yd' (b: getShipBalance 결과 또는 그 planned)
+export const describeShipBalance = (b, unit = 'yd') => (
+  !b || b.bal === null || b.bal === undefined ? '' : `${b.bal < 0 ? '−' : ''}${fmtKg(Math.abs(b.bal)) || '0'}${unit}`
+);
+
+// 출고 balance 설명 (마우스 올리면) — 현황표 balance 칸 · 상세창 · 출고 창 공용
+export const explainShipBalance = (b) => {
+  if (!b) return '오더 YD 를 넣으면 balance(오더 − 출고)를 알려 드려요';
+  const head = b.bal === null
+    ? `오더 ${fmtKg(b.orderYd)}yd — 체크한 출고에 YD 가 없어요 (출고 칸에서 YD 를 적어 주세요)`
+    : `오더 ${fmtKg(b.orderYd)}yd − 출고 ${fmtKg(b.shippedYd) || '0'}yd = ${describeShipBalance(b)}${b.state === 'minus' ? ' (오더보다 더 나감)' : ''}`;
+  return [
+    head,
+    b.bal !== null && b.noYd > 0 ? `YD 를 안 적은 출고 ${b.noYd}건은 빠졌어요` : '',
+    b.planned ? `예상 출고까지 빼면 ${describeShipBalance(b.planned)}` : '',
+  ].filter(Boolean).join(' · ');
 };
 
 // 출고가 염색 완료 YD 보다 많은지 (숫자를 안 고친 걸 놓치지 않게 — 노란 '!', 엑셀 BLACK 출고 6,131 > 완료 5,931)
@@ -1639,7 +1703,9 @@ export const getColorStage = (order, color) => {
   if (color.shipDone) return 'shipped';
 
   const steps = order.steps || {};
-  const st = (k) => normalizeStatus(steps[k]?.status);
+  // [안 함] 공정(사가공 · 선가공 · 후가공 — 2026-12-29)은 기록이 남아 있어도 없는 것처럼
+  const st = (k) => (isStepSkipOn(order, k) ? 'pending' : normalizeStatus(steps[k]?.status));
+  const used = (k) => !isStepSkipOn(order, k) && isStepUsed(steps[k]);
   const lots = color.lots || [];
   const lotSt = lots.map(l => normalizeStatus(l.status));
   const lotsAllDone = lotSt.length > 0 && lotSt.every(s => s === 'done');
@@ -1679,16 +1745,16 @@ export const getColorStage = (order, color) => {
     if (st('finishing') === 'in_progress') return 'finishing';
     if (st('physical_test') === 'in_progress') return 'inspection';
     // 후가공 외주처·일정만 입력되고 아직 시작 전 → 후가공대기 / 시험성적서가 아직(체크한 컬러) → 컨펌대기
-    if (isStepUsed(steps.finishing) && st('finishing') !== 'done') return 'finish_wait';
+    if (used('finishing') && st('finishing') !== 'done') return 'finish_wait';
     if (!testPassed) return 'confirm_wait';
     return insp.used ? 'inspect_wait' : 'ship_wait';
   }
   if (lotSt.some(s => s === 'in_progress' || s === 'done')) return 'dyeing';
-  // 프리세팅 (염색 전 — 염가공 LOT 창에서 관리, 오더 공통 · 2026-10-14): 생지 출고 → 프리세팅중 → 염색중
+  // 선가공 (염색 전 — 오더 공통): 생지 출고 → 선가공대기(가공처 · 일정만 넣음) → 선가공중 → 염색대기 → 염색중
   if (st(PRESETTING_KEY) === 'issue') return 'issue';
   if (st(PRESETTING_KEY) === 'in_progress') return 'presetting';
   const greige = getGreigeStateFor(order, color);
-  if (greige.fullDone) return 'dye_wait';
+  if (greige.fullDone) return used(PRESETTING_KEY) && st(PRESETTING_KEY) !== 'done' ? 'preset_wait' : 'dye_wait';
   // 편직 [재고 사용] — 생지 재고라 원사 · 편직을 건너뛰고 바로 생지 출고 (2026-10-19)
   if (isKnitStock(order)) return greige.partialDone ? 'greige_partial' : 'greige_wait';
 
@@ -1704,6 +1770,34 @@ export const getColorStage = (order, color) => {
   if (isStepUsed(steps.knitting)) return 'knit_wait';
   if (lots.length) return 'dye_wait';
   return 'waiting';
+};
+
+// ---------- 현황표 줄 색 (대표님 요청 2026-12-29 ⑨ ⑩ ⑪ — 색은 constants ROW_TONES) ----------
+/**
+ * 컬러 줄 색 — 'knit'(편직 진행 = 노랑) · 'dye'(염색 진행 = 초록) · 'dyed'(염색 완료 = 파랑) · ''(색 없음)
+ *  · 편직이 진행되면(진행중 · 문제 · 완료) 노랑 → 염색을 시작할 때까지 (편직이 끝나고 염색 전이어도 노랑)
+ *  · LOT 가 하나라도 진행(진행중 · 문제 · 일부 완료)되면 초록 — 편직과 염색이 같이 진행 중이어도 초록
+ *  · LOT 가 모두 완료면 파랑 — 재염 LOT 가 남았거나 외관검사 '재가공'이면 다시 초록 / 출고가 끝난 컬러도 파랑
+ *  · 편직 재고 사용(생지 재고)은 편직을 안 하니 염색 전까지 색 없음 / 완료된 오더는 줄 전체 회색이라 색 없음
+ */
+export const getColorRowTone = (order, color) => {
+  if (!order || order.status === 'completed') return '';
+  if (color?.shipDone) return 'dyed';
+  const dye = getLotsStatus(color?.lots || []);
+  if (dye && dye !== 'pending') {
+    return dye === 'done' && !getEffectiveInspection(order, color).anyRedye ? 'dyed' : 'dye';
+  }
+  if (isKnitStock(order)) return '';
+  return normalizeStatus(order.steps?.knitting?.status) === 'pending' ? '' : 'knit';
+};
+// 오더 공통 칸(order# · buyer · 납기 · 편직 …) 색 — 한 컬러라도 염색을 시작했으면 초록, 모두 끝났으면 파랑 (빈 컬러 줄은 안 봄)
+export const getOrderRowTone = (order) => {
+  const colors = order?.colors || [];
+  const filled = colors.filter(colorHasData);
+  const tones = (filled.length ? filled : colors).map(c => getColorRowTone(order, c));
+  if (tones.length && tones.every(t => t === 'dyed')) return 'dyed';
+  if (tones.some(t => t === 'dye' || t === 'dyed')) return 'dye';
+  return tones.includes('knit') ? 'knit' : '';
 };
 
 // 외주처 자동완성 목록 — 마스터 목록(문자열 또는 { name }) + 다른 오더들이 쓴 값 (빈값·중복 제거)
@@ -1781,6 +1875,8 @@ export const getStepCurrentEnd = (order, key) => {
   if (isStepSkippedByStock(order, key)) {
     return { date: '', done: true, estimated: false, by: key === 'knitting' ? 'stock' : 'greige' };
   }
+  // [안 함] 공정 (사가공 · 선가공 · 후가공 — 2026-12-29)
+  if (isStepSkipOn(order, key)) return { date: '', done: true, estimated: false, by: 'skip' };
   const step = order?.steps?.[key];
   if (!step) return { date: '', done: false, estimated: false };
   if (normalizeStatus(step.status) === 'done') {
@@ -2031,14 +2127,12 @@ export const getOrderTimeline = (order, stepDefs = DEFAULT_STEP_DEFS) => {
   orderBars.push(...yarnOrderBars(order, todayYmd()));
   const yarnDyeBar = isStepSkippedByStock(order, YARN_DYEING_KEY) ? null : stepBar(order, getStepMeta(YARN_DYEING_KEY));
   if (yarnDyeBar) orderBars.push(yarnDyeBar);
+  // 공정 막대 (사가공 · 편직 · 선가공 · 후가공 · 추가 공정 — 오더 공통). 안 하는 공정(생지 재고 · [안 함])은 없음
   stepDefs.forEach(meta => {
-    if (isStepSkippedByStock(order, meta.key, stepDefs)) return;
+    if (isStepSkipped(order, meta.key, stepDefs)) return;
     const bar = stepBar(order, meta);
     if (bar) orderBars.push(bar);
   });
-  // 프리세팅 (염가공 LOT 창에서 관리 — 오더 공통, 2026-10-14). 막대는 오더 줄에
-  const presetBar = stepBar(order, getStepMeta(PRESETTING_KEY), { kind: 'presetting' });
-  if (presetBar) orderBars.push(presetBar);
   // 후염: 생지 출고는 오더 줄 (오더에 한 번)
   const piece = isPieceDyed(order);
   if (piece) orderBars.push(...greigeBars(order?.greigeOuts, 'order'));
@@ -2451,6 +2545,7 @@ export const applyColorSamples = (order, colorId, patch, { fillEmptyDates = fals
 
 //  출고는 줄(shipOuts)로만 — applyShipOuts (2026-12-20 v16). shipDate · shipDone 은 줄에서 계산하는 값이라 여기서 안 받음
 //  오더kg 를 손으로 고치면 '직접'(orderKgAuto = false) — 오더 YD · 재요척은 applyColorQty
+//  메모를 고치면 그날 날짜를 같이 (notesDate — 마지막으로 고친 날만 남김, 지우면 빈칸. 대표님 요청 2026-12-29 ⑤)
 export const applyColorPatch = (order, colorId, patch) => ({
   ...order,
   colors: (order.colors || []).map(c => {
@@ -2459,6 +2554,11 @@ export const applyColorPatch = (order, colorId, patch) => ({
     const next = { ...c, ...rest };
     if ('name' in rest) next.name = str(rest.name).trim().toUpperCase();
     if ('orderKg' in rest && !('orderKgAuto' in rest)) next.orderKgAuto = false;
+    if ('notes' in rest) {
+      next.notes = str(rest.notes).trim();
+      if (!next.notes) next.notesDate = '';
+      else if (next.notes !== str(c.notes).trim()) next.notesDate = todayYmd();
+    }
     return next;
   }),
 });
@@ -3010,6 +3110,10 @@ export const summarizeOrderChange = (prev, next, stepDefs = DEFAULT_STEP_DEFS) =
     if (!!prev[t.skipField] !== !!next[t.skipField]) out.push(next[t.skipField] ? `${t.label} 안 함` : `${t.label} 다시 진행`);
   });
   if (!!prev.skipRepair !== !!next.skipRepair) out.push(next.skipRepair ? '수선감 안 함' : '수선감 다시 진행');
+  // 사가공 · 선가공 · 후가공 (2026-12-29)
+  STEP_SKIPS.forEach(s => {
+    if (!!prev[s.skipField] !== !!next[s.skipField]) out.push(`${getStepMeta(s.step).label} ${next[s.skipField] ? '안 함' : '다시 진행'}`);
+  });
   diffYarnOrders(prev, next, out);
 
   // 원단 보관함 연결 (article# 글자가 이미 같아도 연결·해제는 변경으로 기록)
@@ -3272,11 +3376,11 @@ export const getOpenWork = (order, stepDefs = DEFAULT_STEP_DEFS) => {
     const open = yarn.active.filter(y => getYarnOrderStatus(y) !== 'arrived').length;
     if (open) out.push(`원사 입고 전 ${open}건`);
   }
-  // 공정 + 원사염색(원사 칸) · 프리세팅(LOT 창) — 오더 공통 공정, 흐름 순서로
-  //  편직 [재고 사용](생지 재고)이면 편직 · 사가공 · 원사염색 · 편직 앞 추가 공정은 빼요 (2026-10-19)
+  // 공정 + 원사염색(원사 칸) — 오더 공통 공정, 흐름 순서로
+  //  편직 [재고 사용](생지 재고)이면 편직 · 사가공 · 원사염색 · 편직 앞 추가 공정, [안 함]이면 그 공정은 빼요 (2026-10-19 · 2026-12-29)
   const flow = withSubSteps(stepDefs);
   flow.forEach(meta => {
-    if (isStepSkippedByStock(order, meta.key, flow)) return;
+    if (isStepSkipped(order, meta.key, flow)) return;
     const step = order.steps?.[meta.key];
     if (!step) return;
     const st = normalizeStatus(step.status);
@@ -3433,10 +3537,10 @@ export const fillOrderFromSheet = (order, sheet, { buyerName = '', onlyEmpty = f
   });
   // 설계서 염색 방식 · 프리세팅 (2026-11-29)
   //  · 염색 방식: 새로 만드는 오더만 (이미 있던 오더는 기본값 '후염'과 고른 값을 구분할 수 없어서 그대로)
-  //  · 프리세팅 '함': 오더에 프리세팅 공정이 아직 안 쓰였으면 메모를 넣어 공정을 켬 (온도 · 조건도 메모로)
+  //  · 프리세팅 '함': 오더 선가공 칸이 아직 비었으면(안 함도 아니면) 메모를 넣어 공정을 켬 (온도 · 조건도 메모로)
   const dyeMethod = str(sheet.dyeing?.dyeMethod);
   if (!onlyEmpty && (dyeMethod === 'piece' || dyeMethod === 'yarn')) next = applyDyeMethod(next, dyeMethod);
-  if (sheet.dyeing?.presetting === 'yes' && !isStepUsed(next.steps?.[PRESETTING_KEY])) {
+  if (sheet.dyeing?.presetting === 'yes' && !isStepSkipOn(next, PRESETTING_KEY) && !isStepUsed(next.steps?.[PRESETTING_KEY])) {
     const temp = str(sheet.dyeing?.presetTemp).trim();
     next = applyStepPatch(next, PRESETTING_KEY, { notes: `설계서: 프리세팅${temp ? ` ${temp}` : ''}` });
   }
@@ -3446,7 +3550,7 @@ export const fillOrderFromSheet = (order, sheet, { buyerName = '', onlyEmpty = f
 // 오더 진행을 한 단계로 (개발/설계 현황의 '샘플 진행' 칸) — 가장 덜 진행된 컬러 기준, 문제가 있으면 '문제'
 // 반환: COLOR_STAGES 키 (오더가 없으면 null)
 const STAGE_FLOW = [
-  'waiting', 'yarn', 'yarn_dyeing', 'knit_wait', 'knitting', 'greige_wait', 'greige_partial', 'dye_wait', 'presetting', 'dyeing', 'redye',
+  'waiting', 'yarn', 'yarn_dyeing', 'knit_wait', 'knitting', 'greige_wait', 'greige_partial', 'preset_wait', 'presetting', 'dye_wait', 'dyeing', 'redye',
   'finish_wait', 'finishing', 'confirm_wait', 'confirm', 'inspect_wait', 'inspection', 'defect', 'ship_wait', 'shipped',
 ];
 export const getOrderProgressStage = (order) => {

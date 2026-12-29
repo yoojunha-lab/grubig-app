@@ -3,19 +3,19 @@ import { PopoverShell } from '../common/PopoverShell';
 import { PROCESS_THEME, YARN_DYEING_KEY, withSubSteps } from '../../../constants/production';
 import {
   isStepUsed, isPieceDyed, getClosingState, getYarnState, canUseYarnDyeing,
-  isKnitStock, isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped,
+  isKnitStock, isStepSkipped, isConfirmSkipped, isInspectionSkipped,
 } from '../../../utils/orderModel';
 
 // ============================================================
 // 간트 줄 이름 옆 [+] 메뉴 — 아직 막대가 없는 일정도 간트에서 바로 시작 (대표님 요청 2026-10-11 '간트에서도 수정 및 진행')
 // ------------------------------------------------------------
-// - 오더 줄: 원사(사종 · 재고 사용 — 원사 창) + 공정(원사염색(선염) · 사가공 · 편직 · … 추가 공정) + 프리세팅(염색 전 · 오더 공통) 일정
+// - 오더 줄: 원사(사종 · 재고 사용 — 원사 창) + 공정(원사염색(선염) · 사가공 · 편직 · 선가공 · 후가공 … 추가 공정) 일정
 //   · (후염) 생지 출고 · 가납기 · 마무리
 // - 컬러 줄: (선염) 생지 출고 · 염가공 LOT · 컨펌·시험성적서 · 외관검사(LOT별) · 출고
 // - 고르면 onPick(kind, extra) → OrderGantt 가 그 입력 창을 같은 자리에 띄움
 // - 날짜가 정해진 입력은 빈 날짜 칸을 누르면 (GanttDateMenu)
 // - 진행 안 함 (대표님 요청 2026-10-19): 컨펌 · 외관검사 '안 함'이면 그 항목 없음 / 편직 재고 사용이면 사가공 · 원사염색 없음
-//   (편직은 '재고' 표시로 남김 — 눌러서 재고 사용을 풀 수 있게)
+//   (편직은 '재고' 표시로 남김 — 눌러서 재고 사용을 풀 수 있게) / 사가공 · 선가공 · 후가공 '안 함'이면 그 공정 없음 (2026-12-29)
 // props: order, color(null = 오더 줄), stepDefs, anchorRect, onPick(kind, { stepKey?, order? }), onClose, canOpenLots
 // ============================================================
 
@@ -33,14 +33,13 @@ export const GanttAddMenu = ({ order, color = null, stepDefs = [], anchorRect, o
   if (!order) return null;
   const title = `${order.orderNumber || '새 오더'}${color ? ` · ${color.name || '컬러'}` : ''}`;
   const piece = isPieceDyed(order);
-  // 프리세팅은 편직 다음 (공정 칸에서는 빠졌지만 간트에서는 오더 줄 막대 — 염가공 LOT 창과 같은 값)
   // 원사염색은 맨 앞 — 선염 오더(또는 이미 넣은 오더)만
-  //  편직 재고 사용(생지 재고)이면 사가공 · 원사염색 · 편직 앞 추가 공정은 빼요 (편직은 [재고 사용]을 풀 수 있게 남김)
+  //  편직 재고 사용(생지 재고)이면 사가공 · 원사염색 · 편직 앞 추가 공정, [안 함] 공정은 빼요 (편직은 [재고 사용]을 풀 수 있게 남김)
   const knitStock = isKnitStock(order);
   const flow = withSubSteps(stepDefs);
   const steps = flow
     .filter(m => m.key !== YARN_DYEING_KEY || canUseYarnDyeing(order))
-    .filter(m => m.key === 'knitting' || !isStepSkippedByStock(order, m.key, flow));
+    .filter(m => m.key === 'knitting' || !isStepSkipped(order, m.key, flow));
   const closing = getClosingState(order);
   const yarn = getYarnState(order);
   const skipConfirm = isConfirmSkipped(order);
@@ -87,7 +86,6 @@ export const GanttAddMenu = ({ order, color = null, stepDefs = [], anchorRect, o
                   <span className={`w-2 h-2 rounded-full shrink-0 ${theme.dot} ${used ? '' : 'opacity-30'}`} />
                   <span className="flex-1 min-w-0 truncate">
                     {meta.label}
-                    {meta.inLot && <span className="ml-1 text-[10px] font-normal text-slate-400">염색 전</span>}
                     {meta.inYarn && <span className="ml-1 text-[10px] font-normal text-slate-400">선염</span>}
                   </span>
                   <span className="text-[10px] font-normal text-slate-400">

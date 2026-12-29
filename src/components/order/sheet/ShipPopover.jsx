@@ -17,10 +17,10 @@ import { fmtKg, shortDate } from '../../../utils/orderCalculations';
 //  대표님 결정 2026-12-20 엑셀 정리표 3차 ④ '검사소 PASS = 출고 하나로' — 생지 출고 창과 같은 모양 · 규칙
 // ------------------------------------------------------------
 // - 출고마다 한 줄: 날짜 · 전체/부분 · YD · 메모 · 출고 체크 (공용 줄 부품 order/common/OutLines)
-//   · 체크 안 한 줄 = 예상 (엑셀 '11/18 예상') — bal. 은 체크한 줄만, 예상까지 더한 값은 괄호
+//   · 체크 안 한 줄 = 예상 (엑셀 '11/18 예상') — balance 는 체크한 줄만 빼고, 예상까지 뺀 값은 괄호
 //   · '전체' 줄 체크 = 이 컬러 출고 끝 → 오더 출고가 다 끝나면 자동 완료 (규칙 그대로)
 //   · 오더 YD 보다 모자란데 '전체'를 체크하면 저장할 때 한 번 묻기 (useOrder.confirmShipFull — 생지 출고와 같음)
-// - bal. = 출고 YD − 오더 YD. pp · 수선감은 넣지 않고 아래 '따로' 참고 (2차 결정 ①)
+// - balance = 오더 YD − 출고 YD (남은 수량, 마이너스 = 더 나감 — 2026-12-29). pp · 수선감은 넣지 않고 아래 '따로' 참고 (2차 결정 ①)
 // - 출고가 염색 완료 YD 보다 많으면 노란 안내 (완료 YD 를 안 고친 걸 놓치지 않게)
 // - 외관검사 LOT 가 모두 '출고완료'라 자동으로 체크한 줄은 줄 위에 안내 — 고치면 손으로 고친 줄 (안내도 바로 사라짐)
 // - 로컬 draft 로 편집 → [저장] 한 번에 onSave(entries, base). Enter = 저장, 닫을 때 저장 안 한 변경이 있으면 묻기
@@ -139,19 +139,19 @@ export const ShipPopover = ({ order, color, anchorRect = null, onClose, onSave, 
           <Plus className="w-3.5 h-3.5" /> 출고 추가 ({rows.length + 1}차)
         </button>
 
-        {/* 합계 · bal. (출고 − 오더 YD — 현황표 칸 · 상세창과 같은 값, 입력하는 동안 바로) — 생지 출고 창과 같은 줄 */}
+        {/* 합계 · balance (오더 YD − 출고 — 현황표 balance 칸 · 상세창과 같은 값, 입력하는 동안 바로) */}
         <OutTotals
           done={st.doneYd}
           total={st.totalYd}
           unit="yd"
           target={{ label: '오더', value: color.orderYd }}
-          missingTarget="오더 YD 를 넣으면 bal. 을 알려 드려요"
+          missingTarget="오더 YD 를 넣으면 balance 를 알려 드려요"
         >
           <ShipBalText bal={bal} className="ml-1.5" />
         </OutTotals>
         {(pp || repair) ? (
           <p className="text-[10px] text-slate-500">
-            따로 (bal. 에 안 넣음):{pp ? ` pp ${pp}yd` : ''}{pp && repair ? ' ·' : ''}{repair ? ` 수선감 ${fmtKg(repair.yd)}yd${repair.auto ? '(자동)' : ''}` : ''}
+            따로 (balance 에 안 넣음):{pp ? ` pp ${pp}yd` : ''}{pp && repair ? ' ·' : ''}{repair ? ` 수선감 ${fmtKg(repair.yd)}yd${repair.auto ? '(자동)' : ''}` : ''}
           </p>
         ) : null}
         {overDone ? (
@@ -165,7 +165,7 @@ export const ShipPopover = ({ order, color, anchorRect = null, onClose, onSave, 
           <Info className="w-3 h-3 mt-px shrink-0" />
           <span>
             <b>전체</b> = 마지막 출고 (체크하면 이 컬러 출고 끝) · <b>부분</b> = 일부만 — 메모에 어떤 분인지 적어 주세요.
-            체크 안 한 줄은 예상이에요 (bal. 괄호).
+            체크 안 한 줄은 예상이에요 (balance 괄호).
             {st.nextDate ? ` 다음 출고 예정 ${shortDate(st.nextDate)}.` : ''}
           </span>
         </p>

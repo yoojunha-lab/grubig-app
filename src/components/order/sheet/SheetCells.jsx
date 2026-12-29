@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { fmtKg, isYmd, toNumberOrNull, todayYmd } from '../../../utils/orderCalculations';
+import { fmtKg, isYmd, shortDateYear, toNumberOrNull } from '../../../utils/orderCalculations';
 
 // ============================================================
 // 생산 현황표 인라인 편집 칸 (엑셀처럼)
@@ -32,13 +32,8 @@ const focusVertical = (fromEl, dir) => {
 
 const isComposing = (e) => e.nativeEvent?.isComposing || e.keyCode === 229;
 
-// 날짜 표시: 올해면 'M/D', 다른 해면 'YY.M.D'
-const fmtDate = (ymd) => {
-  if (!isYmd(ymd)) return ymd || '';
-  const [y, m, d] = ymd.split('-');
-  const md = `${Number(m)}/${Number(d)}`;
-  return y === todayYmd().slice(0, 4) ? md : `${y.slice(2)}.${Number(m)}.${Number(d)}`;
-};
+// 날짜 표시: 올해면 'M/D', 다른 해면 'YY.M.D' (orderCalculations.shortDateYear)
+const fmtDate = (ymd) => (isYmd(ymd) ? shortDateYear(ymd) : ymd || '');
 
 // 표시칸 ↔ 입력칸 공통 테두리/여백 (전환할 때 줄 높이가 흔들리지 않도록 같은 크기)
 const BOX = 'px-1 py-0.5 border rounded';

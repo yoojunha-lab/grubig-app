@@ -11,7 +11,7 @@ import { getOrderKind, isSheetMissing, isSkipOn, formatSheetLabel } from '../../
 // - 저장된 오더: 상세 보기 / 구분 (대표님 요청 2026-10-19 — [구분 바꾸기] · 설계서 없는 신제품이면 [새 설계서 작성] ·
 //   [작성 중인 설계서 연결]) / (설계서 샘플 오더면) 설계서 열기·아이템화·Drop·복원 / 오더 상태(진행중·보류·완료) / 오더 삭제
 //   · 구분 바꾸기 · 설계서 연결 창은 OrderListPage 가 띄움 (actions.requestKindChange · sheetActions.newSheet · pickSheet)
-//   · 진행 안 함 (대표님 요청 2026-10-19): 편직 재고 사용(생지 재고) · 컨펌 · 성적서 안 함 · 외관검사 안 함 — 체크 = 바로 저장 (메뉴는 그대로)
+//   · 진행 안 함 (대표님 요청 2026-10-19): 편직 재고 사용(생지 재고) · 사가공 · 선가공 · 후가공(2026-12-29) · 컨펌 · 성적서 안 함 · 외관검사 안 함 — 체크 = 바로 저장 (메뉴는 그대로)
 // - 초안(order# 입력 전 새 줄): 줄 삭제만 (구분은 order# 칸 드롭다운)
 // - 삭제 확인창은 useOrder 훅이 띄움 (취소하면 메뉴 유지)
 // - 설계서 버튼은 개발/설계 현황과 같은 함수 (대표님 요청 2026-10-10 '아이템화·설계서 ARTICLE 연동까지 동일하게')
@@ -147,7 +147,7 @@ export const OrderMenuPopover = ({
               )}
             </div>
 
-            {/* 진행 안 함 — 편직 재고 사용 · 컨펌 · 성적서 안 함 · 외관검사 안 함 (오더 전체, 체크 = 바로 저장) */}
+            {/* 진행 안 함 — 편직 재고 사용 · 사가공 · 선가공 · 후가공 안 함 · 컨펌 · 성적서 안 함 · 외관검사 안 함 (오더 전체, 체크 = 바로 저장) */}
             {actions.setSkipItem && (
               <div className="mt-1 pt-1.5 px-2.5 pb-1 border-t border-slate-100 space-y-1">
                 <div className="text-[10px] font-bold text-slate-400">진행 안 함 (오더 전체)</div>

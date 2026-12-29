@@ -51,6 +51,14 @@ export const shortDate = (ymd) => {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 };
 
+// 올해면 'M/D', 다른 해면 'YY.M.D' (해가 바뀌어도 헷갈리지 않게 — 현황표 날짜 칸 · 컬러 메모 날짜)
+export const shortDateYear = (ymd) => {
+  const d = toDate(ymd);
+  if (!d) return '';
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === new Date().getFullYear() ? md : `${String(d.getFullYear()).slice(2)}.${d.getMonth() + 1}.${d.getDate()}`;
+};
+
 // 올바른 'YYYY-MM-DD' 인지
 export const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !!toDate(s);
 

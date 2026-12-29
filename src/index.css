@@ -18,6 +18,16 @@
   .sheet-cell { grid-column: span var(--span, 1) / span var(--span, 1); }
 }
 
+/* 생산 현황 색 칸 안의 글자 (2026-12-29 — 색은 constants/production SKIP_TONE · ROW_TONES)
+   .tone-dark: 진한 회색 칸(완료 · 안 함) — 안쪽 글자를 모두 흰색으로. 바탕이 있는 칩 · 드롭다운 · 자동(파랑) 값은 제 색 그대로
+   .tone-row: 노랑 · 초록 · 파랑 줄 — 흐린 회색 · 빨강 글자를 진하게 (색 바탕에서도 읽히게) */
+.tone-dark [class*="text-"]:not([class*="bg-"]) { color: inherit; }
+.tone-dark [class*="opacity-"]:not(select):not(svg) { opacity: 1; }
+.tone-row .text-slate-400,
+.tone-row .text-slate-500 { color: #475569; }
+.tone-row .text-red-600 { color: #b91c1c; }
+.tone-row .text-amber-700 { color: #92400e; }
+
 /* Custom Scrollbar for a premium feel */
 ::-webkit-scrollbar {
   width: 6px;

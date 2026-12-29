@@ -3,8 +3,9 @@ import { AlertCircle, CalendarCheck, Eraser, History, Plus, Trash2 } from 'lucid
 import { PopoverShell } from '../common/PopoverShell';
 import { StatusSelect } from '../common/StatusSelect';
 import { usePopoverSave } from '../common/usePopoverSave';
-import { getStepMeta, normalizeStatus, PROGRESS_STATUS_OPTIONS } from '../../../constants/production';
-import { createMachine, createStep, getKnittingPlan, isStepUsed, isStepSkippedByStock } from '../../../utils/orderModel';
+import { SkipBar, SkippedPopover } from '../common/SkipBar';
+import { getStepMeta, findStepSkip, normalizeStatus, PROGRESS_STATUS_OPTIONS } from '../../../constants/production';
+import { createMachine, createStep, getKnittingPlan, isStepUsed, isStepSkippedByStock, isStepSkipOn } from '../../../utils/orderModel';
 import { diffDaysYmd, fmtKg, shortDate, todayYmd, toNumberOrNull } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -20,10 +21,11 @@ import { diffDaysYmd, fmtKg, shortDate, todayYmd, toNumberOrNull } from '../../.
 // - 로컬 draft 로 편집 → [저장] 누르면 "바뀐 필드만" patch 로 onSave(patch)
 // - Enter = 저장 (메모 칸 제외), ESC / 바깥 클릭 = 닫기 — 저장 안 한 변경이 있으면 '변경사항이 있습니다' 창 (PopoverShell)
 // - anchorRect 가 있으면 클릭한 칸 옆에, null 이면 화면 가운데 모달로 뜸
-// - simple: 외주처 칸 없이 (프리세팅 — 염가공 LOT 창에서 관리하는 오더 공통 공정, 간트 막대를 누를 때)
+// - 사가공 · 선가공 · 후가공은 맨 위 [이 오더는 ○○ 안 함] (대표님 요청 2026-12-29 — 오더 전체, 바로 저장). '안 함'이면 안내 + [다시 진행]
 // - prefill: 간트에서 날짜를 눌러 연 경우 { startDate } 또는 { endDate } — 그 값을 넣은 채로 열림 ([저장]해야 반영)
 // props: order, stepKey, meta?(추가 공정처럼 기본 목록에 없는 공정 — { label, vendorLabel }),
-//        anchorRect, onClose, onSave(patch) => Promise<boolean>, vendorOptions: string[], simple, prefill, stepDefs?
+//        anchorRect, onClose, onSave(patch) => Promise<boolean>, vendorOptions: string[], prefill, stepDefs?,
+//        onSetSkip(skipKey, on) => Promise<boolean> (공정 '안 함' 켜고 끄기 — useOrder.setSkipItem, 없으면 버튼 없음)
 // ============================================================
 
 const INPUT_CLS = 'min-w-0 px-2 py-1.5 bg-white border rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400/60 focus:border-teal-400';
@@ -106,14 +108,15 @@ const shiftText = (diff) => {
 };
 
 export const ProcessPopover = ({
-  order, stepKey, meta: metaProp = null, anchorRect = null, onClose, onSave, vendorOptions = [], simple = false, prefill = null,
-  stepDefs = null,
+  order, stepKey, meta: metaProp = null, anchorRect = null, onClose, onSave, vendorOptions = [], prefill = null,
+  stepDefs = null, onSetSkip = null,
 }) => {
   const meta = metaProp || getStepMeta(stepKey);
   const step = { ...createStep(stepKey), ...(order?.steps?.[stepKey] || {}) };
   const isKnitting = stepKey === 'knitting';
   // 편직 [재고 사용](생지 재고)이라 이 공정은 안 함 — 사가공 · 원사염색 · 편직 앞 추가 공정 (편직 칸은 아래 체크 칸으로)
   const stockSkipped = !isKnitting && isStepSkippedByStock(order, stepKey, stepDefs);
+  const skipMeta = findStepSkip(stepKey); // [안 함]이 있는 공정 (사가공 · 선가공 · 후가공)
   const listId = useId();
 
   const [initialForm] = useState(() => toForm(step));
@@ -129,14 +132,28 @@ export const ProcessPopover = ({
 
   // 칸에서 열었을 때만 외주처 칸에 바로 커서 (가운데 모달 = 주로 모바일 → 키보드가 튀어나오지 않게)
   // autoFocus 는 PopoverShell 이 위치를 잡기 전(숨김 상태)이라 먹히지 않아서 effect 로 처리
-  //  외주처 칸이 없는 창(프리세팅)·간트 날짜로 연 창은 본문에 포커스 (Enter = 저장)
+  //  간트 날짜로 연 창은 본문에 포커스 (Enter = 저장)
   const vendorRef = useRef(null);
-  const [focusOnOpen] = useState(() => !!anchorRect && !simple && !prefill);
+  const [focusOnOpen] = useState(() => !!anchorRect && !prefill);
   useEffect(() => {
     if (focusOnOpen) vendorRef.current?.focus();
   }, [focusOnOpen]);
 
   if (!order || !meta) return null;
+
+  // '안 함'인 공정 — 안내 + [다시 진행] (누르면 이 창이 그대로 입력 화면으로)
+  if (skipMeta && !stockSkipped && isStepSkipOn(order, stepKey)) {
+    return (
+      <SkippedPopover
+        kind={skipMeta.key}
+        order={order}
+        title={`${order.orderNumber || '새 오더'} · ${meta.label}`}
+        anchorRect={anchorRect}
+        onClose={close}
+        onSetSkip={onSetSkip ? (on => onSetSkip(skipMeta.key, on)) : null}
+      />
+    );
+  }
 
   // ---------- 입력값 / 검증 ----------
   const values = fromForm(form);
@@ -209,6 +226,13 @@ export const ProcessPopover = ({
       return;
     }
     submit(patch);
+  };
+
+  // [이 오더는 ○○ 안 함] — 저장되면 창 닫힘 (이 창에서 고친 내용은 저장하지 않으니, 고친 게 있으면 먼저 물음 — 외관검사 창과 같게)
+  const requestSkip = () => {
+    if (!onSetSkip || saving) return;
+    if (isDirty && !window.confirm(`이 창에서 고친 내용은 저장하지 않고 '${meta.label} 안 함'으로 바꿀까요?`)) return;
+    run(() => onSetSkip(skipMeta.key, true));
   };
 
   // [비우기] 공정 칸을 처음 상태로 (확인 후 바로 저장 — 예상 종료일 기록도 지움)
@@ -311,34 +335,31 @@ export const ProcessPopover = ({
             </span>
           </label>
         )}
+        {skipMeta && !stockSkipped && (
+          <SkipBar kind={skipMeta.key} skipped={false} busy={saving} onSkip={onSetSkip ? requestSkip : undefined} />
+        )}
         {stockSkipped && (
           <p className="px-2 py-1.5 rounded-lg border border-slate-300 bg-slate-100 text-[11px] font-bold text-slate-600 leading-snug">
             편직 [재고 사용](생지 재고)이라 이 공정은 안 해요 — 진행 · 가납기 · 간트에서 빠져요. 아래 일정은 참고로만 남아요.
             (편직 칸에서 [재고 사용]을 풀면 다시 진행)
           </p>
         )}
-        {simple ? (
-          <p className="text-[10px] text-slate-500 leading-snug">
-            {meta.label}은 염가공 LOT 창에서 관리해요 (염색 전 · 오더 전체 공통). 여기서 고쳐도 같은 값이에요.
-          </p>
-        ) : (
-          /* 외주처 */
-          <label className="block">
-            <span className={LABEL_CLS}>{meta.vendorLabel || '외주처'}</span>
-            <input
-              type="text"
-              list={listId}
-              value={form.vendor}
-              ref={vendorRef}
-              onChange={setField('vendor')}
-              placeholder={options.length ? '목록에서 고르거나 직접 입력' : '직접 입력'}
-              className={`${INPUT_CLS} ${INPUT_OK} font-bold`}
-            />
-            <datalist id={listId}>
-              {options.map(v => <option key={v} value={v} />)}
-            </datalist>
-          </label>
-        )}
+        {/* 외주처 */}
+        <label className="block">
+          <span className={LABEL_CLS}>{meta.vendorLabel || '외주처'}</span>
+          <input
+            type="text"
+            list={listId}
+            value={form.vendor}
+            ref={vendorRef}
+            onChange={setField('vendor')}
+            placeholder={options.length ? '목록에서 고르거나 직접 입력' : '직접 입력'}
+            className={`${INPUT_CLS} ${INPUT_OK} font-bold`}
+          />
+          <datalist id={listId}>
+            {options.map(v => <option key={v} value={v} />)}
+          </datalist>
+        </label>
 
         {/* 예상 시작일 / 예상 종료일 */}
         <div className="space-y-1">

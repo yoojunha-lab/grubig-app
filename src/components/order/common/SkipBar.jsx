@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { Ban, RotateCcw } from 'lucide-react';
 import { PopoverShell } from './PopoverShell';
+import { STEP_SKIPS, getStepMeta } from '../../../constants/production';
 import { countSkippedRecords } from '../../../utils/orderModel';
 
 // ============================================================
-// '안 함' 줄 — 컨펌 · 성적서 / 외관검사 입력 창 맨 위 (대표님 요청 2026-10-19 '진행 안 해도 되는 버튼')
+// '안 함' 줄 — 컨펌 · 성적서 / 외관검사 / 사가공 · 선가공 · 후가공 입력 창 맨 위 (대표님 요청 2026-10-19 '진행 안 해도 되는 버튼' · 공정 2026-12-29)
 // ------------------------------------------------------------
 // - 진행 중: [이 오더는 {label} 안 함] — 누르면 오더 전체(모든 컬러) '안 함'으로 바로 저장 (창은 부른 쪽이 닫음)
 // - 안 함: '이 오더는 {label} 안 함' + [다시 진행] — 누르면 바로 저장, 창은 그대로 (이어서 입력)
 //   넣어 둔 기록은 지우지 않고 남겨 둠 (recordCount — 오더 전체 기준, 다시 진행하면 그대로 보임)
 // - kind 마다 빠지는 곳이 달라서 안내도 따로 (2026-10-19 검토 — 컨펌에는 가납기가 없음)
-// - SkippedPopover: '안 함'인 오더의 입력 창 화면 (안내 + [다시 진행] + 닫기) — 컨펌 · 외관검사 창 공용
-// props(SkipBar): kind('confirm' | 'inspection'), skipped, recordCount, busy, onSkip(), onResume()
+// - SkippedPopover: '안 함'인 오더의 입력 창 화면 (안내 + [다시 진행] + 닫기) — 컨펌 · 외관검사 · 공정 창 공용
+// props(SkipBar): kind('confirm' | 'inspection' | constants STEP_SKIPS 의 key), skipped, recordCount, busy, onSkip(), onResume()
 // ============================================================
 
 const SKIP_TEXT = {
@@ -23,6 +24,12 @@ const SKIP_TEXT = {
     label: '외관검사',
     effect: '컬러 단계 · 가납기 · 남은 일 · 간트에서 빠지고, 출고 칸도 검사 기록으로 저절로 바뀌지 않아요 (출고는 직접 체크).',
   },
+  // 사가공 · 선가공 · 후가공 (오더에 한 번 하는 공정 — 기록은 일정 한 세트)
+  ...Object.fromEntries(STEP_SKIPS.map(s => [s.key, {
+    label: getStepMeta(s.step).label,
+    effect: '컬러 단계 · 남은 일 · 간트 · 홈에서 빠져요.',
+    step: true,
+  }])),
 };
 
 export const SkipBar = ({ kind, skipped, recordCount = 0, busy = false, onSkip, onResume }) => {
@@ -35,7 +42,9 @@ export const SkipBar = ({ kind, skipped, recordCount = 0, busy = false, onSkip, 
         </p>
         <p className="text-[11px] text-slate-500 leading-snug">
           {text.effect}
-          {recordCount > 0 ? ` 이 오더에 넣어 둔 기록 ${recordCount}줄은 그대로 남아 있어요 (모든 컬러).` : ''}
+          {recordCount > 0
+            ? text.step ? ' 넣어 둔 일정 · 상태는 그대로 남아 있어요.' : ` 이 오더에 넣어 둔 기록 ${recordCount}줄은 그대로 남아 있어요 (모든 컬러).`
+            : ''}
         </p>
         {onResume && (
           <button

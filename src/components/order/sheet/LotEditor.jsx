@@ -1,13 +1,13 @@
 import React, { useId, useRef, useState } from 'react';
-import { Plus, Trash2, Save, CalendarPlus, Info, Minus } from 'lucide-react';
+import { Plus, Trash2, Save, CalendarPlus, Info } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { StatusSelect } from '../common/StatusSelect';
 import {
-  DYEING_STEP, PROGRESS_STATUS_OPTIONS, PROCESS_THEME, PRESETTING_KEY, BAL_STATES, normalizeStatus,
+  DYEING_STEP, PROGRESS_STATUS_OPTIONS, PROCESS_THEME, BAL_STATES, normalizeStatus,
 } from '../../../constants/production';
 import {
-  createLot, getLotOverview, getDyeYield, getLossRate, getWorkKg, getGreigeStateFor, isPieceDyed, isStepUsed,
-  getEndShift, isLotInspectionUsed, getLotRounds, getDyeRemain, describeDyeRemain, explainDyeRemain, getDyeDoneBalance,
+  createLot, getLotOverview, getDyeYield, getLossRate, getWorkKg, getGreigeStateFor, isPieceDyed,
+  isLotInspectionUsed, getLotRounds, getDyeRemain, describeDyeRemain, explainDyeRemain, getDyeDoneBalance,
 } from '../../../utils/orderModel';
 import { BalText } from '../common/CellLine';
 import { shortDate, fmtKg, round1, toNumberOrNull } from '../../../utils/orderCalculations';
@@ -23,13 +23,13 @@ import { shortDate, fmtKg, round1, toNumberOrNull } from '../../../utils/orderCa
 //   · ☐재염 · 완료 kg · 완료 YD (C급 포함) — 대표님 결정 2026-12-20 엑셀 정리표 3차 ⑤
 //     재염 LOT 는 배색 bal.(생지와 비교)에서 빼고 '(재염 98.8kg)' 따로 — 완료 kg · YD 는 재염도 셈
 //     염색 완료 bal. = 완료 YD − 재요척(비우면 오더 YD) · 완료 kg − 오더kg (orderModel.getDyeDoneBalance)
-// - 프리세팅 (오더 공통 — 염색 전에 하는 일, 원단마다 달라서 [+ 프리세팅]으로 필요할 때만): 예상 시작일 · 예상 종료일 · 상태 · 메모
+// - 프리세팅은 여기 없음 — 염가공 바로 앞 '선가공' 칸에서 (가공처가 염색소와 다를 수 있어서, 대표님 결정 2026-12-29)
 // - 원단 스펙(gsm · 전폭)은 원단 보관함 · 설계서에서 가져오고, 없으면 여기서 넣으면 오더에 저장 (예상 YD 환산용)
 // - 외관검사 차수는 여기서 안 건드림 (외관검사 칸 — LOT 를 지울 때만 같이 지워짐, 확인 창)
 // - 표는 로컬 draft 로 편집 → [저장] 한 번에 확정 (Enter=저장, 닫을 때 저장 안 한 변경이 있으면 '변경사항이 있습니다')
 // - 염색소는 오더 전체 공통 값(order.dyeVendor) — 바뀌었을 때만 따로 저장
 // props: order, color, anchorRect, onClose, onSaveLots(lots), onSaveDyeVendor(vendor), dyeVendorOptions,
-//        onSavePresetting(patch), spec(resolveYieldSpec — { gsm, widthFull, source, kind } | null), onSaveSpec({ gsm, widthFull }),
+//        spec(resolveYieldSpec — { gsm, widthFull, source, kind } | null), onSaveSpec({ gsm, widthFull }),
 //        prefillNewLotDate(간트에서 고른 날 — 그 날 투입하는 새 LOT 를 미리 넣어 둠)
 // ============================================================
 const WIDTH = 1000;
@@ -91,21 +91,9 @@ const lotKey = (l) => [
 ].join('|');
 const sameLots = (a, b) => a.length === b.length && a.every((l, i) => lotKey(l) === lotKey(b[i]));
 
-// 프리세팅 폼 (오더 공통 steps.presetting)
-const PRESET_FIELDS = ['startDate', 'endDate', 'status', 'notes'];
-const toPreset = (step) => ({
-  startDate: step?.startDate || '',
-  endDate: step?.endDate || '',
-  status: normalizeStatus(step?.status),
-  notes: step?.notes || '',
-});
-const EMPTY_PRESET = toPreset(null);
-
 // 열릴 때의 편집 상태 (key: 어떤 오더/컬러의 draft 인지)
-// vendor / rows / preset / spec 이 null 이면 "아직 안 건드림" → 화면은 최신 값을 그대로 보여줌
+// vendor / rows / spec 이 null 이면 "아직 안 건드림" → 화면은 최신 값을 그대로 보여줌
 // (열어둔 사이 다른 사람이 바꾼 값을, 건드리지도 않은 옛 값으로 덮어쓰지 않도록)
-//  presetBase: 프리세팅을 처음 고친 순간의 값 — 저장할 땐 이 값과 다른 칸만 보냄
-//   (고치는 사이 다른 PC가 바꾼, 내가 안 건드린 칸을 옛 값으로 되돌리지 않게)
 // prefillNewLotDate: 간트에서 고른 날 투입하는 새 LOT 를 처음부터 넣어 둠 (저장해야 반영)
 const makeDraft = (order, color, prefillNewLotDate = '') => {
   const lots = color?.lots || [];
@@ -113,9 +101,6 @@ const makeDraft = (order, color, prefillNewLotDate = '') => {
     key: `${order?.id}|${color?.id}`,
     vendor: null,
     rows: prefillNewLotDate ? [...lots.map(toRow), toRow(createLot(lots.length + 1, prefillNewLotDate))] : null,
-    preset: null,
-    presetBase: null,
-    presetShown: null,
     spec: null,
   };
 };
@@ -126,7 +111,7 @@ const yieldText = (y) => (y ? `${fmtKg(y.finishedKg)}kg${y.yd !== null ? ` · ${
 export const LotEditor = ({
   order, color, anchorRect = null, onClose,
   onSaveLots, onSaveDyeVendor, dyeVendorOptions = [],
-  onSavePresetting, spec = null, onSaveSpec, prefillNewLotDate = '',
+  spec = null, onSaveSpec, prefillNewLotDate = '',
 }) => {
   const uid = useId();
   const sourceKey = `${order?.id}|${color?.id}`;
@@ -157,28 +142,6 @@ export const LotEditor = ({
   const overview = getLotOverview(nextLots);
   const lossRate = getLossRate(order);
 
-  // 프리세팅 (오더 공통)
-  const presetStep = order.steps?.[PRESETTING_KEY];
-  const presetUsed = isStepUsed(presetStep);
-  const livePreset = toPreset(presetStep);
-  const preset = draft.preset ?? livePreset;
-  const presetBase = draft.presetBase ?? livePreset;
-  const presetShown = draft.presetShown ?? presetUsed;
-  const presetDateBad = presetShown && !!(preset.startDate && preset.endDate && preset.startDate > preset.endDate);
-  const presetPatch = {};
-  if (presetShown) {
-    // 처음 고친 순간의 값과 다른 칸만 (내가 고친 칸)
-    PRESET_FIELDS.forEach(f => {
-      const a = f === 'notes' ? presetBase[f].trim() : presetBase[f];
-      const b = f === 'notes' ? preset[f].trim() : preset[f];
-      if (a !== b) presetPatch[f] = b;
-    });
-  } else if (presetUsed) {
-    // [빼기] — 프리세팅 칸을 처음 상태로 (예상 종료일 기록도)
-    Object.assign(presetPatch, { vendor: '', startDate: '', endDate: '', status: 'pending', doneDate: '', notes: '', endHistory: [] });
-  }
-  const presetShift = getEndShift(presetStep);
-
   // 원단 스펙 (예상 YD 환산) — 원단 보관함·설계서에서 온 값은 읽기만, 없거나 오더에 저장된 값은 여기서 고침
   //  칸은 오더에 저장된 gsm · 전폭 그대로 (하나만 있어도 보여 줌), 저장은 바꾼 칸만 (다른 칸을 지우지 않게)
   const specEditable = !spec || spec.kind === 'order';
@@ -200,9 +163,8 @@ export const LotEditor = ({
   const vendorTrim = vendor.trim();
   const vendorChanged = !!onSaveDyeVendor && vendorTrim !== (order.dyeVendor || '').trim();
   const lotsChanged = !!onSaveLots && !sameLots(nextLots, baseLots);
-  const presetChanged = !!onSavePresetting && Object.keys(presetPatch).length > 0;
-  const dirty = vendorChanged || lotsChanged || presetChanged || specChanged;
-  const hasError = badNos.length > 0 || badKgNos.length > 0 || badDoneNos.length > 0 || presetDateBad || specBad;
+  const dirty = vendorChanged || lotsChanged || specChanged;
+  const hasError = badNos.length > 0 || badKgNos.length > 0 || badDoneNos.length > 0 || specBad;
   const isDraftOrder = !order.orderNumber;
 
   // 합계 · 비교 (배색량 → 예상 가공지 kg · YD / 오더kg / 남은 배색량(생지kg − 배색 합계) / 생지 출고 kg)
@@ -235,16 +197,6 @@ export const LotEditor = ({
     editRows(list => list.filter(r => r.id !== row.id));
   };
   const addRow = () => editRows(list => [...list, toRow(createLot(list.length + 1))]);
-  const setPreset = (patch) => setDraft(d => ({
-    ...d,
-    preset: { ...(d.preset ?? livePreset), ...patch },
-    presetBase: d.presetBase ?? livePreset,
-  }));
-  const showPreset = () => patchDraft({ presetShown: true });
-  const hidePreset = () => {
-    if (presetUsed && !window.confirm('프리세팅 일정·상태·메모를 비울까요? (저장해야 지워져요)')) return;
-    setDraft(d => ({ ...d, presetShown: false, preset: EMPTY_PRESET, presetBase: d.presetBase ?? livePreset }));
-  };
   const setSpecField = (field, value) => setDraft(d => ({ ...d, spec: { ...(d.spec ?? liveSpecForm), [field]: value } }));
 
   // ---------- 저장 / 닫기 ----------
@@ -264,18 +216,17 @@ export const LotEditor = ({
     setError('');
     const closeCount = closeCountRef.current;
     try {
-      // 염색소 → LOT → 프리세팅 → 스펙 순서로 저장. 모두 연달아 시작해야 훅이 앞 변경 위에 이어서 적용한다.
+      // 염색소 → LOT → 스펙 순서로 저장. 모두 연달아 시작해야 훅이 앞 변경 위에 이어서 적용한다.
       // (첫 저장이 끝난 뒤에 부르면 이 창이 들고 있는 예전 함수가 저장 전 오더를 기준으로 덮어써
       //  앞 변경이 사라질 수 있음 — useOrder 의 "연속 수정" 방식에 맞춘 것)
       const vendorTask = vendorChanged ? Promise.resolve(onSaveDyeVendor(vendorTrim)) : Promise.resolve(true);
       const lotsTask = lotsChanged ? Promise.resolve(onSaveLots(nextLots)) : Promise.resolve(true);
-      const presetTask = presetChanged ? Promise.resolve(onSavePresetting(presetPatch)) : Promise.resolve(true);
       const specTask = specChanged ? Promise.resolve(onSaveSpec(specPatch)) : Promise.resolve(true);
-      const [vendorOk, lotsOk, presetOk, specOk] = await Promise.all([vendorTask, lotsTask, presetTask, specTask]);
+      const [vendorOk, lotsOk, specOk] = await Promise.all([vendorTask, lotsTask, specTask]);
       savingRef.current = false;
       if (closeCountRef.current !== closeCount) return; // 저장 중에 이미 닫힘
-      if (vendorOk === false || lotsOk === false || presetOk === false || specOk === false) {
-        const failed = [vendorOk === false && '염색소', lotsOk === false && 'LOT', presetOk === false && '프리세팅', specOk === false && '원단 스펙']
+      if (vendorOk === false || lotsOk === false || specOk === false) {
+        const failed = [vendorOk === false && '염색소', lotsOk === false && 'LOT', specOk === false && '원단 스펙']
           .filter(Boolean).join('·');
         setError(`${failed} 저장에 실패했어요. 다시 시도해 주세요.`);
         setSaving(false);
@@ -315,8 +266,6 @@ export const LotEditor = ({
     footerMsg = <span className="text-red-600 font-bold">LOT {badKgNos.join(', ')}의 배색량은 0보다 큰 숫자로 넣어 주세요.</span>;
   } else if (badDoneNos.length) {
     footerMsg = <span className="text-red-600 font-bold">LOT {badDoneNos.join(', ')}의 완료 kg · YD 는 0보다 큰 숫자로 넣어 주세요.</span>;
-  } else if (presetDateBad) {
-    footerMsg = <span className="text-red-600 font-bold">프리세팅 예상 종료일이 예상 시작일보다 빨라요.</span>;
   } else if (specBad) {
     footerMsg = <span className="text-red-600 font-bold">gsm · 전폭은 0보다 큰 숫자로 넣어 주세요.</span>;
   } else if (isDraftOrder) {
@@ -362,106 +311,24 @@ export const LotEditor = ({
     >
       {/* 열리면 이 영역에 포커스(data-autofocus) → 키보드로 바로 Tab 이동 · Enter 저장 */}
       <div className="p-3 space-y-3 outline-none" tabIndex={-1} data-autofocus onKeyDown={onFormKeyDown}>
-        {/* ===== 염색소 (오더 전체 공통) + 프리세팅 버튼 ===== */}
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex-1 min-w-[220px] rounded-lg border border-slate-200 p-2">
-            <label htmlFor={`${uid}-vendor`} className={labelCls}>
-              {DYEING_STEP.vendorLabel} <span className="font-normal text-slate-400">(오더 전체 공통)</span>
-            </label>
-            <input
-              id={`${uid}-vendor`}
-              list={`${uid}-vendors`}
-              value={vendor}
-              onChange={(e) => patchDraft({ vendor: e.target.value })}
-              disabled={!onSaveDyeVendor || saving}
-              placeholder="염색소 이름"
-              className={inputCls}
-            />
-            <datalist id={`${uid}-vendors`}>
-              {vendorOptions.map(v => <option key={v} value={v} />)}
-            </datalist>
-          </div>
-          {!presetShown && onSavePresetting && (
-            <button
-              type="button"
-              onClick={showPreset}
-              className="flex items-center gap-1 px-2.5 py-2 rounded-lg border border-dashed border-cyan-400 bg-white text-cyan-800 text-[11px] font-bold hover:bg-cyan-50"
-              title="염색 전에 프리세팅을 하는 원단만 — 오더 전체 공통 (LOT별 관리 없음)"
-            >
-              <Plus className="w-3.5 h-3.5" /> 프리세팅
-            </button>
-          )}
+        {/* ===== 염색소 (오더 전체 공통) ===== */}
+        <div className="rounded-lg border border-slate-200 p-2">
+          <label htmlFor={`${uid}-vendor`} className={labelCls}>
+            {DYEING_STEP.vendorLabel} <span className="font-normal text-slate-400">(오더 전체 공통)</span>
+          </label>
+          <input
+            id={`${uid}-vendor`}
+            list={`${uid}-vendors`}
+            value={vendor}
+            onChange={(e) => patchDraft({ vendor: e.target.value })}
+            disabled={!onSaveDyeVendor || saving}
+            placeholder="염색소 이름"
+            className={inputCls}
+          />
+          <datalist id={`${uid}-vendors`}>
+            {vendorOptions.map(v => <option key={v} value={v} />)}
+          </datalist>
         </div>
-
-        {/* ===== 프리세팅 (오더 공통 — 염색 전) ===== */}
-        {presetShown && (
-          <div className="rounded-lg border border-cyan-200 bg-cyan-50/50 p-2 space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold text-cyan-900">
-                프리세팅 <span className="font-normal text-cyan-800/70">(염색 전 · 오더 전체 공통 — 어느 컬러에서 열어도 같은 값)</span>
-              </span>
-              <button
-                type="button"
-                onClick={hidePreset}
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-500 hover:text-red-600 hover:bg-red-50"
-                title="이 오더는 프리세팅을 안 해요 (입력한 값 비우기)"
-              >
-                <Minus className="w-3 h-3" /> 빼기
-              </button>
-            </div>
-            <div className="grid grid-cols-[124px_124px_100px_1fr] gap-1.5 items-end">
-              <label className="block min-w-0">
-                <span className={labelCls}>예상 시작일</span>
-                <input
-                  type="date"
-                  value={preset.startDate}
-                  onChange={e => setPreset({ startDate: e.target.value })}
-                  aria-label="프리세팅 예상 시작일"
-                  className={`${cellCls} ${presetDateBad ? errBorder : okBorder}`}
-                />
-              </label>
-              <label className="block min-w-0">
-                <span className={labelCls}>예상 종료일</span>
-                <input
-                  type="date"
-                  value={preset.endDate}
-                  onChange={e => setPreset({ endDate: e.target.value })}
-                  aria-label="프리세팅 예상 종료일"
-                  className={`${cellCls} ${presetDateBad ? errBorder : okBorder}`}
-                />
-              </label>
-              <div className="min-w-0">
-                <span className={labelCls}>상태</span>
-                <StatusSelect
-                  value={preset.status}
-                  options={PROGRESS_STATUS_OPTIONS}
-                  onChange={s => setPreset({ status: s })}
-                  size="md"
-                  instant={false}
-                  ariaLabel="프리세팅 상태"
-                />
-              </div>
-              <label className="block min-w-0">
-                <span className={labelCls}>메모</span>
-                <input
-                  value={preset.notes}
-                  onChange={e => setPreset({ notes: e.target.value })}
-                  placeholder="온도 · 폭 · 특이사항"
-                  aria-label="프리세팅 메모"
-                  className={`${cellCls} ${okBorder}`}
-                />
-              </label>
-            </div>
-            {presetShift && (
-              <p className={`text-[10px] font-bold ${presetShift.diff > 0 ? 'text-red-600' : presetShift.diff < 0 ? 'text-emerald-700' : 'text-slate-500'}`}>
-                최초 예상 종료 {shortDate(presetShift.first)}{presetShift.diff ? ` → ${presetShift.diff > 0 ? `${presetShift.diff}일 늦어짐` : `${-presetShift.diff}일 당겨짐`}` : ''}
-              </p>
-            )}
-            {presetStep?.status === 'done' && presetStep.doneDate && (
-              <p className="text-[10px] text-cyan-900/70">완료 {shortDate(presetStep.doneDate)}</p>
-            )}
-          </div>
-        )}
 
         {/* ===== LOT 표 ===== */}
         <div className="overflow-x-auto rounded-lg border border-slate-200">

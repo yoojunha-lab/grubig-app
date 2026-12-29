@@ -4,7 +4,7 @@ import { ORDER_STATUSES, ORDER_STATUS_COLORS, DYEING_STEP, getStepDefs, withSubS
 import {
   normalizeOrder, getLossRate, getWorkKg, getOrderTotals, isDropClosed,
   getRoundStatus, getRoundDoneDate, getRoundStartedDate, getYarnOrderStatus, getYarnOrderEventDate,
-  isYarnFromStock, isStepSkippedByStock, isInspectionSkipped,
+  isYarnFromStock, isStepSkipped, isInspectionSkipped,
 } from '../utils/orderModel';
 import { diffDaysYmd, todayYmd, isYmd, round1, fmtKg } from '../utils/orderCalculations';
 
@@ -222,13 +222,13 @@ export const ReportPage = ({ orders = [], stepDefs = DEFAULT_STEP_DEFS }) => {
 
   // 5. 공정별 평균 소요일 — 예상: 예상 시작일~예상 종료일, 실제: 예상 시작일~완료일(완료된 공정)
   //    원사는 사종마다 발주→입고 (예상: 발주완료한 날~입고 예정일, 실제: 발주완료한 날~입고완료한 날 — 재고 사용·중지 빼고, 2026-10-14 v11)
-  //    원사염색(선염)은 원사 창 · 프리세팅은 염가공 LOT 창에서 관리 (오더 공통), 염가공은 컬러별 LOT 단위 (LOT엔 완료일이 없어 계획만)
+  //    원사염색(선염)은 원사 창에서 관리 (오더 공통), 염가공은 컬러별 LOT 단위 (LOT엔 완료일이 없어 계획만)
   //    외관검사는 LOT 차수마다 (1차 · 2차 따로 한 번씩 — 2026-10-14)
   const processStats = useMemo(() => {
     const metas = withSubSteps(stepDefs);
     const rows = metas.map(m => ({
       key: m.key,
-      label: m.inLot ? `${m.label} (염색 전)` : m.inYarn ? `${m.label} (선염)` : m.label,
+      label: m.inYarn ? `${m.label} (선염)` : m.label,
       planned: [], actual: [], planOnly: false,
     }));
     const yarnRow = { key: 'yarn', label: '원사 (사종당 발주→입고)', planned: [], actual: [], planOnly: false };
@@ -243,7 +243,7 @@ export const ReportPage = ({ orders = [], stepDefs = DEFAULT_STEP_DEFS }) => {
     const byKey = new Map(rows.map(r => [r.key, r]));
 
     list.forEach(o => {
-      // 편직 [재고 사용](생지 재고)이면 원사 · 사가공 · 원사염색 · 편직 · 편직 앞 추가 공정은 안 한 것 / 외관검사 '안 함'이면 외관검사 빼요 (2026-10-19)
+      // 편직 [재고 사용](생지 재고)이면 원사 · 사가공 · 원사염색 · 편직 · 편직 앞 추가 공정은 안 한 것 / 사가공 · 선가공 · 후가공 · 외관검사 '안 함'이면 외관검사 빼요 (2026-10-19)
       //  원사 재고 사용 · 편직 재고 사용 = 원사를 새로 안 들임 (isYarnFromStock — 원사 칸 · 간트와 같은 규칙)
       const skipInspection = isInspectionSkipped(o);
       if (!isYarnFromStock(o)) {
@@ -258,7 +258,7 @@ export const ReportPage = ({ orders = [], stepDefs = DEFAULT_STEP_DEFS }) => {
         });
       }
       metas.forEach(meta => {
-        if (isStepSkippedByStock(o, meta.key, metas)) return;
+        if (isStepSkipped(o, meta.key, metas)) return;
         const step = o.steps?.[meta.key];
         if (!step) return;
         const row = byKey.get(meta.key);

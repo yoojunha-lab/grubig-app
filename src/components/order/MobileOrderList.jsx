@@ -1,6 +1,6 @@
 import { Plus, ChevronRight, ChevronDown, Package } from 'lucide-react';
-import { COLOR_STAGES, ORDER_STATUSES, ORDER_STATUS_COLORS } from '../../constants/production';
-import { getWorkKg, getLossRate, getColorStage, isClosingPending } from '../../utils/orderModel';
+import { COLOR_STAGES, ORDER_STATUSES, ORDER_STATUS_COLORS, ROW_TONES } from '../../constants/production';
+import { getWorkKg, getLossRate, getColorStage, getColorRowTone, isClosingPending } from '../../utils/orderModel';
 import { fmtKg } from '../../utils/orderCalculations';
 import { DdayBadge } from './OrderDetailModal';
 import { SheetLinkChips } from './common/SheetLinkChips';
@@ -11,6 +11,7 @@ import { AddOrderMenu } from './common/AddOrderMenu';
 // ------------------------------------------------------------
 // - 좁은 화면에서는 엑셀형 표 대신 오더 카드 목록을 보여주고, 편집은 상세창(OrderDetailModal)에서 한다
 // - 카드: order#·구분·D-day / article#·buyer / detail(1줄) / 컬러마다 한 줄(컬러명, 오더kg→생지kg, 현재 단계)
+// - 컬러 줄 색 = 현황표와 같음: 노랑 편직 진행 · 초록 염색 진행 · 파랑 염색 완료 (2026-12-29 — constants ROW_TONES)
 // - 카드를 누르면 onOpen(orderId). 맨 위 [+ 오더 추가 ▾] → 구분(메인 · 신제품 · 재샘플)을 고르면 onAdd(kind)
 // - 설계서 샘플 오더는 '설계서' 표시 (누르면 설계서 창 — sheetLink.open)
 // - 구분 표시는 보기만 (구분 바꾸기 · 설계서 붙이기는 상세창에서 — 2026-10-19)
@@ -111,9 +112,13 @@ const OrderCard = ({ order, isDraft = false, onOpen, sheetLink = null }) => {
         <div className="mt-2 border-t border-slate-100 pt-1.5 space-y-1">
           {shownColors.map(c => {
             const stage = COLOR_STAGES[getColorStage(order, c)] || COLOR_STAGES.waiting;
+            const tone = isDraft ? null : ROW_TONES[getColorRowTone(order, c)] || null;
             return (
-              <div key={c.id} className="flex items-center gap-2 text-[11px] min-w-0">
-                <span className={`w-20 shrink-0 truncate ${c.name ? 'font-bold text-slate-700' : 'text-slate-300'}`}>
+              <div
+                key={c.id}
+                className={`flex items-center gap-2 text-[11px] min-w-0 rounded border-l-4 pl-1.5 pr-1 py-0.5 ${tone ? `${tone.cell} ${tone.bar}` : 'border-l-transparent'}`}
+              >
+                <span className={`w-20 shrink-0 truncate ${c.name ? 'font-bold text-slate-700' : 'text-slate-400'}`}>
                   {c.name || '컬러 미입력'}
                 </span>
                 <span className="flex-1 min-w-0 font-mono text-slate-500 truncate">

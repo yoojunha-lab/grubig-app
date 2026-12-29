@@ -4,7 +4,7 @@ import { INSPECTION_STATUSES, PROCESS_THEME, YARN_DYEING_KEY, findStatusMeta, wi
 import {
   getStepEnd, getLotOverview, getGreigeStateFor, isPieceDyed, getLotCurrentRound, getRoundStatus, getLotRounds,
   getYarnState, getYarnOrderStatus, getYarnOrderStatusDate, canUseYarnDyeing,
-  isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, getTestLines,
+  isStepSkipped, isConfirmSkipped, isInspectionSkipped, getTestLines,
 } from '../../../utils/orderModel';
 import { shortDate } from '../../../utils/orderCalculations';
 import { fmtDayLabel } from './ganttLayout';
@@ -12,7 +12,7 @@ import { fmtDayLabel } from './ganttLayout';
 // ============================================================
 // 간트 날짜 칸 메뉴 — 빈 날짜를 누르면 그 날에 공정 넣기 (대표님 요청 2026-10-14 '메모 대신 공정을 넣을 수 있게')
 // ------------------------------------------------------------
-// - 오더 줄: 원사(사종 · 재고 사용 — 원사 창) + 공정(원사염색(선염) · 사가공 · 편직 · 후가공 · 이화학 · 추가 공정) + 프리세팅 + (후염) 생지 출고
+// - 오더 줄: 원사(사종 · 재고 사용 — 원사 창) + 공정(원사염색(선염) · 사가공 · 편직 · 선가공 · 후가공 · 이화학 · 추가 공정) + (후염) 생지 출고
 //   · 일정이 없는 공정 → [여기서 시작] (그 날 = 예상 시작일)
 //   · 일정이 있는 공정 → [시작일로] [종료일로] (그 날로 옮기기)
 // - 컬러 줄: (선염) 생지 출고 · 새 염가공 LOT(그 날 투입) · 외관검사(LOT마다 지금 차수 — 시작일로/종료일로) ·
@@ -20,7 +20,7 @@ import { fmtDayLabel } from './ganttLayout';
 // - 고르면 그 날짜가 들어간 입력 창이 열림 → [저장]해야 반영 (현황표와 같은 값 — 같은 저장 함수)
 // - 앞 공정보다 빠른 날이면 노란 안내 (막지는 않음)
 // - 맨 아래 '이 날 메모' (예전 날짜 메모 — 대표님 결정: 메뉴 맨 아래로)
-// - 진행 안 함 (대표님 요청 2026-10-19): 편직 재고 사용이면 편직 · 사가공 · 원사염색 없음 / 컨펌 · 외관검사 '안 함'이면 그 항목 없음
+// - 진행 안 함 (대표님 요청 2026-10-19): 편직 재고 사용이면 편직 · 사가공 · 원사염색 없음 / 사가공 · 선가공 · 후가공 '안 함'이면 그 공정 없음 / 컨펌 · 외관검사 '안 함'이면 그 항목 없음
 // props: order, color(null = 오더 줄), date, stepDefs, anchorRect, onPick(kind, extra), onClose, canOpenLots, hasNote
 // ============================================================
 
@@ -44,7 +44,7 @@ const yarnArrivalEnd = (o) => {
   return maxDate(y.active.map(r => (getYarnOrderStatus(r) === 'arrived' ? getYarnOrderStatusDate(r) : r.expectedDate)));
 };
 
-// 앞 공정들 중 가장 늦은 예상 종료 { date, label } — 공정 순서: 원사 입고 · 원사염색 · 사가공 · 편직 · 프리세팅 · (염가공 LOT) · 후가공 · 이화학 · 추가 공정
+// 앞 공정들 중 가장 늦은 예상 종료 { date, label } — 공정 순서: 원사 입고 · 원사염색 · 사가공 · 편직 · 선가공 · (염가공 LOT) · 후가공 · 이화학 · 추가 공정
 const predecessorOf = (order, key, seq) => {
   let best = { date: '', label: '' };
   for (const item of seq) {
@@ -62,17 +62,19 @@ export const GanttDateMenu = ({
   const piece = isPieceDyed(order);
   const title = `${order.orderNumber || '새 오더'}${color ? ` · ${color.name || '컬러'}` : ' · 오더 전체'} · ${fmtDayLabel(date)}`;
 
-  // 공정 흐름 (앞 공정 비교용) — 원사 입고가 맨 앞, 원사염색(선염 오더만)은 그 다음, 프리세팅은 편직 다음,
+  // 공정 흐름 (앞 공정 비교용) — 원사 입고가 맨 앞, 원사염색(선염 오더만)은 그 다음, 선가공은 염가공 LOT 바로 앞,
   //  염가공 LOT 는 후가공(또는 염가공 다음에 둔 추가 공정) 앞
   const flow = withSubSteps(stepDefs);
   const metas = flow
     .filter(m => m.key !== YARN_DYEING_KEY || canUseYarnDyeing(order))
-    .filter(m => !isStepSkippedByStock(order, m.key, flow)); // 편직 재고 사용(생지 재고)이면 편직 · 사가공 · 원사염색 · 편직 앞 추가 공정 없음
+    .filter(m => !isStepSkipped(order, m.key, flow)); // 편직 재고 사용(생지 재고)이면 편직 · 사가공 · 원사염색 · 편직 앞 추가 공정 없음 · [안 함] 공정 없음
   const skipConfirm = isConfirmSkipped(order);
   const skipInspection = isInspectionSkipped(order);
   const lotsEnd = (o) => maxDate((o.colors || []).map(c => getLotOverview(c.lots || []).end));
   const lotsItem = { key: '#lots', label: '염가공 LOT', end: lotsEnd };
-  const dyeAt = metas.findIndex(m => m.key === 'finishing' || m.after === '#dyeing');
+  //  염가공 뒤 공정 = 흐름에서 후가공(또는 염가공 다음에 둔 추가 공정)부터 — 후가공이 '안 함'이라 목록에 없어도 자리가 맞게
+  const afterDye = new Set(flow.slice(flow.findIndex(m => m.key === 'finishing' || m.after === '#dyeing')).map(m => m.key));
+  const dyeAt = metas.findIndex(m => afterDye.has(m.key));
   const seq = [{ key: '#yarn', label: '원사 입고', end: yarnArrivalEnd }];
   metas.forEach((meta, i) => {
     if (i === dyeAt) seq.push(lotsItem);

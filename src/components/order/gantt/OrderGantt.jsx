@@ -1,8 +1,8 @@
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CalendarDays, CalendarPlus, Check, Crosshair, Flag, Plus } from 'lucide-react';
 import {
-  COLOR_STAGES, PROCESS_THEME, PROVISIONAL_STATES, INSPECTION_STATUSES, PRESETTING_KEY,
-  YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE,
+  COLOR_STAGES, PROCESS_THEME, PROVISIONAL_STATES, INSPECTION_STATUSES,
+  YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE,
   getStatusLabel, getStepMeta, findStepMeta, getStepDefs, findStatusMeta,
 } from '../../../constants/production';
 import {
@@ -11,7 +11,7 @@ import {
   collectVendorOptions, isPieceDyed, getRoundStatus, isClosingPending, getColorDyeRemain, describeDyeRemain,
   getYarnOrderStatus, greigeRoute,
 } from '../../../utils/orderModel';
-import { addDaysYmd, diffDaysYmd, fmtKg, shortDate, toDate, todayYmd } from '../../../utils/orderCalculations';
+import { addDaysYmd, diffDaysYmd, fmtKg, shortDate, shortDateYear, toDate, todayYmd } from '../../../utils/orderCalculations';
 import { ProcessPopover } from '../sheet/ProcessPopover';
 import { ConfirmPopover } from '../sheet/ColorPopovers';
 import { ProvisionalDuePopover } from '../sheet/ProvisionalDuePopover';
@@ -36,11 +36,11 @@ import {
 // - 가로 = 날짜 칸(하루 1칸), 세로 = 오더 줄 + 그 아래 컬러 줄
 // - 줄마다 위쪽은 공정 막대 레인, 그 아래는 날짜 메모 (그날 현황 + 칸 색, 글자 전부 — 길면 줄바꿈)
 // - 오더 줄 맨 위 = 가납기 깃발 (늦으면 빨강) + 그 날짜에 오더 묶음 전체를 지나는 세로 점선 → 막대와 비교
-// - 막대 클릭: 공정·프리세팅·원사염색 → ProcessPopover / 원사(사종) → YarnPopover / LOT → onOpenLots / 컨펌 → ConfirmPopover /
+// - 막대 클릭: 공정(선가공·후가공 …)·원사염색 → ProcessPopover / 원사(사종) → YarnPopover / LOT → onOpenLots / 컨펌 → ConfirmPopover /
 //   생지출고 · 외관검사(LOT 차수·재가공) · 출고 → 그 입력 창
 // - 깃발 클릭 → 가납기 입력(ProvisionalDuePopover) → actions.setProvisionalDue
 // - 빈 날짜 칸 클릭 → 그 날에 넣기 메뉴(GanttDateMenu — 대표님 요청 2026-10-14 '메모 대신 공정을 넣을 수 있게')
-//   공정 · 프리세팅 · 생지 출고 · 새 LOT · 외관검사 · 컨펌 · 출고 → 그 날짜가 들어간 입력 창 ([저장] = 현황표와 같은 저장)
+//   공정 · 생지 출고 · 새 LOT · 외관검사 · 컨펌 · 출고 → 그 날짜가 들어간 입력 창 ([저장] = 현황표와 같은 저장)
 //   맨 아래 '이 날 메모' / 써 둔 메모 글자를 누르면 그 메모 창 (DayNotePopover)
 // - 주말 숨기기(기본 켬, 엑셀처럼 평일만) — 브라우저에 기억
 // props: orders(저장된 오더, 현황표와 같은 순서), actions, masters, onOpenDetail(orderId),
@@ -80,8 +80,8 @@ const LEGEND = [
   { key: 'yarn', label: '원사 (사종)' },
   { key: 'yarn_dyeing', label: '원사염색' },
   { key: 'knitting', label: '편직' },
-  { key: 'presetting', label: '프리세팅' },
   { key: 'greige', label: '생지출고' },
+  { key: 'presetting', label: '선가공' },
   { key: 'dyeing', label: '염가공 LOT' },
   { key: 'test', label: '시험성적서 KC · GB' },
   { key: 'confirm', label: '브랜드 컨펌' },
@@ -150,7 +150,7 @@ const OrderLabel = ({ order, sheetInfo = null, onOpenDetail }) => {
 };
 
 // 컬러 줄 라벨: 컬러명 · 생지kg · 단계 뱃지
-//  마우스를 올리면 '생지 1,100kg · 배색 bal. −120kg' (배색량을 넣었을 때 — 대표님 요청 2026-10-14, bal. 글자 2026-12-20)
+//  마우스를 올리면 '생지 1,100kg · 배색 bal. −120kg' (배색량을 넣었을 때 — 대표님 요청 2026-10-14, bal. 글자 2026-12-20) + 컬러 메모 (2026-12-29)
 const ColorLabel = ({ order, color }) => {
   const workKg = getWorkKg(color, getLossRate(order));
   const stage = COLOR_STAGES[getColorStage(order, color)] || COLOR_STAGES.waiting;
@@ -159,7 +159,7 @@ const ColorLabel = ({ order, color }) => {
     color.name || '컬러',
     workKg !== null ? `생지 ${fmtKg(workKg)}kg` : '',
     remain ? `${remain.state === 'even' ? '' : '배색 bal. '}${describeDyeRemain(remain)} (배색 ${fmtKg(remain.dyeKg)}kg − 생지 ${fmtKg(remain.greigeKg)}kg)` : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' · ') + (color.notes ? `\n메모${color.notesDate ? ` (${shortDateYear(color.notesDate)})` : ''}: ${color.notes}` : '');
   return (
     <div className={`h-full flex items-center gap-1.5 pl-6 pr-8 min-w-0 ${order.status === 'on_hold' ? 'opacity-70' : ''} ${order.status === 'completed' ? 'grayscale' : ''}`} title={tip}>
       <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
@@ -247,7 +247,7 @@ const isEstimatedBar = (order, bar) => bar.kind === 'step' && !!bar.estimated &&
 
 // 막대의 원래 시작/끝 날짜 (한쪽만 입력된 경우 툴팁에 "미입력" 표시용)
 const rawBarDates = (order, color, bar) => {
-  if (bar.kind === 'step' || bar.kind === 'presetting') {
+  if (bar.kind === 'step') {
     return { s: order.steps?.[bar.stepKey]?.startDate || '', e: getStepEnd(order, bar.stepKey), sName: '예상 시작일', eName: '예상 종료일' };
   }
   if (bar.kind === 'lot') {
@@ -274,13 +274,11 @@ const describeBar = (order, color, bar, metaOf = getStepMeta) => {
   const estimated = isEstimatedBar(order, bar);
   const base = { owner, title: `${bar.label}${estimated ? ' (생산량 계산)' : ''}`, ...describeRange(order, color, bar) };
 
-  if (bar.kind === 'step' || bar.kind === 'presetting') {
-    const preset = bar.kind === 'presetting';
+  if (bar.kind === 'step') {
     const meta = metaOf(bar.stepKey);
     const step = order.steps?.[bar.stepKey] || {};
     const shift = getEndShift(step);
     const lines = [];
-    if (preset) lines.push('염색 전 · 오더 전체 공통 (염가공 LOT 창에서도 고쳐요)');
     if (bar.stepKey === YARN_DYEING_KEY) lines.push('선염 · 오더 전체 공통 (원사 칸 · 원사 창에서도 고쳐요)');
     if (shift) {
       const d = shift.diff;
@@ -292,10 +290,10 @@ const describeBar = (order, color, bar, metaOf = getStepMeta) => {
     return {
       ...base,
       status: getStatusLabel(bar.status),
-      vendorLabel: preset ? '염색소' : (meta?.vendorLabel || '외주처'),
-      vendor: preset ? order.dyeVendor : step.vendor,
+      vendorLabel: meta?.vendorLabel || '외주처',
+      vendor: step.vendor,
       extra: lines.join('\n'),
-      hint: preset ? '누르면 프리세팅 일정 · 상태 수정' : '누르면 공정 일정 · 상태 수정',
+      hint: '누르면 공정 일정 · 상태 수정',
     };
   }
   if (bar.kind === 'yarn') {
@@ -572,7 +570,7 @@ export const OrderGantt = ({
     // 긴 막대는 누른 위치 근처에 팝오버 (키보드 Enter 면 막대 왼쪽)
     const x = e.detail > 0 && e.clientX ? Math.max(r.left, e.clientX - 24) : r.left;
     const anchorRect = { left: x, right: x + 1, top: r.top, bottom: r.bottom, width: 1, height: r.height };
-    if (bar.kind === 'step' || bar.kind === 'presetting') {
+    if (bar.kind === 'step') {
       setPopover({ kind: 'process', orderId: order.id, stepKey: bar.stepKey, anchorRect });
     } else if (bar.kind === 'yarn') {
       setPopover({ kind: 'yarn', orderId: order.id, anchorRect });
@@ -731,13 +729,13 @@ export const OrderGantt = ({
     />
   );
 
-  // 끝난 막대 · 완료된 오더(종결)의 막대 = 회색 (대표님 요청 2026-10-14 '종결된 건 회색으로 통일') — ✓ 는 끝난 막대만
+  // 끝난 막대 = 진한 회색 (현황표 끝난 칸과 같은 색 — 대표님 결정 2026-12-29) · 완료된 오더(종결)의 막대 = 옅은 회색 — ✓ 는 끝난 막대만
   //  완료된 오더는 '문제' 빨간 테두리도 안 씀 (끝난 오더에 경고가 남지 않게)
   const renderBar = (order, color, bar) => {
     const closed = order.status === 'completed';
     const done = bar.status === 'done';
     const issue = bar.status === 'issue' && !closed;
-    const barCls = closed || done ? DONE_TONE.bar : (PROCESS_THEME[bar.theme] || PROCESS_THEME.custom).bar;
+    const barCls = closed ? DONE_TONE.bar : done ? SKIP_TONE.bar : (PROCESS_THEME[bar.theme] || PROCESS_THEME.custom).bar;
     const estimated = isEstimatedBar(order, bar);
     const dashed = estimated || !!bar.dashed;
     const rounded = `${bar.clipL ? 'rounded-l-none border-l-0' : 'rounded-l-md'} ${bar.clipR ? 'rounded-r-none border-r-0' : 'rounded-r-md'}`;
@@ -851,7 +849,7 @@ export const OrderGantt = ({
             type="button"
             onClick={e => openAddMenu(e, order, row.color)}
             className="absolute right-1 top-1/2 -translate-y-1/2 z-[1] p-1 rounded-md text-slate-300 hover:text-teal-700 hover:bg-teal-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-            title={isOrder ? '공정 일정 · 프리세팅 · 가납기 · 마무리 입력' : '생지 출고 · LOT · 컨펌 · 외관검사 · 출고 입력'}
+            title={isOrder ? '공정 일정 · 가납기 · 마무리 입력' : '생지 출고 · LOT · 컨펌 · 외관검사 · 출고 입력'}
             aria-label={isOrder ? `${order.orderNumber} 공정 일정 입력` : `${row.color?.name || '컬러'} 일정 입력`}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -999,8 +997,8 @@ export const OrderGantt = ({
           <span className={`px-1 rounded-sm border text-[9px] font-extrabold ${PROVISIONAL_STATES.ok.flag}`}>맞음</span>
           <span className={`px-1 rounded-sm border text-[9px] font-extrabold ${PROVISIONAL_STATES.late.flag}`}>늦음</span>
         </span>
-        <span className="inline-flex items-center gap-1" title="끝난 막대 · 완료된 오더는 모두 회색">
-          <span className={`inline-flex items-center px-1 rounded-sm border ${DONE_TONE.bar}`}><Check className="w-3 h-3" strokeWidth={3} /></span>완료(회색)
+        <span className="inline-flex items-center gap-1" title="끝난 막대는 진한 회색 · 완료된 오더는 옅은 회색">
+          <span className={`inline-flex items-center px-1 rounded-sm border ${SKIP_TONE.bar}`}><Check className="w-3 h-3" strokeWidth={3} /></span>완료(진한 회색)
         </span>
         <span className="inline-flex items-center gap-1"><span className="w-3 h-2.5 rounded-sm ring-2 ring-red-500 bg-white" />문제</span>
         <span className="inline-flex items-center gap-1"><span className="w-3 h-2.5 rounded-sm border border-dashed border-yellow-500 bg-yellow-100" />생산량 계산</span>
@@ -1038,9 +1036,9 @@ export const OrderGantt = ({
           onClose={closePopover}
           onSave={patch => actions.setStep(popOrder.id, popover.stepKey, patch)}
           vendorOptions={vendorOptionsFor(popover.stepKey, popOrder.id)}
-          simple={popover.stepKey === PRESETTING_KEY}
           prefill={popover.prefill || null}
           stepDefs={stepDefs}
+          onSetSkip={actions.setSkipItem ? (key, on) => actions.setSkipItem(popOrder.id, key, on) : undefined}
         />
       )}
       {popover?.kind === 'confirm' && popOrder && popColor && (

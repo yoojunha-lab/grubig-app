@@ -7,7 +7,7 @@ import { InspectionPopover } from '../order/sheet/InspectionPopover';
 import { ConfirmPopover } from '../order/sheet/ColorPopovers';
 import { PpSwatchPopover } from '../order/sheet/PpSwatchPopover';
 import { ShipPopover } from '../order/sheet/ShipPopover';
-import { PRESETTING_KEY, YARN_DYEING_KEY, findStepMeta } from '../../constants/production';
+import { YARN_DYEING_KEY, findStepMeta } from '../../constants/production';
 
 // ============================================================
 // 홈 대시보드 — 줄을 누르면 뜨는 생산 현황 입력 창 (대표님 요청 2026-12-20 '누르면 바로 수정 — 생산 현황 창처럼 띄워서')
@@ -38,8 +38,8 @@ export const DashEditPopover = ({ target, orders = [], stepDefs = [], actions, h
           meta={findStepMeta(stepDefs, target.stepKey)}
           onSave={patch => actions.setStep(order.id, target.stepKey, patch)}
           vendorOptions={helpers.stepVendorOptions(target.stepKey, order.id, stepDefs)}
-          simple={target.stepKey === PRESETTING_KEY}
           stepDefs={stepDefs}
+          onSetSkip={actions.setSkipItem ? (key, on) => actions.setSkipItem(order.id, key, on) : undefined}
         />
       );
     case 'yarn':
@@ -73,7 +73,6 @@ export const DashEditPopover = ({ target, orders = [], stepDefs = [], actions, h
           onSaveLots={(lots) => actions.setLots(order.id, color.id, lots)}
           onSaveDyeVendor={(vendor) => actions.setOrderField(order.id, 'dyeVendor', vendor)}
           dyeVendorOptions={helpers.dyeVendorOptions}
-          onSavePresetting={(patch) => actions.setStep(order.id, PRESETTING_KEY, patch)}
           spec={helpers.yieldSpecOf(order)}
           onSaveSpec={(spec) => actions.setOrderSpec(order.id, spec)}
         />

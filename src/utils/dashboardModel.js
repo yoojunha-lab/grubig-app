@@ -15,10 +15,10 @@ import {
   YARN_DYEING_KEY, PRESETTING_KEY,
 } from '../constants/production';
 import {
-  getYarnState, getYarnOrderStatus, getStepEnd, getKnittingPlan, isKnitStock, isStepSkippedByStock, isStepUsed,
+  getYarnState, getYarnOrderStatus, getStepEnd, getKnittingPlan, isKnitStock, isStepSkipped, isStepUsed,
   getColorStage, getGreigeStateFor, isPieceDyed, getEffectiveInspection, applyLots,
   getRoundStatus, getRoundStatusDate, getTrackEvent, getTestLines, ppYdText, isConfirmSkipped, isDropClosed,
-  getShipState, getShipBalance, describeBalance,
+  getShipState, getShipBalance, describeShipBalance,
   isClosingOutstanding, getOrderTotals,
 } from './orderModel';
 import { diffDaysYmd, addDaysYmd, todayYmd, fmtKg, shortDate } from './orderCalculations';
@@ -35,7 +35,7 @@ export const DASH_LANES = [
   { key: 'yarn',    label: '원사',        hint: '사종 발주 · 원사염색 · 사가공 · 비축사', dot: PROCESS_THEME.yarn.dot,       bar: 'border-l-green-500' },
   { key: 'knit',    label: '편직',        hint: '편직 · 생지 출고 대기',                 dot: PROCESS_THEME.knitting.dot,   bar: 'border-l-yellow-400' },
   { key: 'labdip',  label: 'L/D',         hint: '공장 진행중 · L/D 도착 · 컨펌대기 · 리젝', dot: 'bg-rose-400',             bar: 'border-l-rose-400' },
-  { key: 'dye',     label: '염가공',      hint: '프리세팅 · LOT · 재가공 · 후가공',        dot: PROCESS_THEME.dyeing.dot,     bar: 'border-l-orange-400' },
+  { key: 'dye',     label: '염가공',      hint: '선가공 · LOT · 재가공 · 후가공',          dot: PROCESS_THEME.dyeing.dot,     bar: 'border-l-orange-400' },
   { key: 'confirm', label: '컨펌·성적서', hint: '브랜드 컨펌 · 시험성적서(KC · GB) · 이화학검사 · pp sample · bulk swatch 보내기',  dot: PROCESS_THEME.confirm.dot,    bar: 'border-l-sky-400' },
   { key: 'inspect', label: '외관검사',    hint: 'LOT별 검사 (재가공은 염가공 칸)',        dot: PROCESS_THEME.inspection.dot, bar: 'border-l-violet-500' },
   { key: 'ship',    label: '출고',        hint: '출고대기',                               dot: PROCESS_THEME.ship.dot,       bar: 'border-l-blue-500' },
@@ -176,12 +176,12 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
     }
   }
 
-  // ===== 공정 (원사염색 · 사가공 · 편직 · 프리세팅 · 후가공 · 이화학검사 · 추가 공정) =====
+  // ===== 공정 (원사염색 · 사가공 · 편직 · 선가공 · 후가공 · 이화학검사 · 추가 공정) — 생지 재고 · [안 함]이면 없음 =====
   const flow = withSubSteps(stepDefs);
   const defsByKey = new Map(flow.map(m => [m.key, m]));
   flow.forEach(meta => {
     const key = meta.key;
-    if (isStepSkippedByStock(order, key, flow)) return;
+    if (isStepSkipped(order, key, flow)) return;
     const step = steps[key];
     if (!isStepUsed(step)) return;
     const st = normalizeStatus(step.status);
@@ -407,9 +407,9 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
       const since = readySince && readySince <= today ? diffDaysYmd(readySince, today) : 0;
       const stalled = since >= STALL_DAYS.shipReady && !color.shipDate;
       const target = { kind: 'ship', colorId: color.id };
-      // 출고 줄 (3차 — 부분 출고 · bal. = 체크한 출고 YD − 오더 YD, 현황표 출고 칸과 같은 값)
+      // 출고 줄 (부분 출고 · balance = 오더 YD − 체크한 출고 YD, 현황표 balance 칸과 같은 값 — 2026-12-29)
       const shipSt = getShipState(color);
-      const shipBal = getShipBalance(color, shipSt)?.done || null;
+      const shipBal = getShipBalance(color, shipSt);
       push({
         id: `${order.id}:ship:${color.id}`, lane: 'ship', kind: 'ship', colorId: color.id,
         status: chip(COLOR_STAGES.ship_wait.label, COLOR_STAGES.ship_wait.cls),
@@ -419,8 +419,8 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
           shipSt.partialDone ? `부분 출고 ${shipSt.doneCount}건${shipSt.doneYd ? ` ${fmtKg(shipSt.doneYd)}yd` : ''}` : '',
           readySince ? `출고준비완료 ${shortDate(readySince)}` : '',
         ].filter(Boolean).join(' · '),
-        qty: shipBal && shipBal.state !== 'even'
-          ? `bal. ${describeBalance(shipBal, { unit: 'yd' })}`
+        qty: shipBal && shipBal.bal !== null && shipSt.doneCount > 0
+          ? `balance ${describeShipBalance(shipBal)}`
           : color.orderYd ? `${fmtKg(color.orderYd)}yd` : kgText(color.orderKg),
         date: str(color.shipDate), dateLabel: color.shipDate ? '출고 예정' : '',
         stall: stalled ? since : 0, stallText: stalled ? `준비완료 ${since}일째` : '',

@@ -18,7 +18,7 @@ import {
   getOrderKindMeta, getOrderKindTodo, getCompleteCheck, isClosingOutstanding, formatSheetLabel,
   sheetFieldDiffs, sheetSpecOf, formatFabricSpec,
 } from '../utils/orderModel';
-import { PRESETTING_KEY, ORDER_KIND_TODOS } from '../constants/production';
+import { ORDER_KIND_TODOS } from '../constants/production';
 import { todayYmd } from '../utils/orderCalculations';
 import { isYarnRatioComplete, sumYarnRatio } from '../utils/costModel';
 import { DESIGN_STAGES } from '../constants/common';
@@ -112,10 +112,11 @@ const LS_ZOOM = 'grubig.production.zoom';
 const NO_IDS = new Set();
 
 // 검색 대상: order#·article#·detail·buyer·메모·컬러명·외주처(공정·염색소·검사처) (+ 연결된 설계서의 개발번호·원단명)
+//  (메모는 컬러마다 — 2026-12-29)
 //  + 구분 글자(메인·신제품·재샘플·종류 미정)와 할 일('설계서 없음'·'아이템 선택') — 위 요약 칸의 건수를 검색으로 모아 보기
 const searchText = (o, sheetInfo) => [
-  o.orderNumber, o.articleNo, o.detail, o.customer, o.notes, o.dyeVendor, o.inspectVendor,
-  ...(o.colors || []).map(c => c.name),
+  o.orderNumber, o.articleNo, o.detail, o.customer, o.dyeVendor, o.inspectVendor,
+  ...(o.colors || []).flatMap(c => [c.name, c.notes]),
   ...Object.values(o.steps || {}).map(s => s?.vendor),
   ...(o.yarnOrders || []).flatMap(y => [y.name, y.vendor]),
   sheetInfo?.devOrderNo, sheetInfo?.sheet?.fabricName,
@@ -909,7 +910,7 @@ export const OrderListPage = ({
         />
       )}
 
-      {/* 염가공 LOT 편집 (배색량 → 예상 YD · 프리세팅 · 원단 스펙) */}
+      {/* 염가공 LOT 편집 (염색소 · 배색량 → 예상 YD · 원단 스펙) */}
       {lotOrder && lotColor && (
         <LotEditor
           key={`${lotOrder.id}_${lotColor.id}_${lotTarget.nonce || 0}`}
@@ -920,7 +921,6 @@ export const OrderListPage = ({
           onSaveLots={(lots) => actions.setLots(lotOrder.id, lotColor.id, lots)}
           onSaveDyeVendor={(vendor) => actions.setOrderField(lotOrder.id, 'dyeVendor', vendor)}
           dyeVendorOptions={dyeVendorOptions}
-          onSavePresetting={(patch) => actions.setStep(lotOrder.id, PRESETTING_KEY, patch)}
           spec={yieldSpecOf(lotOrder)}
           onSaveSpec={(spec) => actions.setOrderSpec(lotOrder.id, spec)}
           prefillNewLotDate={lotTarget.newLotDate || ''}
