@@ -20,7 +20,7 @@ import {
   isClosingOutstanding, getCompleteCheck,
   getYarnState, getYarnRowInfo, canUseYarnDyeing,
   getOrderKind, getOrderKindMeta, isItemMissing, isSheetMissing,
-  isStepSkipped, isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, isSkipOn, getColorRowTone,
+  isStepSkipped, isStepSkippedByStock, isConfirmSkipped, isInspectionSkipped, isSkipOn, getColorRowTone, getColorDoneFlags, isGreigeDone,
   FABRIC_SPEC_SOURCE_LABELS,
   getShipState, getShipBalance, getShipOverDone, getOrderKgInfo, getRepairInfo, getDyeDoneBalance,
   describeOrderKg, describeDyeDone,
@@ -545,7 +545,7 @@ const YarnBox = ({ order, onOpen, onStock, onStatus }) => {
   // 진행 안 함 = 진한 회색 (편직 재고 사용 = 생지 재고 · 원사 재고 사용(원사염색도 안 함) — 대표님 요청 2026-12-20 ⑤, 현황표 원사 칸과 같은 규칙)
   const skipped = y.greige || (y.stock && !y.dyeUsed);
   return (
-    <div className={`rounded-xl border px-3 py-2 space-y-1.5 ${skipped ? SKIP_TONE.box : y.done || order.status === 'completed' ? doneBox(order) : y.used ? `${PROCESS_THEME.yarn.cell} border-green-200` : 'bg-white border-dashed border-slate-200'}`}>
+    <div className={`rounded-xl border px-3 py-2 space-y-1.5 ${skipped ? SKIP_TONE.box : y.issue && order.status !== 'completed' ? 'bg-rose-100 text-rose-900 border-rose-300' : y.done || order.status === 'completed' ? doneBox(order) : y.used ? `${PROCESS_THEME.yarn.cell} border-green-200` : 'bg-white border-dashed border-slate-200'}`}>
       <div className="flex items-center gap-2">
         <span className={`text-xs font-extrabold shrink-0 ${skipped ? '' : 'text-green-800'}`}>원사</span>
         {!y.greige && (
@@ -656,7 +656,7 @@ const ColorCard = ({
   const doneBal = getDyeDoneBalance(color, lotOv);
   // 색 — 현황표와 같은 규칙 (2026-12-29): 머리줄 = 컬러 줄 색(노랑 · 초록 · 파랑) · 끝난 상자 = 진한 회색
   const rowTone = ROW_TONES[getColorRowTone(order, color)] || null;
-  const lotsDone = lotStatus === 'done' && !insp.anyRedye;
+  const done = getColorDoneFlags(order, color); // 끝난 칸 규칙 한 곳 (현황표 칸과 같음)
 
   const commitNotes = (v) => {
     const t = v.trim();
@@ -774,7 +774,7 @@ const ColorCard = ({
             후염 — 생지 출고는 위 <b>'생지 출고 (오더 전체)'</b>에서 한 번에 기록해요.
           </div>
         ) : (
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${greige.fullDone ? doneBox(order) : greige.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${done.greige ? doneBox(order) : greige.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500">
               생지 출고
@@ -797,7 +797,7 @@ const ColorCard = ({
         )}
 
         {/* 염가공 LOT 요약 (+ 염색처 · 배색량 → 예상 YD) */}
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${lotsDone ? doneBox(order) : lotStatus === 'issue' ? 'bg-rose-100 text-rose-900 border-rose-300' : lots.length ? `${PROCESS_THEME.dyeing.cell} border-orange-200` : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${lotStatus === 'issue' ? 'bg-rose-100 text-rose-900 border-rose-300' : done.dyeing ? doneBox(order) : lots.length ? `${PROCESS_THEME.dyeing.cell} border-orange-200` : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500 min-w-0 truncate">
               염가공 LOT
@@ -895,7 +895,7 @@ const ColorCard = ({
         {isConfirmSkipped(order) ? (
           <SkippedBox label="컨펌 · 성적서" />
         ) : (
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1.5 ${anyTestNeeded || brandEv ? 'bg-sky-50/50 border-sky-200' : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1.5 ${done.confirm ? doneBox(order) : anyTestNeeded || brandEv ? 'bg-sky-50/50 border-sky-200' : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500">컨펌 · 시험성적서</div>
             <button type="button" onClick={onOpenConfirm} className={BTN_SUB}>
@@ -966,7 +966,7 @@ const ColorCard = ({
         {isInspectionSkipped(order) ? (
           <SkippedBox label="외관검사" />
         ) : (
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1 ${insp.anyDefect ? 'bg-rose-50 border-rose-200' : insp.anyRedye ? 'bg-orange-50 border-orange-200' : insp.allShipped ? doneBox(order) : insp.used ? `${PROCESS_THEME.inspection.cell} border-violet-200` : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 space-y-1 ${insp.anyDefect ? 'bg-rose-50 border-rose-200' : insp.anyRedye ? 'bg-orange-50 border-orange-200' : done.inspection ? doneBox(order) : insp.used ? `${PROCESS_THEME.inspection.cell} border-violet-200` : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500 min-w-0 truncate">
               외관검사 (LOT별)
@@ -1009,7 +1009,7 @@ const ColorCard = ({
         )}
 
         {/* 출고 (줄마다 날짜 · 전체/부분 · YD — 체크 = 바로 저장, [출고 기록 편집] = 출고 창 — 3차 ④) */}
-        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${ship.fullDone ? doneBox(order) : ship.entries.length ? 'bg-blue-50/50 border-blue-200' : 'border-dashed border-slate-200'}`}>
+        <div className={`col-span-2 rounded-lg border px-2.5 py-2 ${done.ship ? doneBox(order) : ship.entries.length ? 'bg-blue-50/50 border-blue-200' : 'border-dashed border-slate-200'}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-bold text-slate-500">
               출고
@@ -1055,7 +1055,7 @@ const OrderGreigeCard = ({ order, onOpen, onDone }) => {
   // 생지 출고 bal. = 체크한 출고 kg − 오더 전체 생지kg (현황표 생지출고 칸과 같은 값 — 2026-12-20 ⑧)
   const bal = getGreigeBalance(order, null, st);
   return (
-    <div className={`mb-3 rounded-xl border px-3 py-2 ${st.fullDone ? doneBox(order) : st.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200 bg-white'}`}>
+    <div className={`mb-3 rounded-xl border px-3 py-2 ${isGreigeDone(order) ? doneBox(order) : st.entries.length ? 'bg-lime-50/50 border-lime-200' : 'border-dashed border-slate-200 bg-white'}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-bold text-slate-600">
           생지 출고 <span className="font-normal text-sky-700">(후염 · 오더 전체)</span>

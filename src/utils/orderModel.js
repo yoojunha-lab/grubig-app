@@ -761,7 +761,7 @@ const normalizeV8 = (raw) => {
   const isV9 = schema >= 9;
   const legacyInsp = isV9 ? null : legacyInspectionOf(raw.steps?.visual_inspection);
   if (legacyInsp) {
-    const withData = colors.filter(colorHasData);
+    const withData = colors.filter(colorHasWork);
     const targets = new Set((withData.length ? withData : colors.slice(0, 1)).map(c => c.id));
     colors = colors.map(c => {
       if (!targets.has(c.id) || legacyInspectionHasData(c.inspection)) return c;
@@ -773,9 +773,11 @@ const normalizeV8 = (raw) => {
   // v10 전 오더: 컬러별 외관검사 → LOT 마다 1차 검사로 (v10 문서는 컬러 칸만 지움)
   colors = colors.map(c => moveColorInspectionToLots(c, schema < 10));
   // v17 전 오더: 오더 메모 하나 → 첫 컬러 메모로 (대표님 결정 2026-12-29 '메모는 컬러마다'). 고친 날은 모르니 빈칸
+  //  맨 위가 빈 컬러 줄이면 입력이 있는 첫 컬러로 (이름 없는 줄에 메모만 덩그러니 남지 않게)
   const orderMemo = str(raw.notes).trim();
   if (schema < 17 && orderMemo) {
-    colors = colors.map((c, i) => (i === 0
+    const memoAt = Math.max(0, colors.findIndex(colorHasWork));
+    colors = colors.map((c, i) => (i === memoAt
       ? { ...c, notes: [orderMemo, c.notes.trim()].filter(Boolean).join('\n') }
       : c));
   }
@@ -1260,8 +1262,9 @@ export const getYarnState = (order) => {
     const date = maxYmd([arrival, dyePending]);
     currentEnd = { date, done: false, by: date && date === dyePending && date !== arrival ? 'dyeing' : 'arrival' };
   }
-  // greige: 편직 재고 사용(생지 재고) 때문에 원사가 필요 없음 (원사 칸에 '생지 재고')
-  return { stock, greige, items, active, counts, dyeStep, dyeUsed, dyeDone, used, orderingDone, done, currentEnd };
+  // greige: 편직 재고 사용(생지 재고) 때문에 원사가 필요 없음 (원사 칸에 '생지 재고') / issue: 원사염색 '문제' (칸 빨강)
+  const issue = dyeUsed && !greige && normalizeStatus(dyeStep.status) === 'issue';
+  return { stock, greige, items, active, counts, dyeStep, dyeUsed, dyeDone, used, orderingDone, done, issue, currentEnd };
 };
 
 // ---------- LOT ----------
@@ -1755,13 +1758,15 @@ export const getColorStage = (order, color) => {
   if (st(PRESETTING_KEY) === 'in_progress') return 'presetting';
   const greige = getGreigeStateFor(order, color);
   if (greige.fullDone) return used(PRESETTING_KEY) && st(PRESETTING_KEY) !== 'done' ? 'preset_wait' : 'dye_wait';
+  // 생지가 준비된 뒤 출고 기록이 없을 때 — 선가공까지 끝났으면 생지는 이미 나간 것이라 염색대기 (생지 출고 체크를 빠뜨려도, 2026-12-30 검토)
+  const greigeReady = st(PRESETTING_KEY) === 'done' ? 'dye_wait' : 'greige_wait';
   // 편직 [재고 사용] — 생지 재고라 원사 · 편직을 건너뛰고 바로 생지 출고 (2026-10-19)
-  if (isKnitStock(order)) return greige.partialDone ? 'greige_partial' : 'greige_wait';
+  if (isKnitStock(order)) return greige.partialDone ? 'greige_partial' : greigeReady;
 
   if ([YARN_DYEING_KEY, 'yarn_processing', 'knitting'].some(k => st(k) === 'issue')) return 'issue';
   if (st('knitting') === 'in_progress') return 'knitting';
   if (greige.partialDone) return 'greige_partial';
-  if (st('knitting') === 'done') return 'greige_wait';
+  if (st('knitting') === 'done') return greigeReady;
   // 원사 (v11 — 사종 줄 · 원사염색): 원사염색 진행중 → 원사염색중 / 발주완료한 사종(입고 전)이 있으면 → 원사진행
   //  편직 일정만 미리 넣어 둔 오더도 원사가 진행 중이면 원사 단계로 (편직대기보다 먼저)
   if (st(YARN_DYEING_KEY) === 'in_progress') return 'yarn_dyeing';
@@ -1782,22 +1787,45 @@ export const getColorStage = (order, color) => {
  */
 export const getColorRowTone = (order, color) => {
   if (!order || order.status === 'completed') return '';
-  if (color?.shipDone) return 'dyed';
-  const dye = getLotsStatus(color?.lots || []);
-  if (dye && dye !== 'pending') {
-    return dye === 'done' && !getEffectiveInspection(order, color).anyRedye ? 'dyed' : 'dye';
-  }
+  if (color?.shipDone || isDyeingDone(order, color)) return 'dyed';
+  if ((getLotsStatus(color?.lots) || 'pending') !== 'pending') return 'dye';
   if (isKnitStock(order)) return '';
   return normalizeStatus(order.steps?.knitting?.status) === 'pending' ? '' : 'knit';
 };
 // 오더 공통 칸(order# · buyer · 납기 · 편직 …) 색 — 한 컬러라도 염색을 시작했으면 초록, 모두 끝났으면 파랑 (빈 컬러 줄은 안 봄)
 export const getOrderRowTone = (order) => {
   const colors = order?.colors || [];
-  const filled = colors.filter(colorHasData);
+  const filled = colors.filter(colorHasWork);
   const tones = (filled.length ? filled : colors).map(c => getColorRowTone(order, c));
   if (tones.length && tones.every(t => t === 'dyed')) return 'dyed';
   if (tones.some(t => t === 'dye' || t === 'dyed')) return 'dye';
   return tones.includes('knit') ? 'knit' : '';
+};
+
+// ---------- 끝난 칸(진한 회색) 규칙 한 곳 — 현황표 칸 · 상세창 상자 공용 (대표님 요청 2026-12-29 ①) ----------
+//  출고가 끝난 컬러는 앞 공정 기록이 덜 채워졌어도 끝난 것으로 (출고했으면 앞 공정은 지난 일)
+
+// 염색 끝 — LOT 모두 완료 (외관검사 '재가공'으로 다시 들어갔으면 아님, 외관검사 '안 함'이면 남은 재가공 기록은 안 봄)
+export const isDyeingDone = (order, color) => (
+  getLotsStatus(color?.lots) === 'done' && !getEffectiveInspection(order, color).anyRedye
+);
+// 생지 출고 끝 — 후염(또는 color 를 안 주면)은 오더 전체, 선염 · 안 고름은 그 컬러
+export const isGreigeDone = (order, color = null) => (
+  !color || isPieceDyed(order)
+    ? getGreigeState(order).fullDone || isShippingDone(order)
+    : getGreigeState(color).fullDone || !!color.shipDone
+);
+// 컬러 칸마다 끝났는지 { greige, dyeing, confirm, inspection, ship }
+export const getColorDoneFlags = (order, color) => {
+  const shipped = !!color?.shipDone;
+  const insp = getEffectiveInspection(order, color);
+  return {
+    greige: isGreigeDone(order, color),
+    dyeing: (color?.lots || []).length > 0 && (shipped || isDyeingDone(order, color)),
+    confirm: shipped || (getTrackStatus(color, 'brandConfirm') === 'confirmed' && isTestReportPassed(color, order)),
+    inspection: insp.allShipped || (insp.used && shipped),
+    ship: shipped,
+  };
 };
 
 // 외주처 자동완성 목록 — 마스터 목록(문자열 또는 { name }) + 다른 오더들이 쓴 값 (빈값·중복 제거)
@@ -1847,7 +1875,7 @@ export const getStepCurrentEnd = (order, key) => {
     if (isInspectionSkipped(order)) return { date: '', done: true, estimated: false, by: 'skip' };
     // 외관검사 (LOT별) — 컬러가 모두 끝나야(LOT 모두 출고준비완료·출고완료 또는 출고) 완료: 가장 늦게 끝난 날
     //  아직이면 안 끝난 LOT 지금 차수의 가장 늦은 예상 종료일 (일정이 없으면 '일정 미입력')
-    const colors = (order?.colors || []).filter(colorHasData);
+    const colors = (order?.colors || []).filter(colorHasWork);
     if (colors.length && colors.every(isInspectionDone)) {
       return { date: maxYmd(colors.map(getInspectionDoneDate)), done: true, estimated: false };
     }
@@ -2263,7 +2291,7 @@ export const applyOrderSpec = (order, spec) => {
  */
 const mergeColorGreigeOuts = (colors = []) => {
   // 입력이 있는 컬러 모두 기준 — 출고 기록이 없는 컬러가 있으면 오더 전체 '전체 출고'가 아님 (그 컬러 생지는 아직)
-  const targets = colors.filter(c => (c.greigeOuts || []).length || colorHasData(c));
+  const targets = colors.filter(colorHasWork);
   const groups = new Map();
   targets.forEach(c => (c.greigeOuts || []).forEach(g => {
     const key = `${g.date}|${g.kind}`;
@@ -2329,9 +2357,11 @@ export const getClosingState = (order) => {
 
 // 컬러 출고가 모두 끝났는지 (입력이 있는 컬러만 — 하나도 없으면 false)
 export const isShippingDone = (order) => {
-  const colors = (order?.colors || []).filter(colorHasData);
+  const colors = (order?.colors || []).filter(colorHasWork);
   return colors.length > 0 && colors.every(c => c.shipDone);
 };
+// 아직 출고가 안 끝난 컬러 (입력이 있는 컬러만 — 마무리 안내 공용)
+export const getUnshippedColors = (order) => (order?.colors || []).filter(c => colorHasWork(c) && !c.shipDone);
 
 // '마무리 대기' — 출고는 다 끝났는데 마무리 체크가 남은, 아직 완료 전(진행중 · 보류) 오더
 //  2026-11-09 부터는 출고가 끝나면 자동 '완료'라 거의 없음 — 규칙이 생기기 전에 출고가 끝난 오더 ·
@@ -2623,14 +2653,17 @@ export const removeColorRow = (order, colorId) => {
   return { ...order, colors: list };
 };
 
-// 컬러에 입력된 데이터가 있는지 (삭제 확인용)
-export const colorHasData = (color) => !!(color && (
+// 진행을 세는 컬러 줄인지 — 이름 · 수량 · 공정 기록이 하나라도 있음 (메모는 빼요)
+//  메모만 적힌 빈 줄이 '아직 출고 안 된 컬러'로 세어지면 자동 완료 · 줄 색 · 외관검사 가납기가 막혀서 (2026-12-30 검토 — 메모가 컬러마다로 바뀐 뒤)
+export const colorHasWork = (color) => !!(color && (
   color.name || numOrNull(color.orderKg) !== null || numOrNull(color.workKg) !== null ||
   positiveOrNull(color.orderYd) !== null || positiveOrNull(color.requiredYd) !== null || (color.shipOuts || []).length ||
   (color.greigeOuts || []).length || color.greigeOutDate || (color.lots || []).length ||
   TEST_TRACK_KEYS.some(k => color[k]?.needed || (color[k]?.events || []).length) || (color.brandConfirm?.events || []).length ||
-  hasPpSwatchData(color) || isInspectionUsed(color) || color.shipDate || color.notes
+  hasPpSwatchData(color) || isInspectionUsed(color) || color.shipDate
 ));
+// 컬러에 입력된 것이 있는지 (줄 삭제 확인용 — 메모도)
+export const colorHasData = (color) => colorHasWork(color) || !!color?.notes;
 
 // 공정 patch — 상태 '완료'로 바뀌면 완료일 오늘 자동, 완료가 풀리면 완료일 비움
 //  예상 종료일이 바뀌면 예전 날짜를 endHistory 에 남김 (대표님 요청 2026-10-11 — '1차에 예상했던 종료일')

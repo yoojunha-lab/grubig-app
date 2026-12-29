@@ -290,6 +290,7 @@ GRUBIG-APP/
    - 이미 있는 공용 것 (예): 표 모양 `components/dashboard/devTableStyle.js` · 글자 크기 `components/common/ZoomToggle` + `hooks/useZoomPref` ·
      팝업 `ModalBackdrop` · `useUnsavedGuard` · `useGuardedModal` · Article 순서 `helpers.compareArticle` · 개발 표 정렬 `DevStatusPage.sortDevRows` ·
      설계서 → 샘플 오더 `orderModel.applySheetFields` · 완료된 오더 · 끝난 상태 칩 옅은 회색 `constants/production.DONE_TONE` · 진행 중 오더의 끝난 칸 · 막대 + 진행 안 함 진한 회색 `SKIP_TONE` (칩 `order/common/SkipChip`) · 생산 줄 색(편직 노랑 · 염색 초록 · 염색 완료 파랑) `ROW_TONES` + `orderModel.getColorRowTone` · `getOrderRowTone` ·
+     컬러 칸이 끝났는지(현황표 · 상세창 회색) `orderModel.getColorDoneFlags` · `isGreigeDone` · `isDyeingDone` · 진행을 세는 컬러 줄(메모만 있는 줄은 뺌) `colorHasWork`(줄 삭제 확인만 `colorHasData`) · 출고 안 끝난 컬러 `getUnshippedColors` ·
      사가공 · 선가공 · 후가공 '안 함' `constants STEP_SKIPS` · `orderModel.isStepSkipped` · 표 칸 폭 끌기 `hooks/useColWidths` + `common/ColResizeHandle` · 컬러 메모 + 고친 날 `orderModel.applyColorPatch` · 날짜 글자(다른 해면 연도) `orderCalculations.shortDateYear` ·
      bal.(실적 − 목표 — 모자라면 −, 넘치면 + OVER) `orderModel.getBalance` · `describeBalance` · 색 `BAL_STATES` · 글자 부품 `order/common/CellLine.BalText` · 생지 출고 bal. `getGreigeBalance` · `GreigeBalText` · 현황표 칸 한 줄(왼쪽 무엇 · 오른쪽 끝 상태) `CellLine` · 아래 줄 `CellSub` ·
      원가 칸 옮기기(원단 ↔ 설계서 · 원단기타견적 줄) `costFields.pickItemCostFields` · 저장 동기화 `costFields.syncItemCostFields` ·

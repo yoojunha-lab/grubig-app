@@ -8,7 +8,7 @@ import {
   applyDyeMethod, applyOrderGreigeOuts, applyOrderSpec, applyLotInspections, addLotInspectionEvent, applyClosing,
   applyYarn, addYarnOrderEvent,
   applyOrderKind, getOrderKind, getOrderKindMeta, isKindLocked, getCompleteCheck, completeHeldResample, applySkip,
-  applyShipComplete, completeByShipping, isShippingDone, getClosingState,
+  applyShipComplete, completeByShipping, isShippingDone, getUnshippedColors, getClosingState,
   applySheetFields, sheetFieldDiffs, getGreigeFullShort,
   applyShipOuts, getShipFullShort, applyColorQty,
   summarizeOrderChange, isSameOrderContent, ORDER_SCHEMA_VERSION,
@@ -589,7 +589,7 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
         // 출고가 안 끝난 컬러가 있으면 같이 알려 줌 (완료는 그대로 — 마무리 3개를 다 하면 출고 전이어도 완료)
         //  설계서가 없는 신제품이면 그것도 (설계서가 있어야 아이템화 — ⋯ 메뉴에서 붙이면 '아이템화 대기')
         //  출고가 다 끝난 오더는 체크를 풀어도 완료 그대로라 '다시 진행중' 안내를 빼요 (2026-11-09 검토)
-        const unshipped = (after.colors || []).filter(c => colorHasData(c) && !c.shipDone).length;
+        const unshipped = getUnshippedColors(after).length;
         const { noSheet } = getCompleteCheck(after);
         showToast(
           `마무리 체크 3개 끝 — '${before.orderNumber}' 오더를 완료로 바꿨어요.`
@@ -671,7 +671,7 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
     const c = (o?.colors || []).find(x => x.id === colorId);
     if (!c) return Promise.resolve(false);
     if (colorHasData(c)) {
-      const ok = window.confirm(`컬러 '${c.name || '(이름 없음)'}' 줄을 삭제할까요?\n생지 출고·LOT·컨펌·시험성적서·외관검사·출고 입력 내용도 함께 지워져요.`);
+      const ok = window.confirm(`컬러 '${c.name || '(이름 없음)'}' 줄을 삭제할까요?\n생지 출고·LOT·컨펌·시험성적서·외관검사·출고·메모 입력 내용도 함께 지워져요.`);
       if (!ok) return Promise.resolve(false);
     }
     return updateOrder(id, ord => removeColorRow(ord, colorId));

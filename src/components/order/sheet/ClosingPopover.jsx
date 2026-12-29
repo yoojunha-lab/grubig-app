@@ -3,7 +3,7 @@ import { CheckCircle2, Info } from 'lucide-react';
 import { PopoverShell } from '../common/PopoverShell';
 import { usePopoverSave } from '../common/usePopoverSave';
 import { CLOSING_ITEMS } from '../../../constants/production';
-import { getClosingState, getCompleteCheck, colorHasData, isShippingDone } from '../../../utils/orderModel';
+import { getClosingState, getCompleteCheck, getUnshippedColors, isShippingDone } from '../../../utils/orderModel';
 import { todayYmd } from '../../../utils/orderCalculations';
 
 // ============================================================
@@ -61,7 +61,7 @@ export const ClosingPopover = ({ order, anchorRect = null, onClose, onSave }) =>
   const shipped = isShippingDone(order);
   // 출고가 다 끝난 오더는 체크를 풀어도 완료 그대로 (2026-11-09 — 출고 끝 = 완료)
   const willReopen = !allDone && wasAll && completed && !!order.closingAuto && !shipped;
-  const unshipped = (order.colors || []).filter(c => colorHasData(c) && !c.shipDone);
+  const unshipped = getUnshippedColors(order);
 
   const setItem = (key, p) => setDraft(d => ({ ...d, [key]: { ...d[key], ...p } }));
   const toggle = (key, done) => setItem(key, { done, date: done ? (draft[key].date || todayYmd()) : '' });

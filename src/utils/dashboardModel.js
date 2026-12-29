@@ -189,8 +189,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
     const lane = laneOfStep(meta, defsByKey);
     const end = str(getStepEnd(order, key));
     const start = str(step.startDate);
-    let vendor = str(step.vendor);
-    if (!vendor && key === PRESETTING_KEY) vendor = str(order.dyeVendor);
+    const vendor = str(step.vendor);
     let what = meta.label;
     let qty = '';
     if (key === 'knitting') {
@@ -417,6 +416,7 @@ export const orderRows = (order, { stepDefs = [], today = todayYmd() } = {}) => 
         what: [
           cName,
           shipSt.partialDone ? `부분 출고 ${shipSt.doneCount}건${shipSt.doneYd ? ` ${fmtKg(shipSt.doneYd)}yd` : ''}` : '',
+          shipBal?.noYd ? `출고 YD 미입력 ${shipBal.noYd}건` : '', // 그만큼 balance 가 덜 빠짐 (현황표 balance 칸과 같은 안내)
           readySince ? `출고준비완료 ${shortDate(readySince)}` : '',
         ].filter(Boolean).join(' · '),
         qty: shipBal && shipBal.bal !== null && shipSt.doneCount > 0

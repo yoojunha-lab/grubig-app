@@ -6,21 +6,21 @@ import {
   PROCESS_THEME, PROGRESS_STATUS_COLORS, PROGRESS_STATUS_OPTIONS, getStatusLabel, COLOR_STAGES,
   DEFAULT_LOSS_RATE, PROVISIONAL_DUE_STEPS, PROVISIONAL_STATES, GREIGE_OUT_KINDS,
   TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES, INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS,
-  YARN_ORDER_STATUSES, YARN_DYEING_KEY, DONE_TONE, SKIP_TONE, ROW_TONES, SHIP_BAL_STATES, buildFlowOrder, findStepMeta, getStepDefs, isCustomStepKey,
+  YARN_ORDER_STATUSES, YARN_DYEING_KEY, PRESETTING_KEY, DONE_TONE, SKIP_TONE, ROW_TONES, SHIP_BAL_STATES, buildFlowOrder, findStepMeta, getStepDefs, isCustomStepKey,
   TEST_TRACK_KEYS, SHIP_OUT_KINDS, findStepSkip,
 } from '../../../constants/production';
 import {
   getWorkKg, isWorkKgManual, getLossRate, isStepUsed, getKnittingEstimatedEnd, getEndShift, colorHasData,
-  getLotOverview, getLotsStatus, getColorStage, getDday, getTrackEvent, isTestReportPassed, getTestLines,
+  getLotOverview, getLotsStatus, getColorStage, getDday, getTrackEvent, getTestLines,
   ppYdText, hasPpSwatchData, isRepairSkipped,
-  isInspectionUsed, getColorInspection, getEffectiveInspection, getRoundStatusDate, getDyeYield, getColorDyeRemain, explainDyeRemain,
+  isInspectionUsed, getColorInspection, getRoundStatusDate, getDyeYield, getColorDyeRemain, explainDyeRemain,
   getProvisionalDueInfo, describeProvisionalDue, describeStepCurrent, isDropClosed, getGreigeState, collectVendorOptions,
   getGreigeBalance, getShipState, getShipBalance, getShipOverDone, getOrderKgInfo, getRepairInfo, getDyeDoneBalance,
   describeOrderKg, describeDyeDone,
-  isPieceDyed, getClosingState, isClosingPending, isClosingOutstanding, isShippingDone,
+  isPieceDyed, getClosingState, isClosingPending, isClosingOutstanding,
   getYarnState, getYarnRowInfo, canUseYarnDyeing,
   isStepSkipped, isConfirmSkipped, isInspectionSkipped, FABRIC_SPEC_SOURCE_LABELS,
-  getColorRowTone, getOrderRowTone, describeShipBalance, explainShipBalance,
+  getColorRowTone, getOrderRowTone, getColorDoneFlags, isGreigeDone, describeShipBalance, explainShipBalance,
 } from '../../../utils/orderModel';
 import { shortDate, shortDateYear, fmtKg, todayYmd } from '../../../utils/orderCalculations';
 import { CellText, CellNumber, CellDate, CellAction } from './SheetCells';
@@ -163,9 +163,15 @@ const LS_COL_WIDTHS = 'grubig.production.sheet.colWidths.v1';
 //  원사 칸은 v11 부터 기본으로 보임 (대표님 요청 2026-10-14) — 예전에 숨겨 둔 PC도 한 번은 보이게 (LS_YARN_SHOWN)
 const LS_HIDDEN_COLS = 'grubig.production.sheet.hiddenCols.v8';
 const LS_YARN_SHOWN = 'grubig.production.sheet.yarnShown.v11';
-//  후가공 칸도 v17 부터 기본으로 보임 (대표님 요청 2026-12-29 ⑫ 선가공 · 후가공) — 예전에 숨겨 둔 PC도 한 번은 보이게
+//  선가공 · 후가공 칸도 v17 부터 기본으로 보임 (대표님 요청 2026-12-29 ⑫) — 예전에 숨겨 둔 PC도 한 번은 보이게
+//   (선가공 = 예전 '프리세팅' 칸 key 그대로라, 2026-10 에 그 칸을 숨긴 PC 는 새 칸도 안 보일 수 있어서 같이)
 const LS_FINISHING_SHOWN = 'grubig.production.sheet.finishingShown.v17';
-const SHOWN_ONCE = [{ ls: LS_YARN_SHOWN, key: 'yarn' }, { ls: LS_FINISHING_SHOWN, key: 'finishing' }];
+const LS_PRESETTING_SHOWN = 'grubig.production.sheet.presettingShown.v17';
+const SHOWN_ONCE = [
+  { ls: LS_YARN_SHOWN, key: 'yarn' },
+  { ls: LS_FINISHING_SHOWN, key: 'finishing' },
+  { ls: LS_PRESETTING_SHOWN, key: PRESETTING_KEY },
+];
 const DEFAULT_HIDDEN = ['yarn_processing', 'physical_test'];
 
 // 추가 공정 칸 key 도 들어 있을 수 있어서 지금 칸 목록으로 거르지 않음 (설정이 늦게 와도 숨김이 풀리지 않게)
@@ -456,9 +462,8 @@ const GreigeCell = ({ order, color, last, row, ctx, span = 1 }) => {
   const st = getGreigeState(piece ? order : color);
   const entries = st.entries;
   const open = (el) => ctx.openGreige(order.id, piece ? null : color.id, el);
-  // 끝 = 전체 출고 끝 · 또는 그 컬러(후염은 오더 전체) 출고 완료 → 진한 회색
-  const shipped = piece ? isShippingDone(order) : !!color.shipDone;
-  const tone = cellTone(order, row, { done: st.fullDone || shipped, theme: st.partialDone ? 'bg-lime-50 text-lime-900' : '' });
+  // 끝 = 전체 출고 끝 · 또는 그 컬러(후염은 오더 전체) 출고 완료 → 진한 회색 (상세창과 같은 규칙)
+  const tone = cellTone(order, row, { done: isGreigeDone(order, color), theme: st.partialDone ? 'bg-lime-50 text-lime-900' : '' });
   const onDone = (entryId, done) => (piece
     ? ctx.actions.setOrderGreigeOutDone(order.id, entryId, done)
     : ctx.actions.setGreigeOutDone(order.id, color.id, entryId, done));
@@ -622,15 +627,13 @@ const LotCell = ({ order, color, last, row, ctx }) => {
   const y = ov.dyeKg ? getDyeYield(ov.dyeKg, getLossRate(order), ctx.yieldSpecOf?.(order) || null) : null;
   const remain = getColorDyeRemain(order, color);
   const noteLots = lots.filter(l => firstLine(l.notes));
-  // 끝 = LOT 모두 완료(재가공 중이면 아님 — 외관검사 '안 함'이면 남은 재가공 기록은 안 봄) · 또는 그 컬러 출고 완료 → 진한 회색
-  const lotsDone = status === 'done' && !getEffectiveInspection(order, color).anyRedye;
   const tooltip = has
     ? lots.map(l => `LOT${l.no} · ${getStatusLabel(l.status)}${l.startDate || l.endDate ? ` · ${fmtRange(l.startDate, l.endDate)}` : ''}${l.dyeKg ? ` · 배색 ${fmtKg(l.dyeKg)}kg` : ''}${l.notes ? ` · ${l.notes}` : ''}`).join('\n')
     : (canOpen ? '염가공 LOT 계획 입력' : undefined);
   const dyeVendor = String(order.dyeVendor || '').trim();
   const tone = cellTone(order, row, {
     alert: status === 'issue' ? ISSUE_CELL : '',
-    done: has && (lotsDone || color.shipDone),
+    done: getColorDoneFlags(order, color).dyeing, // LOT 모두 완료(재가공 중이면 아님) · 또는 그 컬러 출고 완료 → 진한 회색
     theme: has ? PROCESS_THEME.dyeing.cell : '',
   });
 
@@ -774,9 +777,9 @@ const ConfirmCell = ({ order, color, last, row, ctx }) => {
   const lines = getTestLines(order, color);
   const brandEv = getTrackEvent(color, 'brandConfirm');
   // 끝 = 브랜드 컨펌 + 해야 하는 성적서(KC · GB) 모두 합격 · 바이어 승인 · 또는 그 컬러 출고 완료 → 진한 회색
-  const confirmDone = brandEv?.status === 'confirmed' && isTestReportPassed(color, order);
+  const done = getColorDoneFlags(order, color).confirm;
   return (
-    <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${cellTone(order, row, { done: confirmDone || color.shipDone })}` })}>
+    <td onClick={e => open(e.currentTarget)} className={cellCls({ thick: last, extra: `${CLICKABLE} ${cellTone(order, row, { done })}` })}>
       <CellAction navKey="confirm" onActivate={open} title="브랜드 컨펌 · 시험성적서(KC · GB) — 누르면 날짜·기록 수정 (드롭다운은 바로 저장)">
         <div className="space-y-1">
           {/* 브랜드 컨펌 (엑셀 'color submit') */}
@@ -898,7 +901,7 @@ const InspectionCell = ({ order, color, last, row, ctx }) => {
   // 끝 = LOT 모두 출고완료 · 또는 그 컬러 출고 완료 → 진한 회색 (불량컨펌중 · 재가공은 먼저 — 줄 색보다도 먼저)
   const tone = cellTone(order, row, {
     alert: insp.anyDefect ? ISSUE_CELL : insp.anyRedye ? 'bg-orange-100 text-orange-950' : '',
-    done: insp.allShipped || (insp.used && color.shipDone),
+    done: getColorDoneFlags(order, color).inspection,
     theme: insp.used ? PROCESS_THEME.inspection.cell : '',
   });
   const shown = insp.rows.slice(0, INSPECTION_MAX_LINES);
@@ -968,8 +971,8 @@ const YarnCell = ({ order, span, row: rowTone, ctx }) => {
   const open = (el) => ctx.openYarn(order.id, el);
   const today = todayYmd();
   const skipped = y.greige || (y.stock && !y.dyeUsed);
-  // 원사 끝(모두 입고완료) = 진한 회색 (대표님 요청 2026-12-29 ①)
-  const tone = skipped ? SKIP_TONE.cell : cellTone(order, rowTone, { done: y.done, theme: y.used ? PROCESS_THEME.yarn.cell : '' });
+  // 원사 끝(모두 입고완료) = 진한 회색 (대표님 요청 2026-12-29 ①) · 원사염색 '문제'는 다른 공정 칸처럼 빨강
+  const tone = skipped ? SKIP_TONE.cell : cellTone(order, rowTone, { alert: y.issue ? ISSUE_CELL : '', done: y.done, theme: y.used ? PROCESS_THEME.yarn.cell : '' });
   const shown = y.items.slice(0, YARN_MAX_LINES);
   return (
     <td rowSpan={span} onClick={e => open(e.currentTarget)} className={cellCls({ thick: true, extra: `${CLICKABLE} ${tone}` })}>
