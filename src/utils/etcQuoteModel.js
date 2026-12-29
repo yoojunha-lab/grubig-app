@@ -23,9 +23,10 @@ import { todayLocalISO, rateForMarket, safeFilePart, num, calculateGYd } from '.
 import {
   calculateCostTiers, computeCostAtQty, findKnitGrade, findProcessType, findVisualInspector,
   isYarnRatioComplete, sumYarnRatio, normalizeYarnSlots, buildMaterialLines, resolveCostSettings, isImportSupplier, findImportCountry,
+  defaultSupplierOf,
 } from './costModel';
 import { makeInitialCostFields, pickItemCostFields, pickItemLotFields } from './costFields';
-import { costListChange, defaultedCostValue, sameHistoryValue } from './sheetHistory';
+import { costListChange, defaultedCostValue, sameCostValue } from './sheetHistory';
 import {
   partsFromCost, computeBaseFromParts, calcQuotePrice, calcKgPrice, calcKgBase, getBasePrice, quotePriceTierKey,
   makeDefaultTierRates, makeDefaultTierAdds, isKgQuote, itemShowsTier,
@@ -318,7 +319,6 @@ const engineRates = (ctx, market, rate) => {
 
 const baseYarnId = (y) => str(y?.yarnId).split('::')[0];
 const findYarn = (yarnLibrary, y) => (yarnLibrary || []).find(l => String(l.id) === baseYarnId(y)) || null;
-const mainSupplier = (yarn) => yarn?.suppliers?.find(s => s.isDefault) || yarn?.suppliers?.[0] || null;
 
 /**
  * 직접 적은 원사 단가 → 그 원사의 '단가만' 바꾼 원사로 (이 계산 안에서만 — 원사 라이브러리는 그대로)
@@ -331,7 +331,7 @@ const withYarnPrices = (yarns, yarnLibrary) => {
   const slots = (yarns || []).map((y, i) => {
     const price = toNum(y?.priceOverride);
     const yarn = price > 0 ? findYarn(yarnLibrary, y) : null;
-    const sup = mainSupplier(yarn);
+    const sup = defaultSupplierOf(yarn);
     if (!sup) return y;
     const id = `${yarn.id}__etc${i}`;
     extra.push({ ...yarn, id, suppliers: [{ ...sup, isDefault: true, currency: 'KRW', price, tariff: 0, freight: 0 }] });
@@ -577,7 +577,7 @@ export const etcYarnAutoPrice = (y, { market, rate } = {}, ctx = {}) => {
 
 /** 수입 원사면 수입 국가 이름 ('중국') — 단가 칸 아래 '+ 중국 운반비' (운반비는 원사 kg 구간이라 단가에 안 들어 있음) */
 export const etcYarnImportCountry = (y, { yarnLibrary = [], costSettings = null } = {}) => {
-  const sup = mainSupplier(findYarn(yarnLibrary, y));
+  const sup = defaultSupplierOf(findYarn(yarnLibrary, y));
   return isImportSupplier(sup) ? findImportCountry(costSettings, sup.importCountry).name : '';
 };
 
@@ -617,7 +617,7 @@ export const etcChanges = (line, { yarnLibrary = [], costSettings = null } = {})
       }
       const a = defaultedCostValue(o.cost, f.key);
       const b = defaultedCostValue(line.cost, f.key);
-      if (sameHistoryValue(a, b, { numeric: !f.name })) return;
+      if (sameCostValue(f.key, a, b)) return;
       const text = (v) => {
         if (f.name) return f.name(costSettings, v)?.name || str(v);
         if (f.auto && !(toNum(v) > 0)) return '자동';

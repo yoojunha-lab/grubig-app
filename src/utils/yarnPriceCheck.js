@@ -15,9 +15,6 @@ export const USD_PRICE_MAX = 100;
 /** 새 공급처 줄 관세 — 0%에서 시작 (수입사만 관세를 적음. 예전 8%는 국내 원사에 그대로 남아 내수 단가가 비싸졌음) */
 export const DEFAULT_SUPPLIER_TARIFF = 0;
 
-/** 원가 계산에 쓰는 대표 공급처 (대표 표시가 없으면 첫 줄 — costModel.buildMaterialLines와 같은 규칙) */
-export const defaultSupplierOf = (yarn) => yarn?.suppliers?.find(s => s?.isDefault) || yarn?.suppliers?.[0] || null;
-
 /** 공급처 한 줄의 확인할 것 (없으면 []) */
 export const supplierPriceWarnings = (sup) => {
   if (!sup) return [];

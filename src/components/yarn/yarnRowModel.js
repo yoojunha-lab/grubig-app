@@ -1,4 +1,4 @@
-import { isImportSupplier, findImportCountry, getImportFreightRange } from '../../utils/costModel';
+import { isImportSupplier, findImportCountry, getImportFreightRange, defaultSupplierOf } from '../../utils/costModel';
 import React from 'react';
 import { rateForMarket } from '../../utils/helpers';
 import { fibersText, normalizeFibers, fibersError, guessFibersFromYarnName, fiberKey } from '../../utils/fiberContent';
@@ -19,7 +19,7 @@ import { supplierPriceWarnings } from '../../utils/yarnPriceCheck';
  * @param {Object} exchangeRates 공통 환율 두 칸 { domestic, export }
  */
 export const getYarnRowInfo = (y, exchangeRates, costSettings) => {
-  const defSup = y.suppliers?.find(s => s.isDefault) || y.suppliers?.[0] || {};
+  const defSup = defaultSupplierOf(y) || {};
   // Number()로 명시적 변환 — Firestore에서 문자열로 올 수 있음
   const rawPrice = Number(defSup.price) || 0;
   const rate = rateForMarket(exchangeRates, 'domestic');
@@ -75,7 +75,7 @@ const upper = (v) => String(v ?? '').toUpperCase();
 
 /** 원사 고르는 창 한 줄 — 이름 · 분류 · 번수(이름에서 읽음) · 섬유 조성(없으면 이름에서 짐작) · 대표 공급처 · 찾기 글자 */
 export const yarnPickInfo = (y) => {
-  const defSup = y.suppliers?.find(s => s.isDefault) || y.suppliers?.[0] || {};
+  const defSup = defaultSupplierOf(y) || {};
   const count = yarnCountOfLibraryYarn(y);
   const fibers = normalizeFibers(y.fibers);
   const hasFibers = fibers.length > 0 && !fibersError(fibers);

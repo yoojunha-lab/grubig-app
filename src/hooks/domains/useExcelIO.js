@@ -1,10 +1,10 @@
-import { findKnitGrade, findProcessType, findVisualInspector, resolveKnitKgRate, isImportSupplier, findImportCountry, sumYarnRatio, isYarnRatioComplete } from '../../utils/costModel';
+import { findKnitGrade, findProcessType, findVisualInspector, knitKgRateInput, defaultSupplierOf, isImportSupplier, findImportCountry, sumYarnRatio, isYarnRatioComplete } from '../../utils/costModel';
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
 import { readFirstSheetRows, isBlankCell, parseNumCell, parsePercentCell, parseYesCell, parseNoCell, parseCurrencyCell } from '../../utils/excelIO';
 import { todayLocalISO, yarnNameKey, cleanYarnName } from '../../utils/helpers';
 import { fibersText, parseFibersText, fibersError } from '../../utils/fiberContent';
 import { finalSpecError } from '../../utils/sheetSpec';
-import { DEFAULT_SUPPLIER_TARIFF, defaultSupplierOf, supplierPriceWarnings } from '../../utils/yarnPriceCheck';
+import { DEFAULT_SUPPLIER_TARIFF, supplierPriceWarnings } from '../../utils/yarnPriceCheck';
 
 // GRUBIG ERP - 원단·원사 엑셀 (백업 · 일괄 등록 양식 · 일괄 등록)
 //  · App.jsx에서 그대로 옮김 (2026-10-06 — 동작 같음). 칸 읽기는 utils/excelIO.js
@@ -35,7 +35,7 @@ export const useExcelIO = ({
       return {
         Article: f.article, ItemName: f.itemName, WidthFull: f.widthFull, WidthCut: f.widthCut, GSM: f.gsm, CostGYd: f.costGYd,
         // [원가 개편] 편직 난이도·가공 유형은 이름으로 (엑셀 일괄 등록 양식과 같은 열)
-        KnitGrade: findKnitGrade(costSettings, f.knitGrade).name, KnitKgRate: f.knitKgRate === '' ? '' : resolveKnitKgRate(f),
+        KnitGrade: findKnitGrade(costSettings, f.knitGrade).name, KnitKgRate: knitKgRateInput(f),
         ProcessType: findProcessType(costSettings, f.processType).name, DyeingFee: f.dyeingFee,
         // 외관검사 검사소도 이름으로 (2026-12-09 — 엑셀 일괄 등록 양식과 같은 열)
         VisualInspector: findVisualInspector(costSettings, f.visualInspector).name,
@@ -149,16 +149,17 @@ export const useExcelIO = ({
               }
             } else { mappedYarns.push({ yarnId: '', ratio: 0 }); }
           }
-          if (ratioOutOfRange || !isYarnRatioComplete(mappedYarns)) {
-            ratioSkipped.push(`${artKey} (${ratioOutOfRange ? '0~100% 밖의 값' : `합계 ${sumYarnRatio(mappedYarns)}%`})`);
-            batchArticleKeys.delete(artKey); // 아래에 같은 Article이 올바른 비율로 또 있으면 그 행은 등록되게
-            return;
-          }
+          // 등록하지 않는 사유 — 혼용률 · 폭/GSM을 한 번에 다 알려 줌 (하나 고쳐 올리면 또 막히지 않게)
+          const badRatio = ratioOutOfRange || !isYarnRatioComplete(mappedYarns);
+          if (badRatio) ratioSkipped.push(`${artKey} (${ratioOutOfRange ? '0~100% 밖의 값' : `합계 ${sumYarnRatio(mappedYarns)}%`})`);
           const spec = { widthFull: parseNumCell(row.WidthFull), widthCut: parseNumCell(row.WidthCut), gsm: parseNumCell(row.GSM) };
-          if (finalSpecError(spec)) {
+          const badSpec = Boolean(finalSpecError(spec));
+          if (badSpec) {
             const blanks = [['외폭', spec.widthFull], ['내폭', spec.widthCut], ['GSM', spec.gsm]].filter(([, v]) => !(v > 0)).map(([label]) => label);
-            specSkipped.push(`${artKey} (${blanks.length ? `${blanks.join(' · ')} 빈칸` : `내폭 ${spec.widthCut}" > 외폭 ${spec.widthFull}"`})`);
-            batchArticleKeys.delete(artKey); // 아래에 같은 Article이 올바른 폭 · GSM으로 또 있으면 그 행은 등록되게
+            specSkipped.push(`${artKey} (${blanks.length ? `${blanks.join(' · ')} 값 없음` : `내폭 ${spec.widthCut}" > 외폭 ${spec.widthFull}"`})`);
+          }
+          if (badRatio || badSpec) {
+            batchArticleKeys.delete(artKey); // 아래에 같은 Article이 올바른 값으로 또 있으면 그 행은 등록되게
             return;
           }
           rowMissingYarns.forEach(n => missingYarnNames.add(n));
@@ -167,8 +168,11 @@ export const useExcelIO = ({
           const costGYd = parseNumCell(row.CostGYd);
           const dyeingFee = parseNumCell(row.DyeingFee);
           const numOr = (field, fallback) => parseNumCell(row[field]) ?? fallback;
-          // 편직 kg단가 — 비었으면 예전 양식의 편직료(5k → 3k), 그것도 없으면 빈칸 (예전엔 2,000원을 몰래 넣었음 — 2026-12-29)
-          const knitKgRate = positiveOr(parseNumCell(row.KnitKgRate), positiveOr(parseNumCell(row.KnittingFee5k), positiveOr(parseNumCell(row.KnittingFee3k), '')));
+          // 편직 kg단가 — 0은 0 그대로(염가공료와 같은 규칙 — '편직 단가 0원'으로 알림), 비었으면 예전 양식의 편직료(5k → 3k), 그것도 없으면 빈칸
+          //  (예전엔 0도 빈칸처럼 봐서 0원 원단을 백업했다 되살리면 2,000원으로 계산됐음 — 디버깅 2026-12-30)
+          const typedKgRate = parseNumCell(row.KnitKgRate);
+          const knitKgRate = typedKgRate !== null ? Math.max(0, typedKgRate)
+            : positiveOr(parseNumCell(row.KnittingFee5k), positiveOr(parseNumCell(row.KnittingFee3k), ''));
           const blankCosts = [dyeingFee === null && '염가공료', knitKgRate === '' && '편직 단가'].filter(Boolean);
           if (blankCosts.length) blankCostArticles.push(`${artKey} (${blankCosts.join(' · ')})`);
           // 원단 MOQ · MCQ — 0보다 큰 값만 (빈 칸·0은 '' = 자동)
@@ -284,6 +288,7 @@ export const useExcelIO = ({
         const unknownCountries = new Set();
         const unknownCurrencies = new Set();
         const badFibers = new Set(); // 섬유 조성 칸을 못 읽은 원사 (안내용)
+        const importNoTariff = []; // 새로 수입이 됐는데 관세 칸이 빈 공급처 [{ name, sup }] (안내용 — 원사 창의 관세 확인 알림과 같은 뜻)
         const today = todayLocalISO(); // 단가 이력 날짜 — 원사 화면에서 고칠 때와 같은 형식
         // [중복 방지] 같은 이름 원사는 한 문서 — 라이브러리에 이미 있으면 그 원사에 공급처를 더하거나 값을 고침
         //  (예전엔 올릴 때마다 새 원사가 생겨, 백업 파일을 고쳐 다시 올리면 모든 원사가 두 개씩 됐음)
@@ -354,6 +359,7 @@ export const useExcelIO = ({
           const supName = String(row.Supplier ?? '').trim().toUpperCase() || '기본업체';
 
           let sup = yarn.suppliers.find(s => String(s.name || '').trim().toUpperCase() === supName);
+          const turnsImport = isImport && tariff === null && !isImportSupplier(sup);
           if (!sup) {
             const p = Math.max(0, price ?? 0);
             sup = {
@@ -386,6 +392,7 @@ export const useExcelIO = ({
             }
             if (JSON.stringify(sup) !== before) { entry.changed = true; if (!entry.isNew) updatedSuppliers++; }
           }
+          if (turnsImport) importNoTariff.push({ name: yarn.name, sup });
           // 기본 공급처: IsDefault 칸이 Y면 그 공급처로 (예전엔 이 칸을 읽지 않고 늘 첫 공급처)
           if (parseYesCell(row.IsDefault) && !sup.isDefault) {
             yarn.suppliers.forEach(s => { s.isDefault = s === sup; });
@@ -448,6 +455,10 @@ export const useExcelIO = ({
         }
         if (unknownCurrencies.size > 0) {
           notes.push(`⚠️ 모르는 통화는 원화(KRW)로 등록했습니다: ${[...unknownCurrencies].join(', ')}\n(통화는 KRW 또는 USD만 써요)`);
+        }
+        if (importNoTariff.length > 0) {
+          const list = importNoTariff.map(({ name, sup }) => `${name} [${sup.name}] 관세 ${Number(sup.tariff) || 0}%`);
+          notes.push(`⚠️ 수입 원사인데 관세(Tariff) 칸이 비어 있어요 — 관세가 맞는지 확인해 주세요:\n${list.slice(0, 15).join('\n')}${list.length > 15 ? `\n… 외 ${list.length - 15}건` : ''}`);
         }
         // 수입 체크 · 관세 · 화폐가 이상한 것 같은 원사 (대표 공급처 — 원사 목록 '원가 확인' 배지와 같은 규칙, 2026-12-29)
         const priceNotes = toSave.flatMap(y => supplierPriceWarnings(defaultSupplierOf(y)).map(w => `${y.name}: ${w}`));

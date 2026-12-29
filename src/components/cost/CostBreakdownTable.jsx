@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../../utils/helpers';
-import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, findImportCountry, finishingUnitOf } from '../../utils/costModel';
+import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, defaultSupplierOf, findImportCountry, finishingUnitOf } from '../../utils/costModel';
 import { COST_TABLE_TIERS, COST_TABLE_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
 import { FoldHead } from '../common/FoldHead';
@@ -78,7 +78,7 @@ export const CostBreakdownTable = ({
     if (!slot || hasOverride(slot)) return null;
     const id = String(slot.yarnId || '').split('::')[0];
     const yarn = (yarnLibrary || []).find(y => String(y.id) === String(id));
-    return yarn?.suppliers?.find(s => s.isDefault) || yarn?.suppliers?.[0] || null;
+    return defaultSupplierOf(yarn);
   };
   const unitLandedKRW = (slot) => {
     if (!slot) return 0;
@@ -116,7 +116,7 @@ export const CostBreakdownTable = ({
   const addKnitTier = () => setCost(prev => {
     const list = Array.isArray(prev.knitKgRateTiers) ? prev.knitKgRateTiers : [];
     const lastKg = Number(list[list.length - 1]?.fromKg) || 0;
-    return { ...prev, knitKgRateTiers: [...list, { fromKg: lastKg > 0 ? lastKg * 2 : 1000, rate: Number(prev.knitKgRate ?? calc?.knitKgRate) || 0 }] };
+    return { ...prev, knitKgRateTiers: [...list, { fromKg: lastKg > 0 ? lastKg * 2 : 1000, rate: effKgRate }] };
   });
   const removeKnitTier = (i) => setCost(prev => ({ ...prev, knitKgRateTiers: (prev.knitKgRateTiers || []).filter((_, idx) => idx !== i) }));
   const setKnitTier = (i, field, value) => setCost(prev => ({ ...prev, knitKgRateTiers: (prev.knitKgRateTiers || []).map((t, idx) => idx === i ? { ...t, [field]: numOrBlank(value, 0) } : t) }));

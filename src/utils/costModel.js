@@ -279,6 +279,9 @@ export const dyeBillOf = ({ greigeKg = 0, finishedKg = 0, minKg = 0, assumeMcq =
 /** 원사 공급처가 수입사인지 (원사 라이브러리 공급처 줄의 [수입] 체크) */
 export const isImportSupplier = (sup) => sup?.isImport === true;
 
+/** 원가 계산에 쓰는 대표 공급처 — 대표 표시가 없는 예전 원사는 첫 줄, 공급처가 없으면 null (화면 · 엑셀 · 견적이 모두 이 함수) */
+export const defaultSupplierOf = (yarn) => yarn?.suppliers?.find(s => s?.isDefault) || yarn?.suppliers?.[0] || null;
+
 /** 수입 국가 — 없거나 삭제된 id면 기본(중국) → 첫 번째 국가 */
 export const findImportCountry = (settings, countryId) => {
   const list = settings?.importCountries || [];
@@ -325,6 +328,12 @@ export const resolveKnitKgRate = (item) => {
   const found = candidates.find(v => !isBlank(v) && Number.isFinite(Number(v)));
   return found === undefined ? DEFAULT_KNIT_KG_RATE : Math.max(0, Number(found));
 };
+
+/**
+ * 편직 단가 '칸'에 담을 값 — 비워 둔 칸('')은 빈칸 그대로('원가 확인'으로 알림), 칸 자체가 없던 예전 문서는 지금까지 계산해 온 단가
+ *  (설계서 열기 · 원단 ↔ 설계서 옮기기 · 변경 이력 · 엑셀 백업이 같은 규칙 — 계산은 늘 resolveKnitKgRate, 2026-12-30 한 곳으로)
+ */
+export const knitKgRateInput = (item) => (item?.knitKgRate === '' ? '' : resolveKnitKgRate(item));
 
 /** 품목별 구간 단가 [{ fromKg, rate }] 정리 — fromKg 0 이하·단가 빈칸(작성 중인 칸)은 제외, kg 오름차순 */
 export const normalizeKnitRateTiers = (tiers) => (Array.isArray(tiers) ? tiers : [])
@@ -450,7 +459,7 @@ export const buildMaterialLines = (yarns, yarnLibrary, exchangeRate) => {
       missingYarnNames.push(slot.tempName || realYarnId.replace(/^UNREGISTERED_/, ''));
       return;
     }
-    const sup = yarn.suppliers?.find(s => s.isDefault) || yarn.suppliers?.[0];
+    const sup = defaultSupplierOf(yarn);
     if (!sup) { zeroPriceYarns.push(yarn.name || '원사'); return; }
     if (!(Number(sup.price) > 0)) zeroPriceYarns.push(yarn.name || '원사');
     const isImport = isImportSupplier(sup);
@@ -493,6 +502,8 @@ const buildCostWarnings = (fabric, p) => {
   // 편직 단가 — 칸을 비웠거나 0원일 때 (칸 자체가 없던 예전 문서는 예전 편직료로 계산해 온 대로라 알리지 않음)
   if (fabric?.knitKgRate === '') warnings.push(`편직 단가가 비어 있음 (${num(p.knitKgRate)}원/kg으로 계산) — 편직 kg단가를 넣어 주세요`);
   else if (!(p.knitKgRate > 0)) warnings.push('편직 단가 0원 (난이도 정액만 계산) — 편직 kg단가 확인');
+  const zeroTiers = normalizeKnitRateTiers(fabric?.knitKgRateTiers).filter(t => !(t.rate > 0));
+  if (zeroTiers.length > 0) warnings.push(`편직 단가 구간 0원 (${zeroTiers.map(t => `${num(t.fromKg)}kg~`).join(', ')}) — 구간 단가 확인`);
   if (isBlank(fabric?.dyeingFee)) warnings.push('염가공료가 비어 있음 (0원으로 계산) — 염색이 없으면 0을 넣어 주세요');
   return warnings;
 };

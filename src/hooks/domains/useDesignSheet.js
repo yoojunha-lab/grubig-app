@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { DESIGN_STAGES, DEV_DROP_REASONS } from '../../constants/common';
 import { makeInitialCostFields, pickItemCostFields, syncItemCostFields, pickItemLotFields, sheetPatchFromFabric, ITEM_LOT_KEYS, greigeRunningOf } from '../../utils/costFields';
-import { resolveKnitKgRate, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
+import { knitKgRateInput, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
 import { specFieldChanges, otherFieldChanges, costReasonChanges, COST_REASON_KEY } from '../../utils/sheetFieldLog';
@@ -48,7 +48,7 @@ const normalizeSheetSpec = (sheet, initial) => ({
     brandExtra: { ...initial.costInput.brandExtra, ...(sheet.costInput?.brandExtra || {}) },
     // [원가 개편] 기존 설계서: kg단가는 옛 5,000YD 편직료에서 가져오고(목록 계산과 같은 값),
     //   추가비용은 예전 기본 3항목(외관/이화학/운임 — 이제 원가 설정)을 빼고 품목 항목만 남김
-    knitKgRate: sheet.costInput?.knitKgRate === '' ? '' : resolveKnitKgRate(sheet.costInput), // 비워 둔 칸은 빈칸 그대로 (2026-12-29)
+    knitKgRate: knitKgRateInput(sheet.costInput), // 비워 둔 칸은 빈칸 그대로
     etcCosts: normalizeExtraCosts(sheet.costInput?.etcCosts)
   },
   yarns: sheet.yarns || initial.yarns,

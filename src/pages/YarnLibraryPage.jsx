@@ -218,7 +218,7 @@ export const YarnLibraryPage = ({
     } else {
       patch = { isImport: false };
       confirmMsg = `선택한 업체(${names})의 수입사 지정을 해제하시겠습니까?\n운반비는 원사마다 입력해 둔 금액으로 돌아가요.`;
-      doneMsg = '선택된 업체의 수입사 지정을 해제했습니다.';
+      doneMsg = '선택된 업체의 수입사 지정을 해제했습니다.\n관세는 바뀌지 않았어요 — 관세가 남은 원사는 목록에 \'원가 확인\'으로 보여요. 국내 원사면 0으로 고쳐 주세요.';
     }
     if (!window.confirm(confirmMsg)) return;
 

@@ -314,7 +314,7 @@ GRUBIG-APP/
      생산 현황 수량 표시(자동 = 파랑 · '자동 N' · ↺ · 염색 완료 줄 — 현황표 · 상세창) `order/common/QtyLines` + 글자 `orderModel.describeOrderKg` · `describeDyeDone` ·
      생산 현황 입력 창 Enter 저장 · 수량 칸 · 출고 줄 고치기 `order/sheet/popoverForm.js` · 아래 [취소] [저장] `order/common/PopoverFooter` · 출고 합계 줄(체크한 출고 · 예상 포함) `OutLines.OutTotals` ·
      pp · 스와치 '다른 컬러에도'(이름 있는 다른 컬러만) `orderModel.sampleFillTargets` ·
-     원사 공급처 단가 확인(수입 체크 · 관세 · 화폐 — 원사 목록 배지 · 저장 확인 창 · 엑셀 안내) `utils/yarnPriceCheck` · 대표 공급처 찾기 `defaultSupplierOf` · '원가 확인' 배지/칸 `cost/CostWarnings` · 견적서 만들기 전 확인(이익율 10% 미만 · 60% 초과 등) `quoteModel.validateQuoteForExport` ·
+     원사 공급처 단가 확인(수입 체크 · 관세 · 화폐 — 원사 목록 배지 · 저장 확인 창 · 엑셀 안내) `utils/yarnPriceCheck` · 대표 공급처 찾기 `costModel.defaultSupplierOf` · 편직 단가 칸 값(빈칸은 빈칸 그대로) `costModel.knitKgRateInput` · 원가 칸이 같은 값인지(편직 단가 · 염가공료는 빈칸 ≠ 0) `sheetHistory.sameCostValue` · 염가공료 글자(PC · 모바일) `fabricRowModel.dyeingFeeText` · '원가 확인' 배지/칸 `cost/CostWarnings` · 견적서 만들기 전 확인(이익율 10% 미만 · 60% 초과 등) `quoteModel.validateQuoteForExport` ·
      고객 상담 원단기타견적 계산 `utils/etcQuoteModel`(견적서와 같은 엔진 · 판매가 — 원가 엔진은 안 고치고 설정만 바꿔 넘김 `applyEtcAdjust`) · 견적 줄 고치기 창 `counsel/EtcLineModal` · 원가 표(설계서 단가 탭 · 원단기타견적 창) `cost/CostBreakdownTable`(`showResult`) ·
      품목마다 정액 · 견적서에 넣을 구간 `quoteModel.getTierAdd(quote, tier, item)` · `itemShowsTier`(안 고른 칸 '—') · 견적 줄 여러 개 넣기(앞 품목 조건 이어받기) `etcQuoteModel.appendEtcLines` · 켜고 끄는 버튼(작게 · 초록) `QuoteParts.ToggleButton compact · tone` · 회사 공통 목록에서 지운 이름을 예전 기록에 남기기(`off`) `counselModel.resolveCounselKinds` ·
      kg 견적서 `quoteModel.isKgQuote` · `getKgRate` · `getKgAdd` · `calcKgBase` · `calcKgPrice` · 견적 모양을 따로 만들어 PDF/엑셀로 `useQuoteExport`(`docLabel` · `fileName`) · 원사 · 등급 지우기 전 견적 확인 `etcLinesOfCounsels`

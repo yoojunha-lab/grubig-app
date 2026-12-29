@@ -40,7 +40,7 @@ import { useQuoteExport } from '../hooks/domains/useQuoteExport';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle, editorNameOf } from '../utils/helpers';
 import { splitFileBytes } from '../utils/attachFiles';
-import { resolveCostSettings } from '../utils/costModel';
+import { resolveCostSettings, defaultSupplierOf } from '../utils/costModel';
 import { getOpenWork, applyOrderField } from '../utils/orderModel';
 import { devChangePlan, liveSheetsOfDev, devItemLabel, devDocAfterItems } from '../utils/devFlowModel';
 import { resolveStickerOptions } from '../utils/hangerSticker';
@@ -1558,7 +1558,7 @@ const App = () => {
   });
 
   const yarnSelectOptions = yarnLibrary.map(y => {
-    const defSup = y.suppliers?.find(s => s.isDefault) || y.suppliers?.[0] || {};
+    const defSup = defaultSupplierOf(y) || {};
     return { id: y.id, name: `${y.name} [${defSup.name || '기본'}]`, price: defSup.price, currency: defSup.currency };
   });
 

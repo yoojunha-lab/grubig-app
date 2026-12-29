@@ -1,5 +1,5 @@
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_KNIT_KG_RATE, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
-import { resolveKnitKgRate, normalizeExtraCosts, normalizeYarnSlots } from './costModel';
+import { knitKgRateInput, normalizeExtraCosts, normalizeYarnSlots } from './costModel';
 import { isTagInfoEmpty } from './tagInfo';
 
 // ============================================================
@@ -41,7 +41,7 @@ export const pickItemCostFields = (src) => {
   const s = src || {};
   return {
     knitGrade: s.knitGrade || DEFAULT_KNIT_GRADE_ID,
-    knitKgRate: s.knitKgRate === '' ? '' : resolveKnitKgRate(s),
+    knitKgRate: knitKgRateInput(s),
     knitKgRateTiers: Array.isArray(s.knitKgRateTiers) ? s.knitKgRateTiers : [],
     processType: s.processType || DEFAULT_PROCESS_TYPE_ID,
     visualInspector: s.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,

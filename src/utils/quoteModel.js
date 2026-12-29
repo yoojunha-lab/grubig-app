@@ -580,9 +580,27 @@ const marginWarnings = (entries, listOf) => {
   ].filter(Boolean);
 };
 
-/** 별도 견적 줄에 쓰는 이익율 — 소량 견적 줄은 단가 이익율 + 서차지 이익율(다를 때) */
+/**
+ * 기준 견적 품목에 쓰는 이익율 — 보이는 구간마다 + 서차지 표를 넣으면 서차지가 쓰는 기본 단가 이익율
+ *  생지 러닝 아이템의 기본 단가 칸은 2,000YD 이익율로 팔고 서차지만 기본 단가 이익율 → '서차지'로 따로 봄 (디버깅 2026-12-30)
+ */
+const itemMargins = (item, quote, shownTiers) => {
+  const article = String(item?.article || '');
+  const cells = shownTiers.filter(t => itemShowsTier(item, t.key)).map(t => {
+    const priced = quotePriceTierKey(item, t.key, quote);
+    const name = isMoqQuote(quote) && priced === MOQ_BASE_TIER_KEY ? '기본 단가' : findQuoteTier(priced)?.label || t.label;
+    return { tier: priced, label: `${article} ${name}`, rate: getItemTierRate(item, quote, priced) };
+  });
+  if (hasSurchargeTable(quote) && !cells.some(c => c.tier === MOQ_BASE_TIER_KEY)) {
+    cells.push({ tier: MOQ_BASE_TIER_KEY, label: `${article} 서차지`, rate: getItemTierRate(item, quote, MOQ_BASE_TIER_KEY) });
+  }
+  // 모두 같은 이익율이면 품목마다 한 번만 ('GB-2401 5%')
+  return cells.length > 1 && cells.every(c => c.rate === cells[0].rate) ? [{ label: article, rate: cells[0].rate }] : cells;
+};
+
+/** 별도 견적 줄에 쓰는 이익율 — 소량 견적 줄은 단가 이익율 + 서차지 이익율(다를 때). 수량은 견적서 단위(YD · M)로 */
 const customRowMargins = (row, quote) => {
-  const label = `${row.article || ''} ${num(row.qty)}YD`;
+  const label = `${row.article || ''} ${num(rowUnitQty(row, quote))}${quoteUnit(quote)}`;
   if (!isSmallLotRow(row)) return [{ label, rate: getCustomRowRate(row, quote) }];
   if (!isBlank(row.marginRate)) return [{ label, rate: clampRate(row.marginRate) }];
   const rate = getItemTierRate(null, quote, row.smallCalc?.tierKey || MOQ_BASE_TIER_KEY);
@@ -649,20 +667,8 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
   if (warned.length) warnings.push(`'원가 확인 필요' 품목 ${warned.length}개: ${listOf(warned.map(it => it.article))}`);
   const inverted = items.map(it => tierPriceInversion(it, quote)).filter(Boolean);
   if (inverted.length) warnings.push(`수량이 많은 구간 판가가 더 비싼 품목 ${inverted.length}개 (이익율·YD당 정액 확인): ${listOf(inverted, 4)}`);
-  // 매출이익율 확인 — 보이는 구간마다 (서차지 표를 넣으면 서차지가 쓰는 기본 단가 이익율도). 아주 옛날 extraMargin 견적은 이익율이 없어 뺌
-  if (isNewMarginModel(quote)) {
-    const marginTiers = hasSurchargeTable(quote) && !tiers.some(t => t.key === MOQ_BASE_TIER_KEY)
-      ? [findQuoteTier(MOQ_BASE_TIER_KEY), ...tiers] : tiers;
-    warnings.push(...marginWarnings(items.flatMap(it => {
-      const cells = marginTiers.filter(t => itemShowsTier(it, t.key) || (hasSurchargeTable(quote) && t.key === MOQ_BASE_TIER_KEY)).map(t => {
-        const priced = quotePriceTierKey(it, t.key, quote);   // 생지 러닝 아이템의 기본 단가 칸은 2,000YD 이익율
-        const tierName = isMoqQuote(quote) && priced === MOQ_BASE_TIER_KEY ? '기본 단가' : findQuoteTier(priced)?.label || t.label;
-        return { label: `${it.article} ${tierName}`, rate: getItemTierRate(it, quote, priced) };
-      });
-      // 모든 구간이 같은 이익율이면 품목마다 한 번만 ('GB-2401 5%')
-      return cells.length > 1 && cells.every(c => c.rate === cells[0].rate) ? [{ label: String(it.article || ''), rate: cells[0].rate }] : cells;
-    }), listOf));
-  }
+  // 매출이익율 확인 — 아주 옛날 extraMargin 견적은 이익율이 없어 뺌
+  if (isNewMarginModel(quote)) warnings.push(...marginWarnings(items.flatMap(it => itemMargins(it, quote, tiers)), listOf));
   return { errors, warnings };
 };
 

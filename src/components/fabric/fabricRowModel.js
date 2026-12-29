@@ -1,7 +1,7 @@
 // ============================================================
 // 원단 목록 — PC 행(DesktopFabricRow)·모바일 카드(MobileFabricCard) 공통 계산 (2026-10-06 모음)
 // ============================================================
-import { fabricYarnEntries, todayLocalISO } from '../../utils/helpers';
+import { fabricYarnEntries, num, todayLocalISO } from '../../utils/helpers';
 import { fabricFiberBlend } from '../../utils/fiberContent';
 
 /** 사용 원사 목록 (혼용률 있는 칸만) — [{ name, ratio }]. 라이브러리에 없으면 '미등록 원사' */
@@ -10,6 +10,9 @@ export const fabricYarnMix = (f, yarnLibrary) => fabricYarnEntries(f, yarnLibrar
 
 /** 원단 섬유 혼용률 글자 — '59%Merino Wool 37%Nylon 4%PU' (원사 섬유 조성을 다 알 때만, 아니면 '' — 2026-11-29) */
 export const fabricFiberLabel = (f, yarnLibrary) => fabricFiberBlend(f?.yarns, yarnLibrary).label;
+
+/** 염가공료 글자 — 빈칸은 '-' ('원가 확인' 배지와 같이 보임), 0은 '￦0' (염색 없음). unit: 뒤에 붙일 단위 (모바일 '/kg') */
+export const dyeingFeeText = (f, unit = '') => (String(f?.dyeingFee ?? '').trim() === '' ? '-' : `￦${num(f.dyeingFee)}${unit}`);
 
 const hasId = (v) => v != null && String(v) !== '';
 

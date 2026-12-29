@@ -3,7 +3,7 @@ import { ChevronUp, ChevronDown, Edit2, Trash2, Factory, TrendingUp } from 'luci
 import { num, fmtMan } from '../../utils/helpers';
 import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { CostWarningBadge, CostWarningBox } from '../cost/CostWarnings';
-import { fabricFiberLabel, fabricYarnMix, fabricLotQty, sheetKnitText, sameFabricRowProps } from './fabricRowModel';
+import { fabricFiberLabel, fabricYarnMix, fabricLotQty, dyeingFeeText, sheetKnitText, sameFabricRowProps } from './fabricRowModel';
 import { FabricLotQtyCell } from './FabricLotQty';
 import { FabricSheetCell, FabricSheetStrip } from './FabricSheetParts';
 import { GreigeRunningBadge } from '../quote/QuoteParts';
@@ -131,7 +131,7 @@ export const DesktopFabricRow = React.memo(({
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-500 font-bold text-[10px] font-sans">염가공료</span>
-              <span className="text-slate-800 font-bold">{String(f.dyeingFee ?? '').trim() === '' ? '-' : `￦${num(f.dyeingFee)}`}</span>
+              <span className="text-slate-800 font-bold">{dyeingFeeText(f)}</span>
             </div>
             {/* 외관검사 검사소 (원가 설정의 검사소별 YD당 단가 — 2026-12-09) */}
             <div className="flex items-center justify-between border-t border-slate-100 pt-1 gap-2" title="외관검사 검사소 · YD당 단가">

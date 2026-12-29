@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { clampNum, todayLocalISO, cleanYarnName, checkYarnNameDuplicate, describeYarn } from '../../utils/helpers';
-import { isImportSupplier, findImportCountry } from '../../utils/costModel';
+import { isImportSupplier, findImportCountry, defaultSupplierOf } from '../../utils/costModel';
 import { normalizeFibers, fibersError } from '../../utils/fiberContent';
 import { etcLinesOfCounsels } from '../../utils/etcQuoteModel';
 import { DEFAULT_SUPPLIER_TARIFF, yarnSaveWarnings } from '../../utils/yarnPriceCheck';
@@ -15,6 +15,10 @@ const newSupplierRow = (isDefault) => ({
   id: 'sup_' + Date.now(), name: '', currency: 'KRW', price: '', tariff: DEFAULT_SUPPLIER_TARIFF, freight: 0, isImport: false, history: [], isDefault,
 });
 
+// 새 원사 창의 빈 양식
+//  fibers: 섬유 조성 [{ name, pct }] — 원단 '섬유 혼용률' 계산용 (utils/fiberContent, 2026-11-29). 비어 있어도 저장됨
+const emptyYarnInput = () => ({ category: '소모', name: '', remarks: '', fibers: [], suppliers: [newSupplierRow(true)] });
+
 // costSettings: 원가 설정 (수입 국가 목록 — 수입 체크 시 기본 국가)
 // counsels: 지우기 전 '쓰는 곳' 확인에 같이 봄 — 고객 상담 원단기타견적 (2026-12-28, 예전 가설계서 자리)
 //  안 끝난 견적이 쓰면 막고, 보낸 견적(완료)은 단가가 고정돼 있어 알려만 줌
@@ -27,20 +31,11 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
   const latestRef = useRef({ savedFabrics, designSheets, counsels });
   useEffect(() => { latestRef.current = { savedFabrics, designSheets, counsels }; });
 
-  //  fibers: 섬유 조성 [{ name, pct }] — 원단 '섬유 혼용률' 계산용 (utils/fiberContent, 2026-11-29). 비어 있어도 저장됨
-  const initialYarnInput = {
-    category: '소모', name: '', remarks: '', fibers: [],
-    suppliers: [newSupplierRow(true)]
-  };
-
-  const [yarnInput, setYarnInput] = useState(initialYarnInput);
+  const [yarnInput, setYarnInput] = useState(emptyYarnInput);
 
   const resetYarnForm = () => {
     setEditingYarnId(null);
-    setYarnInput({
-      category: '소모', name: '', remarks: '', fibers: [],
-      suppliers: [newSupplierRow(true)]
-    });
+    setYarnInput(emptyYarnInput());
   };
 
   // 라이브러리에 이미 등록된 같은 업체의 수입 지정 — 없으면 null (새 업체)
@@ -196,10 +191,8 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
       const defaultIdx = Math.max(0, rest.findIndex(s => s.isDefault));
       return rest.map((s, i) => ({ ...s, isDefault: i === defaultIdx }));
     };
-    // 지금 대표 = 원가 계산과 같은 규칙 (대표 표시가 없는 예전 원사는 첫 줄 — costModel.buildMaterialLines)
-    const list = yarnInput.suppliers || [];
-    const currentDefault = list.find(s => s.isDefault) || list[0];
-    const nextDefault = withoutRow(list).find(s => s.isDefault);
+    const currentDefault = defaultSupplierOf(yarnInput);
+    const nextDefault = defaultSupplierOf({ suppliers: withoutRow(yarnInput.suppliers) });
     setYarnInput(prev => ({ ...prev, suppliers: withoutRow(prev.suppliers) }));
     if (currentDefault?.id === supId && nextDefault) {
       showToast(`대표 공급처를 지웠어요 — 이제 대표는 '${nextDefault.name || '이름 없는 업체'}' (저장하면 이 업체 단가로 원가 계산)`, 'info');

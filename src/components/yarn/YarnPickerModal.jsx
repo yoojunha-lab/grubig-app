@@ -4,6 +4,7 @@ import { X, Search, Check, List, PenLine } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { getCategoryColor, YarnFiberLine, yarnPickInfo, filterYarnPicks, thicknessVs, fiberKeysOfType } from './yarnRowModel';
 import { num } from '../../utils/helpers';
+import { defaultSupplierOf } from '../../utils/costModel';
 
 // ============================================================
 // 원사 고르는 창 — 원사 라이브러리에서 고르기 (대표님 2026-12-20 '원사 고를 때 창을 띄워서 · 지금 고르기 너무 어려움')
@@ -167,7 +168,7 @@ export const YarnPickField = ({ yarns = [], value = '', typed = '', onPick, onTy
   const lib = id ? (yarns || []).find(y => String(y.id) === id) || null : null;
   const goneName = String(missingName || '').trim() || id.replace(/^UNREGISTERED_/, '');
   const allowTyped = typeof onTyped === 'function';
-  const supplier = lib && showSupplier ? (lib.suppliers?.find(s => s.isDefault) || lib.suppliers?.[0] || {}).name : '';
+  const supplier = lib && showSupplier ? defaultSupplierOf(lib)?.name : '';
 
   let body;
   if (id) {

@@ -8,7 +8,7 @@
 //  화면 · 훅 공용 — 순수 함수 (node 로도 시험)
 // ============================================================
 
-import { sameHistoryValue, defaultedCostValue, TEXT_COST_KEYS, COST_LIST_SUMMARIES, costListChange, inspectorHistoryText } from './sheetHistory';
+import { sameHistoryValue, sameCostValue, defaultedCostValue, COST_LIST_SUMMARIES, costListChange, inspectorHistoryText } from './sheetHistory';
 import { ITEM_LOT_KEYS, greigeRunningOf } from './costFields';
 
 const readPath = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -232,7 +232,7 @@ export const otherFieldChanges = (before, after, { costSettings = null, linkedFa
   ['knitGrade', 'knitKgRate', 'processType', 'dyeingFee', 'marginTier'].forEach(key => {
     const prev = defaultedCostValue(bc, key);
     const next = String(ac[key] ?? '');
-    if (!sameHistoryValue(String(prev ?? ''), next, { numeric: !TEXT_COST_KEYS.has(key) })) put(`costInput.${key}`, prev ?? '', next);
+    if (!sameCostValue(key, prev, next)) put(`costInput.${key}`, prev ?? '', next);
   });
   // 외관검사 검사소 — id 대신 검사소 이름 (원단 관리 동기화 이력과 같은 함수, 2026-12-09)
   const prevInspector = inspectorHistoryText(costSettings, bc);

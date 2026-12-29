@@ -6,7 +6,7 @@
 // ============================================================
 
 import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../constants/costing';
-import { resolveKnitKgRate, normalizeExtraCosts, findVisualInspector, finishingUnitOf, finishingUnitLabel } from './costModel';
+import { knitKgRateInput, normalizeExtraCosts, findVisualInspector, finishingUnitOf, finishingUnitLabel } from './costModel';
 import { num } from './helpers';
 import { makeInitialCostFields } from './costFields';
 import { SHEET_ENUM_TEXT } from './sheetSpec';
@@ -20,7 +20,7 @@ const str = (v) => String(v ?? '').trim();
 export const defaultedCostValue = (ci, key) => {
   const c = ci || {};
   if (key === 'knitGrade') return c.knitGrade || DEFAULT_KNIT_GRADE_ID;
-  if (key === 'knitKgRate') return resolveKnitKgRate(c);
+  if (key === 'knitKgRate') return knitKgRateInput(c);   // 비워 둔 칸은 빈칸 그대로 (예전엔 2,000원으로 봐서 안 바꿔도 사유를 물었음 — 디버깅 2026-12-30)
   if (key === 'processType') return c.processType || DEFAULT_PROCESS_TYPE_ID;
   if (key === 'visualInspector') return c.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID;
   //  저장된 설계서에 없는 칸(염가공료 · 마진 단계 등)은 화면이 채워 보여 주는 기본값 (디버깅 2026-11-30 —
@@ -32,7 +32,7 @@ export const defaultedCostValue = (ci, key) => {
   return c[key];
 };
 // 글자로 비교하는 원가 칸 (그 밖은 숫자)
-export const TEXT_COST_KEYS = new Set(['knitGrade', 'processType', 'visualInspector']);
+const TEXT_COST_KEYS = new Set(['knitGrade', 'processType', 'visualInspector']);
 
 /**
  * 외관검사 검사소 → 이력에 남길 글자 = 검사소 이름 (id 'vi_…'는 읽을 수 없어서 — 2026-12-09)
@@ -73,6 +73,14 @@ export const sameHistoryValue = (a, b, { numeric = false } = {}) => {
   const na = str(a) === '' ? 0 : Number(a);
   const nb = str(b) === '' ? 0 : Number(b);
   return Number.isFinite(na) && Number.isFinite(nb) && na === nb;
+};
+
+// 빈칸과 0이 다른 원가 칸 — 편직 단가 빈칸은 2,000원으로 계산 · 염가공료 빈칸은 '원가 확인', 0은 '없음'
+const BLANK_IS_NOT_ZERO_COST_KEYS = new Set(['knitKgRate', 'dyeingFee']);
+/** 원가 칸이 '같은 값'인지 — 글자 칸(난이도 · 가공 유형 · 검사소)은 글자로, 나머지는 숫자로 (설계서 이력 · 원단기타견적 '바꾼 것' 같이 — 2026-12-30) */
+export const sameCostValue = (key, a, b) => {
+  if (BLANK_IS_NOT_ZERO_COST_KEYS.has(key) && (str(a) === '') !== (str(b) === '')) return false;
+  return sameHistoryValue(a, b, { numeric: !TEXT_COST_KEYS.has(key) });
 };
 
 /** 조직도 피더 줄 → 짧은 글자 ('F1 Y1 ︹︺ L2.8 / F2 …', 비었으면 '(없음)') */
