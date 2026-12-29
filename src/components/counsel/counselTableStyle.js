@@ -39,8 +39,11 @@ export const CT = {
 };
 
 // '이름 | 값' 칸 묶음 (기본 정보 · 견적 정보) — 설계서 칸(SheetCells)과 같은 모양, 이름 칸은 좁게 해서 값 칸을 넓게. PC 4쌍 · 휴대폰 2쌍 (왼쪽 목록이 같이 뜨는 좁은 PC는 이름 칸을 좁게 · 첫 칸(날짜)은 '일'까지 보이게 조금 넓게)
-//  기본 정보(COUNSEL_INFO_GRID)는 둘째 칸이 날짜 (구분 | 상담일 | 고객사) · 견적 정보(INFO_GRID)는 첫 칸이 날짜
-export const COUNSEL_INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))] lg:[grid-template-columns:64px_minmax(96px,1fr)_64px_minmax(126px,1fr)_repeat(2,64px_minmax(0,1fr))] xl:[grid-template-columns:84px_minmax(0,1fr)_84px_minmax(136px,1fr)_repeat(2,84px_minmax(0,1fr))]';
+//  기본 정보(COUNSEL_INFO_GRID)는 둘째 칸이 날짜 · 이메일, 셋째 칸이 전화번호 (구분 | 상담일 | 고객사 / 담당자 | 이메일 | 전화번호 | 브랜드) · 견적 정보(INFO_GRID)는 첫 칸이 날짜
+//   이메일 칸을 넓게, 구분 · 브랜드 칸은 좁게
+export const COUNSEL_INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:64px_minmax(88px,0.85fr)_64px_minmax(136px,1.35fr)_64px_minmax(106px,1fr)_64px_minmax(70px,0.8fr)] xl:[grid-template-columns:84px_minmax(0,0.9fr)_84px_minmax(136px,1.35fr)_84px_minmax(0,1fr)_84px_minmax(0,0.8fr)]';
+// 적을 때 추천이 뜨는 좁은 칸 — 브라우저가 오른쪽에 비워 두는 ▾ 자리를 없애서 이메일 · 전화번호가 덜 잘리게 (추천은 그대로 뜸)
+export const NO_LIST_ARROW = '[&::-webkit-calendar-picker-indicator]:!hidden';
 export const INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))] lg:[grid-template-columns:64px_minmax(126px,1fr)_repeat(3,64px_minmax(0,1fr))] xl:[grid-template-columns:84px_minmax(136px,1fr)_repeat(3,84px_minmax(0,1fr))]';
 
 // 칸 제목 줄의 작은 버튼 (높이 24px)

@@ -102,15 +102,27 @@ export const QuoteCell = ({ c }) => {
 /**
  * 원단 표 (상담 원단 · 스와치 원단 공용) — No · ARTICLE · 원단명 · 폭(인치) · 중량 · 🗑
  *  Article · 원단명 · 폭 · 중량은 늘 지금 원단 값 (원단이 지워졌으면 담을 때 값 + '원단 없음')
+ *  check: 주면 줄마다 체크칸 — { ids: Set(fabricId), onToggle(fabricId), onToggleAll(), all, some, title } (스와치 발송 [TAG 뽑기] — 체크한 것만, 2026-12-29)
+ *   원단 관리에서 지워진 원단은 체크 못 함 (뽑을 TAG 값이 없음)
  *  넓은 화면은 두 칸으로 나눠 보임 (2026-12-29 — 38개를 담아도 절반 높이. 순서는 왼쪽 위 → 아래 → 오른쪽 위)
  */
 const FABRIC_TWO_COL_FROM = 6;   // 이만큼부터 두 칸
 
-const FabricRowsHalf = ({ rows, from, fabricMap, onRemove, second = false }) => (
+const FabricRowsHalf = ({ rows, from, fabricMap, onRemove, check, second = false }) => (
   <div className={`border border-slate-200 bg-white ${second ? 'border-t-0 2xl:border-t' : ''}`}>
     <table className="w-full table-fixed text-left">
       <thead className={second ? 'hidden 2xl:table-header-group' : ''}>
         <tr className={CT.headRow}>
+          {check && (
+            <th className="p-0 w-8 text-center">
+              {!second && (
+                <label className="flex items-center justify-center py-1 cursor-pointer" title={check.title}>
+                  <input type="checkbox" checked={check.all} onChange={check.onToggleAll} aria-label="모두 고르기"
+                    ref={el => { if (el) el.indeterminate = check.some && !check.all; }} className="w-3.5 h-3.5 accent-amber-600 cursor-pointer" />
+                </label>
+              )}
+            </th>
+          )}
           <th className="px-1 py-1 w-8 text-center">No</th>
           <th className="px-1.5 py-1 w-[92px]">ARTICLE</th>
           <th className="px-1.5 py-1">원단명</th>
@@ -123,7 +135,15 @@ const FabricRowsHalf = ({ rows, from, fabricMap, onRemove, second = false }) => 
         {rows.map((r, i) => {
           const v = fabricView(r, fabricMap);
           return (
-            <tr key={r.fabricId || `art_${r.article}_${from + i}`} className="hover:bg-slate-50/60">
+            <tr key={r.fabricId || `art_${r.article}_${from + i}`} className={check?.ids.has(String(r.fabricId)) ? 'bg-amber-50/70' : 'hover:bg-slate-50/60'}>
+              {check && (
+                <td className="p-0 w-8 text-center">
+                  <label className={`flex items-center justify-center py-1 ${v.missing ? 'cursor-not-allowed' : 'cursor-pointer'}`} title={v.missing ? '원단 관리에서 지워진 원단이라 고를 수 없어요' : undefined}>
+                    <input type="checkbox" disabled={v.missing} checked={!v.missing && check.ids.has(String(r.fabricId))} onChange={() => check.onToggle(String(r.fabricId))}
+                      aria-label={`${v.article} 고르기`} className="w-3.5 h-3.5 accent-amber-600 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40" />
+                  </label>
+                </td>
+              )}
               <td className="px-1 py-0.5 w-8 text-center font-mono text-[10px] text-slate-400">{from + i + 1}</td>
               <td className="px-1.5 py-0.5 w-[92px] whitespace-nowrap font-mono font-extrabold text-xs text-slate-800">{v.article || '-'}</td>
               <td className="px-1.5 py-0.5 text-xs text-slate-700">
@@ -147,15 +167,15 @@ const FabricRowsHalf = ({ rows, from, fabricMap, onRemove, second = false }) => 
   </div>
 );
 
-export const FabricRowsTable = ({ rows, fabricMap, onRemove, emptyText = '아직 담은 원단이 없어요.' }) => {
+export const FabricRowsTable = ({ rows, fabricMap, onRemove, check, emptyText = '아직 담은 원단이 없어요.' }) => {
   const list = rows || [];
   if (!list.length) return <div className="py-2.5 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded">{emptyText}</div>;
   const half = list.length >= FABRIC_TWO_COL_FROM ? Math.ceil(list.length / 2) : list.length;
   return (
     <div className="overflow-x-auto">
       <div className="grid 2xl:grid-cols-2 2xl:gap-3 items-start min-w-[520px]">
-        <FabricRowsHalf rows={list.slice(0, half)} from={0} fabricMap={fabricMap} onRemove={onRemove} />
-        {half < list.length && <FabricRowsHalf rows={list.slice(half)} from={half} fabricMap={fabricMap} onRemove={onRemove} second />}
+        <FabricRowsHalf rows={list.slice(0, half)} from={0} fabricMap={fabricMap} onRemove={onRemove} check={check} />
+        {half < list.length && <FabricRowsHalf rows={list.slice(half)} from={half} fabricMap={fabricMap} onRemove={onRemove} check={check} second />}
       </div>
     </div>
   );

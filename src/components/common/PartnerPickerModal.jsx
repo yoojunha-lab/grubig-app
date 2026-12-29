@@ -14,10 +14,11 @@ import { ModalBackdrop } from './ModalBackdrop';
 export const PartnerPickerModal = ({
   onClose, partners = [], onSelect,
   savePartner, deletePartner, makeEmptyPartner,
+  initialDraft = null,   // 주면 그 값이 채워진 신규 등록 칸으로 바로 열림 (고객 상담 [거래처로 등록])
 }) => {
   const [search, setSearch] = useState('');
-  const [view, setView] = useState('list');   // 'list' | 'form'
-  const [draft, setDraft] = useState(null);
+  const [view, setView] = useState(initialDraft ? 'form' : 'list');   // 'list' | 'form'
+  const [draft, setDraft] = useState(() => (initialDraft ? { ...makeEmptyPartner(), ...initialDraft } : null));
 
   const filtered = useMemo(() => {
     const t = search.trim().toLowerCase();

@@ -65,6 +65,7 @@ const QuoteLines = ({ c }) => {
 /** 펼친 내용 — 보기만 (고치기는 줄을 눌러 상세에서). narrow: 상세 왼쪽 좁은 목록 (들여쓰기 줄임) */
 const CounselExpand = ({ c, fabricMap, narrow = false }) => (
   <div className={`py-1.5 pr-3 space-y-0.5 ${narrow ? 'pl-2.5' : 'pl-9'}`}>
+    {(c.phone || c.email || c.address) && <ExpandRow label="연락처"><span className="break-words">{[c.contact, c.phone, c.email, c.address].filter(Boolean).join(' · ')}</span></ExpandRow>}
     <ExpandRow label="상담 원단"><ArticleList rows={c.fabrics} fabricMap={fabricMap} /></ExpandRow>
     <ExpandRow label="스와치"><ArticleList rows={c.swatch.fabrics} fabricMap={fabricMap} /></ExpandRow>
     <ExpandRow label="견적"><QuoteLines c={c} /></ExpandRow>
@@ -173,7 +174,8 @@ export const CounselSideList = ({ items, currentId, fabricMap, isFav, onToggleFa
             <th className="w-[26px]" />
             <th className={`${CT.th} w-[100px]`}>상담 번호</th>
             <th className={CT.th}>고객사</th>
-            <th className={`${CT.th} hidden xl:table-cell w-[84px]`}>담당자</th>
+            {/* 담당자 — 좁은 PC에서는 폭 0 (칸을 없애면 펼친 줄 때문에 빈 칸이 생겨 고객사가 눌림) */}
+            <th className="whitespace-nowrap p-0 w-0 xl:p-1.5 xl:w-[84px]"><span className="hidden xl:inline">담당자</span></th>
           </tr>
         </thead>
         <tbody>
@@ -188,7 +190,7 @@ export const CounselSideList = ({ items, currentId, fabricMap, isFav, onToggleFa
                   <td className="p-0 text-center" onClick={e => e.stopPropagation()}><FavoriteStar on={isFav(c)} onClick={() => onToggleFavorite(id)} size="w-3.5 h-3.5" /></td>
                   <td className={CT.td}><span className={CT.no}>{c.counselNo || '-'}</span></td>
                   <td className={CT.td}><div className={`${CT.main} uppercase`} title={c.buyerName}>{c.buyerName || <Empty />}</div></td>
-                  <td className={`${CT.td} hidden xl:table-cell`}><div className={CT.text} title={c.contact}>{c.contact}</div></td>
+                  <td className="align-middle leading-4 p-0 xl:px-1.5 xl:py-[5px]"><div className={`${CT.text} hidden xl:block`} title={c.contact}>{c.contact}</div></td>
                 </tr>
                 {open && (
                   <tr className={CT.open}>

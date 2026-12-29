@@ -3,23 +3,23 @@ import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, ChevronLeft,
 import { PartnerSelectField } from '../common/PartnerSelectField';
 import { ArticleQuickAdd } from '../quote/QuoteParts';
 import { DropMenu } from '../common/DropMenu';
-import { AddArticleModal } from '../collection/AddArticleModal';
+import { FabricPickerModal } from '../quote/FabricPickerModal';
 import { Th, Td, TInput, TTextarea, TSelect } from '../design-sheet/SheetCells';
 import { useFoldPref } from '../../hooks/useFoldPref';
 import { formatMonthDay, num, rateForMarket } from '../../utils/helpers';
 import {
-  addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, contactsOfBuyer, buyerPatch, hasLegacyQuote, marketLabel,
+  addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, buyerInfoOptions, buyerPatch, partnerDraftOf, hasLegacyQuote, marketLabel,
   swatchStatus, articleSummary, noteRows, COUNSEL_KINDS, kindLabel, fabricsFromPastedText, typedBuyerPatch, buyerNameOptions,
 } from '../../utils/counselModel';
 import { CounselSection, FavoriteStar, FabricRowsTable, MarketBadge } from './CounselParts';
-import { COUNSEL_FOLD_KEYS, COUNSEL_INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN } from './counselTableStyle';
+import { COUNSEL_FOLD_KEYS, COUNSEL_INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN, NO_LIST_ARROW } from './counselTableStyle';
 import { repriceEtcQuote } from '../../utils/etcQuoteModel';
 import { CollectionPickModal } from './CounselPickers';
 import { EtcQuoteSection } from './EtcQuoteSection';
 
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 작성 화면 (2026-12-13, EZ-TEX '고객 상담 관리'와 같은 칸)
-//  기본 정보: 상담 번호(저장할 때 자동) · 구분 · 상담일 · 고객사(직접 적기 · 거래처에서 고르기) · 담당자(거래처에 적힌 담당자가 자동으로) · 브랜드 · 내수/수출 · 상담자 ·
+//  기본 정보: 상담 번호(저장할 때 자동) · 구분 · 상담일 · 고객사(직접 적기 · 거래처에서 고르기 · [거래처로 등록]) · 담당자 · 이메일 · 전화번호 · 주소(거래처에 적힌 값이 자동으로) · 브랜드 · 내수/수출 · 상담자 ·
 //   비고(맨 아래 한 줄 전체 · 크게) — 2026-12-29
 //   구분을 고르면 필요한 칸이 저절로 펼쳐짐 (스와치요청 → 스와치 발송 · 기타견적 → 원단기타견적)
 //  상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 원단기타견적(EtcQuoteSection — 2026-12-28, 예전 '견적서 연결' 자리)
@@ -29,8 +29,8 @@ import { EtcQuoteSection } from './EtcQuoteSection';
 //   sideList: 왼쪽에 상담 목록이 같이 떠 있음 (PC lg~) → [‹ 목록] 대신 오른쪽 끝 [닫기], [새 상담]은 위 제목 줄 것 하나만
 //  예전 견적 칸에 적어 둔 상담은 맨 아래 '예전 견적'으로 읽기만 (지우지 않음)
 //  내수/수출을 바꾸면 원단기타견적 단가를 그 시장 원가 · 환율로 다시 계산 (물어보고)
-//  원단 담기: Article 붙여넣기(엑셀 · 카톡 글 — 견적서 복붙 칸과 같은 부품, 2026-12-29) · 원단 관리에서 고르기(컬렉션 관리와 같은 창) · 컬렉션에서 담기 · 스와치는 상담 원단 그대로
-//  [TAG 뽑기] = 스와치 발송 원단 SWATCH TAG 엑셀 한 번에 (EZ-TEX TAG 양식 — 원단 하나 = 시트 하나, 2026-12-13 useTagInfo.downloadSwatches)
+//  원단 담기: Article 붙여넣기(엑셀 · 카톡 글 — 견적서 복붙 칸과 같은 부품, 2026-12-29) · 원단 관리에서 고르기(견적서와 같은 창 — 줄마다 [추가]) · 컬렉션에서 담기 · 스와치는 상담 원단 그대로
+//  [TAG 뽑기] = 스와치 발송 원단 중 체크한 것만 SWATCH TAG 엑셀 하나로 (체크는 저장 안 함 · 헹거 스티커와 같은 방식 — 2026-12-29, EZ-TEX TAG 양식 — 원단 하나 = 시트 하나, 2026-12-13 useTagInfo.downloadSwatches)
 // ============================================================
 
 const headBtn = 'h-7 px-2.5 rounded-md text-xs font-bold border flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
@@ -70,28 +70,37 @@ export const CounselForm = ({
 
   const brandOptions = useMemo(() => brandsOfBuyer(counsels, c.buyerName), [counsels, c.buyerName]);
   const buyerOptions = useMemo(() => buyerNameOptions(counsels, partners), [counsels, partners]);
-  const contactOptions = useMemo(() => contactsOfBuyer(counsels, c.buyerName, partners), [counsels, c.buyerName, partners]);
+  const infoOptions = useMemo(() => Object.fromEntries(['contact', 'email', 'phone', 'address'].map(k => [k, buyerInfoOptions(counsels, c.buyerName, partners, k)])), [counsels, c.buyerName, partners]);
   const rowsOf = (target) => (target === 'swatch' ? c.swatch.fabrics : c.fabrics);
-  // [TAG 뽑기] — 스와치 발송 원단 중 원단 관리에 있는 것 (지운 원단은 빼고 알려 줌 — 2026-12-13)
+  // [TAG 뽑기] — 체크한 스와치 원단만 (2026-12-29). 원단 관리에서 지워진 원단은 체크 못 함 · 뺀 원단은 저절로 빠짐
   const [tagBusy, setTagBusy] = useState(false);
-  const swatchTagFabrics = c.swatch.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
+  const [tagIds, setTagIds] = useState(() => new Set());
+  const swatchFabrics = c.swatch.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
+  const tagFabrics = swatchFabrics.filter(f => tagIds.has(String(f.id)));
+  const allTagged = swatchFabrics.length > 0 && tagFabrics.length === swatchFabrics.length;
+  const uncheckTag = (fabricId) => setTagIds(prev => { const next = new Set(prev); next.delete(String(fabricId)); return next; });
+  const tagCheck = {
+    ids: tagIds, all: allTagged, some: tagFabrics.length > 0, title: 'TAG를 뽑을 원단 모두 고르기',
+    onToggle: (id) => (tagIds.has(id) ? uncheckTag(id) : setTagIds(prev => new Set(prev).add(id))),
+    onToggleAll: () => setTagIds(new Set(allTagged ? [] : swatchFabrics.map(f => String(f.id)))),
+  };
   const downloadSwatchTags = async () => {
-    const gone = c.swatch.fabrics.length - swatchTagFabrics.length;
-    if (gone > 0 && !window.confirm(`원단 관리에 없는 원단 ${gone}개는 빼고 SWATCH TAG ${swatchTagFabrics.length}장을 뽑을까요?`)) return;
+    if (!tagFabrics.length || tagBusy) return;
     setTagBusy(true);
-    try { await onDownloadSwatchTags(swatchTagFabrics, { fileExtra: c.buyerName }); } finally { setTagBusy(false); }
+    try { await onDownloadSwatchTags(tagFabrics, { fileExtra: c.buyerName }); } finally { setTagBusy(false); }
   };
   const targetLabel = (target) => (target === 'swatch' ? '스와치 발송 원단' : '상담 원단');
 
   // ── 원단 담기 · 빼기 ──
-  const addTo = (target, fabrics) => {
+  //  quiet: 추가 창에서 하나씩 누를 때 — 버튼이 '추가됨'으로 바뀌어서 알림은 안 띄움
+  const addTo = (target, fabrics, { quiet = false } = {}) => {
     // 지금 화면 값으로 계산 (누를 때마다 한 번 — 알림 숫자도 이 결과로)
     const { rows, added, skipped } = addFabricRows(rowsOf(target), fabrics, fabricMap);
     setC(prev => (target === 'swatch'
       ? { ...prev, swatch: { ...prev.swatch, fabrics: rows } }
       : { ...prev, fabrics: rows }));
     (target === 'swatch' ? swatchFold : fabricsFold).setOpen(true); // 담은 것이 바로 보이게
-    showToast(added
+    if (!quiet) showToast(added
       ? `${targetLabel(target)}에 ${added}개 담았어요.${skipped ? ` (이미 있는 ${skipped}개는 빼고)` : ''}`
       : '이미 다 담겨 있어요.', added ? 'success' : 'info');
   };
@@ -117,12 +126,16 @@ export const CounselForm = ({
       )}
     </div>
   );
-  const removeFrom = (target, row) => setC(prev => (target === 'swatch'
-    ? { ...prev, swatch: { ...prev.swatch, fabrics: removeFabricRow(prev.swatch.fabrics, row) } }
-    : { ...prev, fabrics: removeFabricRow(prev.fabrics, row) }));
+  const removeFrom = (target, row) => {
+    if (target === 'swatch') uncheckTag(row.fabricId);   // 다시 담아도 체크는 새로
+    setC(prev => (target === 'swatch'
+      ? { ...prev, swatch: { ...prev.swatch, fabrics: removeFabricRow(prev.swatch.fabrics, row) } }
+      : { ...prev, fabrics: removeFabricRow(prev.fabrics, row) }));
+  };
   const clearAll = (target) => {
     const n = rowsOf(target).length;
     if (!n || !window.confirm(`${targetLabel(target)} ${n}개를 모두 뺄까요? (저장해야 반영돼요)`)) return;
+    if (target === 'swatch') setTagIds(new Set());
     setC(prev => (target === 'swatch' ? { ...prev, swatch: { ...prev.swatch, fabrics: [] } } : { ...prev, fabrics: [] }));
   };
   // 스와치 ← 상담 원단 그대로 (EZ-TEX에서 같은 목록을 두 번 담던 것)
@@ -136,7 +149,7 @@ export const CounselForm = ({
         desc: counselFabrics.length ? '위 상담 원단을 모두 담아요 (이미 있는 원단은 빼고)' : '상담 원단을 먼저 담아 주세요', disabled: !counselFabrics.length,
         onPick: () => addTo('swatch', counselFabrics),
       },
-      { key: 'fabric', icon: Plus, tone: 'text-indigo-700', label: '원단 고르기', desc: '원단 관리에서 여러 개 골라 담아요', onPick: () => setPicker({ kind: 'fabric', target }) },
+      { key: 'fabric', icon: Plus, tone: 'text-indigo-700', label: '원단 고르기', desc: '원단 관리에서 찾아 줄마다 [추가]', onPick: () => setPicker({ kind: 'fabric', target }) },
       { key: 'collection', icon: Boxes, tone: 'text-indigo-700', label: '컬렉션에서 담기', desc: '컬렉션에 모아 둔 원단을 한 번에', onPick: () => setPicker({ kind: 'collection', target }) },
       n > 0 && { key: 'clear', icon: Trash2, tone: 'text-red-600', label: '모두 빼기', desc: `담은 ${n}개를 모두 빼요`, onPick: () => clearAll(target) },
     ];
@@ -148,7 +161,8 @@ export const CounselForm = ({
   const pickerTarget = picker?.target || 'counsel';
 
   const swStatus = swatchStatus(c);
-  const infoSummary = [kindLabel(c.kind), c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.counselor && `상담 ${c.counselor}`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
+  const infoSummary = [kindLabel(c.kind), c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.phone, c.email, c.counselor && `상담 ${c.counselor}`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
+  const infoTitle = '거래처에 적어 둔 값이 자동으로 들어와요. 여기서 고치면 이 상담에만 남아요';
   const oldNo = isSaved && c.counselNo && c.counselDate && c.counselNo.slice(0, 8) !== c.counselDate.replace(/-/g, '');
 
   return (
@@ -200,14 +214,24 @@ export const CounselForm = ({
           <Th>고객사<span className="text-red-500 ml-0.5">*</span></Th>
           <Td span={3}>
             <PartnerSelectField value={c.buyerName || ''} onSelect={p => setC(prev => ({ ...prev, ...buyerPatch(prev, p) }))} placeholder="직접 적거나 고르기" ariaLabel="고객사"
-              onTyped={buyerName => patch({ buyerName })} onTypedDone={before => setC(prev => ({ ...prev, ...typedBuyerPatch(prev, before, partners) }))} suggestions={buyerOptions}
+              onTyped={buyerName => patch({ buyerName })} onTypedDone={before => setC(prev => ({ ...prev, ...typedBuyerPatch(prev, before, partners) }))} suggestions={buyerOptions} registerDraft={partnerDraftOf(c)}
               partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
               className="h-full" />
           </Td>
           <Th title="고객사 쪽 담당자 — 거래처에 적어 둔 담당자가 자동으로 들어와요. 견적서 '받는 사람'에도 써요">담당자</Th>
-          <Td>
+          <Td sm={3}>
             <TInput value={c.contact || ''} onChange={e => patch({ contact: e.target.value })} list="counsel-contact-list" placeholder="고객사 담당자" aria-label="담당자" />
-            <datalist id="counsel-contact-list">{contactOptions.map(n => <option key={n} value={n} />)}</datalist>
+            <datalist id="counsel-contact-list">{infoOptions.contact.map(n => <option key={n} value={n} />)}</datalist>
+          </Td>
+          <Th title={infoTitle}>이메일</Th>
+          <Td sm={3}>
+            <TInput type="text" inputMode="email" value={c.email || ''} onChange={e => patch({ email: e.target.value })} list="counsel-email-list" placeholder="name@company.com" aria-label="이메일" title={c.email || undefined} className={`${NO_LIST_ARROW} tracking-tight`} />
+            <datalist id="counsel-email-list">{infoOptions.email.map(n => <option key={n} value={n} />)}</datalist>
+          </Td>
+          <Th title={infoTitle}>전화번호</Th>
+          <Td sm={3}>
+            <TInput type="text" inputMode="tel" value={c.phone || ''} onChange={e => patch({ phone: e.target.value })} list="counsel-phone-list" placeholder="010-0000-0000" aria-label="전화번호" title={c.phone || undefined} className={`${NO_LIST_ARROW} tracking-tight`} />
+            <datalist id="counsel-phone-list">{infoOptions.phone.map(n => <option key={n} value={n} />)}</datalist>
           </Td>
           <Th>브랜드</Th>
           <Td>
@@ -221,9 +245,14 @@ export const CounselForm = ({
             </TSelect>
           </Td>
           <Th title="상담한 우리 쪽 사람">상담자</Th>
-          <Td>
+          <Td sm={3}>
             <TInput value={c.counselor || ''} onChange={e => patch({ counselor: e.target.value })} list="counsel-counselor-list" placeholder="상담자" aria-label="상담자" />
             <datalist id="counsel-counselor-list">{counselors.map(n => <option key={n} value={n} />)}</datalist>
+          </Td>
+          <Th title={infoTitle}>주소</Th>
+          <Td span={3}>
+            <TInput value={c.address || ''} onChange={e => patch({ address: e.target.value })} list="counsel-address-list" placeholder="스와치 보낼 주소" aria-label="주소" title={c.address || undefined} className={NO_LIST_ARROW} />
+            <datalist id="counsel-address-list">{infoOptions.address.map(n => <option key={n} value={n} />)}</datalist>
           </Td>
           <Th>비고</Th>
           <Td span={7} sm={3}>
@@ -253,14 +282,14 @@ export const CounselForm = ({
               <input type="checkbox" checked={!!c.swatch.done} onChange={e => patchSwatch({ done: e.target.checked })} className="w-3.5 h-3.5 accent-amber-500" /> 발송 완료</label>
             <DropMenu items={addMenu('swatch')} title="스와치 원단 담기" className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 담기</DropMenu>
             {onDownloadSwatchTags && (
-              <button type="button" onClick={downloadSwatchTags} disabled={swatchTagFabrics.length === 0 || tagBusy}
-                title="스와치 발송 원단 SWATCH TAG를 엑셀 하나로 (원단 하나 = 시트 하나 · EZ-TEX TAG 양식) — TAG 정보는 원단 관리 → 설계서 '정보' 탭에서"
-                className={`${MINI_BTN} ${MINI_PLAIN}`}><Tag className="w-3 h-3 text-teal-700" /> TAG 뽑기{swatchTagFabrics.length > 0 ? ` (${swatchTagFabrics.length}장)` : ''}</button>
+              <button type="button" onClick={downloadSwatchTags} disabled={tagFabrics.length === 0 || tagBusy}
+                title={tagFabrics.length === 0 ? 'TAG를 뽑을 원단을 체크해 주세요' : "체크한 원단 SWATCH TAG를 엑셀 하나로 (원단 하나 = 시트 하나 · EZ-TEX TAG 양식) — TAG 정보는 원단 관리 → 설계서 '정보' 탭에서"}
+                className={`${MINI_BTN} ${MINI_PLAIN}`}><Tag className="w-3 h-3 text-teal-700" /> TAG 뽑기{tagFabrics.length > 0 ? ` (${tagFabrics.length}장)` : ''}</button>
             )}
           </>
         )}>
         {pasteRow('swatch')}
-        <FabricRowsTable rows={c.swatch.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('swatch', r)} emptyText="보낼 스와치 원단을 담아요 — [담기 ▾]" />
+        <FabricRowsTable rows={c.swatch.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('swatch', r)} check={onDownloadSwatchTags ? tagCheck : undefined} emptyText="보낼 스와치 원단을 담아요 — [담기 ▾]" />
       </CounselSection>
 
       {/* ── 원단기타견적 ── */}
@@ -297,10 +326,11 @@ export const CounselForm = ({
 
       {/* ── 고르는 창 ── */}
       {picker?.kind === 'fabric' && (
-        <AddArticleModal isOpen onClose={() => setPicker(null)} fabrics={savedFabrics} yarnLibrary={yarnLibrary}
-          existingFabricIds={rowsOf(pickerTarget).map(r => r.fabricId).filter(Boolean)}
-          title={`${targetLabel(pickerTarget)} 추가`} hint="원단 관리에서 담을 원단을 여러 개 골라요."
-          onConfirm={(fabrics) => { addTo(pickerTarget, fabrics); setPicker(null); }} />
+        <FabricPickerModal isOpen onClose={() => setPicker(null)} fabrics={savedFabrics} yarnLibrary={yarnLibrary}
+          existingFabricIds={rowsOf(pickerTarget).map(r => r.fabricId).filter(Boolean)} title={`${targetLabel(pickerTarget)} 추가`}
+          onPick={(id) => addTo(pickerTarget, [fabricMap.get(String(id))], { quiet: true })}
+          onUnpick={(id) => removeFrom(pickerTarget, { fabricId: id })}
+          onPickAll={(fabrics) => addTo(pickerTarget, fabrics)} />
       )}
       {picker?.kind === 'collection' && (
         <CollectionPickModal collections={collections} fabricMap={fabricMap} targetLabel={targetLabel(pickerTarget)}

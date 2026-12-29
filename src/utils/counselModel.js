@@ -5,7 +5,7 @@ import { blankEtcQuote, normalizeEtcQuote, hasEtcQuote, etcArticleLabel } from '
 // ============================================================
 // GRUBIG ERP (GRP) - 영업 ▾ 고객 상담 관리 계산 — 대표님 요청 2026-12-13 (docs/counsel.md)
 //  EZ-TEX '고객 상담 관리'를 GRP로 옮김 (EZ-TEX 상담은 더 안 씀 — 예전 상담은 가져오지 않음)
-//  - 상담 한 건: 상담 번호(상담일-순번) · 구분(상담 · 기타견적 · 스와치요청 · 전시회 — 2026-12-29) · 상담일 · 고객사 · 담당자(고객사 쪽 사람 — 2026-12-29) · 브랜드 · 내수/수출 · 상담자 · 비고
+//  - 상담 한 건: 상담 번호(상담일-순번) · 구분(상담 · 기타견적 · 스와치요청 · 전시회 — 2026-12-29) · 상담일 · 고객사 · 담당자 · 이메일 · 전화번호 · 주소(고객사 쪽 — 2026-12-29) · 브랜드 · 내수/수출 · 상담자 · 비고
 //               + 상담 원단 · 스와치 발송(보낸 날 · 완료 · 원단) · 원단기타견적(etcQuote — 2026-12-28, 계산은 etcQuoteModel)
 //  - 예전 견적(quote — 견적일 · 비고 · GRP 견적서 연결)은 2026-12-28부터 새로 적지 않음. 적어 둔 상담에만 읽기로 보임 (지우지 않음)
 //  - 원단 줄은 fabricId로 원단 관리를 가리킴 — Article · 원단명 · 폭 · 중량은 늘 지금 원단 값
@@ -51,6 +51,9 @@ export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO() } = {
   counselDate: today,
   buyerName: '',
   contact: '',
+  email: '',
+  phone: '',
+  address: '',
   brand: '',
   marketType: 'domestic',
   counselor: str(counselor),
@@ -93,6 +96,9 @@ export const normalizeCounsel = (raw = {}) => {
     counselDate: isYmd(raw.counselDate) ? str(raw.counselDate) : todayLocalISO(),
     buyerName: str(raw.buyerName),
     contact: str(raw.contact),
+    email: str(raw.email),
+    phone: str(raw.phone),
+    address: str(raw.address),
     brand: str(raw.brand),
     marketType: raw.marketType === 'export' ? 'export' : 'domestic',
     counselor: str(raw.counselor),
@@ -132,6 +138,9 @@ export const cleanCounselForSave = (c) => {
     counselDate: n.counselDate,
     buyerName: n.buyerName,
     contact: n.contact,
+    email: n.email,
+    phone: n.phone,
+    address: n.address,
     brand: n.brand,
     marketType: n.marketType,
     counselor: n.counselor,
@@ -331,11 +340,11 @@ export const withSwatchPatch = (swatch, patch, today = todayLocalISO()) => {
 // 5. 목록 — 찾기 · 거르기 · 정렬
 // ------------------------------------------------------------
 
-/** 찾기 글자 — 상담 번호 · 고객사 · 담당자 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
+/** 찾기 글자 — 상담 번호 · 고객사 · 담당자 · 이메일 · 전화번호(숫자만 적어도) · 주소 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
 export const counselSearchText = (c, fabricMap) => {
   const rows = [...(c.fabrics || []), ...(c.swatch?.fabrics || [])].map(r => fabricView(r, fabricMap));
   return [
-    c.counselNo, kindLabel(c.kind), c.buyerName, c.contact, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
+    c.counselNo, kindLabel(c.kind), c.buyerName, c.contact, c.email, c.phone, str(c.phone).replace(/\D/g, ''), c.address, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
     ...rows.flatMap(r => [r.article, r.itemName]),
     ...(c.etcQuote?.items || []).flatMap(l => [etcArticleLabel(l, c.marketType), l.name, l.specText, l.memo]),
   ].filter(Boolean).join(' ').toUpperCase();
@@ -439,8 +448,31 @@ export const partnerOfName = (partners, buyerName) => {
   return key ? (partners || []).find(p => buyerKey(p?.name) === key) || null : null;
 };
 
-/** 거래처(partners)에 적어 둔 담당자 */
-export const partnerContact = (partners, buyerName) => str(partnerOfName(partners, buyerName)?.contact);
+/** 고객사 쪽 연락처 칸 — 거래처를 고르면 거래처에 적힌 값이 들어옴 (이메일 · 전화번호 · 주소는 대표님 요청 2026-12-29) */
+export const BUYER_INFO_KEYS = ['contact', 'email', 'phone', 'address'];
+
+/** 거래처에 적힌 연락처 값들 (칸마다 — 전화번호는 휴대폰 먼저, 그다음 회사 전화) */
+const partnerInfoValues = (partner) => ({
+  contact: [str(partner?.contact)],
+  email: [str(partner?.email)],
+  phone: [str(partner?.mobile), str(partner?.tel)],
+  address: [str(partner?.address)],
+});
+
+/**
+ * 거래처 → 이 상담에 넣을 연락처
+ *  typedContact: 담당자를 거래처와 다른 사람으로 적어 두었으면, 거래처 담당자의 휴대폰 · 이메일은 넣지 않음 (다른 사람 번호가 붙지 않게 — 회사 전화 · 주소만)
+ */
+const partnerInfo = (partner, typedContact = '') => {
+  const v = partnerInfoValues(partner);
+  const otherPerson = !!str(typedContact) && !!v.contact[0] && buyerKey(typedContact) !== buyerKey(v.contact[0]);
+  return {
+    contact: v.contact[0],
+    email: otherPerson ? '' : v.email[0],
+    phone: otherPerson ? v.phone[1] : v.phone[0] || v.phone[1],
+    address: v.address[0],
+  };
+};
 
 /** 고객사 칸에 적을 때 추천 — 거래처 이름 + 예전 상담에 직접 적었던 이름 */
 export const buyerNameOptions = (counsels, partners) => {
@@ -452,40 +484,55 @@ export const buyerNameOptions = (counsels, partners) => {
   return [...names.values()].sort((a, b) => a.localeCompare(b));
 };
 
-/** 그 고객사 담당자들 (작성 칸 고르기) — 거래처에 적힌 담당자 먼저, 그다음 예전 상담에 적었던 담당자 */
-export const contactsOfBuyer = (counsels, buyerName, partners) =>
-  (buyerKey(buyerName) ? [...new Set([partnerContact(partners, buyerName), ...usedByBuyer(counsels, buyerName, 'contact')].filter(Boolean))] : []);
+/** 그 고객사에 쓴 담당자 · 이메일 · 전화번호 · 주소 (작성 칸 고르기) — 거래처에 적힌 값 먼저, 그다음 예전 상담에 적었던 값 */
+export const buyerInfoOptions = (counsels, buyerName, partners, key) => (buyerKey(buyerName)
+  ? [...new Set([...partnerInfoValues(partnerOfName(partners, buyerName))[key], ...usedByBuyer(counsels, buyerName, key)].filter(Boolean))]
+  : []);
 
 /**
- * 고객사를 골랐을 때 바뀌는 칸 — 담당자는 거래처에 적힌 담당자로 (2026-12-29)
- *  고객사가 바뀌면 앞 고객사 담당자는 지움. 고객사보다 담당자를 먼저 적었거나 같은 고객사를 다시 고르면 적은 담당자 그대로
+ * 고객사를 골랐을 때 바뀌는 칸 — 담당자 · 이메일 · 전화번호 · 주소는 거래처에 적힌 값으로 (2026-12-29)
+ *  고객사가 바뀌면 앞 고객사 값은 지움. 고객사보다 먼저 적었거나 같은 고객사를 다시 고르면 적은 값은 그대로 두고 빈 칸만 채움
+ *  여기서 고친 값은 이 상담에만 (거래처는 안 바뀜)
  */
 export const buyerPatch = (c, partner) => {
   const buyerName = str(partner?.name);
   const changed = !!str(c?.buyerName) && buyerKey(c.buyerName) !== buyerKey(buyerName);
-  const typed = str(c?.contact);
-  return { buyerName, contact: typed && !changed ? c.contact : str(partner?.contact) };
+  const keeps = (key) => !changed && !!str(c?.[key]);
+  const info = partnerInfo(partner, keeps('contact') ? c.contact : '');
+  return { buyerName, ...Object.fromEntries(BUYER_INFO_KEYS.map(key => [key, keeps(key) ? c[key] : info[key]])) };
 };
 
 /**
  * 고객사를 직접 적고 칸을 나갔을 때 (일회성 고객사 — 대표님 요청 2026-12-29 '수기로도 쓸 수 있게')
- *  거래처에 있는 이름이면 고른 것과 같음 (거래처에 적힌 이름 · 담당자). 없으면 적은 이름 그대로 이 상담에만 — 거래처에는 등록 안 함
- *  before: 적기 전 고객사 — 그 거래처에서 자동으로 들어온 담당자만 지움 (직접 적은 담당자는 그대로)
+ *  거래처에 있는 이름이면 고른 것과 같음 (거래처에 적힌 이름 · 연락처). 없으면 적은 이름 그대로 이 상담에만 — 거래처에는 등록 안 함
+ *  before: 적기 전 고객사 — 그 거래처에서 자동으로 들어온 연락처만 지움 (직접 적은 값은 그대로)
  */
 export const typedBuyerPatch = (c, before, partners) => {
   const buyerName = str(c?.buyerName);
   const partner = partnerOfName(partners, buyerName);
   if (partner) return buyerPatch({ ...c, buyerName: before }, partner);
-  const auto = partnerContact(partners, before);
-  const stale = auto && buyerKey(before) !== buyerKey(buyerName) && str(c?.contact) === auto;
-  return { buyerName, contact: stale ? '' : c?.contact || '' };
+  const autos = buyerKey(before) !== buyerKey(buyerName) ? partnerInfoValues(partnerOfName(partners, before)) : null;
+  return {
+    buyerName,
+    ...Object.fromEntries(BUYER_INFO_KEYS.map(key => [key, autos && str(c?.[key]) && autos[key].includes(str(c[key])) ? '' : c?.[key] || ''])),
+  };
+};
+
+/** 직접 적은 고객사 → [거래처로 등록] 창에 미리 채울 값 (전화번호가 휴대폰 번호면 휴대폰 칸, 아니면 전화 칸) */
+export const partnerDraftOf = (c) => {
+  const phone = str(c?.phone);
+  const isMobile = /^(01|8201|821)/.test(phone.replace(/\D/g, ''));
+  return {
+    name: str(c?.buyerName), contact: str(c?.contact), email: str(c?.email), address: str(c?.address),
+    ...(phone ? { [isMobile ? 'mobile' : 'tel']: phone } : {}),
+  };
 };
 
 // ------------------------------------------------------------
 // 6. 복제 — 같은 원단으로 다른 고객사 상담 (EZ-TEX에서 같은 38개를 고객사마다 다시 담던 것)
 // ------------------------------------------------------------
 
-/** 복제 — 구분 · 원단 · 스와치 원단 · 내수/수출만 가져가고, 번호 · 고객사 · 담당자 · 날짜 · 진행 기록은 새로 */
+/** 복제 — 구분 · 원단 · 스와치 원단 · 내수/수출만 가져가고, 번호 · 고객사 · 연락처 · 날짜 · 진행 기록은 새로 */
 export const duplicateCounsel = (src, { counselor = '', today = todayLocalISO() } = {}) => {
   const s = normalizeCounsel(src);
   return {

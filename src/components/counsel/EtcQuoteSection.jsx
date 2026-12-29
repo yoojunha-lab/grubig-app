@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, FilePlus, ListChecks, Archive, RefreshCw, RotateCcw, Pencil, Copy, Trash2, ArrowUp, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
-import { AddArticleModal } from '../collection/AddArticleModal';
+import { FabricPickerModal } from '../quote/FabricPickerModal';
 import { DropMenu } from '../common/DropMenu';
 import { FoldHead } from '../common/FoldHead';
 import { Th, Td, TInput, TTextarea, TSelect } from '../design-sheet/SheetCells';
@@ -25,7 +25,7 @@ import { EtcChangeChips, EtcMarginTable } from './EtcQuoteParts';
 
 // ============================================================
 // 고객 상담 — '원단기타견적' 칸 (2026-12-28 대표님 요청 — 예전 '견적'(견적서 연결) 자리, 가설계서 대신)
-//  줄 넣기 [+ 견적 넣기 ▾]: 아티클 불러오기(여러 개) · 상담 원단 불러오기 · 새 스펙으로 · 예전 가설계서에서
+//  줄 넣기 [+ 견적 넣기 ▾]: 아티클 불러오기(견적서와 같은 창 — 줄마다 [추가], 하나만 넣고 닫으면 바로 고치기 창) · 상담 원단 불러오기 · 새 스펙으로 · 예전 가설계서에서
 //  줄마다 [고치기] = EtcLineModal — 원사 단가 · 편직비 · 염가공료 · 폭 · 중량 · 원사 … 이 견적에만
 //  2026-12-29 컴팩트: 견적 줄 = 한 줄(Article · 폭 · GSM · 단가 4개), ▸를 누르면 원사 · 기준원가 · 바꾼 것 · 서차지 ·
 //   이익율 · 정액 · 서차지 표 · 제외는 '판매가 조건' 한 줄로 접음 (요약은 늘 보임) · 경고(원가 확인 · 단가 뒤집힘 · 다시 계산)는 접혀도 보임
@@ -45,6 +45,7 @@ const tierValues = (map, fmt = (v) => v) => {
 
 export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, yarnLibrary = [], exchangeRates, costSettings, tempDesignSheets = [], onExport, showToast = () => {} }) => {
   const [picker, setPicker] = useState(null);     // 'fabric' | 'temp'
+  const [picked, setPicked] = useState([]);       // 추가 창에서 이번에 넣은 줄 [{ id, fabricId }]
   const [editing, setEditing] = useState(null);   // { line, isNew }
   const [openLines, setOpenLines] = useState(() => new Set());   // ▸ 펼친 견적 줄
   const condFold = useFoldPref(COUNSEL_FOLD_KEYS.quoteCond);
@@ -75,6 +76,27 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
     showToast(note, 'success');
   };
   const addFabrics = (fabrics) => addLines(fabrics.map(etcLineFromFabric), `견적에 아티클 ${fabrics.length}개를 불러왔어요.`);
+  // 아티클 불러오기 창 — [추가]마다 바로 견적 줄로 (같은 아티클을 조건만 바꿔 여러 번 넣을 수 있음)
+  const pickFabrics = (fabrics) => {
+    const lines = fabrics.map(f => priceEtcLine(etcLineFromFabric(f), { market, rate }, ctx));
+    setQ(prev => lines.reduce((acc, l) => putEtcLine(acc, l, rate), prev));
+    setPicked(prev => [...prev, ...lines.map((l, i) => ({ id: l.id, fabricId: String(fabrics[i].id) }))]);
+    fold.setOpen(true);
+  };
+  const unpickFabric = (fabricId) => {
+    const last = picked.filter(p => p.fabricId === String(fabricId)).at(-1);
+    if (!last) return;
+    setQ(prev => removeEtcLine(prev, last.id));
+    setPicked(prev => prev.filter(p => p.id !== last.id));
+  };
+  const pickedCounts = picked.reduce((m, p) => m.set(p.fabricId, (m.get(p.fabricId) || 0) + 1), new Map());
+  const closePicker = () => {
+    setPicker(null);
+    if (!picked.length) return;
+    const only = picked.length === 1 ? q.items.find(l => l.id === picked[0].id) : null;
+    if (only) setEditing({ line: only, isNew: false });   // 하나만 넣으면 바로 고치기 창으로 (세부 조정이 목적이라)
+    showToast(`견적에 아티클 ${picked.length}개를 불러왔어요.`, 'success');
+  };
   const inQuote = new Set(q.items.map(l => l.fabricId).filter(Boolean));
   const counselFabrics = c.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(f => f && !inQuote.has(String(f.id)));
   const applyLine = (line) => {
@@ -163,7 +185,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
   );
   const summary = rows.map(({ item, cells }) => `${item.article || '(이름 없음)'} ${money(cells[0]?.price)}${isKg ? '/kg' : ''}`).join(' · ');
   const addItems = [
-    { key: 'fabric', icon: Plus, tone: 'text-indigo-700', label: '아티클 불러오기', desc: '원단 관리에서 골라 원사 · 편직비 · 폭 · 중량을 이 견적에만 바꿔요', onPick: () => setPicker('fabric') },
+    { key: 'fabric', icon: Plus, tone: 'text-indigo-700', label: '아티클 불러오기', desc: '원단 관리에서 골라 원사 · 편직비 · 폭 · 중량을 이 견적에만 바꿔요', onPick: () => { setPicked([]); setPicker('fabric'); } },
     { key: 'counsel', icon: ListChecks, tone: 'text-indigo-700', label: `상담 원단 불러오기${counselFabrics.length ? ` (${counselFabrics.length})` : ''}`, disabled: !counselFabrics.length,
       desc: counselFabrics.length ? '위 상담 원단을 그대로 (이미 견적에 있는 원단은 빼고)' : '불러올 상담 원단이 없어요', onPick: () => addFabrics(counselFabrics) },
     { key: 'new', icon: FilePlus, tone: 'text-indigo-700', label: '새 스펙으로', desc: '없는 원단 — 원단명 · 폭 · 중량 · 원사를 직접 적어 원가를 내요', onPick: () => setEditing({ line: makeBlankEtcLine(), isNew: true }) },
@@ -180,6 +202,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
   ].filter(Boolean).join(' · ');
 
   return (
+    <>
     <CounselSection fold={fold} title="원단기타견적" count={q.items.length} status={status} summary={summary}
       actions={(
         <>
@@ -349,21 +372,22 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
           )}
         </div>
       )}
-
-      {/* 창 */}
-      {picker === 'fabric' && (
-        <AddArticleModal isOpen onClose={() => setPicker(null)} fabrics={savedFabrics} yarnLibrary={yarnLibrary} existingFabricIds={[]}
-          title="견적할 아티클 불러오기" hint="여러 개 고를 수 있어요. 하나만 고르면 바로 고치기 창이 열려요. (같은 아티클을 또 넣어도 돼요)"
-          onConfirm={(fabrics) => { setPicker(null); addFabrics(fabrics); }} />
-      )}
-      {picker === 'temp' && (
-        <TempSheetPickModal sheets={tempDesignSheets} buyerName={c.buyerName} onClose={() => setPicker(null)}
-          onPick={(sheet) => { setPicker(null); addLines([etcLineFromTemp(sheet)], `가설계서 '${sheet.fabricName || '이름 없음'}'을 불러왔어요.`); }} />
-      )}
-      {editing && (
-        <EtcLineModal key={editing.line.id} initial={editing.line} isNew={editing.isNew} counsel={c} q={q} rate={rate} ctx={ctx}
-          onApply={applyLine} onClose={() => setEditing(null)} />
-      )}
     </CounselSection>
+
+    {/* 창 — 접는 칸 밖에 (칸이 접혀 있어도 [견적 넣기 ▾]에서 고르면 떠야 해서) */}
+    {picker === 'fabric' && (
+      <FabricPickerModal isOpen repeat onClose={closePicker} fabrics={savedFabrics} yarnLibrary={yarnLibrary} existingFabricIds={[...inQuote]} counts={pickedCounts}
+        title="견적할 아티클 불러오기" hint="하나만 넣고 [완료]하면 바로 고치기 창이 열려요."
+        onPick={(id) => pickFabrics([fabricMap.get(String(id))])} onUnpick={unpickFabric} onPickAll={pickFabrics} />
+    )}
+    {picker === 'temp' && (
+      <TempSheetPickModal sheets={tempDesignSheets} buyerName={c.buyerName} onClose={() => setPicker(null)}
+        onPick={(sheet) => { setPicker(null); addLines([etcLineFromTemp(sheet)], `가설계서 '${sheet.fabricName || '이름 없음'}'을 불러왔어요.`); }} />
+    )}
+    {editing && (
+      <EtcLineModal key={editing.line.id} initial={editing.line} isNew={editing.isNew} counsel={c} q={q} rate={rate} ctx={ctx}
+        onApply={applyLine} onClose={() => setEditing(null)} />
+    )}
+    </>
   );
 };
