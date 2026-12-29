@@ -106,9 +106,12 @@ export const ExportButtons = ({ onPdf, onExcel, label, unit = 'YD', compact = fa
 };
 
 // 외관검사·시험성적서 제외 — 칸 전체에 적용하는 켜고 끄는 버튼 (켜지면 빨간색)
-export const ToggleButton = ({ on, onClick, children }) => (
-  <button type="button" onClick={onClick} aria-pressed={on}
-    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${on ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
+//  compact: 작은 버튼 (고객 상담 원단기타견적 — 높이 24px) · tone 'teal': 빼는 것이 아니라 넣는 것 (서차지 표 넣기 · 모든 품목에 똑같이)
+export const ToggleButton = ({ on, onClick, compact = false, tone = 'rose', title, children }) => (
+  <button type="button" onClick={onClick} aria-pressed={on} title={title}
+    className={`inline-flex items-center border font-bold transition-colors ${compact ? 'gap-1 h-6 px-2 rounded text-[11px] whitespace-nowrap' : 'gap-1.5 px-3 py-1.5 rounded-lg text-xs'} ${on
+      ? (tone === 'teal' ? 'bg-teal-600 text-white border-teal-600 hover:bg-teal-700' : 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700')
+      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
     {on ? <CheckSquare className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5 text-slate-400" />} {children}
   </button>
 );

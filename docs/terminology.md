@@ -43,10 +43,10 @@
     복제(다시 계산) 때 700YD로 바뀜. 화면 안내는 '예전 구간으로 만든 견적이에요 (800YD → 700YD)' (`docs/costing-model.md` §1-D).
   - YD당 정액은 **항상 원화로 적음** (견적 `marginAddCurrency: 'KRW'`, 2026-10-05). 수출 견적은 판매가를 낼 때 견적 환율로 나눠 $로 더함.
     예전 수출 견적은 $로 적혀 있어 그대로 씀.
-  - 고객 상담 원단기타견적(`etcQuote.marginAdd`)도 원화로 적고, 수출이면 견적 환율로 나눠 $로 더함.
+  - 고객 상담 원단기타견적(품목마다 `items[].marginAdd`)도 원화로 적고, 수출이면 견적 환율로 나눠 $로 더함.
 - **공식**: 판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액
 - **사용 위치**: `src/pages/QuotationPage.jsx`, `src/hooks/domains/useQuotation.js`
-- **고객 상담 원단기타견적** (2026-12-28 — 가설계서 판매가 시뮬레이션 대신): 견적 하나에 이익율 · 정액 4구간, 줄마다 이익율만 따로 줄 수 있음 (비우면 견적 이익율). 계산은 견적서와 같은 `quoteModel.calcQuotePrice` — `utils/etcQuoteModel.js`, `docs/counsel.md` §8.
+- **고객 상담 원단기타견적** (2026-12-28 — 가설계서 판매가 시뮬레이션 대신): 이익율 · 정액 4구간을 **품목마다** (2026-12-29 — 예전엔 견적 하나에 하나). 새 품목은 앞 품목 값을 이어받음. 계산은 견적서와 같은 `quoteModel.calcQuotePrice` — `utils/etcQuoteModel.js`, `docs/counsel.md` §8.
 
 > ⚠️ **원가모델 참고**: `calculateCost`의 `priceConverter`/`priceBrand`는 판매가가 아니라 **`finalCostYd`(영업 기준원가) 별칭**이다.
 > 설계서 목록도 이 값을 '3K 영업 기준원가'로 표시함 (2026-10-06 — 예전 '도매가·기본단가' 표기는 같은 원가를 판매가처럼 보이게 했음).
@@ -516,7 +516,11 @@
 | **Article 붙여넣기** | 복사한 Article 여러 개를 한 번에 담기 (스와치 발송 · 상담 원단) — 원단 관리에 없는 것은 칸 아래에 알려 줌 | `fabricsFromPastedText`, `QuoteParts.ArticleQuickAdd` |
 | **담당자** (2026-12-29) | **고객사 쪽** 담당자 — 고객사를 고르면 거래처에 적힌 담당자가 자동으로. 견적서 받는 사람(ATTN)을 비우면 이 이름. **상담자**(상담한 우리 쪽 사람)와 다름 | `contact`, `counselModel.buyerPatch` · `etcQuoteModel.etcAttention` |
 | **[원단 추가 ▾] · [담기 ▾] · [견적 넣기 ▾]** | 담는 방법을 고르는 드롭다운 (2026-12-29 — 예전 버튼 3~4개) | `common/DropMenu` |
-| **판매가 조건** | 매출이익율 · YD당 정액 · 견적서 표시 구간 · 서차지 표 · 제외 — 접는 한 줄 (요약은 늘 보임) | `EtcQuoteSection` |
+| **견적서에 넣기** | 품목마다 견적서에 나갈 가격 구간 체크 (1개 이상) — 안 고른 구간은 견적서에 '—' (2026-12-29) | `line.shownTiers`, `EtcQuoteParts.EtcShownRow` |
+| **[모든 품목에 똑같이]** | 이 품목의 이익율 · 정액 · 구간을 다른 품목에도 — 켜 두고 [견적에 넣기]를 누를 때 | `applyEtcCondToAll` |
+| **견적 조건** | 견적서 한 장에 하나인 것 — [서차지 표 넣기] · [외관검사 제외] · [시험성적서 제외] (예전 '판매가 조건' 접는 칸은 없앰) | `EtcQuoteSection` |
+| **[스와치 발송에 담기] · [견적에 넣기]** | 체크한 상담 원단을 스와치 발송 / 원단기타견적에도 — 상담 원단은 그대로 남음 (2026-12-29) | `CounselForm` |
+| **구분 · 구분 설정** | 상담 · 기타견적 · 스와치요청 · 전시회 + 직접 더한 것 — 회사 공통 목록 (⚙) | `counsel.kind`, `settings/general.counselKinds`, `CounselKindSettingsModal` |
 | **미발송 · 보냄** | 스와치 원단이 있는데 완료 안 됨 (노랑) / 완료 | `swatchStatus` 'waiting' · 'sent' |
 | **원단기타견적** (2026-12-28) | 상담 안 견적 — 아티클을 불러와 원사 단가 · 편직비 · 염가공료 · 폭 · 중량 · 원사를 **이 견적에만** 바꾸거나 새 스펙으로 코스팅해서 견적서까지 (설계는 여기서 안 함) | `counsel.etcQuote`, `etcQuoteModel`, `EtcQuoteSection` — `docs/counsel.md` §8 |
 | **[아티클 불러오기] · [상담 원단 불러오기] · [새 스펙으로] · [예전 가설계서에서]** | 견적 줄 넣는 네 가지 | `etcLineFromFabric` · `makeBlankEtcLine` · `etcLineFromTemp` |
@@ -768,7 +772,7 @@
   예: 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (`docs/production-schedule-plan.md` '설계서 → 샘플 오더' 절).
 - 견적서 · 고객 상담 원단기타견적은 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 원단기타견적 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
-  직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 설계서 '단가' 탭 · 원단기타견적 고치기 창 (원가 계산기는 2026-12-18 없앰 · `compact` 모양도 그때 하나로 합침). [생지 러닝 아이템] 체크도 여기 (설계서만).
+  직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 설계서 '단가' 탭 · 원단기타견적 고치기 창 (원가 계산기는 2026-12-18 없앰 · `compact` 모양도 그때 하나로 합침). [생지 러닝 아이템] 체크도 여기 (설계서만 — 원단기타견적은 2026-12-29부터 생지 러닝을 안 씀).
 - 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` 한 곳 (원단 관리 목록 · 원단 없음 알림 · 원단 저장 · 삭제 · [설계서 만들기] · 설계서 '기존 원단에서 연결' — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 보되, 설계서가 다른 원단을 가리키면 원단 쪽 연결은 예전 것이라 안 씀 — 2026-12-13).
   원단 값 → 설계서 칸은 `costFields.sheetPatchFromFabric` 한 곳 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기]).
 - **TAG · 부가 정보는 원단 하나에 한 값** — 칸은 `components/tag/TagInfoFields` 하나(설계서 · 원가 계산기), 정리 · 비교는 `utils/tagInfo`, 헹거 스티커 값은 `hangerSticker.stickerTagOf` (2026-12-13).

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { getQuoteValidUntil, safeFilePart } from '../../utils/helpers';
 import {
-  calcQuotePrice, getShownTiers, getShownCustomItems, calcCustomQuotePrice,
+  calcQuotePrice, getShownTiers, itemShowsTier, getShownCustomItems, calcCustomQuotePrice,
   quotePriceBasis, buildQuoteTerms, validateQuoteForExport, isRunningRow, formatColorSplit,
   quoteUnit, toUnitPrice, toUnitMcq, toUnitWeight, tierUnitLabel, rowUnitQty,
   isMoqQuote, toUnitBreak, itemSurcharges, itemSurchargeAt, quoteSurchargeColumns, surchargeRangeLabel, surchargeExampleLine, hasSurchargeTable,
@@ -139,7 +139,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
           ...(isMoq ? { [`MOQ(${unit}/article)`]: isGreigeRunningItem(item) ? `${runningText.moq} (${runningText.moqSub})` : item.moqYd ? toUnitBreak(item.moqYd, targetQuote) : '' } : {}),
           [`MCQ(${unit}/color)`]: toUnitMcq(item.mcqYd, targetQuote),
         };
-        tiers.forEach(t => { row[`${tierUnitLabel(t, targetQuote).replace(/ (YD|M)$/, '$1')} (${cur})`] = cell(calcQuotePrice(item, t.key, targetQuote, cur)); });
+        tiers.forEach(t => { row[`${tierUnitLabel(t, targetQuote).replace(/ (YD|M)$/, '$1')} (${cur})`] = itemShowsTier(item, t.key) ? cell(calcQuotePrice(item, t.key, targetQuote, cur)) : '—'; });
         return row;
       });
       cols = [{ wch: 5 }, { wch: 16 }, { wch: 28 }, { wch: 9 }, { wch: 9 }, { wch: 7 }, { wch: 8 }, ...(isMoq ? [{ wch: 14 }] : []), { wch: 13 }, ...tiers.map(() => ({ wch: isMoq ? 20 : 14 }))];

@@ -23,7 +23,12 @@ export const COUNSEL_MARKETS = [
 ];
 export const marketLabel = (m) => (m === 'export' ? '수출' : '내수');
 
-/** 구분 — 무엇 때문에 적은 상담인지 (대표님 요청 2026-12-29). 하나만 고름 · 구분이 없던 예전 상담은 '상담' */
+/**
+ * 구분 — 무엇 때문에 적은 상담인지 (대표님 요청 2026-12-29). 하나만 고름 · 구분이 없던 예전 상담은 '상담'
+ *  목록은 회사 공통 설정에서 더하고 뺌 (settings/general.counselKinds — [구분 설정]). 이 넷은 저장 전 기본 목록
+ *  모양 [{ key, label, off }] — off: 목록에서 지운 것 (고르는 칸에는 안 나오고, 그 구분으로 적은 상담에는 이름이 그대로)
+ *  key 'swatch' · 'quote'는 고르면 그 칸(스와치 발송 · 원단기타견적)이 펼쳐짐
+ */
 export const COUNSEL_KINDS = [
   { key: 'counsel', label: '상담' },
   { key: 'quote', label: '기타견적' },
@@ -31,10 +36,42 @@ export const COUNSEL_KINDS = [
   { key: 'exhibition', label: '전시회' },
 ];
 const DEFAULT_KIND = COUNSEL_KINDS[0].key;
-const cleanKind = (k) => (COUNSEL_KINDS.some(x => x.key === k) ? k : DEFAULT_KIND);
-export const kindLabel = (k) => COUNSEL_KINDS.find(x => x.key === cleanKind(k)).label;
-
 const str = (v) => String(v ?? '').trim();
+const cleanKind = (k) => str(k) || DEFAULT_KIND;
+export const cleanKindName = (v) => str(v).replace(/\s+/g, ' ');
+
+/** 저장된 구분 목록 → 쓸 목록 (아직 저장 전이거나 쓸 것이 하나도 없으면 기본 넷) */
+export const resolveCounselKinds = (raw) => {
+  const seen = new Set();
+  const list = (Array.isArray(raw) ? raw : [])
+    .map(k => ({ key: str(k?.key), label: cleanKindName(k?.label), ...(k?.off === true ? { off: true } : {}) }))
+    .filter(k => k.key && k.label && !seen.has(k.key) && seen.add(k.key));
+  return list.some(k => !k.off) ? list : COUNSEL_KINDS;
+};
+/** 고를 수 있는 구분 */
+export const activeCounselKinds = (kinds) => (kinds || COUNSEL_KINDS).filter(k => !k.off);
+/** 고르는 칸 — 지금 쓰는 구분 + 목록에서 지웠지만 이미 쓰인 구분(usedKeys)도 */
+export const counselKindOptions = (kinds, usedKeys = []) => (kinds || COUNSEL_KINDS).filter(k => !k.off || usedKeys.includes(k.key));
+/** 구분 이름 — 목록에 없으면 '—' */
+export const kindLabel = (k, kinds = COUNSEL_KINDS) => kinds.find(x => x.key === cleanKind(k))?.label || '—';
+/** 새 상담 구분 — '상담', 목록에서 지웠으면 맨 위 것 */
+export const defaultCounselKind = (kinds) => {
+  const list = activeCounselKinds(kinds);
+  return (list.find(k => k.key === DEFAULT_KIND) || list[0]).key;
+};
+const sameName = (a, b) => a.replace(/\s/g, '').toUpperCase() === b.replace(/\s/g, '').toUpperCase();
+/** 구분 더하기 — 지웠던 이름이면 그 구분을 다시 씀 (그 구분으로 적은 예전 상담과 이어지게). 반환 { kinds, error } */
+export const addCounselKind = (kinds, name) => {
+  const label = cleanKindName(name);
+  if (!label) return { kinds, error: '구분 이름을 적어 주세요.' };
+  const found = kinds.find(k => sameName(k.label, label));
+  if (found && !found.off) return { kinds, error: `'${found.label}'은(는) 이미 있어요.` };
+  if (found) return { kinds: [...kinds.filter(k => k !== found), { key: found.key, label }], error: '' };
+  return { kinds: [...kinds, { key: `k_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, label }], error: '' };
+};
+/** 구분 지우기 — 고르는 목록에서만 빠짐 */
+export const removeCounselKind = (kinds, key) => kinds.map(k => (k.key === key ? { ...k, off: true } : k));
+
 const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(str(v));
 
 // ------------------------------------------------------------
@@ -45,10 +82,10 @@ const blankSwatch = () => ({ sendDate: '', done: false, fabrics: [] });
 const blankQuote = () => ({ date: '', validityOption: '2weeks', done: false, note: '', quoteIds: [] });
 
 /** 새 상담 — 상담일 오늘, 상담자 = 로그인한 사람 */
-export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO() } = {}) => ({
+export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO(), kind = DEFAULT_KIND } = {}) => ({
   id: '',
   counselNo: '',
-  kind: DEFAULT_KIND,
+  kind,
   counselDate: today,
   buyerName: '',
   contact: '',
@@ -347,10 +384,10 @@ export const withSwatchPatch = (swatch, patch, today = todayLocalISO()) => {
 // ------------------------------------------------------------
 
 /** 찾기 글자 — 상담 번호 · 고객사 · 담당자 · 이메일 · 전화번호(숫자만 적어도) · 주소 · 브랜드 · 상담자 · 비고 · 첨부파일 이름 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
-export const counselSearchText = (c, fabricMap) => {
+export const counselSearchText = (c, fabricMap, kinds) => {
   const rows = [...(c.fabrics || []), ...(c.swatch?.fabrics || [])].map(r => fabricView(r, fabricMap));
   return [
-    c.counselNo, kindLabel(c.kind), c.buyerName, c.contact, c.email, c.phone, str(c.phone).replace(/\D/g, ''), c.address, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
+    c.counselNo, kindLabel(c.kind, kinds), c.buyerName, c.contact, c.email, c.phone, str(c.phone).replace(/\D/g, ''), c.address, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
     ...(c.attachments || []).map(a => a.name),
     ...rows.flatMap(r => [r.article, r.itemName]),
     ...(c.etcQuote?.items || []).flatMap(l => [etcArticleLabel(l, c.marketType), l.name, l.specText, l.memo]),

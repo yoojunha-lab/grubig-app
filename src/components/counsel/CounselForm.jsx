@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, ChevronLeft, ChevronRight, FilePlus, X } from 'lucide-react';
+import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, Send, Calculator, ChevronLeft, ChevronRight, FilePlus, X } from 'lucide-react';
 import { PartnerSelectField } from '../common/PartnerSelectField';
 import { ArticleQuickAdd } from '../quote/QuoteParts';
 import { DropMenu } from '../common/DropMenu';
@@ -10,11 +10,11 @@ import { useFoldPref } from '../../hooks/useFoldPref';
 import { formatMonthDay, num, rateForMarket } from '../../utils/helpers';
 import {
   addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, buyerInfoOptions, buyerPatch, partnerDraftOf, hasLegacyQuote, marketLabel,
-  swatchStatus, articleSummary, noteRows, COUNSEL_KINDS, kindLabel, fabricsFromPastedText, typedBuyerPatch, buyerNameOptions,
+  swatchStatus, articleSummary, noteRows, counselKindOptions, kindLabel, fabricsFromPastedText, typedBuyerPatch, buyerNameOptions,
 } from '../../utils/counselModel';
 import { CounselSection, FavoriteStar, FabricRowsTable, MarketBadge } from './CounselParts';
 import { COUNSEL_FOLD_KEYS, COUNSEL_INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN, NO_LIST_ARROW } from './counselTableStyle';
-import { repriceEtcQuote } from '../../utils/etcQuoteModel';
+import { appendEtcLines, etcLineFromFabric, repriceEtcQuote } from '../../utils/etcQuoteModel';
 import { CollectionPickModal } from './CounselPickers';
 import { EtcQuoteSection } from './EtcQuoteSection';
 
@@ -31,6 +31,7 @@ import { EtcQuoteSection } from './EtcQuoteSection';
 //  예전 견적 칸에 적어 둔 상담은 맨 아래 '예전 견적'으로 읽기만 (지우지 않음)
 //  내수/수출을 바꾸면 원단기타견적 단가를 그 시장 원가 · 환율로 다시 계산 (물어보고)
 //  원단 담기: Article 붙여넣기(엑셀 · 카톡 글 — 견적서 복붙 칸과 같은 부품, 2026-12-29) · 원단 관리에서 고르기(견적서와 같은 창 — 줄마다 [추가]) · 컬렉션에서 담기 · 스와치는 상담 원단 그대로
+//  상담 원단 체크 → [스와치 발송에 담기] · [견적에 넣기] (상담 원단은 그대로 남김 — 대표님 결정 2026-12-29)
 //  [TAG 뽑기] = 스와치 발송 원단 중 체크한 것만 SWATCH TAG 엑셀 하나로 (체크는 저장 안 함 · 헹거 스티커와 같은 방식 — 2026-12-29, EZ-TEX TAG 양식 — 원단 하나 = 시트 하나, 2026-12-13 useTagInfo.downloadSwatches)
 // ============================================================
 
@@ -38,7 +39,7 @@ const headBtn = 'h-7 px-2.5 rounded-md text-xs font-bold border flex items-cente
 const headPlain = 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100';
 
 export const CounselForm = ({
-  c, setC, isSaved, dirty, busy, nextNo, nav = null, sideList = false, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
+  c, setC, kinds, isSaved, dirty, busy, nextNo, nav = null, sideList = false, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
   counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onNew, onDuplicate, onDelete, onPrintQuote, onDownloadSwatchTags,
   partners = [], savePartner, deletePartner, makeEmptyPartner, showToast = () => {},
   exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote, loadAttachment, attachTotal = 0,
@@ -78,18 +79,29 @@ export const CounselForm = ({
   const buyerOptions = useMemo(() => buyerNameOptions(counsels, partners), [counsels, partners]);
   const infoOptions = useMemo(() => Object.fromEntries(['contact', 'email', 'phone', 'address'].map(k => [k, buyerInfoOptions(counsels, c.buyerName, partners, k)])), [counsels, c.buyerName, partners]);
   const rowsOf = (target) => (target === 'swatch' ? c.swatch.fabrics : c.fabrics);
-  // [TAG 뽑기] — 체크한 스와치 원단만 (2026-12-29). 원단 관리에서 지워진 원단은 체크 못 함 · 뺀 원단은 저절로 빠짐
+  // 줄마다 체크 (저장 안 함) — 상담 원단: 체크한 것만 스와치 발송 · 견적에 / 스와치: 체크한 것만 [TAG 뽑기] (2026-12-29)
+  //  원단 관리에서 지워진 원단은 체크 못 함 · 뺀 원단은 저절로 빠짐
   const [tagBusy, setTagBusy] = useState(false);
-  const [tagIds, setTagIds] = useState(() => new Set());
-  const swatchFabrics = c.swatch.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
-  const tagFabrics = swatchFabrics.filter(f => tagIds.has(String(f.id)));
-  const allTagged = swatchFabrics.length > 0 && tagFabrics.length === swatchFabrics.length;
-  const uncheckTag = (fabricId) => setTagIds(prev => { const next = new Set(prev); next.delete(String(fabricId)); return next; });
-  const tagCheck = {
-    ids: tagIds, all: allTagged, some: tagFabrics.length > 0, title: 'TAG를 뽑을 원단 모두 고르기',
-    onToggle: (id) => (tagIds.has(id) ? uncheckTag(id) : setTagIds(prev => new Set(prev).add(id))),
-    onToggleAll: () => setTagIds(new Set(allTagged ? [] : swatchFabrics.map(f => String(f.id)))),
+  const [checked, setChecked] = useState(() => ({ counsel: new Set(), swatch: new Set() }));
+  const setIds = (target, fn) => setChecked(prev => ({ ...prev, [target]: fn(prev[target]) }));
+  const uncheck = (target, fabricId) => setIds(target, ids => new Set([...ids].filter(id => id !== String(fabricId))));
+  const liveFabrics = (target) => rowsOf(target).map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
+  const rowCheck = (target, title) => {
+    const fabrics = liveFabrics(target);
+    const ids = checked[target];
+    const picked = fabrics.filter(f => ids.has(String(f.id)));
+    const all = fabrics.length > 0 && picked.length === fabrics.length;
+    return {
+      picked,
+      check: {
+        ids, all, some: picked.length > 0, title,
+        onToggle: (id) => (ids.has(id) ? uncheck(target, id) : setIds(target, prev => new Set(prev).add(id))),
+        onToggleAll: () => setIds(target, () => new Set(all ? [] : fabrics.map(f => String(f.id)))),
+      },
+    };
   };
+  const { picked: tagFabrics, check: tagCheck } = rowCheck('swatch', 'TAG를 뽑을 원단 모두 고르기');
+  const { picked: pickedFabrics, check: counselCheck } = rowCheck('counsel', '스와치 발송 · 견적에 넣을 원단 모두 고르기');
   const downloadSwatchTags = async () => {
     if (!tagFabrics.length || tagBusy) return;
     setTagBusy(true);
@@ -133,7 +145,7 @@ export const CounselForm = ({
     </div>
   );
   const removeFrom = (target, row) => {
-    if (target === 'swatch') uncheckTag(row.fabricId);   // 다시 담아도 체크는 새로
+    uncheck(target, row.fabricId);   // 다시 담아도 체크는 새로
     setC(prev => (target === 'swatch'
       ? { ...prev, swatch: { ...prev.swatch, fabrics: removeFabricRow(prev.swatch.fabrics, row) } }
       : { ...prev, fabrics: removeFabricRow(prev.fabrics, row) }));
@@ -141,11 +153,22 @@ export const CounselForm = ({
   const clearAll = (target) => {
     const n = rowsOf(target).length;
     if (!n || !window.confirm(`${targetLabel(target)} ${n}개를 모두 뺄까요? (저장해야 반영돼요)`)) return;
-    if (target === 'swatch') setTagIds(new Set());
+    setIds(target, () => new Set());
     setC(prev => (target === 'swatch' ? { ...prev, swatch: { ...prev.swatch, fabrics: [] } } : { ...prev, fabrics: [] }));
   };
   // 스와치 ← 상담 원단 그대로 (EZ-TEX에서 같은 목록을 두 번 담던 것)
-  const counselFabrics = c.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
+  const counselFabrics = liveFabrics('counsel');
+  // 체크한 상담 원단 → 견적 (이미 견적에 있는 원단은 빼고 — [견적 넣기 ▾] 상담 원단 불러오기와 같은 규칙). 상담 원단은 그대로 남음
+  const addPickedToQuote = () => {
+    const inQuote = new Set(c.etcQuote.items.map(l => l.fabricId).filter(Boolean));
+    const fabrics = pickedFabrics.filter(f => !inQuote.has(String(f.id)));
+    const skipped = pickedFabrics.length - fabrics.length;
+    if (!fabrics.length) { showToast('이미 견적에 다 들어 있어요. 같은 원단을 조건만 바꿔 더 넣으려면 견적 줄의 복사 버튼을 누르세요.', 'info'); return; }
+    const rate = c.etcQuote.exchangeRate || rateForMarket(exchangeRates, c.marketType);
+    setC(prev => ({ ...prev, etcQuote: appendEtcLines(prev.etcQuote, fabrics.map(etcLineFromFabric), { market: c.marketType, rate }, { yarnLibrary, exchangeRates, costSettings }) }));
+    quoteFold.setOpen(true);
+    showToast(`원단기타견적에 ${fabrics.length}개 넣었어요.${skipped ? ` (이미 있는 ${skipped}개는 빼고)` : ''}`, 'success');
+  };
   // 담기 드롭다운 — 상담 원단 · 스와치가 같은 모양 (스와치는 '상담 원단 그대로'가 맨 위)
   const addMenu = (target) => {
     const n = rowsOf(target).length;
@@ -167,7 +190,7 @@ export const CounselForm = ({
   const pickerTarget = picker?.target || 'counsel';
 
   const swStatus = swatchStatus(c);
-  const infoSummary = [kindLabel(c.kind), c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.phone, c.email, c.counselor && `상담 ${c.counselor}`, c.attachments.length && `첨부 ${c.attachments.length}개`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
+  const infoSummary = [kindLabel(c.kind, kinds), c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.phone, c.email, c.counselor && `상담 ${c.counselor}`, c.attachments.length && `첨부 ${c.attachments.length}개`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
   const infoTitle = '거래처에 적어 둔 값이 자동으로 들어와요. 여기서 고치면 이 상담에만 남아요';
   const oldNo = isSaved && c.counselNo && c.counselDate && c.counselNo.slice(0, 8) !== c.counselDate.replace(/-/g, '');
 
@@ -212,7 +235,7 @@ export const CounselForm = ({
           <Th>구분</Th>
           <Td sm={3}>
             <TSelect value={c.kind} onChange={e => changeKind(e.target.value)} aria-label="구분" className="font-bold">
-              {COUNSEL_KINDS.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+              {counselKindOptions(kinds, [c.kind]).map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
             </TSelect>
           </Td>
           <Th title={oldNo ? '상담 번호는 처음 저장한 상담일로 붙어서, 상담일을 고쳐도 번호는 그대로예요' : undefined}>상담일</Th>
@@ -274,9 +297,21 @@ export const CounselForm = ({
 
       {/* ── 상담 원단 ── */}
       <CounselSection fold={fabricsFold} title="상담 원단" count={c.fabrics.length} summary={articleSummary(c.fabrics, fabricMap)}
-        actions={<DropMenu items={addMenu('counsel')} title="상담 원단 담기" className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 원단 추가</DropMenu>}>
+        actions={(
+          <>
+            {pickedFabrics.length > 0 && (
+              <>
+                <button type="button" onClick={() => addTo('swatch', pickedFabrics)} title="체크한 원단을 스와치 발송에도 담아요 — 상담 원단은 그대로 남아요 (이미 있는 원단은 빼고)"
+                  className={`${MINI_BTN} bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100`}><Send className="w-3 h-3" /> 스와치 발송에 담기 ({pickedFabrics.length})</button>
+                <button type="button" onClick={addPickedToQuote} title="체크한 원단을 원단기타견적에도 넣어요 — 상담 원단은 그대로 남아요 (이미 견적에 있는 원단은 빼고)"
+                  className={`${MINI_BTN} ${MINI_PLAIN}`}><Calculator className="w-3 h-3 text-indigo-600" /> 견적에 넣기 ({pickedFabrics.length})</button>
+              </>
+            )}
+            <DropMenu items={addMenu('counsel')} title="상담 원단 담기" className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 원단 추가</DropMenu>
+          </>
+        )}>
         {pasteRow('counsel')}
-        <FabricRowsTable rows={c.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('counsel', r)} emptyText="상담한 원단을 담아요 — [원단 추가 ▾]" />
+        <FabricRowsTable rows={c.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('counsel', r)} check={counselCheck} emptyText="상담한 원단을 담아요 — [원단 추가 ▾]" />
       </CounselSection>
 
       {/* ── 스와치 발송 — 보낸 날 · 완료는 제목 줄에서 바로 ── */}

@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo } from 'react';
 import {
   makeBlankCounsel, normalizeCounsel, cleanCounselForSave, counselCompareShape, validateCounsel, nextCounselNo, counselDocId,
-  duplicateCounsel, refreshFabricRows, fabricMapOf,
+  duplicateCounsel, refreshFabricRows, fabricMapOf, defaultCounselKind,
 } from '../../utils/counselModel';
 import { attachmentsAfterSave, attachMime, attachTotalBytes, normalizeAttachments } from '../../utils/attachFiles';
 
@@ -23,7 +23,7 @@ const COLLECTION = 'counsels';
 const FILES = 'counselFiles';
 const snapshotOf = (c) => JSON.stringify(counselCompareShape(c));
 
-export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user, fileCloud) => {
+export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user, fileCloud, counselKinds) => {
   const userName = () => user?.displayName || user?.email?.split('@')[0] || 'Unknown';
   // 즐겨찾기는 사람마다 — 이메일로 (이름은 겹칠 수 있어서)
   const favoriteKey = String(user?.email || user?.uid || userName());
@@ -45,7 +45,7 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
   };
 
   /** 새 상담 — 새 문서는 빈 양식 기준 (팝업 규약 §4) */
-  const newCounsel = () => show(makeBlankCounsel({ counselor: userName() }), null);
+  const newCounsel = () => show(makeBlankCounsel({ counselor: userName(), kind: defaultCounselKind(counselKinds) }), null);
 
   /** 저장된 상담 열기 — 반환: 열었으면 true */
   const openCounsel = (id) => {

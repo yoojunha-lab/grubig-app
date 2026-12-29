@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckSquare, Square } from 'lucide-react';
 import { num, usd, clampNum, rateLabel } from '../../utils/helpers';
-import { MOQ_QUOTE_TIERS, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
+import { MOQ_QUOTE_TIERS, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY } from '../../constants/quote';
 import { DraftNumberInput } from '../quote/QuoteParts';
 
 // ============================================================
@@ -54,48 +54,48 @@ export const EtcPriceTable = ({ children }) => (
 
 export const etcRateInputCls = 'w-14 border border-emerald-300 rounded px-0.5 py-0.5 text-center font-mono text-xs font-bold text-emerald-800 outline-none focus:ring-2 ring-emerald-200 bg-white disabled:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed';
 
-/** 견적 이익율 · YD당 정액 · 견적서에 보일 구간 (견적 전체 — 줄마다 이익율은 줄 고치기 창에서) */
-export const EtcMarginTable = ({ q, isExport, rate, onPatch }) => {
-  const wholesale = q.salesChannel === SALES_CHANNEL_WHOLESALE;
-  const isKg = q.priceUnit === 'KG';
-  const toggleShown = (key) => {
-    const next = q.shownTiers.includes(key) ? q.shownTiers.filter(k => k !== key) : [...q.shownTiers, key];
-    if (next.length) onPatch({ shownTiers: TIERS.map(t => t.key).filter(k => next.includes(k)) });   // 1개 이상은 켜 둠
+/** 견적서에 넣을 구간 — 구간마다 체크 (판매가 표 맨 위 줄). 1개 이상은 켜 둠 */
+export const EtcShownRow = ({ shownTiers, onChange }) => {
+  const toggle = (key) => {
+    const next = TIERS.map(t => t.key).filter(k => (k === key ? !shownTiers.includes(k) : shownTiers.includes(k)));
+    if (next.length) onChange(next);
   };
   return (
-    <EtcPriceTable>
-      <EtcPriceRow label="매출이익율 (%)" sub={isKg ? '기준 수량이 든 구간' : ''}>
-        {(t) => (
-          <DraftNumberInput step="any" min="0" max="99" value={q.marginRate[t.key]} aria-label={`${t.label} 매출이익율`} className={etcRateInputCls}
-            onValue={(v) => onPatch({ marginRate: { ...q.marginRate, [t.key]: clampNum(v, 0, 99) } })} />
-        )}
-      </EtcPriceRow>
-      <EtcPriceRow label="YD당 정액 (₩)" sub={wholesale ? '도매상 — 안 더함' : isExport ? `원화로 적고 ${rateLabel('export')} ₩${num(rate)}로 환산` : ''}>
-        {(t) => (
-          <div className="flex flex-col items-center">
-            <DraftNumberInput step="any" min="0" value={q.marginAdd[t.key]} disabled={wholesale} aria-label={`${t.label} YD당 정액`} className={etcRateInputCls}
-              onValue={(v) => onPatch({ marginAdd: { ...q.marginAdd, [t.key]: Math.max(0, Number(v) || 0) } })} />
-            {isExport && !wholesale && rate > 0 && Number(q.marginAdd[t.key]) > 0 && <span className="text-[10px] text-slate-500 font-mono">≈ ${usd(Number(q.marginAdd[t.key]) / rate)}</span>}
-          </div>
-        )}
-      </EtcPriceRow>
-      {!isKg && (
-        <EtcPriceRow label="견적서 표시" sub="체크한 구간만 PDF · 엑셀에">
-          {(t) => {
-            const on = q.shownTiers.includes(t.key);
-            return (
-              <button type="button" onClick={() => toggleShown(t.key)} aria-pressed={on} aria-label={`${t.label} 견적서 표시`}
-                title={on ? (q.shownTiers.length === 1 ? '1개 이상은 켜 둬야 해요' : '견적서에서 빼기') : '견적서에 넣기'}
-                className={`inline-flex items-center justify-center w-7 h-6 rounded ${on ? 'text-emerald-700' : 'text-slate-400 hover:text-slate-600'}`}>
-                {on ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
-              </button>
-            );
-          }}
-        </EtcPriceRow>
-      )}
-    </EtcPriceTable>
+    <EtcPriceRow label="견적서에 넣기" sub="체크한 구간만 나가요">
+      {(t) => {
+        const on = shownTiers.includes(t.key);
+        return (
+          <button type="button" onClick={() => toggle(t.key)} aria-pressed={on} aria-label={`${t.label} 견적서에 넣기`}
+            title={on ? (shownTiers.length === 1 ? '1개 이상은 켜 둬야 해요' : '견적서에서 빼기') : '견적서에 넣기'}
+            className={`inline-flex items-center justify-center w-7 h-6 rounded ${on ? 'text-emerald-700' : 'text-slate-400 hover:text-slate-600'}`}>
+            {on ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+          </button>
+        );
+      }}
+    </EtcPriceRow>
   );
 };
+
+/** 매출이익율 · YD당 정액 — 이 품목 값 (2026-12-29 품목마다) */
+export const EtcMarginRows = ({ line, wholesale, isExport, rate, onPatch }) => (
+  <>
+    <EtcPriceRow label="매출이익율 (%)">
+      {(t) => (
+        <DraftNumberInput step="any" min="0" max="99" value={line.marginRate[t.key]} aria-label={`${t.label} 매출이익율`} className={etcRateInputCls}
+          onValue={(v) => onPatch({ marginRate: { ...line.marginRate, [t.key]: clampNum(v, 0, 99) } })} />
+      )}
+    </EtcPriceRow>
+    <EtcPriceRow label="YD당 정액 (₩)" sub={wholesale ? '도매상 — 안 더함' : isExport ? `${rateLabel('export')} ₩${num(rate)}로 환산` : ''}>
+      {(t) => (
+        <div className="flex flex-col items-center">
+          <DraftNumberInput step="any" min="0" value={line.marginAdd[t.key]} disabled={wholesale} aria-label={`${t.label} YD당 정액`} className={etcRateInputCls}
+            onValue={(v) => onPatch({ marginAdd: { ...line.marginAdd, [t.key]: Math.max(0, Number(v) || 0) } })} />
+          {isExport && !wholesale && rate > 0 && Number(line.marginAdd[t.key]) > 0 && <span className="text-[10px] text-slate-500 font-mono">≈ ${usd(Number(line.marginAdd[t.key]) / rate)}</span>}
+        </div>
+      )}
+    </EtcPriceRow>
+  </>
+);
 
 /** 바꾼 것 — '염가공료 8,800원/kg → 9,900원/kg' 칩 줄 (스펙이 바뀐 것은 주황, 원가만은 하늘색) */
 export const EtcChangeChips = ({ changes, max = Infinity }) => {

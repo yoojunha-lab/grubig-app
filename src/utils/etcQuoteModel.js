@@ -11,6 +11,13 @@
 // ■ Article 표시 (대표님 결정 2026-12-28): 스펙(원사 · 비율 · 폭 · GSM)을 바꾸면 'PW1060 (수정)' / 수출 'PW1060 (MOD)',
 //   단가만 바꾸면 'PW1060' 그대로, 기존에 없는 Article(수기 견적)은 원단명. 직접 고치면 그 글자
 // ■ kg 견적서: 품목마다 기준 수량(kg) 하나 → kg당 단가 하나 (quoteModel 6-A절)
+// ■ 판매가 조건은 품목마다 (대표님 결정 2026-12-29): 매출이익율 · YD당 정액 · 견적서에 넣을 구간을 줄마다 적음 (예전엔 견적 전체에 하나)
+//   새로 넣는 줄은 바로 앞 줄의 조건을 이어받음(inheritEtcCond) · [모든 품목에 똑같이]로 한 번에(applyEtcCondToAll)
+//   견적서 칸 = 줄들이 고른 구간을 모은 것, 안 고른 줄은 그 칸이 '—' (quoteModel.itemShowsTier)
+//   예전에 저장한 견적(견적 전체 조건)은 읽을 때 그 값을 줄마다 넣음 → 단가 그대로 (normalizeEtcQuote)
+//   서차지 표 · 외관검사/시험성적서 제외는 견적서 한 장에 한 번 나가는 말이라 견적 전체에 하나
+// ■ 생지 러닝은 안 씀 (대표님 결정 2026-12-29 '별도 견적이라 상관없어'): 생지 러닝 원단을 불러와도 일반 원단처럼 MOQ · 기본 단가부터
+//   (그 전에 고정해 둔 단가는 그대로 — 줄을 고치거나 다시 계산하면 바뀜)
 
 import { todayLocalISO, rateForMarket, safeFilePart, num, calculateGYd } from './helpers';
 import {
@@ -21,11 +28,11 @@ import { makeInitialCostFields, pickItemCostFields, pickItemLotFields } from './
 import { costListChange, defaultedCostValue, sameHistoryValue } from './sheetHistory';
 import {
   partsFromCost, computeBaseFromParts, calcQuotePrice, calcKgPrice, calcKgBase, getBasePrice, quotePriceTierKey,
-  makeDefaultTierRates, makeDefaultTierAdds, isKgQuote,
+  makeDefaultTierRates, makeDefaultTierAdds, isKgQuote, itemShowsTier,
 } from './quoteModel';
 import { smallLotOf, priceTierForQty } from './surchargeModel';
 import {
-  MOQ_QUOTE_TIERS, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, SALES_CHANNEL_BRAND, SALES_CHANNEL_WHOLESALE, GREIGE_RUNNING_START_QTY,
+  MOQ_QUOTE_TIERS, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, SALES_CHANNEL_BRAND, SALES_CHANNEL_WHOLESALE,
 } from '../constants/quote';
 
 const str = (v) => String(v ?? '').trim();
@@ -46,7 +53,8 @@ const currencyOf = (market) => (market === 'export' ? 'USD' : 'KRW');
 // 1. 견적 줄 모양
 //  { id, source: 'fabric'(아티클) | 'new'(새 스펙) | 'temp'(예전 가설계서), fabricId, article, name(원단명), articleText · specText(직접 고친 견적서 글자),
 //    cost(폭 · GSM · 원가 칸), yarns, adjust(LOSS · 정액 · 운임 · 검사비 직접 넣은 값), origin(불러왔을 때 cost · yarns), autoReset(자동으로 되돌린 칸),
-//    marginRate(이 줄만 이익율 — 비면 견적 이익율), qtyKg · mcqKg · kgRate(kg 견적), priced(고정한 단가), memo }
+//    marginRate · marginAdd(구간마다 매출이익율 % · YD당 정액 원화), shownTiers(견적서에 넣을 구간), qtyKg · mcqKg(kg 견적) · kgRate · kgAdd(kg 견적 이익율 · 정액 — 비면 그 수량 구간 값),
+//    priced(고정한 단가), memo }
 // ----------------------------------------------------------------------
 
 /** 직접 넣는 원가 조건 (비우면 원가 설정대로) */
@@ -71,6 +79,7 @@ const pickCost = (src) => ({
   ...pickItemCostFields(src),
   riskMarginPct: src?.riskMarginPct ?? 0,
   ...pickItemLotFields(src),
+  greigeRunning: false,   // 생지 러닝은 여기서 안 씀 (2026-12-29)
 });
 
 const pickYarns = (yarns) => normalizeYarnSlots(yarns).map(y => ({
@@ -83,11 +92,37 @@ const pickYarns = (yarns) => normalizeYarnSlots(yarns).map(y => ({
 let lineSeq = 0;
 const newLineId = () => { lineSeq += 1; return `eq_${Date.now()}_${lineSeq}_${Math.random().toString(36).slice(2, 6)}`; };
 
+// 판매가 조건 — 구간마다 값 (비었거나 없는 칸은 def)
+const tierValuesOf = (v, def) => Object.fromEntries(TIER_KEYS.map(k => [k, isBlank(v?.[k]) ? def[k] : Math.max(0, toNum(v[k]))]));
+const shownTiersOf = (v, def) => {
+  const shown = TIER_KEYS.filter(k => (Array.isArray(v) ? v : def).includes(k));
+  return shown.length ? shown : def;   // 1개 이상은 늘 켜 둠
+};
+
+/** 판매가 조건 처음 값 (영업 ▾ 견적서 기본값과 같음) */
+export const defaultEtcCond = () => ({
+  marginRate: makeDefaultTierRates(TIER_KEYS), marginAdd: makeDefaultTierAdds('KRW', undefined, TIER_KEYS), shownTiers: [...DEFAULT_MOQ_SHOWN_TIERS],
+  kgRate: '', kgAdd: '',
+});
+const COND_KEYS = Object.keys(defaultEtcCond());
+
+/** 줄에서 판매가 조건만 */
+export const etcCondOf = (line) => Object.fromEntries(COND_KEYS.map(k => [k, line[k]]));
+
+/** 새로 넣는 줄 — 바로 앞 줄(맨 아래 줄)의 조건을 이어받음, 첫 줄이면 기본값. 예전 가설계서처럼 이미 적혀 있는 이익율은 그대로 */
+export const inheritEtcCond = (q, line) => {
+  const base = etcCondOf((q?.items || []).at(-1) || defaultEtcCond());
+  return { ...line, ...base, marginRate: tierValuesOf(line.marginRate, base.marginRate) };
+};
+
+/** 이 줄의 조건을 모든 줄에 똑같이 (이익율 · 정액 · 견적서에 넣을 구간) */
+export const applyEtcCondToAll = (q, line) => ({ ...q, items: (q.items || []).map(l => ({ ...l, ...etcCondOf(line) })) });
+
 const makeLine = (v) => ({
   id: newLineId(), source: 'new', fabricId: '', article: '', name: '', articleText: '', specText: '',
   cost: pickCost(makeInitialCostFields()), yarns: pickYarns([{ yarnId: '', ratio: 100 }]),
-  adjust: blankAdjust(), origin: null, autoReset: [], marginRate: blankMargins(),
-  qtyKg: ETC_DEFAULT_QTY_KG, mcqKg: '', kgRate: '', memo: '', priced: null, ...v,
+  adjust: blankAdjust(), origin: null, autoReset: [], ...defaultEtcCond(), marginRate: blankMargins(),   // 이익율 빈칸은 넣을 때 앞 줄 값으로 (inheritEtcCond)
+  qtyKg: ETC_DEFAULT_QTY_KG, mcqKg: '', memo: '', priced: null, ...v,
 });
 
 /** 새 스펙으로 — 폭 · GSM은 빈칸 (새 설계서와 같음 — 기본값이 그대로 나가지 않게) */
@@ -119,7 +154,8 @@ export const etcLineFromTemp = (sheet) => {
 /** 같은 줄 하나 더 (조건만 바꿔 비교 견적) */
 export const duplicateEtcLine = (line) => ({ ...line, id: newLineId() });
 
-const normalizeLine = (raw) => {
+// cond: 조건을 줄마다 적기 전(2026-12-29 전)에 저장한 견적의 견적 전체 조건 — 줄에 값이 없으면 이 값
+const normalizeLine = (raw, cond) => {
   const origin = raw?.origin ? { cost: pickCost(raw.origin.cost), yarns: pickYarns(raw.origin.yarns) } : null;
   return {
     id: str(raw?.id) || newLineId(),
@@ -134,10 +170,13 @@ const normalizeLine = (raw) => {
     adjust: Object.fromEntries(ETC_ADJUST_FIELDS.map(f => [f.key, raw?.adjust?.[f.key] ?? ''])),
     origin,
     autoReset: (Array.isArray(raw?.autoReset) ? raw.autoReset : []).map(str).filter(Boolean),
-    marginRate: Object.fromEntries(TIER_KEYS.map(k => [k, raw?.marginRate?.[k] ?? ''])),
+    marginRate: tierValuesOf(raw?.marginRate, cond.marginRate),
+    marginAdd: tierValuesOf(raw?.marginAdd, cond.marginAdd),
+    shownTiers: shownTiersOf(raw?.shownTiers, cond.shownTiers),
     qtyKg: raw?.qtyKg ?? ETC_DEFAULT_QTY_KG,
     mcqKg: raw?.mcqKg ?? '',
     kgRate: raw?.kgRate ?? '',
+    kgAdd: raw?.kgAdd ?? '',
     memo: str(raw?.memo),
     priced: raw?.priced || null,
   };
@@ -150,8 +189,7 @@ const normalizeLine = (raw) => {
 export const blankEtcQuote = () => ({
   date: '', validityOption: '2weeks', attention: '', done: false, note: '',
   priceUnit: 'YD', salesChannel: SALES_CHANNEL_BRAND, showSurchargeTable: false,
-  excludeVisual: false, excludeChem: false, shownTiers: [...DEFAULT_MOQ_SHOWN_TIERS],
-  marginRate: makeDefaultTierRates(TIER_KEYS), marginAdd: makeDefaultTierAdds('KRW', undefined, TIER_KEYS),
+  excludeVisual: false, excludeChem: false,
   exchangeRate: null,   // 견적 환율 — 첫 줄을 넣을 때 그 시장의 환율, [현재 원가로 다시 계산] 때 바뀜 (견적서와 같음)
   items: [],
 });
@@ -160,8 +198,9 @@ export const blankEtcQuote = () => ({
 export const normalizeEtcQuote = (raw) => {
   const b = blankEtcQuote();
   if (!raw || typeof raw !== 'object') return b;
-  const tierObj = (v, def) => Object.fromEntries(TIER_KEYS.map(k => [k, isBlank(v?.[k]) ? def[k] : Math.max(0, toNum(v[k]))]));
-  const shown = TIER_KEYS.filter(k => (Array.isArray(raw.shownTiers) ? raw.shownTiers : b.shownTiers).includes(k));
+  // 견적 전체 조건 (2026-12-29 전에 저장한 견적에만 있음) → 줄마다
+  const d = defaultEtcCond();
+  const cond = { marginRate: tierValuesOf(raw.marginRate, d.marginRate), marginAdd: tierValuesOf(raw.marginAdd, d.marginAdd), shownTiers: shownTiersOf(raw.shownTiers, d.shownTiers) };
   return {
     date: isYmd(raw.date) ? str(raw.date) : '',
     validityOption: str(raw.validityOption) || b.validityOption,
@@ -173,11 +212,8 @@ export const normalizeEtcQuote = (raw) => {
     showSurchargeTable: raw.showSurchargeTable === true,
     excludeVisual: raw.excludeVisual === true,
     excludeChem: raw.excludeChem === true,
-    shownTiers: shown.length ? shown : b.shownTiers,
-    marginRate: tierObj(raw.marginRate, b.marginRate),
-    marginAdd: tierObj(raw.marginAdd, b.marginAdd),
     exchangeRate: Number(raw.exchangeRate) > 0 ? Number(raw.exchangeRate) : null,
-    items: (Array.isArray(raw.items) ? raw.items : []).map(normalizeLine),
+    items: (Array.isArray(raw.items) ? raw.items : []).map(l => normalizeLine(l, cond)),
   };
 };
 
@@ -203,12 +239,12 @@ export const etcSpecChanged = (line) => {
 };
 
 /** 자동으로 되돌린 칸 이름 (창 안내 글) */
-export const ETC_AUTO_RESET_LABELS = { costGYd: '생산 G/YD', moqYd: 'MOQ', mcqYd: 'MCQ', greigeRunning: '생지 러닝' };
+export const ETC_AUTO_RESET_LABELS = { costGYd: '생산 G/YD', moqYd: 'MOQ', mcqYd: 'MCQ' };
 
 /**
  * 불러온 원단에 직접 적혀 있던 값 중 '그 스펙에서만 맞는 값'을 자동으로 되돌림 (줄을 고칠 때마다)
  *  · 외폭 · GSM이 바뀌면 → 생산 G/YD · MCQ (안 되돌리면 폭 · 중량을 바꿔도 원가가 그대로)
- *  · 외폭 · GSM · 원사가 바뀌면 → MOQ · 생지 러닝 (그 생지가 아니라서 새로 짜야 함)
+ *  · 외폭 · GSM · 원사가 바뀌면 → MOQ (그 생지가 아니라서 새로 짜야 함)
  *  스펙을 원래대로 돌리면 값도 원래대로. 되돌린 뒤 직접 다시 적은 값은 그대로 둠
  */
 export const settleEtcLine = (line) => {
@@ -218,21 +254,19 @@ export const settleEtcLine = (line) => {
   const sameGreige = sameWeight && yarnKey(line.yarns) === yarnKey(o.yarns);
   const cost = { ...line.cost };
   const reset = new Set(line.autoReset || []);
-  const settle = (key, same, blank) => {
-    const had = key === 'greigeRunning' ? o.cost[key] === true : toNum(o.cost[key]) > 0;
-    if (!had) return;
+  const settle = (key, same) => {
+    if (!(toNum(o.cost[key]) > 0)) return;
     if (!same && !reset.has(key)) {
-      if (String(cost[key]) === String(o.cost[key])) cost[key] = blank;
+      if (String(cost[key]) === String(o.cost[key])) cost[key] = '';
       reset.add(key);
     } else if (same && reset.has(key)) {
-      if (cost[key] === blank) cost[key] = o.cost[key];
+      if (cost[key] === '') cost[key] = o.cost[key];
       reset.delete(key);
     }
   };
-  settle('costGYd', sameWeight, '');
-  settle('mcqYd', sameWeight, '');
-  settle('moqYd', sameGreige, '');
-  settle('greigeRunning', sameGreige, false);
+  settle('costGYd', sameWeight);
+  settle('mcqYd', sameWeight);
+  settle('moqYd', sameGreige);
   return { ...line, cost, autoReset: [...reset] };
 };
 
@@ -334,16 +368,12 @@ const kgSnapshot = (engine, qtyKg, market) => {
   const kg = toNum(qtyKg);
   if (!(gYd > 0) || !(kg > 0)) return null;
   const qtyYd = (kg * 1000) / gYd;
-  const running = engine.calc?.smallLot?.greigeRunning === true;
   const enough = kg >= toNum(engine.calc?.smallLot?.dye?.minKg);
-  const tc = engine.at(qtyYd, {
-    ...(enough ? { assumeMcq: true } : { colors: 1 }),
-    ...(running ? { runningFromQty: GREIGE_RUNNING_START_QTY } : {}),
-  });
+  const tc = engine.at(qtyYd, enough ? { assumeMcq: true } : { colors: 1 });
   return {
     qtyKg: kg, qtyYd: Math.round(qtyYd), gYd,
     parts: partsFromCost(tc?.[market]), riskPct: toNum(tc?.riskPct),
-    tierKey: priceTierForQty(qtyYd, running).key,
+    tierKey: priceTierForQty(qtyYd).key,
   };
 };
 
@@ -423,9 +453,9 @@ const itemOf = (line, q, market) => {
     widthCut: line.cost.widthCut, widthFull: line.cost.widthFull, gsm: line.cost.gsm,
     gYd: p ? p.gYd : calculateGYd(toNum(line.cost.gsm), toNum(line.cost.widthFull)),
     mcqYd: p?.mcqYd || 0,
-    marginRate: line.marginRate,   // 빈 구간은 견적 이익율을 따름
+    marginRate: line.marginRate, marginAdd: line.marginAdd, shownTiers: line.shownTiers,   // 판매가 조건 — 줄마다
     ...(p ? itemFromSnapshot(p, q, currency) : {}),
-    ...(kg ? { kg: { ...kg, mcqKg: toNum(line.mcqKg) > 0 ? toNum(line.mcqKg) : autoMcqKg(p.mcqYd, p.effGYd), rate: line.kgRate } } : {}),
+    ...(kg ? { kg: { ...kg, mcqKg: toNum(line.mcqKg) > 0 ? toNum(line.mcqKg) : autoMcqKg(p.mcqYd, p.effGYd), rate: line.kgRate, add: line.kgAdd } } : {}),
     costWarnings: p?.costWarnings || [],
   };
 };
@@ -433,10 +463,17 @@ const itemOf = (line, q, market) => {
 /** 견적서 '받는 사람'(ATTN) — 견적 칸에 직접 적은 글자, 비우면 상담 담당자 (2026-12-29) */
 export const etcAttention = (counsel) => str(counsel?.etcQuote?.attention) || str(counsel?.contact);
 
+/** 견적서에 나가는 구간 칸 — 줄들이 고른 구간을 모은 것 (안 고른 줄은 그 칸이 '—'). 줄이 없으면 기본 */
+export const etcShownTiers = (q) => {
+  const lines = q?.items || [];
+  return lines.length ? TIER_KEYS.filter(k => lines.some(l => l.shownTiers.includes(k))) : [...DEFAULT_MOQ_SHOWN_TIERS];
+};
+
 /** 상담 → 견적서 모양 (id가 있어야 출력 함수가 '편집 중인 견적서' 대신 이 견적을 씀) */
 export const buildEtcQuote = (counsel) => {
   const q = normalizeEtcQuote(counsel?.etcQuote);
   const market = etcMarketOf(counsel?.marketType);
+  const d = defaultEtcCond();
   return {
     id: `etc_${counsel?.id || 'new'}`,
     sourceType: 'counselEtc',
@@ -450,10 +487,10 @@ export const buildEtcQuote = (counsel) => {
     showSurchargeTable: q.showSurchargeTable && q.priceUnit !== 'KG',
     date: q.date || todayLocalISO(),
     validityOption: q.validityOption,
-    bulkMarginRate: q.marginRate,
-    marginAdd: q.marginAdd,
+    bulkMarginRate: d.marginRate,   // 이익율 · 정액은 품목에 적힌 값을 씀 (이 값은 견적서 모양을 맞추는 기본값)
+    marginAdd: d.marginAdd,
     marginAddCurrency: 'KRW',
-    shownTiers: q.shownTiers,
+    shownTiers: etcShownTiers(q),
     excludeVisual: q.excludeVisual,
     excludeChem: q.excludeChem,
     priceUnit: q.priceUnit,
@@ -465,20 +502,21 @@ export const buildEtcQuote = (counsel) => {
 /**
  * 줄의 구간별 [원래 기준원가 → 지금 기준원가 · 판매가] (kg 견적은 칸 하나 'kg')
  * @param {Object} item buildEtcQuote 품목 · @param {Object} quote 그 견적서 · @param {Object} line 견적 줄
- * @returns {[{ key, base, originBase, price }]}
+ * @returns {[{ key, base, originBase, price, shown(견적서에 넣는 구간인지) }]}
  */
 export const etcPriceCells = (item, quote, line) => {
   const cur = quote.currency;
   const snap = line?.priced?.market === quote.marketType ? line.priced.origin : null;
   const origin = snap ? { ...itemFromSnapshot(snap, quote, cur), ...(snap.kg ? { kg: snap.kg } : {}) } : null;
   if (isKgQuote(quote)) {
-    return [{ key: 'kg', base: calcKgBase(item, quote, cur), originBase: origin ? calcKgBase(origin, quote, cur) : null, price: calcKgPrice(item, quote, cur) }];
+    return [{ key: 'kg', base: calcKgBase(item, quote, cur), originBase: origin ? calcKgBase(origin, quote, cur) : null, price: calcKgPrice(item, quote, cur), shown: true }];
   }
   return MOQ_QUOTE_TIERS.map(t => ({
     key: t.key,
     base: getBasePrice(item, quotePriceTierKey(item, t.key, quote)),
     originBase: origin ? getBasePrice(origin, quotePriceTierKey(origin, t.key, quote)) : null,
     price: calcQuotePrice(item, t.key, quote, cur),
+    shown: itemShowsTier(item, t.key),
   }));
 };
 
@@ -503,6 +541,10 @@ export const putEtcLine = (q, line, rate) => {
     items: at < 0 ? [...items, line] : items.map((l, i) => (i === at ? line : l)),
   };
 };
+
+/** 새 줄 여러 개 넣기 — 앞 줄의 판매가 조건을 이어받고 지금 원가로 단가를 고정. rate: 견적 환율 */
+export const appendEtcLines = (q, lines, { market, rate }, ctx) =>
+  lines.reduce((acc, l) => putEtcLine(acc, priceEtcLine(inheritEtcCond(acc, l), { market, rate }, ctx), rate), q);
 
 /** 줄 빼기 — 줄이 하나도 안 남으면 견적 환율도 비움 (다음에 넣을 때 그때 환율로) */
 export const removeEtcLine = (q, id) => {
@@ -583,7 +625,6 @@ export const etcChanges = (line, { yarnLibrary = [], costSettings = null } = {})
       };
       add(f.key, f.label, text(a), text(b));
     });
-    if (o.cost.greigeRunning !== line.cost.greigeRunning) add('greigeRunning', '생지 러닝', o.cost.greigeRunning ? '켬' : '끔', line.cost.greigeRunning ? '켬' : '끔');
   }
   // 원사 단가 — 같은 원사가 원래 직접 단가였으면 그 값에서. 라이브러리에 없는(이름만 적은) 원사는 견줄 단가가 없어
   //  새 스펙이면 안 적고, 불러온 견적에 새로 넣었으면 '새 원사'에서

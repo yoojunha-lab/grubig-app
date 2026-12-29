@@ -109,7 +109,7 @@ export const QuoteCell = ({ c }) => {
 /**
  * 원단 표 (상담 원단 · 스와치 원단 공용) — No · ARTICLE · 원단명 · 폭(인치) · 중량 · 🗑
  *  Article · 원단명 · 폭 · 중량은 늘 지금 원단 값 (원단이 지워졌으면 담을 때 값 + '원단 없음')
- *  check: 주면 줄마다 체크칸 — { ids: Set(fabricId), onToggle(fabricId), onToggleAll(), all, some, title } (스와치 발송 [TAG 뽑기] — 체크한 것만, 2026-12-29)
+ *  check: 주면 줄마다 체크칸 — { ids: Set(fabricId), onToggle(fabricId), onToggleAll(), all, some, title } (상담 원단 → 스와치 · 견적 / 스와치 → [TAG 뽑기] — 체크한 것만, 2026-12-29)
  *   원단 관리에서 지워진 원단은 체크 못 함 (뽑을 TAG 값이 없음)
  *  넓은 화면은 두 칸으로 나눠 보임 (2026-12-29 — 38개를 담아도 절반 높이. 순서는 왼쪽 위 → 아래 → 오른쪽 위)
  */

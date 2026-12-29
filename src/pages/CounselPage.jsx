@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MessagesSquare, FilePlus, Search, FilterX } from 'lucide-react';
+import { MessagesSquare, FilePlus, Search, FilterX, Settings2 } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { useFitToViewport } from '../hooks/useFitToViewport';
 import { CounselForm } from '../components/counsel/CounselForm';
+import { CounselKindSettingsModal } from '../components/counsel/CounselKindSettingsModal';
 import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
 import {
   normalizeCounsel, counselSearchText, filterCounsels, sortCounsels, nextCounselNo, counselorNames, fabricMapOf,
-  blankCounselFilters, hasCounselFilters, swatchStatus, quoteStatus, counselWhoValue, counselWhoPatch, COUNSEL_ART_SCOPES, COUNSEL_KINDS,
+  blankCounselFilters, hasCounselFilters, swatchStatus, quoteStatus, counselWhoValue, counselWhoPatch, COUNSEL_ART_SCOPES, counselKindOptions,
 } from '../utils/counselModel';
 
 // ============================================================
@@ -26,7 +27,7 @@ import {
 const fCls = (on) => `h-8 border rounded-md px-1.5 text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none ${on ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600'}`;
 
 export const CounselPage = ({
-  counsels = [], savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
+  counsels = [], counselKinds, onSaveKinds, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
   partners = [], savePartner, deletePartner, makeEmptyPartner,
   navGuardRef, user, showToast = () => {}, onPrintQuote, onDownloadSwatchTags,
   exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote,
@@ -38,6 +39,7 @@ export const CounselPage = ({
   const [pending, setPending] = useState(null);  // '저장할까요?' 뒤에 할 일
   const [busy, setBusy] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [kindSettings, setKindSettings] = useState(false);   // [구분 설정] 창
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.counsel.zoom', 'normal');
   const me = user?.displayName || user?.email?.split('@')[0] || '';
   const setF = (p) => setFilters(prev => ({ ...prev, ...p }));
@@ -64,8 +66,9 @@ export const CounselPage = ({
   const fabricMap = useMemo(() => fabricMapOf(savedFabrics), [savedFabrics]);
   const items = useMemo(() => (counsels || []).map(raw => {
     const c = normalizeCounsel(raw);
-    return { id: raw.id, c, text: counselSearchText(c, fabricMap) };
-  }), [counsels, fabricMap]);
+    return { id: raw.id, c, text: counselSearchText(c, fabricMap, counselKinds) };
+  }), [counsels, fabricMap, counselKinds]);
+  const kindCounts = useMemo(() => items.reduce((m, it) => m.set(it.c.kind, (m.get(it.c.kind) || 0) + 1), new Map()), [items]);
   const counselors = useMemo(() => counselorNames(counsels), [counsels]);
   const shown = useMemo(() => sortCounsels(filterCounsels(items, filters, { me, meKey: favoriteKey, fabricMap })),
     [items, filters, me, favoriteKey, fabricMap]);
@@ -111,6 +114,13 @@ export const CounselPage = ({
 
   // ════════════════════════════════════════════════════════
   // 제목 · 거르기 한 줄 (좁으면 다음 줄로)
+  // ⚙ — 구분 거르기 칸 바로 옆 (글자 버튼으로 두면 거르기 한 줄이 두 줄로 밀림)
+  const kindSettingsButton = (
+    <button type="button" onClick={() => setKindSettings(true)} aria-label="구분 설정" title="구분 설정 — 상담 구분(상담 · 기타견적 · 스와치요청 …)을 더하고 빼요 (회사 공통)"
+      className="h-8 w-8 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-indigo-700 hover:bg-slate-50 flex items-center justify-center shrink-0">
+      <Settings2 className="w-3.5 h-3.5" />
+    </button>
+  );
   const header = (
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
       <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-1.5 mr-1 whitespace-nowrap">
@@ -121,6 +131,7 @@ export const CounselPage = ({
         className="h-8 bg-indigo-600 text-white px-3 rounded-md hover:bg-indigo-700 flex items-center gap-1 text-xs font-bold whitespace-nowrap mr-1">
         <FilePlus className="w-3.5 h-3.5" /> 새 상담
       </button>
+      {items.length === 0 && <span className="flex items-center gap-1 text-xs font-bold text-slate-600">{kindSettingsButton} 구분 설정</span>}
       {items.length > 0 && (
         <>
           <select value={counselWhoValue(filters)} onChange={e => setF(counselWhoPatch(e.target.value))} className={fCls(counselWhoValue(filters) !== 'all')} aria-label="누구 상담" title={`내 상담 = 상담자가 나(${me || '-'})인 상담 · 즐겨찾기는 나만`}>
@@ -129,10 +140,13 @@ export const CounselPage = ({
             <option value="favorite">★ 즐겨찾기</option>
             {counselors.length > 0 && <optgroup label="상담자">{counselors.map(n => <option key={n} value={`by:${n}`}>{n}</option>)}</optgroup>}
           </select>
-          <select value={filters.kind} onChange={e => setF({ kind: e.target.value })} className={fCls(filters.kind !== 'all')} aria-label="구분">
-            <option value="all">구분 전체</option>
-            {COUNSEL_KINDS.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
-          </select>
+          <span className="flex items-center gap-0.5">
+            <select value={filters.kind} onChange={e => setF({ kind: e.target.value })} className={fCls(filters.kind !== 'all')} aria-label="구분">
+              <option value="all">구분 전체</option>
+              {counselKindOptions(counselKinds, [...kindCounts.keys(), filters.kind]).map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+            </select>
+            {kindSettingsButton}
+          </span>
           <select value={filters.market} onChange={e => setF({ market: e.target.value })} className={fCls(filters.market !== 'all')} aria-label="내수/수출">
             <option value="all">내수 · 수출</option><option value="domestic">내수</option><option value="export">수출</option>
           </select>
@@ -195,9 +209,9 @@ export const CounselPage = ({
       ) : (
         <>
           <div className="hidden md:block [zoom:var(--cs-zoom)]" style={{ '--cs-zoom': zoom }}>
-            <CounselTable items={shown} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} onDuplicate={duplicate} onDelete={remove} />
+            <CounselTable items={shown} kinds={counselKinds} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} onDuplicate={duplicate} onDelete={remove} />
           </div>
-          <div className="md:hidden"><CounselCards items={shown} isFav={isFav} onOpen={openEdit} /></div>
+          <div className="md:hidden"><CounselCards items={shown} kinds={counselKinds} isFav={isFav} onOpen={openEdit} /></div>
         </>
       )}
     </div>
@@ -228,7 +242,7 @@ export const CounselPage = ({
               <div ref={paneRef} className={sideList ? 'min-w-0 lg:max-h-[var(--cs-h)] lg:overflow-y-auto' : ''}>
                 <CounselForm
                   key={formKey}
-                  c={counselInput} setC={setCounselInput} isSaved={isSaved} dirty={counselDirty} busy={busy} nextNo={nextNo} nav={nav} sideList={sideList}
+                  c={counselInput} setC={setCounselInput} kinds={counselKinds} isSaved={isSaved} dirty={counselDirty} busy={busy} nextNo={nextNo} nav={nav} sideList={sideList}
                   fabricMap={fabricMap} savedFabrics={savedFabrics} yarnLibrary={yarnLibrary} collections={collections} quotes={quotes}
                   counsels={counsels} counselors={counselors}
                   favoriteOn={isFav(counselInput)} onToggleFavorite={() => toggleFavorite(editingCounselId)}
@@ -244,6 +258,8 @@ export const CounselPage = ({
           </>
         )}
       </div>
+
+      {kindSettings && <CounselKindSettingsModal kinds={counselKinds} counts={kindCounts} onSave={onSaveKinds} onClose={() => setKindSettings(false)} />}
 
       <UnsavedChangesDialog
         open={!!pending}

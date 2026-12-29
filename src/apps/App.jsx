@@ -30,6 +30,7 @@ import { usePartner } from '../hooks/domains/usePartner';
 import { useLabdip } from '../hooks/domains/useLabdip';
 import { useStockYarn } from '../hooks/domains/useStockYarn';
 import { useCounsel } from '../hooks/domains/useCounsel';
+import { resolveCounselKinds } from '../utils/counselModel';
 import { useSwatchAnalysis } from '../hooks/domains/useSwatchAnalysis';
 import { useYarnDyeCalc } from '../hooks/domains/useYarnDyeCalc';
 import { useHangerSticker } from '../hooks/domains/useHangerSticker';
@@ -185,6 +186,9 @@ const App = () => {
   // 헹거 스티커 설정 — CATEGORY · CARE 목록 (settings/general.hangerStickerOptions, null = 아직 저장 전 → 기본 목록)
   const [hangerStickerOptionsRaw, setHangerStickerOptionsRaw] = useState(null);
   const hangerStickerOptions = useMemo(() => resolveStickerOptions(hangerStickerOptionsRaw), [hangerStickerOptionsRaw]);
+  // 고객 상담 구분 목록 (settings/general.counselKinds, null = 아직 저장 전 → 기본 넷 — 2026-12-29)
+  const [counselKindsRaw, setCounselKindsRaw] = useState(null);
+  const counselKinds = useMemo(() => resolveCounselKinds(counselKindsRaw), [counselKindsRaw]);
   const stickerOptionsRef = useRef(null); // 이어서 저장할 때 최신 설정에 얹기 (화면 state는 다음 그리기까지 옛 값)
   const [partners, setPartners] = useState([]);
   const [partnersLoaded, setPartnersLoaded] = useState(false); // partners 스냅샷 최초 도착 여부 (seed 경쟁 조건 방지)
@@ -296,6 +300,11 @@ const App = () => {
         stickerOptionsRef.current = d.hangerStickerOptions || null;
         setHangerStickerOptionsRaw(prev => {
           const next = d.hangerStickerOptions || null;
+          return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+        });
+        // 고객 상담 구분 목록 (2026-12-29) — 내용이 같으면 그대로 둠
+        setCounselKindsRaw(prev => {
+          const next = d.counselKinds || null;
           return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
         });
         // 편직처 기계 종류 · 계열 · 카카오맵 키 (2026-11-23) — 내용이 같으면 그대로 둠
@@ -970,7 +979,7 @@ const App = () => {
   const labdipHook = useLabdip(labdips, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
 
   // ⚓️ 영업 ▾ 고객 상담 관리 훅 — 상담 · 상담 원단 · 스와치 발송 · 원단기타견적 (CounselPage에 통째로 넘김, 2026-12-13)
-  const counselHook = useCounsel(counsels, savedFabrics, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user, fileCloud);
+  const counselHook = useCounsel(counsels, savedFabrics, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user, fileCloud, counselKinds);
 
   // ⚓️ 개발 ▾ 분석표 훅 — 바이어 · 참고 스와치 분석 · 번수 바꿔보기 (개발/설계 현황 · 설계서 옆 칸에 같은 묶음, 2026-12-20)
   const analysisHook = useSwatchAnalysis(swatchAnalyses, devRequests, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user, updateDevStatus);
@@ -1072,6 +1081,22 @@ const App = () => {
     } catch (e) {
       setFdsSettings(prev);
       showToast(`FDS 설정 저장 실패: ${e?.message || '네트워크 오류'}`, 'error');
+      return false;
+    }
+  };
+  // 고객 상담 구분 목록 저장 — [구분 설정]에서 더하거나 지울 때마다 (settings/general.counselKinds, 2026-12-29). 성공 true / 실패 false
+  const saveCounselKinds = async (next) => {
+    // 회사 설정을 아직 받기 전이면 막음 — 기본 목록으로 이미 저장된 목록을 덮어쓰지 않게 (헹거 스티커 설정과 같음)
+    if (!DEV_BYPASS && !settingsLoaded) { showToast('설정을 불러오는 중이에요. 잠시 후 다시 해 주세요.', 'error'); return false; }
+    const prev = counselKindsRaw;
+    setCounselKindsRaw(next);
+    if (DEV_BYPASS) return true;
+    try {
+      await setDoc(doc(db, 'settings', 'general'), { counselKinds: next }, { merge: true });
+      return true;
+    } catch (e) {
+      setCounselKindsRaw(prev);
+      showToast(`상담 구분 저장 실패: ${e?.message || '네트워크 오류'}`, 'error');
       return false;
     }
   };
@@ -1725,6 +1750,8 @@ const App = () => {
           <CounselPage
             {...counselHook}
             counsels={counsels}
+            counselKinds={counselKinds}
+            onSaveKinds={saveCounselKinds}
             savedFabrics={savedFabrics}
             yarnLibrary={yarnLibrary}
             collections={collections}

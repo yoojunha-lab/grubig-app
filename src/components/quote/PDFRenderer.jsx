@@ -221,8 +221,8 @@ export const PDFRenderer = ({
                       {itemTierCells(item, shownTiers, quoteInput).map(c => (
                         <td key={c.keys.join('_')} colSpan={c.span > 1 ? c.span : undefined}
                           className={`py-3 font-mono ${c.span > 1 ? 'text-center' : 'text-right'} ${shownTiers.some(t => t.main && c.keys.includes(t.key)) ? 'font-bold' : ''}`}>
-                          {unitPrice(calcQuotePrice(item, c.key, quoteInput, currency))}
-                          {c.anyQty && <span className="block text-[8px] font-sans font-semibold text-slate-500">{runningText.anyQty}</span>}
+                          {c.shown ? unitPrice(calcQuotePrice(item, c.key, quoteInput, currency)) : <span className="text-slate-400">—</span>}
+                          {c.anyQty && c.shown && <span className="block text-[8px] font-sans font-semibold text-slate-500">{runningText.anyQty}</span>}
                         </td>
                       ))}
                     </tr>

@@ -57,6 +57,5 @@ export const COUNSEL_FOLD_KEYS = {
   fabrics: 'grubig.counsel.fabrics.open',
   swatch: 'grubig.counsel.swatch.open',
   quote: 'grubig.counsel.quote.open',
-  quoteCond: 'grubig.counsel.quoteCond.open',
   lineExtra: 'grubig.counsel.lineExtra.open',
 };

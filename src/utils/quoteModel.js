@@ -407,8 +407,21 @@ export const getTierAddRaw = (quote, tier) => {
   return LEGACY_TIER_KEYS.includes(tier) ? 0 : defaultTierAdd(tier, getMarginAddCurrency(quote), quote?.exchangeRate);
 };
 
-/** 견적 통화로 바꾼 구간 YD당 정액 (판매가 계산용) — 도매상 견적은 0 (2026-12-13) */
-export const getTierAdd = (quote, tier) => (isWholesaleQuote(quote) ? 0 : toQuoteCurrencyAdd(getTierAddRaw(quote, tier), quote));
+/**
+ * 견적 통화로 바꾼 구간 YD당 정액 (판매가 계산용) — 도매상 견적은 0 (2026-12-13)
+ *  item: 품목마다 정액을 따로 적는 견적(고객 상담 원단기타견적 — item.marginAdd[구간], 2026-12-29)이면 그 값이 먼저. 영업 ▾ 견적서 품목에는 없는 칸이라 견적 정액 그대로
+ */
+export const getTierAdd = (quote, tier, item = null) => {
+  if (isWholesaleQuote(quote)) return 0;
+  const own = item?.marginAdd?.[tier];
+  return toQuoteCurrencyAdd(isBlank(own) ? getTierAddRaw(quote, tier) : Math.max(0, Number(own) || 0), quote);
+};
+
+/**
+ * 이 품목이 그 구간 단가를 견적서에 보이는지 — 품목마다 구간을 따로 고르는 견적(원단기타견적 — item.shownTiers, 2026-12-29)만 거름
+ *  견적서 칸 자체는 견적의 shownTiers(품목들이 고른 구간을 모은 것) · 안 고른 품목은 그 칸이 '—'
+ */
+export const itemShowsTier = (item, tierKey) => !Array.isArray(item?.shownTiers) || item.shownTiers.includes(tierKey);
 
 /**
  * 기준 견적 판매가 (화면·PDF·엑셀·견적 목록 공통). 기준원가가 없으면 null ('—' 표시).
@@ -426,7 +439,7 @@ export const calcQuotePrice = (item, tierKey, quote, currency) => {
     const markup = 1 + (Number(quote?.extraMargin) || 0) / 100;
     return smartRound(base * markup, currency);
   }
-  return smartRound(applyGrossMargin(base, getItemTierRate(item, quote, tier)) + getTierAdd(quote, tier), currency);
+  return smartRound(applyGrossMargin(base, getItemTierRate(item, quote, tier)) + getTierAdd(quote, tier, item), currency);
 };
 
 /** 견적 가격 표기 (￦/$). null 이면 '—' */
@@ -619,7 +632,7 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
   if (items.length === 0) errors.push('기준 견적에 품목이 없어요.');
   const tiers = getShownTiers(quote);
   const missing = [];
-  items.forEach(it => tiers.forEach(t => { if (getBasePrice(it, t.key) === null) missing.push(`${it.article} ${t.label}`); }));
+  items.forEach(it => tiers.filter(t => itemShowsTier(it, t.key)).forEach(t => { if (getBasePrice(it, t.key) === null) missing.push(`${it.article} ${t.label}`); }));
   if (missing.length) {
     errors.push(`단가가 없는 칸이 있어요 (예전에 넣은 품목): ${listOf(missing, 6)}\n→ [현재 원가로 다시 계산]을 누르거나, 그 구간의 '견적서 표시'를 끄세요.\n   (원단이 삭제된 품목은 다시 계산해도 채워지지 않아요 — 그 품목을 빼거나 구간 표시를 끄세요)`);
   }
@@ -641,7 +654,7 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
     const marginTiers = hasSurchargeTable(quote) && !tiers.some(t => t.key === MOQ_BASE_TIER_KEY)
       ? [findQuoteTier(MOQ_BASE_TIER_KEY), ...tiers] : tiers;
     warnings.push(...marginWarnings(items.flatMap(it => {
-      const cells = marginTiers.map(t => {
+      const cells = marginTiers.filter(t => itemShowsTier(it, t.key) || (hasSurchargeTable(quote) && t.key === MOQ_BASE_TIER_KEY)).map(t => {
         const priced = quotePriceTierKey(it, t.key, quote);   // 생지 러닝 아이템의 기본 단가 칸은 2,000YD 이익율
         const tierName = isMoqQuote(quote) && priced === MOQ_BASE_TIER_KEY ? '기본 단가' : findQuoteTier(priced)?.label || t.label;
         return { label: `${it.article} ${tierName}`, rate: getItemTierRate(it, quote, priced) };
@@ -660,6 +673,7 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
 export const tierPriceInversion = (item, quote) => {
   const cur = quote?.currency === 'USD' ? 'USD' : 'KRW';
   const prices = getShownTiers(quote)
+    .filter(t => itemShowsTier(item, t.key))
     .map(t => ({ t, price: calcQuotePrice(item, t.key, quote, cur) }))
     .filter(x => x.price !== null);
   for (let i = 1; i < prices.length; i++) {
@@ -999,8 +1013,8 @@ export const tierHeaderLines = (tier, quote) => {
 //    견적서 MOQ 칸 = 기준 수량, '적힌 MOQ 이상 오더 기준' (수량이 늘면 원가는 줄기만 해서 그 위 수량에도 안전)
 //  · kg당 단가 = (YD당 기준원가 ÷ (1 − 이익율) + YD당 정액) × (1,000 ÷ G/YD) — 반올림은 마지막에 한 번만 (원 100원 / $ 센트)
 //    YD 판가를 먼저 반올림한 뒤 나누면 오차가 3배쯤 커져서 반올림 전 값으로
-//  · 이익율 · 정액은 기준 수량을 YD로 바꾼 수량이 속한 구간 값 (item.kg.rate가 있으면 그 이익율)
-//  · item.kg = { qtyKg, qtyYd, mcqKg, gYd(원가에 쓴 G/YD), parts(원가 조각), riskPct, tierKey, rate }
+//  · 이익율 · 정액은 기준 수량을 YD로 바꾼 수량이 속한 구간 값 (item.kg.rate · item.kg.add(YD당 원화)를 적으면 그 값)
+//  · item.kg = { qtyKg, qtyYd, mcqKg, gYd(원가에 쓴 G/YD), parts(원가 조각), riskPct, tierKey, rate, add }
 //  · quoteUnit은 'YD' 그대로 — M 환산 함수들은 kg 견적서를 모름 (표 모양이 따로라 안 씀)
 // ----------------------------------------------------------------------
 
@@ -1011,6 +1025,13 @@ export const isKgQuote = (quote) => quote?.priceUnit === 'KG';
 export const getKgRate = (item, quote) => {
   const kg = item?.kg;
   return isBlank(kg?.rate) ? getItemTierRate(item, quote, kg?.tierKey || MOQ_BASE_TIER_KEY) : clampRate(kg.rate);
+};
+
+/** kg 품목 YD당 정액 (견적 통화) — 품목에 직접 넣은 값 → 그 수량 구간의 정액 (도매상은 0) */
+export const getKgAdd = (item, quote) => {
+  const kg = item?.kg;
+  if (isBlank(kg?.add) || isWholesaleQuote(quote)) return getTierAdd(quote, kg?.tierKey || MOQ_BASE_TIER_KEY, item);
+  return toQuoteCurrencyAdd(Math.max(0, Number(kg.add) || 0), quote);
 };
 
 // YD당 금액 → kg당 (반올림 전)
@@ -1030,7 +1051,7 @@ export const calcKgBase = (item, quote, currency) => (kgReady(item)
 export const calcKgPrice = (item, quote, currency) => {
   if (!kgReady(item)) return null;
   const { kg } = item;
-  const yd = applyGrossMargin(exactBaseYd(kg.parts, kg.riskPct, quote || {}), getKgRate(item, quote)) + getTierAdd(quote, kg.tierKey);
+  const yd = applyGrossMargin(exactBaseYd(kg.parts, kg.riskPct, quote || {}), getKgRate(item, quote)) + getKgAdd(item, quote);
   return smartRound(perKg(yd, Number(kg.gYd)), currency);
 };
 
@@ -1330,7 +1351,7 @@ export const quotePriceTierKey = (item, tierKey, quote) => {
 
 /**
  * 품목 한 줄의 단가 칸 — 생지 러닝 아이템은 2,000YD 단가까지 칸을 합침 (바이어 견적서 · 견적서 화면 · 견적 목록 공용)
- *  [{ key: 판가 구간 키(합친 칸은 2,000YD), keys: 합친 구간 키들, span: 칸 수, anyQty: 수량 무관 칸 }]
+ *  [{ key: 판가 구간 키(합친 칸은 2,000YD), keys: 합친 구간 키들, span: 칸 수, anyQty: 수량 무관 칸, shown: 이 품목이 고른 구간인지(아니면 '—') }]
  *  예) 보이는 구간 기본 · 2,000 · 3,000 · 5,000 → [{ key '2k', keys ['1k','2k'], span 2, anyQty }, 3k, 5k]
  */
 export const itemTierCells = (item, tiers, quote) => {
@@ -1342,9 +1363,10 @@ export const itemTierCells = (item, tiers, quote) => {
     if (merge && last?.anyQty && last.key === key) {
       last.keys.push(t.key);
       last.span += 1;
+      last.shown = last.shown || itemShowsTier(item, t.key);
       return;
     }
-    out.push({ key, keys: [t.key], span: 1, anyQty: merge });
+    out.push({ key, keys: [t.key], span: 1, anyQty: merge, shown: itemShowsTier(item, t.key) });
   });
   return out;
 };
