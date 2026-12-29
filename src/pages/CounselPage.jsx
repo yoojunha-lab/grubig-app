@@ -8,14 +8,14 @@ import { CounselForm } from '../components/counsel/CounselForm';
 import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
 import {
   normalizeCounsel, counselSearchText, filterCounsels, sortCounsels, nextCounselNo, counselorNames, fabricMapOf,
-  blankCounselFilters, hasCounselFilters, swatchStatus, quoteStatus, counselWhoValue, counselWhoPatch, COUNSEL_ART_SCOPES,
+  blankCounselFilters, hasCounselFilters, swatchStatus, quoteStatus, counselWhoValue, counselWhoPatch, COUNSEL_ART_SCOPES, COUNSEL_KINDS,
 } from '../utils/counselModel';
 
 // ============================================================
 // GRUBIG ERP (GRP) - 영업 ▾ 고객 상담 관리 — 대표님 요청 2026-12-13 (docs/counsel.md)
 //  EZ-TEX '고객 상담 관리'를 GRP로 (EZ-TEX 상담은 더 안 씀 · 예전 상담은 가져오지 않음 — 기능만)
 //  - 목록: 상담일 최신순. 찾기(상담 번호 · 고객사 · 담당자 · 브랜드 · 상담자 · 비고 · Article · 원단명) +
-//          거르기(전체 상담 ▾ = 내 상담 · 즐겨찾기 · 상담자 / 내수 · 수출 / 스와치 / 견적 / 기간 / Article 찾을 곳) — EZ-TEX 조건 그대로
+//          거르기(전체 상담 ▾ = 내 상담 · 즐겨찾기 · 상담자 / 구분 / 내수 · 수출 / 스와치 / 견적 / 기간 / Article 찾을 곳) — EZ-TEX 조건 그대로
 //  - 2026-12-29 컴팩트 (대표님 '간단하고 컴팩트하게 한눈에'): 제목 · 거르기 한 줄 · 상담 하나 = 한 줄 (▸ 펼치기 — CounselList) ·
 //    상세 = 왼쪽 상담 목록 + 오른쪽 상세 (대표님 '옆에 목록도 띄워줘' — EZ-TEX 모양, PC lg~). 위 거르기 줄도 그대로 · 두 칸이 따로 스크롤
 //    화면이 좁으면(휴대폰 · 태블릿) 상세만 — [‹ 목록] · 이전/다음 (지금 거른 목록 순서)
@@ -37,6 +37,7 @@ export const CounselPage = ({
   const [filters, setFilters] = useState(blankCounselFilters);
   const [pending, setPending] = useState(null);  // '저장할까요?' 뒤에 할 일
   const [busy, setBusy] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.counsel.zoom', 'normal');
   const me = user?.displayName || user?.email?.split('@')[0] || '';
   const setF = (p) => setFilters(prev => ({ ...prev, ...p }));
@@ -75,13 +76,15 @@ export const CounselPage = ({
   const isFav = (c) => (c.favoriteBy || []).includes(favoriteKey);
 
   // ── 화면 전환 ──
-  const openNew = () => guard(() => { newCounsel(); setView('form'); });
+  //  formKey: 다른 상담으로 넘어가면 작성 화면을 새로 띄움 (붙여넣기 결과 · 펼친 견적 줄 같은 화면 안 상태가 앞 상담 것으로 남지 않게)
+  const showForm = () => { setFormKey(k => k + 1); setView('form'); };
+  const openNew = () => guard(() => { newCounsel(); showForm(); });
   const openEdit = (id) => {
     if (view === 'form' && String(id) === String(editingCounselId)) return;
-    guard(() => { if (openCounsel(id)) setView('form'); });
+    guard(() => { if (openCounsel(id)) showForm(); });
   };
   const backToList = () => guard(() => setView('list'));
-  const duplicate = (id) => guard(() => { if (duplicateCounsel(id)) setView('form'); });
+  const duplicate = (id) => guard(() => { if (duplicateCounsel(id)) showForm(); });
   const remove = async (id) => {
     const ok = await deleteCounsel(id);
     if (ok && view === 'form' && String(id) === String(editingCounselId)) setView('list');
@@ -126,6 +129,10 @@ export const CounselPage = ({
             <option value="favorite">★ 즐겨찾기</option>
             {counselors.length > 0 && <optgroup label="상담자">{counselors.map(n => <option key={n} value={`by:${n}`}>{n}</option>)}</optgroup>}
           </select>
+          <select value={filters.kind} onChange={e => setF({ kind: e.target.value })} className={fCls(filters.kind !== 'all')} aria-label="구분">
+            <option value="all">구분 전체</option>
+            {COUNSEL_KINDS.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+          </select>
           <select value={filters.market} onChange={e => setF({ market: e.target.value })} className={fCls(filters.market !== 'all')} aria-label="내수/수출">
             <option value="all">내수 · 수출</option><option value="domestic">내수</option><option value="export">수출</option>
           </select>
@@ -157,7 +164,7 @@ export const CounselPage = ({
             </button>
           )}
           {/* 찾기 · 글자 크기 — 자리가 모자라면 둘이 같이 다음 줄로 (휴대폰은 찾기가 한 줄 전체) */}
-          <span className="w-full md:w-auto md:flex-1 md:min-w-[290px] flex items-center justify-end gap-1.5">
+          <span className="w-full md:w-auto md:flex-1 md:min-w-[250px] flex items-center justify-end gap-1.5">
             <span className="relative flex-1 md:max-w-[280px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
               <input value={filters.term} onChange={e => setF({ term: e.target.value })} placeholder="번호 · 고객사 · 담당자 · 비고 · Article" aria-label="상담 찾기"
@@ -220,6 +227,7 @@ export const CounselPage = ({
               )}
               <div ref={paneRef} className={sideList ? 'min-w-0 lg:max-h-[var(--cs-h)] lg:overflow-y-auto' : ''}>
                 <CounselForm
+                  key={formKey}
                   c={counselInput} setC={setCounselInput} isSaved={isSaved} dirty={counselDirty} busy={busy} nextNo={nextNo} nav={nav} sideList={sideList}
                   fabricMap={fabricMap} savedFabrics={savedFabrics} yarnLibrary={yarnLibrary} collections={collections} quotes={quotes}
                   counsels={counsels} counselors={counselors}

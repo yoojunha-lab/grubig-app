@@ -165,12 +165,14 @@ export const SmallLotBadge = () => (
   </span>
 );
 
-// 표 아래 Article 입력(Enter)·엑셀 세로 복붙 칸 — 기준·별도 견적 공통
-export const ArticleQuickAdd = ({ onAdd, tone = 'indigo' }) => (
+// 표 아래 Article 입력(Enter)·엑셀 세로 복붙 칸 — 기준·별도 견적 · 고객 상담 원단/스와치 공통
+//  compact: 표 위에 붙는 낮은 칸 (고객 상담 — 2026-12-29) · placeholder: 안내 글
+export const ArticleQuickAdd = ({ onAdd, tone = 'indigo', compact = false, placeholder = 'Article 입력 후 Enter 또는 엑셀(세로) 복붙...', ariaLabel }) => (
   <input
     type="text"
-    placeholder="Article 입력 후 Enter 또는 엑셀(세로) 복붙..."
-    className={`w-full border rounded px-3 py-2 outline-none focus:ring-2 text-xs font-bold shadow-sm uppercase ${tone === 'amber' ? 'bg-amber-50 border-amber-200 text-amber-800 focus:ring-amber-400' : 'bg-indigo-50 border-indigo-200 text-indigo-800 focus:ring-indigo-400'}`}
+    placeholder={placeholder}
+    aria-label={ariaLabel}
+    className={`w-full border rounded ${compact ? 'h-7 px-2 placeholder:font-semibold' : 'px-3 py-2'} outline-none focus:ring-2 text-xs font-bold shadow-sm uppercase ${tone === 'amber' ? 'bg-amber-50 border-amber-200 text-amber-800 focus:ring-amber-400' : 'bg-indigo-50 border-indigo-200 text-indigo-800 focus:ring-indigo-400'}`}
     onKeyDown={(e) => {
       if (e.key === 'Enter') {
         e.preventDefault();

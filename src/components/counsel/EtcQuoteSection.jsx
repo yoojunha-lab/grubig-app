@@ -43,11 +43,10 @@ const tierValues = (map, fmt = (v) => v) => {
   return list.every(v => v === list[0]) ? `${fmt(list[0])}` : list.map(fmt).join(' · ');
 };
 
-export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLibrary = [], exchangeRates, costSettings, tempDesignSheets = [], onExport, showToast = () => {} }) => {
+export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, yarnLibrary = [], exchangeRates, costSettings, tempDesignSheets = [], onExport, showToast = () => {} }) => {
   const [picker, setPicker] = useState(null);     // 'fabric' | 'temp'
   const [editing, setEditing] = useState(null);   // { line, isNew }
   const [openLines, setOpenLines] = useState(() => new Set());   // ▸ 펼친 견적 줄
-  const fold = useFoldPref(COUNSEL_FOLD_KEYS.quote);
   const condFold = useFoldPref(COUNSEL_FOLD_KEYS.quoteCond);
   const q = c.etcQuote;
   const market = etcMarketOf(c.marketType);

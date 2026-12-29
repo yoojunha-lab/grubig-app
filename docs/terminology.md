@@ -507,6 +507,9 @@
 | **상담 번호** | 상담일-순번 `20261213-001` (EZ-TEX와 같은 모양) — 저장할 때 붙음, 상담일을 고쳐도 그대로 | `counselNo`, `counselModel.nextCounselNo` |
 | **상담 원단** | 상담한 원단 목록 (Article · 원단명 · 폭 · 중량 — 늘 지금 원단 값) | `fabrics[]` |
 | **스와치 발송 · 보낸 날 · 발송 완료** | 바이어에게 보내는 스와치 원단 · 보낸 날 · 완료 (보낸 날을 넣으면 완료 자동) | `swatch.fabrics` · `sendDate` · `done`, `withSwatchPatch` |
+| **구분** (고객 상담, 2026-12-29) | 무엇 때문에 적은 상담인지 — **상담 · 기타견적 · 스와치요청 · 전시회** (하나만). 생산 현황의 구분(메인 · 신제품 · 재샘플)과 다름. 내수/수출은 '내수/수출'로 적음 | `kind`, `counselModel.COUNSEL_KINDS` |
+| **직접 적음** (고객사) | 거래처에 없는 이름을 적은 일회성 고객사 — 그 상담에만 남고 거래처에는 등록 안 함 | `PartnerSelectField onTyped`, `typedBuyerPatch` |
+| **Article 붙여넣기** | 복사한 Article 여러 개를 한 번에 담기 (스와치 발송 · 상담 원단) — 원단 관리에 없는 것은 칸 아래에 알려 줌 | `fabricsFromPastedText`, `QuoteParts.ArticleQuickAdd` |
 | **담당자** (2026-12-29) | **고객사 쪽** 담당자 — 고객사를 고르면 거래처에 적힌 담당자가 자동으로. 견적서 받는 사람(ATTN)을 비우면 이 이름. **상담자**(상담한 우리 쪽 사람)와 다름 | `contact`, `counselModel.buyerPatch` · `etcQuoteModel.etcAttention` |
 | **[원단 추가 ▾] · [담기 ▾] · [견적 넣기 ▾]** | 담는 방법을 고르는 드롭다운 (2026-12-29 — 예전 버튼 3~4개) | `common/DropMenu` |
 | **판매가 조건** | 매출이익율 · YD당 정액 · 견적서 표시 구간 · 서차지 표 · 제외 — 접는 한 줄 (요약은 늘 보임) | `EtcQuoteSection` |

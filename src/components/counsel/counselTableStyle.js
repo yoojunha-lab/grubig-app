@@ -11,10 +11,11 @@ export const COUNSEL_COLS = [
   { key: 'star', label: '', cls: 'w-[28px]' },
   { key: 'no', label: '상담 번호', cls: 'w-[104px]' },
   { key: 'date', label: '상담일', cls: 'w-[84px]' },
-  { key: 'buyer', label: '고객사', cls: 'w-[190px]' },
-  { key: 'brand', label: '브랜드', cls: 'w-[104px]' },
-  { key: 'contact', label: '담당자', cls: 'w-[112px]' },
-  { key: 'market', label: '구분', cls: 'w-[44px]' },
+  { key: 'kind', label: '구분', cls: 'w-[70px]' },
+  { key: 'buyer', label: '고객사', cls: 'w-[176px]' },
+  { key: 'brand', label: '브랜드', cls: 'w-[92px]' },
+  { key: 'contact', label: '담당자', cls: 'w-[100px]' },
+  { key: 'market', label: '내수/수출', cls: 'w-[62px]' },
   { key: 'counselor', label: '상담자', cls: 'w-[80px]' },
   { key: 'fabrics', label: '상담 원단', cls: 'w-[62px] text-center' },
   { key: 'swatch', label: '스와치', cls: 'w-[118px]' },
@@ -22,7 +23,7 @@ export const COUNSEL_COLS = [
   { key: 'note', label: '비고', cls: '' },
   { key: 'work', label: '', cls: 'w-[58px]' },
 ];
-export const COUNSEL_TABLE_CLS = 'w-full table-fixed text-left border-collapse min-w-[1180px]';
+export const COUNSEL_TABLE_CLS = 'w-full table-fixed text-left border-collapse min-w-[1210px]';
 
 export const CT = {
   headRow: 'bg-slate-50 text-[11px] font-extrabold text-slate-500 border-b border-slate-200',
@@ -38,6 +39,8 @@ export const CT = {
 };
 
 // '이름 | 값' 칸 묶음 (기본 정보 · 견적 정보) — 설계서 칸(SheetCells)과 같은 모양, 이름 칸은 좁게 해서 값 칸을 넓게. PC 4쌍 · 휴대폰 2쌍 (왼쪽 목록이 같이 뜨는 좁은 PC는 이름 칸을 좁게 · 첫 칸(날짜)은 '일'까지 보이게 조금 넓게)
+//  기본 정보(COUNSEL_INFO_GRID)는 둘째 칸이 날짜 (구분 | 상담일 | 고객사) · 견적 정보(INFO_GRID)는 첫 칸이 날짜
+export const COUNSEL_INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))] lg:[grid-template-columns:64px_minmax(96px,1fr)_64px_minmax(126px,1fr)_repeat(2,64px_minmax(0,1fr))] xl:[grid-template-columns:84px_minmax(0,1fr)_84px_minmax(136px,1fr)_repeat(2,84px_minmax(0,1fr))]';
 export const INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))] lg:[grid-template-columns:64px_minmax(126px,1fr)_repeat(3,64px_minmax(0,1fr))] xl:[grid-template-columns:84px_minmax(136px,1fr)_repeat(3,84px_minmax(0,1fr))]';
 
 // 칸 제목 줄의 작은 버튼 (높이 24px)

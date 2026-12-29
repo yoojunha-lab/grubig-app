@@ -4,7 +4,7 @@ import { MarketBadge, FavoriteStar, SwatchCell, QuoteCell, CountPill } from './C
 import { COUNSEL_COLS, COUNSEL_TABLE_CLS, CT } from './counselTableStyle';
 import { formatMonthDay } from '../../utils/helpers';
 import { formatQuotePrice, isKgQuote } from '../../utils/quoteModel';
-import { fabricView, swatchStatus, quoteStatus, hasLegacyQuote } from '../../utils/counselModel';
+import { fabricView, swatchStatus, quoteStatus, hasLegacyQuote, kindLabel } from '../../utils/counselModel';
 import { buildEtcQuote, etcPriceCells } from '../../utils/etcQuoteModel';
 
 // ============================================================
@@ -113,6 +113,7 @@ export const CounselTable = ({ items, fabricMap, isFav, onToggleFavorite, onOpen
                   <td className="p-0 text-center" onClick={e => e.stopPropagation()}><FavoriteStar on={isFav(c)} onClick={() => onToggleFavorite(id)} size="w-3.5 h-3.5" /></td>
                   <td className={CT.td}><span className={CT.no}>{c.counselNo || '-'}</span></td>
                   <td className={CT.td}><span className={CT.mono}>{c.counselDate}</span></td>
+                  <td className={`${CT.td} whitespace-nowrap`}><span className="text-[11px] font-bold text-slate-700">{kindLabel(c.kind)}</span></td>
                   <td className={CT.td}><div className={`${CT.main} uppercase`} title={c.buyerName}>{c.buyerName || <Empty />}</div></td>
                   <td className={CT.td}><div className={CT.text} title={c.brand}>{c.brand}</div></td>
                   <td className={CT.td}><div className={CT.text} title={c.contact}>{c.contact}</div></td>
@@ -217,6 +218,7 @@ export const CounselCards = ({ items, isFav, onOpen }) => (
             <span className="ml-auto text-xs font-mono font-bold text-slate-500 shrink-0">{c.counselNo}</span>
           </div>
           <div className="mt-0.5 flex items-center gap-x-2 gap-y-0.5 flex-wrap text-[11px] text-slate-500">
+            <span className="font-bold text-slate-700">{kindLabel(c.kind)}</span>
             <MarketBadge market={c.marketType} plain />
             {[c.brand, c.contact].filter(Boolean).map((t, i) => <span key={i} className="truncate">{t}</span>)}
             {c.fabrics.length > 0 && <span>원단 <b className="font-mono text-slate-700">{c.fabrics.length}</b></span>}

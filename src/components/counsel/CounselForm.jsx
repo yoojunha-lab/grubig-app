@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, ChevronLeft, ChevronRight, FilePlus, X } from 'lucide-react';
 import { PartnerSelectField } from '../common/PartnerSelectField';
+import { ArticleQuickAdd } from '../quote/QuoteParts';
 import { DropMenu } from '../common/DropMenu';
 import { AddArticleModal } from '../collection/AddArticleModal';
 import { Th, Td, TInput, TTextarea, TSelect } from '../design-sheet/SheetCells';
@@ -8,17 +9,19 @@ import { useFoldPref } from '../../hooks/useFoldPref';
 import { formatMonthDay, num, rateForMarket } from '../../utils/helpers';
 import {
   addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, contactsOfBuyer, buyerPatch, hasLegacyQuote, marketLabel,
-  swatchStatus, articleSummary, noteRows,
+  swatchStatus, articleSummary, noteRows, COUNSEL_KINDS, kindLabel, fabricsFromPastedText, typedBuyerPatch, buyerNameOptions,
 } from '../../utils/counselModel';
 import { CounselSection, FavoriteStar, FabricRowsTable, MarketBadge } from './CounselParts';
-import { COUNSEL_FOLD_KEYS, INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN } from './counselTableStyle';
+import { COUNSEL_FOLD_KEYS, COUNSEL_INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN } from './counselTableStyle';
 import { repriceEtcQuote } from '../../utils/etcQuoteModel';
 import { CollectionPickModal } from './CounselPickers';
 import { EtcQuoteSection } from './EtcQuoteSection';
 
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 작성 화면 (2026-12-13, EZ-TEX '고객 상담 관리'와 같은 칸)
-//  기본 정보: 상담 번호(저장할 때 자동) · 상담일 · 고객사(거래처) · 담당자(거래처에 적힌 담당자가 자동으로 — 2026-12-29) · 브랜드 · 내수/수출 · 상담자 · 비고
+//  기본 정보: 상담 번호(저장할 때 자동) · 구분 · 상담일 · 고객사(직접 적기 · 거래처에서 고르기) · 담당자(거래처에 적힌 담당자가 자동으로) · 브랜드 · 내수/수출 · 상담자 ·
+//   비고(맨 아래 한 줄 전체 · 크게) — 2026-12-29
+//   구분을 고르면 필요한 칸이 저절로 펼쳐짐 (스와치요청 → 스와치 발송 · 기타견적 → 원단기타견적)
 //  상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 원단기타견적(EtcQuoteSection — 2026-12-28, 예전 '견적서 연결' 자리)
 //  2026-12-29 컴팩트 (대표님 '드롭다운 방식으로 · 너무 넓게 쓰는 것 같아'): 칸마다 제목 줄을 눌러 펼치고 접음(CounselSection — 이 컴퓨터에 기억) ·
 //   접혀 있어도 개수 · 미발송 · 미완료 · Article 이 보임 · 담기 버튼은 드롭다운 하나로 · 담으면 그 칸이 저절로 펼쳐짐
@@ -26,7 +29,7 @@ import { EtcQuoteSection } from './EtcQuoteSection';
 //   sideList: 왼쪽에 상담 목록이 같이 떠 있음 (PC lg~) → [‹ 목록] 대신 오른쪽 끝 [닫기], [새 상담]은 위 제목 줄 것 하나만
 //  예전 견적 칸에 적어 둔 상담은 맨 아래 '예전 견적'으로 읽기만 (지우지 않음)
 //  내수/수출을 바꾸면 원단기타견적 단가를 그 시장 원가 · 환율로 다시 계산 (물어보고)
-//  원단 담기: 원단 관리에서 고르기(컬렉션 관리와 같은 창) · 컬렉션에서 담기 · 스와치는 상담 원단 그대로
+//  원단 담기: Article 붙여넣기(엑셀 · 카톡 글 — 견적서 복붙 칸과 같은 부품, 2026-12-29) · 원단 관리에서 고르기(컬렉션 관리와 같은 창) · 컬렉션에서 담기 · 스와치는 상담 원단 그대로
 //  [TAG 뽑기] = 스와치 발송 원단 SWATCH TAG 엑셀 한 번에 (EZ-TEX TAG 양식 — 원단 하나 = 시트 하나, 2026-12-13 useTagInfo.downloadSwatches)
 // ============================================================
 
@@ -44,9 +47,18 @@ export const CounselForm = ({
   const infoFold = useFoldPref(COUNSEL_FOLD_KEYS.info, true);
   const fabricsFold = useFoldPref(COUNSEL_FOLD_KEYS.fabrics);
   const swatchFold = useFoldPref(COUNSEL_FOLD_KEYS.swatch);
+  const quoteFold = useFoldPref(COUNSEL_FOLD_KEYS.quote);
   const [legacyOpen, setLegacyOpen] = useState(false);
+  // 붙여넣었는데 원단 관리에 없던 Article — 칸 아래에 보여 줌 (상담을 바꾸면 이 화면이 새로 떠서 비워짐)
+  const [missed, setMissed] = useState({ counsel: [], swatch: [] });
   const patch = (p) => setC(prev => ({ ...prev, ...p }));
   const patchSwatch = (p) => setC(prev => ({ ...prev, swatch: withSwatchPatch(prev.swatch, p) }));
+  // 구분 — 고르면 그 일에 쓰는 칸을 펼쳐 줌 (접지는 않음)
+  const changeKind = (kind) => {
+    patch({ kind });
+    if (kind === 'swatch') swatchFold.setOpen(true);
+    if (kind === 'quote') quoteFold.setOpen(true);
+  };
   // 내수/수출 — 견적 줄이 있으면 원가(관세) · 환율 · 통화가 달라져서 단가를 다시 계산
   const changeMarket = (m) => {
     if (m === c.marketType) return;
@@ -57,6 +69,7 @@ export const CounselForm = ({
   };
 
   const brandOptions = useMemo(() => brandsOfBuyer(counsels, c.buyerName), [counsels, c.buyerName]);
+  const buyerOptions = useMemo(() => buyerNameOptions(counsels, partners), [counsels, partners]);
   const contactOptions = useMemo(() => contactsOfBuyer(counsels, c.buyerName, partners), [counsels, c.buyerName, partners]);
   const rowsOf = (target) => (target === 'swatch' ? c.swatch.fabrics : c.fabrics);
   // [TAG 뽑기] — 스와치 발송 원단 중 원단 관리에 있는 것 (지운 원단은 빼고 알려 줌 — 2026-12-13)
@@ -82,6 +95,28 @@ export const CounselForm = ({
       ? `${targetLabel(target)}에 ${added}개 담았어요.${skipped ? ` (이미 있는 ${skipped}개는 빼고)` : ''}`
       : '이미 다 담겨 있어요.', added ? 'success' : 'info');
   };
+  // Article 붙여넣기 · 하나 적고 Enter — 원단 관리에 있는 것만 담고 없는 것은 칸 아래에
+  const pasteTo = (target, text) => {
+    const { fabrics, notFound } = fabricsFromPastedText(text, savedFabrics);
+    setMissed(prev => ({ ...prev, [target]: notFound }));
+    if (fabrics.length) addTo(target, fabrics);
+    else if (notFound.length) showToast(`원단 관리에 없는 Article이라 담지 못했어요. (${notFound.length}개)`, 'error');
+    else showToast('붙여넣은 글에 Article이 없어요.', 'error');
+  };
+  const pasteRow = (target) => (
+    <div className="mb-1.5">
+      <div className="max-w-[460px]">
+        <ArticleQuickAdd compact onAdd={text => pasteTo(target, text)} ariaLabel={`${targetLabel(target)} Article 붙여넣기`}
+          placeholder="Article 여러 개를 복사해서 붙여넣기 (하나는 적고 Enter)" />
+      </div>
+      {missed[target].length > 0 && (
+        <p className="mt-1 text-[11px] text-amber-800 leading-snug">
+          <b>원단 관리에 없어서 못 담았어요 ({missed[target].length}개)</b> <span className="font-mono font-bold">{missed[target].join(' · ')}</span>
+          <button type="button" onClick={() => setMissed(prev => ({ ...prev, [target]: [] }))} className="ml-1.5 font-bold text-slate-500 underline hover:text-slate-700">지우기</button>
+        </p>
+      )}
+    </div>
+  );
   const removeFrom = (target, row) => setC(prev => (target === 'swatch'
     ? { ...prev, swatch: { ...prev.swatch, fabrics: removeFabricRow(prev.swatch.fabrics, row) } }
     : { ...prev, fabrics: removeFabricRow(prev.fabrics, row) }));
@@ -113,7 +148,7 @@ export const CounselForm = ({
   const pickerTarget = picker?.target || 'counsel';
 
   const swStatus = swatchStatus(c);
-  const infoSummary = [c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.counselor && `상담 ${c.counselor}`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
+  const infoSummary = [kindLabel(c.kind), c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.counselor && `상담 ${c.counselor}`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
   const oldNo = isSaved && c.counselNo && c.counselDate && c.counselNo.slice(0, 8) !== c.counselDate.replace(/-/g, '');
 
   return (
@@ -153,14 +188,21 @@ export const CounselForm = ({
 
       {/* ── 기본 정보 ('이름 | 값' 칸 — 설계서와 같은 모양) ── */}
       <CounselSection fold={infoFold} title="기본 정보" summary={infoSummary}>
-        <div className={INFO_GRID}>
+        <div className={COUNSEL_INFO_GRID}>
+          <Th>구분</Th>
+          <Td sm={3}>
+            <TSelect value={c.kind} onChange={e => changeKind(e.target.value)} aria-label="구분" className="font-bold">
+              {COUNSEL_KINDS.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+            </TSelect>
+          </Td>
           <Th title={oldNo ? '상담 번호는 처음 저장한 상담일로 붙어서, 상담일을 고쳐도 번호는 그대로예요' : undefined}>상담일</Th>
           <Td sm={3}><TInput type="date" value={c.counselDate || ''} onChange={e => patch({ counselDate: e.target.value })} aria-label="상담일" className="font-mono" /></Td>
           <Th>고객사<span className="text-red-500 ml-0.5">*</span></Th>
-          <Td sm={3}>
-            <PartnerSelectField value={c.buyerName || ''} onSelect={p => setC(prev => ({ ...prev, ...buyerPatch(prev, p) }))} placeholder="고르기"
+          <Td span={3}>
+            <PartnerSelectField value={c.buyerName || ''} onSelect={p => setC(prev => ({ ...prev, ...buyerPatch(prev, p) }))} placeholder="직접 적거나 고르기" ariaLabel="고객사"
+              onTyped={buyerName => patch({ buyerName })} onTypedDone={before => setC(prev => ({ ...prev, ...typedBuyerPatch(prev, before, partners) }))} suggestions={buyerOptions}
               partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
-              className="!border-0 !rounded-none !px-2 !py-1 !text-xs h-full min-h-[32px]" />
+              className="h-full" />
           </Td>
           <Th title="고객사 쪽 담당자 — 거래처에 적어 둔 담당자가 자동으로 들어와요. 견적서 '받는 사람'에도 써요">담당자</Th>
           <Td>
@@ -184,9 +226,9 @@ export const CounselForm = ({
             <datalist id="counsel-counselor-list">{counselors.map(n => <option key={n} value={n} />)}</datalist>
           </Td>
           <Th>비고</Th>
-          <Td span={3}>
-            <TTextarea value={c.note || ''} onChange={e => patch({ note: e.target.value })} rows={noteRows(c.note)} aria-label="비고"
-              placeholder="상담 내용 · 다음에 할 일" className="!min-h-[32px] block" />
+          <Td span={7} sm={3}>
+            <TTextarea value={c.note || ''} onChange={e => patch({ note: e.target.value })} rows={Math.max(5, noteRows(c.note, 80, 20))} aria-label="비고"
+              placeholder="상담 내용 · 다음에 할 일" className="block" />
           </Td>
         </div>
       </CounselSection>
@@ -194,6 +236,7 @@ export const CounselForm = ({
       {/* ── 상담 원단 ── */}
       <CounselSection fold={fabricsFold} title="상담 원단" count={c.fabrics.length} summary={articleSummary(c.fabrics, fabricMap)}
         actions={<DropMenu items={addMenu('counsel')} title="상담 원단 담기" className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 원단 추가</DropMenu>}>
+        {pasteRow('counsel')}
         <FabricRowsTable rows={c.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('counsel', r)} emptyText="상담한 원단을 담아요 — [원단 추가 ▾]" />
       </CounselSection>
 
@@ -216,11 +259,12 @@ export const CounselForm = ({
             )}
           </>
         )}>
+        {pasteRow('swatch')}
         <FabricRowsTable rows={c.swatch.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('swatch', r)} emptyText="보낼 스와치 원단을 담아요 — [담기 ▾]" />
       </CounselSection>
 
       {/* ── 원단기타견적 ── */}
-      <EtcQuoteSection c={c} setC={setC} savedFabrics={savedFabrics} fabricMap={fabricMap} yarnLibrary={yarnLibrary} exchangeRates={exchangeRates}
+      <EtcQuoteSection c={c} setC={setC} fold={quoteFold} savedFabrics={savedFabrics} fabricMap={fabricMap} yarnLibrary={yarnLibrary} exchangeRates={exchangeRates}
         costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExport={onExportEtcQuote} showToast={showToast} />
 
       {/* ── 예전 견적 (읽기만) — 적어 둔 상담에만 ── */}
