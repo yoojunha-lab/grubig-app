@@ -1,7 +1,8 @@
 # 그루빅 ERP 용어 사전 (Terminology)
 
 화면 간에 **같은 기능은 같은 용어**로 부르기 위한 표준 용어집입니다.
-새 UI를 만들거나 라벨을 바꿀 때 이 문서를 먼저 확인하고, 새로운 표준이 정해지면 여기에 추가하세요.
+라벨을 바꾸거나 새 낱말을 쓸 때 이 문서를 먼저 확인하고, 새로운 표준이 정해지면 여기에 추가하세요.
+화면 모양 · 팝업 규칙은 `docs/ui-guide.md`, 부품 · 함수는 `docs/code-map.md`에 있습니다 (2026-12-30 나눔).
 
 ---
 
@@ -338,7 +339,7 @@
 > ⚠️ 끝남에 초록을 다시 쓰지 말 것 (2026-10-14부터 초록 = 원사 공정 색). '마무리 대기'(노랑) · '늦음'(빨강)처럼 아직 할 일이 있는 표시는 색 그대로.
 > ⚠️ 마무리 3개 이름은 **원사재고정리 · EZTEX 재고정리 · EZTEX 종결** 그대로 (좁은 칸에서는 '원사재고 · EZTEX 재고 · EZTEX 종결').
 
-## 2-J. 기타 ▾ 헹거 스티커 (2026-10-14 — 상세는 `docs/hanger-sticker.md`)
+## 2-V. 기타 ▾ 헹거 스티커 (2026-10-14 — 상세는 `docs/hanger-sticker.md`)
 
 | 표준 용어 | 뜻 | 필드 / 위치 |
 |---|---|---|
@@ -668,147 +669,18 @@
   - 🗑 빼기: **메모를 적어 둔 아티클만** '빼시겠어요?' 확인 창 (메모도 같이 사라진다고 알림), 메모 없으면 바로 뺌 (대표님 결정 2026-10-19).
 - 견적서 기준 견적은 저장할 때 Article 순서로 (예전부터 — 같은 규칙으로 맞춤). 별도 견적은 넣은 순서 그대로.
 
-## 4. 팝업 창 규약
+## 4. 팝업 창 규약 → `docs/ui-guide.md` §4
 
-- 팝업 뒤 어두운 배경은 **`src/components/common/ModalBackdrop.jsx`**를 씁니다 — 배경을 **눌렀다가 배경에서 뗐을 때만** `onClose`.
-  입력칸에서 글자를 드래그해 선택하다가 창 밖에서 마우스를 떼도 닫히지 않습니다 (그냥 `onClick`이면 브라우저가 이를 '배경 클릭'으로 보내 창이 닫힘,
-  대표님 제보 2026-10-06 '아이템 수정 중'). 새 팝업도 `<ModalBackdrop className="fixed inset-0 …" onClose={닫기}>`로 만듭니다.
-- 입력하는 팝업은 고친 내용이 있으면 닫기 전에 '변경사항이 있습니다 — 저장하고 나가기 / 저장 안 함 / 계속 편집'을 묻습니다:
-  원단 편집·견적서, 그리고 2026-10-06부터 **설계서 작성·개발 의뢰 작성·메인 디테일 작성** (대표님 결정) · 원단기타견적 줄 고치기 창. 원가 설정은 '닫을까요?' 확인.
-- **팝업은 화면의 `space-y-*`(세로 간격) 칸 밖에 둡니다.** 안에 두면 팝업(`fixed`)에도 위 여백이 붙어 창이 아래로 밀리고
-  맨 위 띠가 어둡게 안 덮입니다. 개발/설계 현황은 팝업들을 페이지 칸 아래 따로 모아 둠 (2026-10-06 — 의뢰 등록·저장할까요?·의뢰 연결·원가 견적·Drop·보관함 창).
-- Drop 사유 창처럼 **고르는 칸만 있는 작은 창**도 고른 값이 있으면 닫기 전에 묻습니다 ('저장하고 나가기' = 그 처리 실행).
-  컬렉션 관리의 원단 여러 개 고르기 창 **[아티클 추가]**(`collection/AddArticleModal`)도 같음 — 원단을 골라 놓고 안 담았으면
-  [X] · [취소] · 창 밖 어느 쪽이든 '고른 원단 N개를 아직 안 담았어요. 담을까요?' (2026-12-13 — 예전엔 창 밖을 눌러도 안 닫혔음)
-- **줄마다 [추가]를 눌러 바로 담는 창**(`quote/FabricPickerModal` — 견적서 · 고객 상담, 2026-12-29)은 누를 때 이미 담기므로 닫을 때 안 묻습니다. 새로 원단을 담는 창은 이걸 씁니다.
-- **접는 칸(`CounselSection`) 안의 버튼이 여는 팝업은 칸 밖에 둡니다** — 접혀 있으면 안쪽을 아예 안 그려서 창이 안 뜹니다 (2026-12-29 원단기타견적에서 고침).
-- 저장·처리 버튼은 **처리 중 잠금**을 `useRef`로 겁니다 (화면 상태(useState)는 늦게 바뀌어 빠른 두 번 누름을 못 막음 — 견적서 저장 `savingRef`와 같은 방식).
-  - 새 팝업은 `hooks/useUnsavedGuard.js`(열릴 때 값과 비교, `isDirty`·`rebase`) + `components/common/UnsavedChangesDialog.jsx`(확인창)로 만듭니다.
-    저장 잠금까지 한 번에 쓰려면 `hooks/useGuardedModal.js` (`doSave` · `requestClose` · `dialogProps` — 시험성적서 창 4개가 씀, 2026-11-30)
-  - **새 문서는 빈 양식 기준** — 불러오기·의뢰에서 채운 내용도 저장 전이면 묻습니다. `id`·`createdAt`·`updatedAt`은 비교에서 뺌.
-  - 설계서는 단계·연결·상태·이력처럼 **누르는 즉시 저장되는 칸**을 비교에서 뺌 (단계만 바꾸고 닫으면 묻지 않음).
-  - 메인 디테일 '연속 작성' 저장 뒤 남겨 둔 Order/Article은 저장 안 한 변경이 아님 (`rebase`).
+2026-12-30 화면 규칙 문서로 옮겼습니다. 코드나 다른 문서에 '용어 사전(terminology) §4'라고 적힌 것은 **`docs/ui-guide.md` §4**를 봅니다.
 
-## 5. 화면 모양 · 가독성 규약 — ERP 전체 통일 (대표님 지시 2026-12-03 — `CLAUDE.md` §8)
+## 5. 화면 모양 · 가독성 규약 → `docs/ui-guide.md` §5
 
-> 대표님: "어떠한 걸 새로 만들 때 기능, UI, 가독성 ERP 전체 싱크로나이즈". 새 화면 · 새 표 · 새 칸은 아래 기준을 따르고, 브리핑에 '통일 확인' 줄을 넣습니다.
-> 기준이 된 화면: 개발/설계 현황 두 표 (`components/dashboard/devTableStyle.js`) · 생산 현황 현황표 · 간트 (2026-12-03 맞춤)
+2026-12-30 화면 규칙 문서로 옮겼습니다. **절 번호는 그대로**입니다.
 
-### 5-A. 글자 크기 단계 (PC 표)
-
-| 쓰임 | 크기 | 예 |
+| 여기 번호 | 내용 | 지금 있는 곳 |
 |---|---|---|
-| 표 머리줄 | 11px (`text-[11px]` font-extrabold) | O/D No. · 바이어 · 납기 |
-| 번호 · 거래처 | 12px (`text-xs`) | O/D No. · order# · ARTICLE · 바이어 |
-| 주 이름 · 납기 날짜 | 14px (`text-sm`) | 품목명 · 원단명 · 2026-10-05 |
-| 보조 줄 · 버튼 · 고르는 칸 | 11px | 설계서 원단명 · [설계서 열기] · 단계 선택 |
-| 배지 · 칩 · 경과 | 10px (`text-[10px]`) | D-day · 연장 · 회신 대기 · 'N일째' |
-| 칸 머리(단계별 칸 이름) | 14px · 건수 11px | 의뢰 접수 3건 |
-
-- **9px 이하는 새로 쓰지 않습니다.** 예전 화면에 남은 9px은 그 화면을 고칠 때 10px로 올립니다.
-- 모바일 카드는 PC보다 한 단계 큼 — 번호 14px · 이름 16px · 버튼 12px · 배지 10px (`devTableStyle.DEV_CARD`).
-- 생산 현황 현황표처럼 칸이 많은 엑셀형 표는 칸 글자 11px · 칩 · 날짜 · kg 10px 그대로 두고, 대신 [글자 크기] 버튼으로 키웁니다 (5-D). (현황표 칸 안 9px은 2026-12-20 모두 10px로)
-- **한 화면에 다 보여야 하는 대시보드**(홈 두 칸 — 2026-12-20 대표님 '글자를 좀 작게 하더라도 한 번에')는 내용 · order# 12px · 나머지 칸 11px · 배지 · 칸 머리 10px · 큰 숫자(공정 현황 · 확인할 것) 18 ~ 24px font-mono. 줄 하나 = 한 줄(넘치면 … + 마우스를 올리면 전체) · 칸 모양은 `home/dashTableStyle.DASH_T`. [글자 크기]는 처음 '보통'.
-
-### 5-B. 글자 색 · 글꼴
-
-- **글자 회색은 slate-400 이상** — 빈 칸 안내('article#' · '+ 가납기' · '없음'), placeholder 포함. slate-300은 아이콘 · 테두리 · 구분선에만.
-- 보조 설명은 slate-500, 본문은 slate-700 ~ 800.
-- 번호 · 날짜 · 숫자는 `font-mono` (O/D No. · order# · Article · 2026-10-05). **한글 글자에는 font-mono를 쓰지 않음** ('192일 경과'처럼 벌어져 보임).
-- 끝난 것 회색 · 진행 색 규칙은 §2-J.
-- **자동 계산 칸은 파랑** (2026-12-20 대표님 '입력한 값을 토대로 자동으로 계산해 줄 수 있는 칸은 파랑으로 칠해줘' — ERP 전체 `components/common/autoCellStyle`):
-  - **비어 있어서 계산한 값을 쓰는 칸 = 하늘색 바탕 + 진한 파랑 굵은 글자** ('= 240' — 칸에 보이는 글자가 쓰이는 값). 직접 적으면 **흰 칸**(적은 값을 써요) — 파랑 = 자동 · 흰색 = 내가 적은 값.
-  - **자동으로 나오는 칸의 이름 칸은 늘 파랑** (2026-12-20 2차 대표님 '뭐가 자동으로 나올 수 있는지 알 수 있게') — 값을 적었든 안 적었든. 값 칸(하늘색)보다 조금 진한 바탕 + 진한 파랑 글자 (`AUTO_LABEL`).
-    설계서 서식 칸은 `SheetCells.Th auto` · 표 머리 칸(th)은 `AUTO_LABEL` · 칸 위 작은 이름(단가 탭 MOQ · MCQ)은 `AUTO_LABEL_PILL` · 안내 줄 `SheetCells.AutoLegend` ('파랑 이름 칸 = 비워 두면 자동으로 계산돼요' — 분석표 창 머리).
-    그래서 다른 뜻으로 머리 칸을 하늘색으로 칠하지 않음 (예전 번수 바꿔보기 '설계' 쪽 머리 하늘색 → 회색, 자동 칸만 파랑).
-  - 직접 적은 값이 계산한 값과 **3% 넘게 다르면 칸 오른쪽 아래 구석에 작게 '자동 240'** (`autoGapText` — 글자 칸(혼용률)은 띄어쓰기 · 대소문자 빼고 다르면). 적은 값 칸 폭은 그대로.
-  - 계산만 보여 주는 칸(못 적는 칸 — 분석표 '→ 중량' · '→ 기준' · 설계서 섬유 혼용률 (자동) · 기계에 침수가 없어 계산한 침수 '≈2639')도 같은 하늘색 (`AUTO_CALC_BG` · 글자 `AUTO_VALUE_TEXT`). 계산 못 한 값(0 · 빈 값)은 파랑 아님.
-  - 부품: 설계서 서식 칸 `SheetCells.TInput`(`auto` · `autoGap`) · 표 안 숫자 칸 `AnalysisParts.NumCell auto` · 번수 칸 `CountInput auto` · 작은 칸은 `AUTO_BORDER` + `AUTO_FILL`.
-  - 쓰는 곳: 분석표 ② 혼용률 · 중량 g/yd · GSM · 침수(≈) / ④ 풀어낸 폭 · 그 폭 코 수 / ⑤ 루프장 / ⑥ 드래프트 '분석' · 설계 번수(원사 이름에서) · 설계서 생산 G/YD(GSM × 외폭 — 예전 연보라 칸) · 설계서 단가 탭 원단 MOQ · MCQ(칸 이름 줄 오른쪽에 '자동 400') · 설계서 섬유 혼용률 (자동) 줄 · 편직 침수(계산 값 '≈').
-  - 생산 현황 (2026-12-20 리팩토링 때): 오더kg(오더 YD × 원단 스펙) · 생지kg(오더kg × (1 + 로스)) · 재요척(비우면 '재요척 = 700') · 수선감(비우면 재요척 × 0.7%) — 현황표 칸 · 상세창 컬러 카드 · pp 창 같은 모양.
-    값을 보여 주는 표 칸은 `order/common/QtyLines`(`AutoQty` 파랑 글자 · `AutoGapLine` '자동 228.9' · `OrderKgNote` · `RecalcButton` ↺) — 자동 값인데 원단 스펙이 바뀌어 다르면 주황 '다름 N'은 그대로.
-  - 새로 '비우면 자동' 칸을 만들면 이 규칙으로.
-
-### 5-C. 표 모양 · 버튼
-
-- **같은 내용을 보여 주는 표가 두 개 이상이면 공용 모양 파일 하나** — 칸 순서 · 칸 폭 · 글자 크기 · 버튼을 같이 씀 (`table-fixed` + 같은 폭이면 위아래 칸 줄이 맞음).
-  새 표는 비슷한 기존 표의 모양 파일을 먼저 찾아 씁니다 (예 `devTableStyle.js` — `DEV_TABLE_CLS` · `DEV_COL` · `DEV_T` · `DEV_CARD`).
-- 긴 이름은 한 줄 '…' 대신 두 줄까지 (`line-clamp-2`), 전체는 마우스를 올리면.
-- 표 안 버튼: `px-2 py-0.5 text-[11px] font-bold rounded` + 색 — 주 동작은 진한 색(흰 글자), 보조는 `bg-○○-50 · border-○○-200`, Drop은 빨강, 🗑은 아이콘만.
-- **다른 곳이 기준인 칸은 잠금** — 칸을 누르면 기준 화면이 열리고, 잠금 표시 글자는 따로 쓰지 않음 (마우스를 올리면 설명. 예: 생산 현황 샘플 article# · detail → 설계서).
-- **칸이 많은 목록은 연한 격자** (2026-12-30 대표님) — 칸 사이 · 줄 사이 1px `slate-200`, 맨 오른쪽 칸은 선 없음. 고객 상담 목록은 표에 `counselTableStyle.COUNSEL_GRID` 하나만 붙임 (칸마다 따로 안 적음).
-- **긴 목록은 페이지로** (2026-12-30 대표님) — 버튼은 `components/common/Pager` '‹ 1 2 3 ›', 계산은 `utils/paging`. 한 페이지에 다 들어가면 버튼 없음 · 찾기/거르기는 전체에서 · 바꾸면 1페이지로 · 넘기면 맨 위부터. 지금: 고객 상담 목록 30개 · 원단 추가 창 20개 (다른 목록은 대표님이 정하면).
-- **긴 칸은 접어 둠** (2026-12-13 대표님 '긴 건 눌러야 보이게') — 머리는 `components/common/FoldHead` (▸ 접힘 · ▾ 펼침 · 접히면 요약 한 줄 · '눌러서 펼치기'),
-  열고 닫은 건 `hooks/useFoldPref(localStorage 키, 처음 값)`로 이 컴퓨터에 기억 (키 `grubig.<화면>.<칸>.open`). **인쇄는 늘 펼친 내용** (내용은 `hidden print:block`, 머리는 `print:hidden`).
-  경고 · 결과처럼 꼭 봐야 하는 건 접는 칸 밖에 둠 (예: 원가 표 — ③ 구간별 산출 · 소량 견적 칸은 접힘, 원가 확인 경고 · 맨 위 영업 기준원가 카드는 늘 보임).
-- **한 화면에 칸이 여러 개면 칸마다 제목 줄로 접음 · 줄 하나 = 한 줄** (2026-12-29 대표님 '드롭다운 방식으로 · 간단하고 컴팩트하게 한눈에' — 고객 상담 관리):
-  제목 줄에 개수 · 상태(미발송 · 미완료) · 경고 · 짧은 요약을 두어 접혀 있어도 보이게, 버튼은 접는 제목 옆에 따로 (`counsel/CounselParts.CounselSection`). 표는 한 줄(…)로 두고 나머지는 줄 앞 ▸로 펼침.
-  버튼이 셋 이상이면 드롭다운 하나로 `components/common/DropMenu` (`items` — 못 누르는 항목은 이유를 `desc`에). 고르는 값이 둘 이상인 칸은 켜고 끄는 버튼 대신 드롭다운 칸.
-- **목록 ↔ 상세를 오가는 화면은 넓은 PC(lg~)에서 왼쪽 목록 + 오른쪽 상세** (2026-12-29 대표님 '이렇게 옆에 목록도 띄워줘' — 고객 상담 관리): 위 제목 · 거르기 줄은 그대로, 두 칸은 화면 높이에 맞춰 따로 스크롤(`hooks/useFitToViewport`), 지금 보는 줄은 `bg-indigo-100/70`.
-  왼쪽은 번호 · 이름 같은 찾는 칸만, 나머지는 줄 앞 ▸. 좁은 화면은 상세만 + [‹ 목록]. 상세 안 두 칸 나누기는 `2xl`부터 (왼쪽 목록만큼 좁아서).
-- **결과는 위, 바꾸는 칸은 왼쪽, 자동 계산은 오른쪽** (2026-12-18 설계서 '단가' 탭 — `CostBreakdownTable`): 맨 위 결과 카드(구간마다 큰 글자 한 값 + 작은 보조 값) / 가운데 왼쪽 입력 · 오른쪽 보기만 하는 계산(넓은 화면만 나란히 `lg:grid-cols-2`, 좁으면 위아래) / 아래 긴 표는 접힘.
-
-- **창 머리판** (2026-12-18 대표님 "ui ux 좀 예쁘게" — 설계서 창): 흰 판 하나에 윗줄 = 아이콘 · 제목 · 지금 고치는 것(Article · 원단명) · 연결 칩 / 버튼,
-  아랫줄(옅은 회색) = 탭 · 단계. PC는 스크롤해도 위에 붙어 있음(`md:sticky`), 휴대폰은 판이 높아 안 붙임. 알림(Drop · 잠금)은 판 아래.
-- **머리 버튼**: 높이 `h-9` · `rounded-lg` · 보조 버튼은 모두 흰 버튼(`bg-white border-slate-200 text-slate-700` — 아이콘만 색), 색 버튼은 그 화면의 주 동작 하나(저장 · [+ 새 원단]), 삭제는 흰 바탕 빨간 글자.
-  설계서 창 `HEAD_BTN` · 원단 관리 머리 줄이 같은 모양.
-- **칸 묶음 제목**: 왼쪽 색 막대(`w-1 h-4 rounded-full` 남색) + 13px 한국어 제목 + 11px 회색 영어 (설계서 · 단가 탭 `SECTION_TITLE` · `SectionBar` · `SectionEn`).
-  **설계서 서식 칸 부품은 공용** (2026-12-20 — 분석표 창도 같은 칸): 칸 `components/design-sheet/SheetCells.jsx`(`Th` · `Td` · `GroupRow` · `NoteCell` · `TInput` · `TTextarea` · `TSelect` · `SectionBar` · `SectionEn`) · 글자 · 폭 규칙 `sheetCellStyle.js`(`cellSpan` · `valueText` · `SECTION_TITLE` · `HEAD_BTN` · `HEAD_BTN_PLAIN` · `HEAD_BTN_DANGER`). 새 입력 서식 칸 화면은 이걸 가져다 씀.
-- 입력 서식 칸(설계서 표): 이름 칸 11px 굵게 `text-slate-700` · `bg-slate-50`, 선은 `border-slate-200` 1px (예전 검정 굵은 선 · 종이 위 검정 띠 없앰 — 인쇄 양식은 따로 `DesignSheetPrintSheet`라 그대로).
-  **가독성 (2026-12-18 대표님 '가독성만 올려줘')**: 값 칸 12px 조금 굵게(`font-semibold`) · 칸 높이 32px · 빈 칸 안내(placeholder) `slate-400` · 칸 묶음 제목 14px · 묶음 사이 `mt-4`.
-  칸마다 글자 크기 · 굵기를 따로 주면(원단명 `text-sm` · 숫자 `font-black` …) 기본값은 빠짐 (설계서 `valueText` — Tailwind 같은 속성 클래스 둘은 어느 쪽이 이길지 못 믿어서).
-  (A4 종이 모양은 해 보고 대표님 '별로' — 되돌림, 2026-12-18. 공장에 가는 A4 종이는 [인쇄 ▾] 편직처용 · 염색소용)
-  **칸 배치 (2026-12-18 대표님 '칸 배정 · 가시성')**: 한 줄에 **'이름 | 값' 4쌍** (PC `grid-cols-8`) · 휴대폰은 2쌍 (`grid-cols-4`) — 칸 폭은 `.sheet-cell` + `--span`(PC) · `--span-sm`(휴대폰, 없으면 PC 값) (`index.css`, 설계서 `Th` · `Td` · `SpecCell`의 `span` · `sm`). 긴 값은 3칸(한 줄 반) · 7칸(한 줄 끝까지),
-  묶음 안 작은 머리 줄 `GroupRow`(`bg-slate-100/70` 11px 굵게 — 예: 규격 · 기계 · 조직 · 스판 · 생지 목표 · 염색 · 후가공), 남는 칸은 회색 안내 `NoteCell`. 넓은 표(원사 배합 · 조직도)는 따로 12칸.
-- **칸 이력 🕘** (설계서 스펙 칸 — `FieldHistoryButton`): 값 · 이력 있는 칸은 늘, **빈 칸은 마우스를 올리면 흐리게** (`hoverEmpty` + 칸 `group/spec`) — 누르면 '아직 기록 없음'. 칸 이력이 있는 칸은 모두 같은 규칙 (2026-12-18).
-- **칸 안 상태 자리는 오른쪽 끝** (2026-12-20 대표님 '완료 · 진행중 위치 통일' — 예 'LOT 1 | 완료'): 생산 현황 현황표 공정 칸은 `order/common/CellLine` 한 줄 모양 —
-  왼쪽 = 무엇(외주처 · 사종 · LOT · 성적서/브랜드 · 출고 날짜 · kg) / **오른쪽 끝 = 상태**(드롭다운 · 칩 · 체크 · '안 함') / 아래 줄 `CellSub`(10px) = 날짜 · 숫자 · bal. · 메모. 새 공정 칸도 이걸로.
-- 목록 줄마다 같은 보조 버튼이 반복되면 PC는 그 줄에 마우스를 올릴 때만 보이게(`md:opacity-0 md:group-hover:opacity-100`), 휴대폰 카드는 늘 보임 (예: 원단 관리 '설계서 없음' 옆 [설계서 만들기]).
-- 표 안 값 글자색은 보통 글자색 — 색은 경고 · 주 값(영업 기준원가)에만 (예: 원단 관리 가공 '유형'은 주황 → 보통 글자색).
-
-- **칸 폭 끌어서 조절** (2026-12-29 대표님): 넓은 표는 머리글 경계선을 끌면 폭이 바뀌고 이 컴퓨터가 기억 — `hooks/useColWidths(localStorage 키, 확대 배율)` + `common/ColResizeHandle`(칸 오른쪽 끝 + 다음 칸 왼쪽 끝 둘 다 둘 것).
-  두 번 누르면 그 칸만 원래 폭, 모두 되돌리기는 '칸 폭 기본값'. 키는 `grubig.<화면>.colWidths.v1`. 지금은 생산 현황 현황표만.
-- **줄 색 위 글자**: 줄 전체에 색을 까는 표는 칸 배경을 불투명 색으로(왼쪽 고정 칸이 비치지 않게) · 옅은 글자는 `index.css` `.tone-row`가 진하게 바꿈.
-
-### 5-D. [글자 크기] (보통 · 크게 · 아주 크게)
-
-- 넓은 표 · 간트 화면은 머리 · 툴바에 **'가 가 가'** 버튼 — `components/common/ZoomToggle` + `hooks/useZoomPref(localStorage 키, 처음 값)`.
-  키는 화면마다 `grubig.<화면>.zoom` (생산 현황 `grubig.production.zoom` 처음 '크게' · 개발/설계 현황 `grubig.devStatus.zoom` · 원단 관리 `grubig.fabricList.zoom` · 설계서 창 `grubig.designSheet.zoom` 처음 '보통').
-  설계서 창은 머리판 탭 줄(단계 바 옆)에 버튼 — **설계서 · 단가 탭만** 커짐 (정보 탭은 성적서 · FDS 창이 탭 안에 떠서 — 정보 탭에선 버튼도 안 보임, 2026-12-18).
-- CSS `zoom` 1 · 1.15 · 1.3 — 글자 · 칸 폭이 같이 커짐. **PC만** (`md:` — 모바일 카드는 그대로), 팝업 창은 확대하는 칸 밖에 둠 (§4).
-- 화면 px로 계산하는 코드(스크롤 위치 · 누른 위치 → 날짜 · 고정 칸 폭)는 zoom을 곱하거나 나눔 (간트 · 현황표 `keepFocusVisible` 참고).
-
-### 5-E. 기능 통일
-
-- 같은 일은 같은 함수 한 곳에서 — 같은 목록 두 개는 같은 정렬 함수 · 같은 정렬 칸 (예: 개발 의뢰 현황 · 샘플 진행 = `sortDevRows`), Article 순서는 §3-A.
-- **같은 값이 두 곳에 있으면 기준(원본) 하나** — 나머지는 따라오고(저장 · 연결 때), 따라오는 칸은 잠그고, 이미 다른 것은 '다름 N' + [맞추기] (확인 창에 옛 값 → 새 값).
-  예: 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (`docs/production-schedule-plan.md` '설계서 → 샘플 오더' 절).
-- 견적서 · 고객 상담 원단기타견적은 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
-- 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 원단기타견적 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
-  직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 설계서 '단가' 탭 · 원단기타견적 고치기 창 (원가 계산기는 2026-12-18 없앰 · `compact` 모양도 그때 하나로 합침). [생지 러닝 아이템] 체크도 여기 (설계서만 — 원단기타견적은 2026-12-29부터 생지 러닝을 안 씀).
-- 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` 한 곳 (원단 관리 목록 · 원단 없음 알림 · 원단 저장 · 삭제 · [설계서 만들기] · 설계서 '기존 원단에서 연결' — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 보되, 설계서가 다른 원단을 가리키면 원단 쪽 연결은 예전 것이라 안 씀 — 2026-12-13).
-  원단 값 → 설계서 칸은 `costFields.sheetPatchFromFabric` 한 곳 (설계서 창 '기존 원단에서 연결' · 원단 관리 [설계서 만들기]).
-- **TAG · 부가 정보는 원단 하나에 한 값** — 칸은 `components/tag/TagInfoFields` 하나(설계서 · 원가 계산기), 정리 · 비교는 `utils/tagInfo`, 헹거 스티커 값은 `hangerSticker.stickerTagOf` (2026-12-13).
-  양식 엑셀을 장마다 복사해 값만 바꾸는 엑셀(헹거 스티커 · SWATCH TAG)은 `utils/xlsxTemplateBook.buildTemplateWorkbook` 한 엔진 — 새 양식은 칸 위치 · 그림 이름만 적은 껍데기 파일로. 파일 이름은 `templateFile.tagFileName`. 저장 때 같이 넘어가는 원가 칸은 `costFields.ITEM_COST_SYNC_KEYS` (MOQ · MCQ 포함) + 원단 비고(`remarks` ↔ `fabricRemarks`) — 2026-12-13
-- 서차지 값(견적서 · 원단기타견적 · 원가 표 소량 견적 칸)은 `surchargeModel.smallLotBrackets` 한 곳 — 위험마진(`surchargeRiskFactor`) · 시험성적서 포함(`chem`)도 여기서. 서차지 표를 넣을지는 `quoteModel.hasSurchargeTable` 하나로 PDF · 엑셀 · 약관이 같이 정함. 시험성적서는 바이어 견적서에 '시험성적서 비용 미포함'(제외일 때) 한 줄만 — 구간별 컬러수 글자 `chemIncludedParts`는 화면 안내만 (2026-12-13 4차).
-- **원가 구간 칸은 견적서 단가 구간과 같은 4구간** — 기본 단가(1,000YD 원가) · 2,000 · 3,000(강조) · 5,000YD (`constants/costing.COST_TABLE_TIERS` · 묶음 머리 `COST_TABLE_GROUPS`).
-  원가 표 ③·④ · 원단 관리(설계서 보관함 합침) · 원단기타견적 · 원가 설정 미리보기가 같이 씀 — 구간 칸을 새로 만들면 이 목록을 그대로 돌려 씀 (1k/3k/5k 따로 적지 않음).
-  값은 원가 엔진 `calc.tier1k`·`tier2k`·`tier3k`·`tier5k` (= 견적서 `calc.smallLot.tiers` 같은 값). 그보다 적은 수량은 서차지 (`surchargeModel`) — 2026-12-13 (`docs/costing-model.md` §5-E 6차)
-- **생지 러닝 아이템은 설계서 '단가' 탭 [생지 러닝 아이템] 체크 한 곳에서만 켜고 끔** (2026-12-18 — 설계서 저장 때 원단으로, `costFields.greigeRunningOf`. 원단 관리 목록은 칩 · MOQ '없음'만, 예전엔 목록 체크). 단가 칸 합치기는 `quoteModel.itemTierCells` · 가격 구간은 `quotePriceTierKey` 한 곳 — 견적서 화면 · PDF가 같이 씀. 글자(내수 한글 · 수출 영문)는 `greigeRunningLabels` · 칩은 `QuoteParts.GreigeRunningBadge` (원단 관리 · 견적서 기준 견적 · 별도 견적 줄 · 소량 견적 창) — 2026-12-13 (`docs/costing-model.md` §5-E 7차). 숫자(2,000 · 1,000)와 마우스 설명은 `constants/quote`의 `GREIGE_RUNNING_START_QTY` · `GREIGE_RUNNING_TEST_SEPARATE_MAX` · `GREIGE_RUNNING_HELP` 한 곳 — 화면 글자에 '2,000'을 따로 적지 말 것 (2026-12-14)
-- **성적서 올리기 · 성적서 창 · FDS 창 · FDS 인쇄는 `components/testReport/useReportFdsActions` 한 곳** — 생산 ▾ 시험성적서 화면 · 설계서 '성적서 · FDS' 칸이 같이 씀 (2026-12-13). A4 종이 인쇄(body.printing-sheet)는 `hooks/useSheetPrint`.
-  FDS 칸의 원본은 설계서(없으면 원단) · 원가 엔진 MOQ/MCQ (`fdsModel.fdsSourceOf`) — FDS 는 바이어용 글자라 고칠 수 있게 두고 다르면 '다름' + [맞추기] (`fdsDiffs`).
-- **원사 번수 읽기 · 바꾸기(D · Nm · Ne · tex · dtex · 합사 · 필라멘트 · '수')는 `utils/yarnCount.js` 한 곳** (2026-12-20 — 분석표 · 번수 바꿔보기 · 실측 번수 · 가까운 시판 번수 `nearestStandardCount`). 계산한 값 칸은 하늘색(`AnalysisParts.NumCell auto` — 비워 두면 이 값) · 반쪽 네모 칸 머리 줄은 `GroupRow span={4}`.
-- **원사 고르기는 `components/yarn/YarnPickerModal` 한 곳** (2026-12-20 — 번수 바꿔보기 · 설계서 원사 칸): 창 `YarnPickerModal` · 칸 `YarnPickField`(고른 원사 이름표 · ✕ / 직접 적기 + [고르기] / [원사 고르기…]) · 목록 계산 `yarnRowModel.yarnPickInfo` · `filterYarnPicks` · `thicknessVs`. 새로 원사를 고르는 곳은 이걸 씀 (검색 고르기 `SearchableSelect` 대신). 번수 단위 보이기는 `yarnCount.countLabelOf` · 배지 `AnalysisParts.UnitBadge`. 번수 칸은 `components/analysis/AnalysisParts`의 `CountInput`(글자 + 단위 고르기) · `CountMeaning`(읽은 뜻 · D · Nm · Ne 줄). 분석표 줄 버튼은 `DevRowParts.AnalysisButton`, 분석표 보관함 · 작성 창은 `AnalysisHub` 하나 (개발/설계 현황 · 설계서 옆 칸).
-- **개발 의뢰 아이템(설계서) 목록은 `devFlowModel.liveSheetsOfDev` 한 곳** (만든 차례 · Drop 빼고 — 첫 아이템만 필요하면 `liveSheetOfDev`), 몇 번째는 `devItemNo`. 아이템이 바뀐 뒤 의뢰 상태(아이템화 완료 · 다시 개발 확정 · 가리키는 설계서)는 **`devDocAfterItems` 한 곳** (설계서 훅 `syncDevWithItems`) — 아이템화 · 되돌리기 · Drop · 복원 · 삭제 · 연결이 같이 씀. 칩 · 버튼은 `DevRowParts.ItemChip` · `AddItemButton` (2026-12-18). 확인 창에 "의뢰는 '아이템화 완료'로 닫혀요"를 붙일지는 `devClosesWith`, 아이템 목록 글자는 `devItemListText`, '의뢰 전체'로 같이 Drop된 설계서는 `droppedSheetsOfDev` (복원은 어느 화면에서든 같이 — `restoreFromDrop`).
-- **연장(사유 쓰고 날짜 미루기) 창은 `components/common/ExtendDateDialog` 하나** (홈 · 비축사 — 2026-12-20). 날짜 규칙은 `dueExtension.extendDateError`(개발 의뢰 연장과 같은 규칙), 오더 날짜 읽기 · 바꾸기는 `orderTargetDate` · `applyOrderTargetDate`, 기록은 `applyOrderExtension` · `applyLabdipExtension`. 기록 한 줄 글자는 `devFlowModel.extensionLine`.
-- **시험성적서 줄(KC · GB)은 `constants/production.TEST_TRACKS` 한 목록** — 현황표 · 상세창 · 컨펌 입력 창 · 간트 · 홈 · 연장 · 남은 일 · 변경 이력이 이 목록을 돌려 씀 (2026-12-20). 한 컬러의 줄 상태는 `orderModel.getTestLines(order, color)`(체크 · '안 함' · 지금 상태 · 합격인지), 다 끝났는지는 `isTestReportPassed(color, order)` — **order 를 꼭 넘길 것**(그 줄 '안 함'을 봄). 합격으로 보는 상태는 `TEST_PASSED_STATUSES`(합격 · 재합격 · 바이어 승인). 기록 → 줄은 `testReportModel.testTracksOfRecord`.
-- **pp · 수선감 · 스와치 저장은 `orderModel.applyColorSamples` 한 곳** (`useOrder.setColorSamples` — 현황표 입력 창 · 상세창 컬러 카드), pp 글자 '7+3'은 `ppYdText` (2026-12-20).
-- 칸 안 '그 줄만 안 함'(진한 회색 띠)은 `ProductionSheet.SkipStrip` — 칸 전체 '안 함'은 예전처럼 `SKIP_TONE.cell` (2026-12-20).
-- **출고 줄(생지 출고 · 출고)은 `order/common/OutLines` 한 부품** (2026-12-20 3차) — 입력 창 줄 `OutEditRows` · 현황표 칸 줄 `OutCellLines` · 상세창 줄 `OutCheckList`, 색 `constants/production.OUT_ACCENTS`(생지 = 연두 · 출고 = 파랑), 종류 `GREIGE_OUT_KINDS` · `SHIP_OUT_KINDS`. 출고는 `orderModel.applyShipOuts` 한 곳에서만 바꿈(`shipDate` · `shipDone` 요약도 여기서 맞춤 — `applyColorPatch` 는 출고 칸을 안 받음), 상태 `getShipState` · bal. `getShipBalance` · 모자란 '전체' 묻기 `getShipFullShort`(`useOrder.confirmShipFull`). 출고 입력 창은 `sheet/ShipPopover` 하나(현황표 · 상세창 · 간트 · 홈).
-- **오더 YD · 재요척 · 오더kg 자동은 `orderModel.applyColorQty` 한 곳** (`useOrder.setColorQty(id, colorId, patch, spec)` — spec 은 LOT 예상 YD 와 같은 `yieldSpecOf`), 자동/직접/다름은 `getOrderKgInfo`, 수선감 자동은 `getRepairInfo`, 염색 완료 bal. 은 `getDyeDoneBalance` (2026-12-20 3차).
-- **홈 줄은 생산 현황과 같은 계산** (`utils/dashboardModel` — `orderModel`의 공정 · LOT · 원사 · 생지 함수를 그대로 부름) · 상태 바꾸기도 생산 현황과 같은 저장 함수(`useOrder` `setStep` · `addYarnEvent` · `addLotInspection` · `addTrackEvent`). 칸을 늘릴 때 따로 계산하지 말 것.
-- **홈에서 줄을 눌러 뜨는 입력 창 = 생산 현황 창 그대로** (`home/DashEditPopover` — 현황표 · 간트와 같은 `ProcessPopover` · `YarnPopover` · `LotEditor` … · 같은 저장 함수). 어느 줄 → 어느 창은 `dashboardEdit.dashEditTargetOf` 한 곳, 창 보조 값(원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙)은 `hooks/useOrderEditHelpers` 한 곳 (생산 현황 · 홈 — 2026-12-20). 홈에 새 줄 종류를 넣으면 여기에도 이어 줄 것.
-- **비축사 ↔ 오더 사종 줄은 비축사가 기준** — 줄 만들기 `stockYarnModel.yarnRowFromStock` · 따라오기 `applyStockToOrder` · 나눔/남음 `stockAllocation` (2026-12-20).
-- 새 공용 규칙 · 부품이 생기면 이 §5 와 `CLAUDE.md` §8 1번 목록에 적어 둡니다.
-- **원단기타견적은 원가 엔진을 고치지 않음** (2026-12-28) — 직접 넣은 LOSS · 정액 · 운임 · 검사비는 '이 줄만 쓰는 원가 설정'(`etcQuoteModel.applyEtcAdjust`), 직접 적은 원사 단가는 '이 계산만 쓰는 원사'(`withYarnPrices`)로 바꿔 넘김. 원가 칸을 새로 만들면 여기도 따라옴 (`costFields.pickItemCostFields`).
-  원가 표 `CostBreakdownTable`은 설계서 '단가' 탭 · 원단기타견적 창 공용 (`showResult={false}` = 맨 위 결과 카드 없이). 원사 · 등급을 지우기 전 '쓰는 곳' 확인은 `etcLinesOfCounsels` (미완료는 막고 · 보낸 견적은 알려만 줌).
+| §5-A | 글자 크기 단계 | `docs/ui-guide.md` §5-A |
+| §5-B | 글자 색 · 글꼴 · 자동 계산 칸은 파랑 | `docs/ui-guide.md` §5-B |
+| §5-C | 표 모양 · 버튼 · 접는 칸 · 페이지 · 격자 | `docs/ui-guide.md` §5-C |
+| §5-D | [글자 크기] 버튼 | `docs/ui-guide.md` §5-D |
+| §5-E | 기능 통일 (같은 일은 같은 함수) | `docs/code-map.md` §3 · §3-A |
