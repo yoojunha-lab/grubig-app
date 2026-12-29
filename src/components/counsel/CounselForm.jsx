@@ -3,6 +3,7 @@ import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, ChevronLeft,
 import { PartnerSelectField } from '../common/PartnerSelectField';
 import { ArticleQuickAdd } from '../quote/QuoteParts';
 import { DropMenu } from '../common/DropMenu';
+import { AttachField } from '../common/AttachField';
 import { FabricPickerModal } from '../quote/FabricPickerModal';
 import { Th, Td, TInput, TTextarea, TSelect } from '../design-sheet/SheetCells';
 import { useFoldPref } from '../../hooks/useFoldPref';
@@ -20,7 +21,7 @@ import { EtcQuoteSection } from './EtcQuoteSection';
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 작성 화면 (2026-12-13, EZ-TEX '고객 상담 관리'와 같은 칸)
 //  기본 정보: 상담 번호(저장할 때 자동) · 구분 · 상담일 · 고객사(직접 적기 · 거래처에서 고르기 · [거래처로 등록]) · 담당자 · 이메일 · 전화번호 · 주소(거래처에 적힌 값이 자동으로) · 브랜드 · 내수/수출 · 상담자 ·
-//   비고(맨 아래 한 줄 전체 · 크게) — 2026-12-29
+//   첨부파일(작은 파일만 — 한 개 3MB까지, [저장]할 때 올라감) · 비고(맨 아래 한 줄 전체 · 크게) — 2026-12-29
 //   구분을 고르면 필요한 칸이 저절로 펼쳐짐 (스와치요청 → 스와치 발송 · 기타견적 → 원단기타견적)
 //  상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 원단기타견적(EtcQuoteSection — 2026-12-28, 예전 '견적서 연결' 자리)
 //  2026-12-29 컴팩트 (대표님 '드롭다운 방식으로 · 너무 넓게 쓰는 것 같아'): 칸마다 제목 줄을 눌러 펼치고 접음(CounselSection — 이 컴퓨터에 기억) ·
@@ -40,7 +41,7 @@ export const CounselForm = ({
   c, setC, isSaved, dirty, busy, nextNo, nav = null, sideList = false, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
   counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onNew, onDuplicate, onDelete, onPrintQuote, onDownloadSwatchTags,
   partners = [], savePartner, deletePartner, makeEmptyPartner, showToast = () => {},
-  exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote,
+  exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote, loadAttachment, attachTotal = 0,
 }) => {
   // 고르는 창 — { kind: 'fabric' | 'collection', target: 'counsel' | 'swatch' }
   const [picker, setPicker] = useState(null);
@@ -53,6 +54,11 @@ export const CounselForm = ({
   const [missed, setMissed] = useState({ counsel: [], swatch: [] });
   const patch = (p) => setC(prev => ({ ...prev, ...p }));
   const patchSwatch = (p) => setC(prev => ({ ...prev, swatch: withSwatchPatch(prev.swatch, p) }));
+  // 첨부파일 — 화면에만 넣고 빼고, [저장]할 때 올리고 지움 (useCounsel.saveCounsel)
+  const addFiles = (files) => setC(prev => ({ ...prev, attachments: [...prev.attachments, ...files] }));
+  const removeFile = (a) => setC(prev => ({
+    ...prev, attachments: prev.attachments.filter(x => x.id !== a.id), attachRemoved: a.blob ? prev.attachRemoved : [...prev.attachRemoved, a.id],
+  }));
   // 구분 — 고르면 그 일에 쓰는 칸을 펼쳐 줌 (접지는 않음)
   const changeKind = (kind) => {
     patch({ kind });
@@ -161,7 +167,7 @@ export const CounselForm = ({
   const pickerTarget = picker?.target || 'counsel';
 
   const swStatus = swatchStatus(c);
-  const infoSummary = [kindLabel(c.kind), c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.phone, c.email, c.counselor && `상담 ${c.counselor}`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
+  const infoSummary = [kindLabel(c.kind), c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.phone, c.email, c.counselor && `상담 ${c.counselor}`, c.attachments.length && `첨부 ${c.attachments.length}개`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
   const infoTitle = '거래처에 적어 둔 값이 자동으로 들어와요. 여기서 고치면 이 상담에만 남아요';
   const oldNo = isSaved && c.counselNo && c.counselDate && c.counselNo.slice(0, 8) !== c.counselDate.replace(/-/g, '');
 
@@ -253,6 +259,10 @@ export const CounselForm = ({
           <Td span={3}>
             <TInput value={c.address || ''} onChange={e => patch({ address: e.target.value })} list="counsel-address-list" placeholder="스와치 보낼 주소" aria-label="주소" title={c.address || undefined} className={NO_LIST_ARROW} />
             <datalist id="counsel-address-list">{infoOptions.address.map(n => <option key={n} value={n} />)}</datalist>
+          </Td>
+          <Th title="작은 사진 · 문서만 — 큰 PDF는 못 넣어요. 복제할 때는 안 가져가요">첨부파일</Th>
+          <Td span={7} sm={3}>
+            <AttachField items={c.attachments} onAdd={addFiles} onRemove={removeFile} loadFile={loadAttachment} totalBytes={attachTotal} busy={busy} showToast={showToast} />
           </Td>
           <Th>비고</Th>
           <Td span={7} sm={3}>

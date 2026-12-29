@@ -28,8 +28,9 @@ export const tagFileName = (prefix, arts, extra = '') => (arts.length === 1
   ? `${prefix}_${safeFilePart(arts[0]) || '이름없음'}.xlsx`
   : `${prefix}${extra ? `_${safeFilePart(extra)}` : ''}_${arts.length}장_${todayLocalISO()}.xlsx`);
 
-export const saveXlsxFile = (bytes, fileName) => {
-  const url = URL.createObjectURL(new Blob([bytes], { type: XLSX_MIME }));
+/** 파일 내려받기 (엑셀 · 첨부파일) */
+export const saveBlobFile = (blob, fileName) => {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
@@ -38,6 +39,7 @@ export const saveXlsxFile = (bytes, fileName) => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 };
+export const saveXlsxFile = (bytes, fileName) => saveBlobFile(new Blob([bytes], { type: XLSX_MIME }), fileName);
 
 /** 확인 창에 보일 ART 목록 (5개까지) */
 export const artListText = (arts, unit = '장') => arts.slice(0, 5).map(a => a || '이름 없음').join(', ') + (arts.length > 5 ? ` 외 ${arts.length - 5}${unit}` : '');

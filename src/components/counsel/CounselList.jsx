@@ -1,9 +1,10 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Trash2, Star } from 'lucide-react';
-import { MarketBadge, FavoriteStar, SwatchCell, QuoteCell, CountPill } from './CounselParts';
+import { MarketBadge, FavoriteStar, SwatchCell, QuoteCell, CountPill, AttachCount } from './CounselParts';
 import { COUNSEL_COLS, COUNSEL_TABLE_CLS, CT } from './counselTableStyle';
 import { formatMonthDay } from '../../utils/helpers';
 import { formatQuotePrice, isKgQuote } from '../../utils/quoteModel';
+import { fileSizeText } from '../../utils/attachFiles';
 import { fabricView, swatchStatus, quoteStatus, hasLegacyQuote, kindLabel } from '../../utils/counselModel';
 import { buildEtcQuote, etcPriceCells } from '../../utils/etcQuoteModel';
 
@@ -69,6 +70,7 @@ const CounselExpand = ({ c, fabricMap, narrow = false }) => (
     <ExpandRow label="상담 원단"><ArticleList rows={c.fabrics} fabricMap={fabricMap} /></ExpandRow>
     <ExpandRow label="스와치"><ArticleList rows={c.swatch.fabrics} fabricMap={fabricMap} /></ExpandRow>
     <ExpandRow label="견적"><QuoteLines c={c} /></ExpandRow>
+    {c.attachments.length > 0 && <ExpandRow label="첨부파일"><span className="break-words">{c.attachments.map(a => `${a.name} (${fileSizeText(a.size)})`).join(' · ')}</span></ExpandRow>}
     {c.note && <ExpandRow label="비고"><span className="whitespace-pre-line">{c.note}</span></ExpandRow>}
   </div>
 );
@@ -123,7 +125,7 @@ export const CounselTable = ({ items, fabricMap, isFav, onToggleFavorite, onOpen
                   <td className={`${CT.td} text-center`}>{c.fabrics.length ? <CountPill n={c.fabrics.length} /> : <Empty />}</td>
                   <td className={CT.td}><SwatchCell c={c} /></td>
                   <td className={CT.td}><QuoteCell c={c} /></td>
-                  <td className={CT.td}><div className={CT.text} title={c.note}>{note}</div></td>
+                  <td className={CT.td}><div className="flex items-center gap-1.5 min-w-0"><AttachCount files={c.attachments} /><div className={`${CT.text} min-w-0`} title={c.note}>{note}</div></div></td>
                   <td className="p-0" onClick={e => e.stopPropagation()}>
                     <div className="flex items-center justify-center">
                       <button type="button" onClick={() => onDuplicate(id)} title="복제 — 같은 원단으로 다른 고객사 상담" className={`${CT.icon} hover:text-indigo-600 hover:bg-indigo-50`}><Copy className="w-3.5 h-3.5" /></button>
@@ -224,6 +226,7 @@ export const CounselCards = ({ items, isFav, onOpen }) => (
             <MarketBadge market={c.marketType} plain />
             {[c.brand, c.contact].filter(Boolean).map((t, i) => <span key={i} className="truncate">{t}</span>)}
             {c.fabrics.length > 0 && <span>원단 <b className="font-mono text-slate-700">{c.fabrics.length}</b></span>}
+            <AttachCount files={c.attachments} />
             {sw === 'waiting' && <span className="font-extrabold text-amber-600">스와치 미발송</span>}
             {sw === 'sent' && <span className="font-bold">스와치 보냄</span>}
             {qt === 'waiting' && <span className="font-extrabold text-amber-600">견적 미완료</span>}

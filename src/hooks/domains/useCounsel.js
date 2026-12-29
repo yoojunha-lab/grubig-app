@@ -3,6 +3,7 @@ import {
   makeBlankCounsel, normalizeCounsel, cleanCounselForSave, counselCompareShape, validateCounsel, nextCounselNo, counselDocId,
   duplicateCounsel, refreshFabricRows, fabricMapOf,
 } from '../../utils/counselModel';
+import { attachmentsAfterSave, attachMime, attachTotalBytes, normalizeAttachments } from '../../utils/attachFiles';
 
 // ============================================================
 // GRUBIG ERP (GRP) - 영업 ▾ 고객 상담 관리 도메인 훅 — 2026-12-13 (docs/counsel.md)
@@ -13,13 +14,16 @@ import {
 //  - 상담 번호는 저장할 때 붙음 (상담일 '20261213-001'). 새 상담은 문서 id = 번호로 '없을 때만 만들기'
 //    — 두 PC가 동시에 저장해도 번호가 겹치지 않음. 한 번 붙은 번호는 상담일을 고쳐도 그대로 (EZ-TEX와 같음)
 //  - 원단 줄은 저장할 때마다 지금 원단 값(Article · 원단명 · 폭 · 중량)으로 다시 적어 둠 — 원단을 나중에 지워도 마지막 값이 남게
+//  - 첨부파일(2026-12-29 — 한 개 3MB까지): [저장]할 때 파일을 먼저 올리고(counselFiles) 상담에는 이름 · 크기만. 상담 저장이 안 되면 올린 파일은 지움
+//    지운 첨부는 상담이 저장된 뒤에 파일도 지움 · 상담을 지우면 파일도 같이 · 복제할 때는 안 가져감 (규칙은 utils/attachFiles.js)
 //  - 계산 규칙은 utils/counselModel.js
 // ============================================================
 
 const COLLECTION = 'counsels';
+const FILES = 'counselFiles';
 const snapshotOf = (c) => JSON.stringify(counselCompareShape(c));
 
-export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user) => {
+export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user, fileCloud) => {
   const userName = () => user?.displayName || user?.email?.split('@')[0] || 'Unknown';
   // 즐겨찾기는 사람마다 — 이메일로 (이름은 겹칠 수 있어서)
   const favoriteKey = String(user?.email || user?.uid || userName());
@@ -69,6 +73,18 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
     newCounsel();
   };
 
+  // 파일 지우기 — 상담은 이미 저장/삭제됐으므로 실패해도 알림 없이 기록만 (상담에는 안 보임)
+  const dropFiles = (files) => Promise.all((files || []).map(a =>
+    fileCloud.remove(FILES, a.id, a.parts).catch(e => console.error('첨부파일 지우기 실패', a.name, e))));
+
+  /** 첨부파일 내용 — 아직 안 올린 파일은 화면에 있는 것, 저장된 파일은 받아 옴. 실패하면 오류를 던짐 */
+  const loadAttachment = async (a) => {
+    if (a.blob) return a.blob;
+    const bytes = await fileCloud.load(FILES, a.id, a.parts);
+    if (bytes.length !== a.size) throw new Error('파일이 온전하지 않아요');
+    return new Blob([bytes], { type: attachMime(a.name) });
+  };
+
   /**
    * 저장 — 반환: 저장된 문서 (확인에 막히거나 실패하면 null — 입력값은 그대로)
    */
@@ -98,8 +114,25 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
       updatedBy: who,
     };
 
+    // 첨부파일 — 저장소에 있는 것(다른 PC가 그 사이 넣은 것도 그대로) − 여기서 지운 것 + 새로 올린 것
+    const storedFiles = normalizeAttachments(existing?.attachments);
+    const removedFiles = storedFiles.filter(a => (src.attachRemoved || []).includes(a.id));
+    const uploaded = [];
+
     savingRef.current = true;
+    let saved = false;
     try {
+      for (const a of normalizeAttachments(src.attachments).filter(x => x.blob)) {
+        try {
+          const parts = await fileCloud.save(FILES, a.id, new Uint8Array(await a.blob.arrayBuffer()));
+          uploaded.push({ ...a, parts, addedAt: now, addedBy: who });
+        } catch (e) {
+          showToast(`첨부파일 '${a.name}'을(를) 올리지 못해서 상담을 저장하지 않았어요: ${e?.message || '네트워크 오류'}`, 'error');
+          return null;
+        }
+      }
+      base.attachments = attachmentsAfterSave(storedFiles, src.attachRemoved, uploaded);
+
       let toSave;
       let bumpedNote = '';
       if (selfId) {
@@ -124,10 +157,15 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
           bumpedNote = ' (다른 곳에서 같은 번호를 먼저 써서 다음 번호를 붙였어요)';
         }
       }
+      saved = true;
+      dropFiles(removedFiles);
       const { id, counselNo } = toSave;
+      const uploadedIds = new Set(uploaded.map(a => a.id));
       // 화면 입력은 그대로 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (번호 · id · 작성자 + 원단 줄 지금 값만 채움)
       setCounselInput(prev => ({
         ...prev, id, counselNo, authorName: toSave.authorName, createdAt: toSave.createdAt, updatedAt: now, updatedBy: who,
+        // 저장하는 동안 더 넣은 파일은 '저장 전'으로 남김
+        attachments: [...toSave.attachments, ...prev.attachments.filter(a => a.blob && !uploadedIds.has(a.id))], attachRemoved: [],
         fabrics: refreshFabricRows(prev.fabrics, fabricMap),
         swatch: { ...prev.swatch, fabrics: refreshFabricRows(prev.swatch.fabrics, fabricMap) },
       }));
@@ -136,6 +174,7 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
       showToast(selfId ? `상담 ${counselNo} 저장했어요.` : `상담 ${counselNo} 새로 저장했어요.${bumpedNote}`, 'success');
       return toSave;
     } finally {
+      if (!saved) dropFiles(uploaded);   // 상담이 저장되지 않았으면 올린 파일도 지움 (화면에는 '저장 전'으로 남아 있어 다시 저장하면 올라감)
       savingRef.current = false;
     }
   };
@@ -145,12 +184,14 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
     const target = findDoc(id);
     if (!target) return false;
     const label = [target.counselNo, target.buyerName].filter(Boolean).join(' · ') || '이 상담';
-    if (!window.confirm(`상담 '${label}'을(를) 삭제할까요?\n삭제하면 되돌릴 수 없어요.`)) return false;
+    const files = normalizeAttachments(target.attachments);
+    if (!window.confirm(`상담 '${label}'을(를) 삭제할까요?${files.length ? `\n첨부파일 ${files.length}개도 같이 지워져요.` : ''}\n삭제하면 되돌릴 수 없어요.`)) return false;
     if (savingRef.current) return false;
     savingRef.current = true;
     try {
       const ok = await deleteDocFromCloud(COLLECTION, id);
       if (!ok) return false; // 실패 알림은 deleteDocFromCloud가 띄움
+      dropFiles(files);
       if (String(editingCounselId) === String(id)) newCounsel();
       showToast(`상담 ${target.counselNo || ''} 삭제했어요.`, 'success');
       return true;
@@ -178,6 +219,6 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
   return {
     counselInput, setCounselInput, editingCounselId, counselDirty, favoriteKey,
     newCounsel, openCounsel, duplicateCounsel: duplicateCounselById, discardCounsel,
-    saveCounsel, deleteCounsel, toggleFavorite,
+    saveCounsel, deleteCounsel, toggleFavorite, loadAttachment, attachTotal: attachTotalBytes(counsels),
   };
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Globe, Star, Trash2 } from 'lucide-react';
+import { Home, Globe, Paperclip, Star, Trash2 } from 'lucide-react';
 import { FoldHead } from '../common/FoldHead';
 import { SectionBar } from '../design-sheet/SheetCells';
 import { formatMonthDay } from '../../utils/helpers';
@@ -26,6 +26,13 @@ export const MarketBadge = ({ market, plain = false }) => {
 };
 
 /** 개수 (목록 · 칸 제목 — 'EZ-TEX 원단 수' 모양) */
+/** 첨부파일 개수 (목록) — 없으면 아무것도 안 보임 */
+export const AttachCount = ({ files = [] }) => (files.length ? (
+  <span title={files.map(a => a.name).join('\n')} className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-600 whitespace-nowrap shrink-0">
+    <Paperclip className="w-3 h-3" /><span className="font-mono">{files.length}</span>
+  </span>
+) : null);
+
 export const CountPill = ({ n, tone = 'bg-slate-100 text-slate-700' }) => (
   <span className={`inline-block align-middle min-w-[24px] text-center rounded-full px-1.5 text-[11px] leading-[18px] font-mono font-bold ${tone}`}>{n}</span>
 );

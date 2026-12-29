@@ -7,7 +7,7 @@ import {
 import { onSnapshot, collection, doc, setDoc, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
 import { onAuthStateChanged, signOut, signInWithPopup, signInWithEmailAndPassword } from "firebase/auth";
 import { db, auth, googleProvider } from '../services/firebase';
-import { saveDocument, createDocument, deleteDocument, saveBatchDocuments, updateYarnCategoryBatch } from '../services/db';
+import { saveDocument, createDocument, deleteDocument, saveBatchDocuments, updateYarnCategoryBatch, saveFileDocuments, loadFileDocuments, deleteFileDocuments } from '../services/db';
 
 // ⚙️ 공통 상수 & 유틸리티 연동
 import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '../constants/common';
@@ -38,6 +38,7 @@ import { useExcelIO } from '../hooks/domains/useExcelIO';
 import { useQuoteExport } from '../hooks/domains/useQuoteExport';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle, editorNameOf } from '../utils/helpers';
+import { splitFileBytes } from '../utils/attachFiles';
 import { resolveCostSettings } from '../utils/costModel';
 import { getOpenWork, applyOrderField } from '../utils/orderModel';
 import { devChangePlan, liveSheetsOfDev, devItemLabel, devDocAfterItems } from '../utils/devFlowModel';
@@ -485,6 +486,25 @@ const App = () => {
       showToast(`일괄 저장 실패: ${e.message || '네트워크 오류'}`, 'error');
       return false;
     }
+  };
+
+  // 작은 첨부파일 (고객 상담 — 2026-12-29). DEV 우회에서는 실제 Firestore 대신 이 창 메모리에만. 실패하면 오류를 던짐 (알림은 부르는 쪽에서)
+  const devFilesRef = useRef(new Map());
+  const fileCloud = {
+    save: async (colName, fileId, bytes) => {
+      if (DEV_BYPASS) { devFilesRef.current.set(`${colName}/${fileId}`, bytes); return splitFileBytes(bytes).length; }
+      return saveFileDocuments(colName, fileId, bytes);
+    },
+    load: async (colName, fileId, parts) => {
+      if (!DEV_BYPASS) return loadFileDocuments(colName, fileId, parts);
+      const bytes = devFilesRef.current.get(`${colName}/${fileId}`);
+      if (!bytes) throw new Error('저장된 파일을 찾지 못했어요');
+      return bytes;
+    },
+    remove: async (colName, fileId, parts) => {
+      if (DEV_BYPASS) { devFilesRef.current.delete(`${colName}/${fileId}`); return; }
+      await deleteFileDocuments(colName, fileId, parts);
+    },
   };
 
   const showToast = (message, type = 'success') => { setNotification({ show: true, message, type }); setTimeout(() => setNotification(prev => ({ ...prev, show: false })), 3000); };
@@ -950,7 +970,7 @@ const App = () => {
   const labdipHook = useLabdip(labdips, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
 
   // ⚓️ 영업 ▾ 고객 상담 관리 훅 — 상담 · 상담 원단 · 스와치 발송 · 원단기타견적 (CounselPage에 통째로 넘김, 2026-12-13)
-  const counselHook = useCounsel(counsels, savedFabrics, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user);
+  const counselHook = useCounsel(counsels, savedFabrics, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user, fileCloud);
 
   // ⚓️ 개발 ▾ 분석표 훅 — 바이어 · 참고 스와치 분석 · 번수 바꿔보기 (개발/설계 현황 · 설계서 옆 칸에 같은 묶음, 2026-12-20)
   const analysisHook = useSwatchAnalysis(swatchAnalyses, devRequests, saveDocToCloud, createDocInCloud, deleteDocFromCloud, showToast, user, updateDevStatus);

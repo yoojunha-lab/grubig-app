@@ -511,6 +511,7 @@
 | **직접 적음** (고객사) | 거래처에 없는 이름을 적은 일회성 고객사 — 그 상담에만 남고 거래처에는 등록 안 함 | `PartnerSelectField onTyped`, `typedBuyerPatch` |
 | **[거래처로 등록]** (2026-12-29) | 직접 적은 고객사를 거래처에 넣기 — 적어 둔 담당자 · 이메일 · 전화번호 · 주소가 채워진 등록 창 | `counselModel.partnerDraftOf`, `PartnerSelectField registerDraft` |
 | **이메일 · 전화번호 · 주소** (고객 상담, 2026-12-29) | 고객사 담당자 연락처 — 거래처에서 자동(전화번호 = 휴대폰 먼저, 없으면 회사 전화). 여기서 고쳐도 거래처는 그대로 | `email` · `phone` · `address`, `counselModel.partnerInfo` |
+| **첨부파일** · [파일 추가] · 저장 전 (고객 상담, 2026-12-29) | 작은 파일만 — 한 개 3MB까지. '저장 전' = 아직 안 올라감([저장]하면 올라감). 목록의 📎 숫자 = 첨부 개수 | `attachments`, `common/AttachField`, `utils/attachFiles` |
 | **[추가] · 추가됨 · [찾은 것 모두 추가] · [완료]** (원단 추가 창) | 줄마다 눌러 바로 담기 · 담긴 표시(다시 누르면 빠짐) · 찾은 원단 한 번에 · 창 닫기 | `quote/FabricPickerModal` |
 | **Article 붙여넣기** | 복사한 Article 여러 개를 한 번에 담기 (스와치 발송 · 상담 원단) — 원단 관리에 없는 것은 칸 아래에 알려 줌 | `fabricsFromPastedText`, `QuoteParts.ArticleQuickAdd` |
 | **담당자** (2026-12-29) | **고객사 쪽** 담당자 — 고객사를 고르면 거래처에 적힌 담당자가 자동으로. 견적서 받는 사람(ATTN)을 비우면 이 이름. **상담자**(상담한 우리 쪽 사람)와 다름 | `contact`, `counselModel.buyerPatch` · `etcQuoteModel.etcAttention` |

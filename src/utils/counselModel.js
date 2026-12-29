@@ -1,5 +1,6 @@
 import { compareArticle, todayLocalISO, getQuoteValidUntil } from './helpers';
 import { stickerFieldsFromFabric } from './hangerSticker';
+import { normalizeAttachments, attachmentsForSave } from './attachFiles';
 import { blankEtcQuote, normalizeEtcQuote, hasEtcQuote, etcArticleLabel } from './etcQuoteModel';
 
 // ============================================================
@@ -58,6 +59,8 @@ export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO() } = {
   marketType: 'domestic',
   counselor: str(counselor),
   note: '',
+  attachments: [],      // 첨부파일 이름 · 크기 (내용은 counselFiles 에 따로 — utils/attachFiles)
+  attachRemoved: [],    // 이 화면에서 지운 첨부 id — 저장할 때 씀 (문서에는 안 남음)
   fabrics: [],
   swatch: blankSwatch(),
   quote: blankQuote(),
@@ -103,6 +106,8 @@ export const normalizeCounsel = (raw = {}) => {
     marketType: raw.marketType === 'export' ? 'export' : 'domestic',
     counselor: str(raw.counselor),
     note: String(raw.note ?? ''),
+    attachments: normalizeAttachments(raw.attachments),
+    attachRemoved: (Array.isArray(raw.attachRemoved) ? raw.attachRemoved : []).map(str).filter(Boolean),
     fabrics: normalizeFabricRows(raw.fabrics),
     swatch: {
       sendDate: isYmd(sw.sendDate) ? str(sw.sendDate) : '',
@@ -145,6 +150,7 @@ export const cleanCounselForSave = (c) => {
     marketType: n.marketType,
     counselor: n.counselor,
     note: String(c?.note ?? '').replace(/\s+$/, ''),
+    attachments: attachmentsForSave(n.attachments),
     fabrics: n.fabrics,
     swatch: n.swatch,
     quote: { ...n.quote, note: String(c?.quote?.note ?? '').replace(/\s+$/, '') },
@@ -160,7 +166,7 @@ export const cleanCounselForSave = (c) => {
 const fabricRowKeys = (rows) => (rows || []).map(r => (r.fabricId ? `id:${r.fabricId}` : `art:${r.article}`));
 export const counselCompareShape = (c) => {
   const clean = cleanCounselForSave(c);
-  return { ...clean, fabrics: fabricRowKeys(clean.fabrics), swatch: { ...clean.swatch, fabrics: fabricRowKeys(clean.swatch.fabrics) } };
+  return { ...clean, attachments: clean.attachments.map(a => a.id), fabrics: fabricRowKeys(clean.fabrics), swatch: { ...clean.swatch, fabrics: fabricRowKeys(clean.swatch.fabrics) } };
 };
 
 /** 저장 전 확인 — 문제가 있으면 알림 글, 없으면 null */
@@ -340,11 +346,12 @@ export const withSwatchPatch = (swatch, patch, today = todayLocalISO()) => {
 // 5. 목록 — 찾기 · 거르기 · 정렬
 // ------------------------------------------------------------
 
-/** 찾기 글자 — 상담 번호 · 고객사 · 담당자 · 이메일 · 전화번호(숫자만 적어도) · 주소 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
+/** 찾기 글자 — 상담 번호 · 고객사 · 담당자 · 이메일 · 전화번호(숫자만 적어도) · 주소 · 브랜드 · 상담자 · 비고 · 첨부파일 이름 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
 export const counselSearchText = (c, fabricMap) => {
   const rows = [...(c.fabrics || []), ...(c.swatch?.fabrics || [])].map(r => fabricView(r, fabricMap));
   return [
     c.counselNo, kindLabel(c.kind), c.buyerName, c.contact, c.email, c.phone, str(c.phone).replace(/\D/g, ''), c.address, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
+    ...(c.attachments || []).map(a => a.name),
     ...rows.flatMap(r => [r.article, r.itemName]),
     ...(c.etcQuote?.items || []).flatMap(l => [etcArticleLabel(l, c.marketType), l.name, l.specText, l.memo]),
   ].filter(Boolean).join(' ').toUpperCase();
@@ -532,7 +539,7 @@ export const partnerDraftOf = (c) => {
 // 6. 복제 — 같은 원단으로 다른 고객사 상담 (EZ-TEX에서 같은 38개를 고객사마다 다시 담던 것)
 // ------------------------------------------------------------
 
-/** 복제 — 구분 · 원단 · 스와치 원단 · 내수/수출만 가져가고, 번호 · 고객사 · 연락처 · 날짜 · 진행 기록은 새로 */
+/** 복제 — 구분 · 원단 · 스와치 원단 · 내수/수출만 가져가고, 번호 · 고객사 · 연락처 · 첨부파일 · 날짜 · 진행 기록은 새로 */
 export const duplicateCounsel = (src, { counselor = '', today = todayLocalISO() } = {}) => {
   const s = normalizeCounsel(src);
   return {

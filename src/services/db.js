@@ -1,5 +1,6 @@
-import { doc, setDoc, deleteDoc, writeBatch, runTransaction } from "firebase/firestore";
+import { doc, setDoc, getDoc, deleteDoc, writeBatch, runTransaction, Bytes } from "firebase/firestore";
 import { db } from "./firebase";
+import { splitFileBytes, joinFileBytes } from "../utils/attachFiles";
 
 // GRUBIG ERP - 공통 파이어베이스 CRUD 모듈
 
@@ -86,6 +87,38 @@ export const saveBatchDocuments = async (collectionName, items) => {
     console.error(`Error batch saving to ${collectionName}:`, error);
     throw error;
   }
+};
+
+/**
+ * 작은 첨부파일 저장 · 읽기 · 지우기 (2026-12-29 — 규칙은 utils/attachFiles.js)
+ *  문서 하나에 1MB까지만 들어가서 '파일id_0' · '파일id_1' … 로 나눠 적음. 한 번에(batch) 적어서 일부만 저장되는 일이 없음
+ *  @returns saveFileDocuments → 나눠 적은 수(parts) / loadFileDocuments → 파일 내용(Uint8Array)
+ */
+const filePartRef = (collectionName, fileId, i) => doc(db, collectionName, `${fileId}_${i}`);
+
+export const saveFileDocuments = async (collectionName, fileId, bytes) => {
+  try {
+    const chunks = splitFileBytes(bytes);
+    const batch = writeBatch(db);
+    chunks.forEach((chunk, i) => batch.set(filePartRef(collectionName, fileId, i), { fileId, index: i, total: chunks.length, data: Bytes.fromUint8Array(chunk) }));
+    await batch.commit();
+    return chunks.length;
+  } catch (error) {
+    console.error(`Error saving file to ${collectionName}:`, error);
+    throw error;
+  }
+};
+
+export const loadFileDocuments = async (collectionName, fileId, parts) => {
+  const snaps = await Promise.all(Array.from({ length: parts }, (_, i) => getDoc(filePartRef(collectionName, fileId, i))));
+  if (!snaps.length || snaps.some(s => !s.exists())) throw new Error('저장된 파일을 찾지 못했어요');
+  return joinFileBytes(snaps.map(s => s.data().data.toUint8Array()));
+};
+
+export const deleteFileDocuments = async (collectionName, fileId, parts) => {
+  const batch = writeBatch(db);
+  for (let i = 0; i < parts; i += 1) batch.delete(filePartRef(collectionName, fileId, i));
+  await batch.commit();
 };
 
 /**

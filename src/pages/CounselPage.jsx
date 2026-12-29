@@ -31,7 +31,7 @@ export const CounselPage = ({
   navGuardRef, user, showToast = () => {}, onPrintQuote, onDownloadSwatchTags,
   exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote,
   counselInput, setCounselInput, editingCounselId, counselDirty, favoriteKey,
-  newCounsel, openCounsel, duplicateCounsel, discardCounsel, saveCounsel, deleteCounsel, toggleFavorite,
+  newCounsel, openCounsel, duplicateCounsel, discardCounsel, saveCounsel, deleteCounsel, toggleFavorite, loadAttachment, attachTotal,
 }) => {
   const [view, setView] = useState('list');      // 'list' | 'form'
   const [filters, setFilters] = useState(blankCounselFilters);
@@ -235,7 +235,7 @@ export const CounselPage = ({
                   onSave={handleSave} onClose={backToList} onNew={openNew} onDuplicate={() => duplicate(editingCounselId)} onDelete={() => remove(editingCounselId)}
                   onPrintQuote={onPrintQuote}
                   exchangeRates={exchangeRates} costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExportEtcQuote={onExportEtcQuote}
-                  onDownloadSwatchTags={onDownloadSwatchTags}
+                  onDownloadSwatchTags={onDownloadSwatchTags} loadAttachment={loadAttachment} attachTotal={attachTotal}
                   partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
                   showToast={showToast}
                 />
