@@ -26,16 +26,18 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
   // 마지막으로 불러오거나 저장했을 때의 모양 — 지금 값과 다르면 '저장 안 한 변경'
   const [baseline, setBaseline] = useState(() => snapshotOf(makeBlankLabdip('factory')));
   const savingRef = useRef(false); // 저장 중 잠금 (빠르게 두 번 눌러도 한 번만)
+  const screenRef = useRef(0);     // 화면에 띄운 L/D가 바뀔 때마다 +1 — 저장을 기다리는 동안 다른 L/D를 열었는지 (고객 상담과 같음 — 2026-12-30)
 
   const labdipDirty = useMemo(() => snapshotOf(labdipInput) !== baseline, [labdipInput, baseline]);
   const userName = () => user?.displayName || user?.email?.split('@')[0] || 'Unknown';
   const findDoc = (id) => (labdips || []).find(d => String(d.id) === String(id)) || null;
 
   // 화면에 의뢰를 띄우고 그 모양을 기준으로
-  const show = (ld, id) => {
+  const show = (ld, id, base = ld) => {
+    screenRef.current += 1;
     setLabdipInput(ld);
     setEditingLabdipId(id);
-    setBaseline(snapshotOf(ld));
+    setBaseline(snapshotOf(base));
   };
 
   /** 새 L/D (mode: 'factory' 공장에 의뢰 | 'direct' 바이어 발송만) */
@@ -54,9 +56,7 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
     const src = findDoc(id);
     if (!src) return false;
     const copy = duplicateLabdip(src);
-    setLabdipInput(copy);
-    setEditingLabdipId(null);
-    setBaseline(snapshotOf(makeBlankLabdip(copy.mode)));
+    show(copy, null, makeBlankLabdip(copy.mode));
     showToast('복제했어요. 번호는 저장할 때 새로 붙어요.', 'success');
     return true;
   };
@@ -74,6 +74,7 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
   const saveLabdip = async (next = null, { message } = {}) => {
     if (savingRef.current) return null;
     const src = next || labdipInput;
+    const screen = screenRef.current;
     const clean = cleanLabdipForSave(src);
     const selfId = editingLabdipId || src.id || '';
     const problem = validateLabdip(clean, { labdips, selfId });
@@ -122,9 +123,11 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       }
       const { id, ldNo } = toSave;
       const saved = normalizeLabdip(toSave);
-      if (next) {
+      // 저장을 기다리는 동안 다른 L/D를 열었으면 그 화면은 건드리지 않음 — 앞 L/D 번호가 덮여 다음 저장 때 앞 L/D를 덮어쓰던 것 (2026-12-30)
+      const sameScreen = screenRef.current === screen;
+      if (sameScreen && next) {
         show(saved, id);
-      } else {
+      } else if (sameScreen) {
         // 화면 입력은 그대로 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (번호 · id · 작성자만 채움)
         setLabdipInput(prev => ({ ...prev, id, ldNo, authorName: toSave.authorName, createdAt: toSave.createdAt }));
         setEditingLabdipId(id);
@@ -195,12 +198,13 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       updatedAt: new Date().toISOString(),
       updatedBy: userName(),
     };
+    const screen = screenRef.current;
     savingRef.current = true;
     try {
       const ok = await saveDocToCloud(COLLECTION, toSave);
       if (ok === false) return false;
-      // 작성 화면에 같은 L/D 가 떠 있으면 저장본으로 (고치던 중은 위에서 막음)
-      if (String(editingLabdipId) === String(id)) show(normalizeLabdip(toSave), id);
+      // 작성 화면에 같은 L/D 가 떠 있으면 저장본으로 (고치던 중은 위에서 막음 · 그 사이 다른 L/D 를 열었으면 그대로)
+      if (String(editingLabdipId) === String(id) && screenRef.current === screen) show(normalizeLabdip(toSave), id);
       showToast(`${toSave.ldNo || 'L/D'} 납기를 ${to}로 미뤘어요. (사유: ${reason})`, 'success');
       return true;
     } finally {

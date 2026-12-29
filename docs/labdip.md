@@ -101,6 +101,8 @@
   `receivedDate` · `sentDate` · `sentMethod` · `result`('' | 'confirm' | 'reject') · `resultDate` · `confirmedLetter` · `buyerComment`
 - 2차 도착 때 공장 번호가 1차와 같으면 **글자를 이어서** (1차 A~C → 2차 D~E), 다르면 A부터 (`arrivalStartIdx` — 도착 창에서 바꿀 수 있음).
 - 저장은 문서 통째로 덮어쓰기 — 저장돼 있던 v2 문서를 먼저 깔고 폼 값을 얹음 (`useLabdip.saveLabdip`).
+- **저장을 기다리는 동안 다른 L/D를 열면** 그 화면은 건드리지 않음 (`screenRef`, 2026-12-30 디버깅) — [저장] · 진행 버튼 · 홈 [연장] · [복제] 모두.
+  예전엔 앞 L/D 번호가 새 화면에 덮여, 거기서 저장하면 앞 L/D가 덮어써졌음. 화면을 안 옮긴 평소 저장은 그대로 (고치기 전과 저장된 내용 비교 같음).
 
 ## 8. 인쇄 — `buildFactorySheet` / `buildBuyerSheet` (App.handlePrintLabdip, body.printing-labdip)
 

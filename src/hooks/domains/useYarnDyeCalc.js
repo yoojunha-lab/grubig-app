@@ -21,11 +21,13 @@ export const useYarnDyeCalc = (yarnDyeCalcs, saveDocToCloud, deleteDocFromCloud,
   // 마지막으로 불러오거나 저장했을 때의 모양 — 지금 값과 다르면 '저장 안 한 변경'
   const [baseline, setBaseline] = useState(() => snapshotOf(makeBlankCalc('stripe')));
   const savingRef = useRef(false); // 저장 중 잠금 (빠르게 두 번 눌러도 한 번만)
+  const screenRef = useRef(0);     // 화면에 띄운 계산이 바뀔 때마다 +1 — 저장을 기다리는 동안 다른 계산을 열었는지 (고객 상담과 같음 — 2026-12-30)
 
   const dyeCalcDirty = useMemo(() => snapshotOf(dyeCalcInput) !== baseline, [dyeCalcInput, baseline]);
 
   // 화면에 계산을 띄우고 그 모양을 기준으로
   const showCalc = (calc, id) => {
+    screenRef.current += 1;
     setDyeCalcInput(calc);
     setEditingDyeCalcId(id);
     setBaseline(snapshotOf(calc));
@@ -43,6 +45,7 @@ export const useYarnDyeCalc = (yarnDyeCalcs, saveDocToCloud, deleteDocFromCloud,
   /** 저장 — 새 계산이면 새 문서, 불러온 계산이면 그 문서를 고침. 반환: 저장했으면 true */
   const saveDyeCalc = async () => {
     if (savingRef.current) return false;
+    const screen = screenRef.current;
     const clean = cleanCalcForSave(dyeCalcInput);
     if (clean.rows.length === 0) {
       showToast('계산할 줄을 하나 이상 넣어 주세요.', 'error');
@@ -62,10 +65,13 @@ export const useYarnDyeCalc = (yarnDyeCalcs, saveDocToCloud, deleteDocFromCloud,
     try {
       const ok = await saveDocToCloud(COLLECTION, docToSave);
       if (ok === false) return false; // 실패 알림은 saveDocToCloud가 띄움 — 입력값은 그대로
-      // 화면 입력은 바꾸지 않음 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (그 값은 '저장 안 한 변경'으로 남음)
-      setEditingDyeCalcId(docToSave.id);
-      setBaseline(JSON.stringify(clean));
-      setDyeCalcInput(prev => ({ ...prev, createdAt, createdBy }));
+      // 저장을 기다리는 동안 다른 계산을 열었으면 그 화면은 건드리지 않음 — 앞 계산 id가 덮여 다음 저장 때 앞 계산을 덮어쓰던 것 (2026-12-30)
+      if (screenRef.current === screen) {
+        // 화면 입력은 바꾸지 않음 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (그 값은 '저장 안 한 변경'으로 남음)
+        setEditingDyeCalcId(docToSave.id);
+        setBaseline(JSON.stringify(clean));
+        setDyeCalcInput(prev => ({ ...prev, createdAt, createdBy }));
+      }
       showToast(`'${title}' 계산을 저장했어요.`, 'success');
       return true;
     } finally {

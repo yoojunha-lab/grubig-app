@@ -1020,7 +1020,7 @@ order { id, schemaVersion:8, orderNumber, articleNo, detail, customer, type, fin
 | 역할 | 파일 |
 |-----|-----|
 | 계산 (순수 함수) | `src/utils/yarnDyeCalc.js` — `computeStripe`·`computeMelange`·`calcFromOrder`·`findFabricForOrder`·`fabricYarnOptions`·`isFabricYarn`·`nextBaseYarnName`·`calcAutoTitle`·`normalizeCalc`·`cleanCalcForSave`·`buildCalcCopyText`·`splitColorName`·`matchKey` |
-| 저장·불러오기·삭제 | `src/hooks/domains/useYarnDyeCalc.js` (Firestore `yarnDyeCalcs`, '저장 안 함' 때 변경 버리기 `discardDyeCalc`) |
+| 저장·불러오기·삭제 | `src/hooks/domains/useYarnDyeCalc.js` (Firestore `yarnDyeCalcs`, '저장 안 함' 때 변경 버리기 `discardDyeCalc` · 저장을 기다리는 동안 다른 계산을 열면 그 화면은 안 건드림 `screenRef` 2026-12-30) |
 | 화면 | `src/pages/ProductionCalcPage.jsx` (저장 목록 + 스트라이프/멜란지) |
 | 메뉴·연결 | `src/components/layout/Sidebar.jsx` (생산 ▾ 계산기), `src/apps/App.jsx` (구독·DEV 저장·탭) |
 
