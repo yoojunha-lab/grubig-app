@@ -3,11 +3,17 @@ import { clampNum, todayLocalISO, cleanYarnName, checkYarnNameDuplicate, describ
 import { isImportSupplier, findImportCountry } from '../../utils/costModel';
 import { normalizeFibers, fibersError } from '../../utils/fiberContent';
 import { etcLinesOfCounsels } from '../../utils/etcQuoteModel';
+import { DEFAULT_SUPPLIER_TARIFF, yarnSaveWarnings } from '../../utils/yarnPriceCheck';
 
 // GRUBIG ERP - 원사(Yarn) 도메인 로직 및 훅
 //  · 공급처 줄 필드: name, currency, price, tariff(%), freight(원/kg, 국내 업체 운반비), history, isDefault
 //    + isImport(수입사 체크) / importCountry(수입 국가 id) — 수입사는 freight 대신 원가 설정의 국가별 kg 구간 운반비
 //    (수입 체크를 풀면 freight 값이 다시 쓰이도록 freight는 지우지 않고 보관)
+
+// 새 공급처 줄 — 관세 0%에서 시작 (예전 8%는 국내 원사에 그대로 남아 내수 단가가 비싸졌음 — 2026-12-29)
+const newSupplierRow = (isDefault) => ({
+  id: 'sup_' + Date.now(), name: '', currency: 'KRW', price: '', tariff: DEFAULT_SUPPLIER_TARIFF, freight: 0, isImport: false, history: [], isDefault,
+});
 
 // costSettings: 원가 설정 (수입 국가 목록 — 수입 체크 시 기본 국가)
 // counsels: 지우기 전 '쓰는 곳' 확인에 같이 봄 — 고객 상담 원단기타견적 (2026-12-28, 예전 가설계서 자리)
@@ -24,7 +30,7 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
   //  fibers: 섬유 조성 [{ name, pct }] — 원단 '섬유 혼용률' 계산용 (utils/fiberContent, 2026-11-29). 비어 있어도 저장됨
   const initialYarnInput = {
     category: '소모', name: '', remarks: '', fibers: [],
-    suppliers: [{ id: 'sup_' + Date.now(), name: '', currency: 'KRW', price: '', tariff: 8, freight: 0, isImport: false, history: [], isDefault: true }]
+    suppliers: [newSupplierRow(true)]
   };
 
   const [yarnInput, setYarnInput] = useState(initialYarnInput);
@@ -33,7 +39,7 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
     setEditingYarnId(null);
     setYarnInput({
       category: '소모', name: '', remarks: '', fibers: [],
-      suppliers: [{ id: 'sup_' + Date.now(), name: '', currency: 'KRW', price: '', tariff: 8, freight: 0, isImport: false, history: [], isDefault: true }]
+      suppliers: [newSupplierRow(true)]
     });
   };
 
@@ -86,6 +92,11 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
       showToast(fiberErr, 'error');
       return false;
     }
+
+    // 수입 체크 · 관세 · 화폐를 잘못 넣은 것 같으면 물어보고 저장 (막지는 않음 — utils/yarnPriceCheck, 2026-12-29)
+    const priceWarnings = yarnSaveWarnings(yarnInput.suppliers);
+    if (priceWarnings.length > 0
+      && !window.confirm(`확인해 주세요.\n\n• ${priceWarnings.join('\n• ')}\n\n그래도 저장할까요?`)) return false;
 
     // [Step 1] 단가 변경 자동 히스토리 기록 (변경일 = 오늘 날짜)
     const existingYarn = editingYarnId ? (yarnLibrary || []).find(y => y.id === editingYarnId) : null;
@@ -173,7 +184,7 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
   const handleAddSupplier = () => {
     setYarnInput(prev => ({
       ...prev,
-      suppliers: [...prev.suppliers, { id: 'sup_' + Date.now(), name: '', currency: 'KRW', price: '', tariff: 8, freight: 0, isImport: false, history: [], isDefault: prev.suppliers.length === 0 }]
+      suppliers: [...prev.suppliers, newSupplierRow(prev.suppliers.length === 0)]
     }));
   };
 
@@ -195,7 +206,18 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
     }
   };
 
+  // 국내 줄이 수입으로 바뀌면 관세를 확인하라고 알림 — [수입] 체크 · 이미 수입사로 지정된 업체를 고를 때 (2026-12-29)
+  const notifyImportTariff = (supId, field, value) => {
+    const row = (yarnInput.suppliers || []).find(s => s.id === supId);
+    if (!row || isImportSupplier(row)) return;
+    const turnsImport = field === 'isImport' ? value === true
+      : field === 'name' && knownImportStatus(value)?.isImport === true
+        && !yarnInput.suppliers.some(s => s.id !== supId && String(s.name).toUpperCase() === String(value).toUpperCase()); // 겹친 이름은 바뀌지 않음
+    if (turnsImport) showToast(`수입 원사예요 — 관세 ${Number(row.tariff) || 0}%가 맞는지 확인해 주세요`, 'info');
+  };
+
   const handleSupplierChange = (supId, field, value) => {
+    notifyImportTariff(supId, field, value);
     setYarnInput(prev => {
       // Y3: 이름 변경 시 같은 yarn 안에서 중복 검사
       if (field === 'name') {

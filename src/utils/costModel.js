@@ -473,9 +473,11 @@ export const buildMaterialLines = (yarns, yarnLibrary, exchangeRate) => {
 
 /**
  * '원가 확인 필요' 경고 — 원가가 덜 잡히거나 틀릴 수 있는 원단인지 (원가 표·원단 목록·견적서에 표시)
- *  혼용률 합계 ≠ 100% / 원사 미선택 칸 / 라이브러리에 없는 원사 / 단가 0원 원사 / 중량(G/YD) 0
+ *  혼용률 합계 ≠ 100% / 원사 미선택 칸 / 라이브러리에 없는 원사 / 단가 0원 원사 / 중량(G/YD) 0 /
+ *  생산 G/YD가 계산값(GSM × 외폭)과 20% 넘게 다름 / 염가공료 빈칸 / 편직 단가 빈칸 · 0원 (2026-12-29)
  * @returns {string[]} 경고 문구 (없으면 빈 배열)
  */
+const G_YD_GAP_MAX = 0.2; // 생산 G/YD ↔ 계산값 차이가 이보다 크면 오타일 수 있음 (실제 원단은 모두 10% 안 — 2026-12-29 확인)
 const buildCostWarnings = (fabric, p) => {
   const warnings = [];
   const total = sumYarnRatio(fabric?.yarns);
@@ -484,6 +486,13 @@ const buildCostWarnings = (fabric, p) => {
   if (p.missingYarnNames.length > 0) warnings.push(`원사 라이브러리에 없는 원사: ${p.missingYarnNames.join(', ')}`);
   if (p.zeroPriceYarns.length > 0) warnings.push(`단가 0원 원사: ${p.zeroPriceYarns.join(', ')}`);
   if (!(p.effectiveGYd > 0)) warnings.push('중량(G/YD) 0 — GSM·외폭 또는 생산 G/YD 확인');
+  const gap = toNum(fabric?.costGYd) > 0 && p.theoreticalGYd > 0 ? p.effectiveGYd / p.theoreticalGYd - 1 : 0;
+  if (Math.abs(gap) > G_YD_GAP_MAX) {
+    warnings.push(`생산 G/YD ${num(p.effectiveGYd)} — GSM × 외폭으로 계산한 값(${num(p.theoreticalGYd)})보다 ${Math.round(Math.abs(gap) * 100)}% ${gap > 0 ? '무거움' : '가벼움'}, GSM·외폭·생산 G/YD 확인`);
+  }
+  // 편직 단가 — 칸을 비웠거나 0원일 때 (칸 자체가 없던 예전 문서는 예전 편직료로 계산해 온 대로라 알리지 않음)
+  if (fabric?.knitKgRate === '') warnings.push(`편직 단가가 비어 있음 (${num(p.knitKgRate)}원/kg으로 계산) — 편직 kg단가를 넣어 주세요`);
+  else if (!(p.knitKgRate > 0)) warnings.push('편직 단가 0원 (난이도 정액만 계산) — 편직 kg단가 확인');
   if (isBlank(fabric?.dyeingFee)) warnings.push('염가공료가 비어 있음 (0원으로 계산) — 염색이 없으면 0을 넣어 주세요');
   return warnings;
 };

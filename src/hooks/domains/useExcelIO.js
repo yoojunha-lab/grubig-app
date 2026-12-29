@@ -1,8 +1,10 @@
 import { findKnitGrade, findProcessType, findVisualInspector, resolveKnitKgRate, isImportSupplier, findImportCountry, sumYarnRatio, isYarnRatioComplete } from '../../utils/costModel';
-import { DEFAULT_KNIT_GRADE_ID, DEFAULT_KNIT_KG_RATE, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
+import { DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID } from '../../constants/costing';
 import { readFirstSheetRows, isBlankCell, parseNumCell, parsePercentCell, parseYesCell, parseNoCell, parseCurrencyCell } from '../../utils/excelIO';
 import { todayLocalISO, yarnNameKey, cleanYarnName } from '../../utils/helpers';
 import { fibersText, parseFibersText, fibersError } from '../../utils/fiberContent';
+import { finalSpecError } from '../../utils/sheetSpec';
+import { DEFAULT_SUPPLIER_TARIFF, defaultSupplierOf, supplierPriceWarnings } from '../../utils/yarnPriceCheck';
 
 // GRUBIG ERP - 원단·원사 엑셀 (백업 · 일괄 등록 양식 · 일괄 등록)
 //  · App.jsx에서 그대로 옮김 (2026-10-06 — 동작 같음). 칸 읽기는 utils/excelIO.js
@@ -33,7 +35,7 @@ export const useExcelIO = ({
       return {
         Article: f.article, ItemName: f.itemName, WidthFull: f.widthFull, WidthCut: f.widthCut, GSM: f.gsm, CostGYd: f.costGYd,
         // [원가 개편] 편직 난이도·가공 유형은 이름으로 (엑셀 일괄 등록 양식과 같은 열)
-        KnitGrade: findKnitGrade(costSettings, f.knitGrade).name, KnitKgRate: resolveKnitKgRate(f),
+        KnitGrade: findKnitGrade(costSettings, f.knitGrade).name, KnitKgRate: f.knitKgRate === '' ? '' : resolveKnitKgRate(f),
         ProcessType: findProcessType(costSettings, f.processType).name, DyeingFee: f.dyeingFee,
         // 외관검사 검사소도 이름으로 (2026-12-09 — 엑셀 일괄 등록 양식과 같은 열)
         VisualInspector: findVisualInspector(costSettings, f.visualInspector).name,
@@ -118,6 +120,11 @@ export const useExcelIO = ({
         let dupSkipped = 0;
         // [원가 확인] 혼용률 합계가 100%가 아닌 행은 등록하지 않음 (원단 등록 화면과 같은 규칙 — 대표님 결정 2026-10-03)
         const ratioSkipped = [];
+        // [원가 확인] 외폭 · 내폭 · GSM이 비었거나 내폭 > 외폭인 행은 등록하지 않음 — 설계서 아이템화 · 원단 등록과 같은 규칙 (sheetSpec.finalSpecError)
+        //  (예전엔 58" / 56" / 300g으로 몰래 채워 등록해서 원가가 틀렸음 — 대표님 결정 2026-12-29)
+        const specSkipped = [];
+        // 염가공료 · 편직 단가가 빈 채로 등록한 원단 (빈칸 그대로 · '원가 확인'으로 보임)
+        const blankCostArticles = [];
         rows.forEach(({ raw: row, text }, idx) => {
           const artKey = String(row.Article ?? '').trim().toUpperCase();
           if (!artKey) return;
@@ -147,12 +154,23 @@ export const useExcelIO = ({
             batchArticleKeys.delete(artKey); // 아래에 같은 Article이 올바른 비율로 또 있으면 그 행은 등록되게
             return;
           }
+          const spec = { widthFull: parseNumCell(row.WidthFull), widthCut: parseNumCell(row.WidthCut), gsm: parseNumCell(row.GSM) };
+          if (finalSpecError(spec)) {
+            const blanks = [['외폭', spec.widthFull], ['내폭', spec.widthCut], ['GSM', spec.gsm]].filter(([, v]) => !(v > 0)).map(([label]) => label);
+            specSkipped.push(`${artKey} (${blanks.length ? `${blanks.join(' · ')} 빈칸` : `내폭 ${spec.widthCut}" > 외폭 ${spec.widthFull}"`})`);
+            batchArticleKeys.delete(artKey); // 아래에 같은 Article이 올바른 폭 · GSM으로 또 있으면 그 행은 등록되게
+            return;
+          }
           rowMissingYarns.forEach(n => missingYarnNames.add(n));
           // 예전 양식 열(LOSS %) — 빈 칸이면 null → 기본값
           const getLoss = (field) => parsePercentCell(row[field], text[field]);
           const costGYd = parseNumCell(row.CostGYd);
           const dyeingFee = parseNumCell(row.DyeingFee);
           const numOr = (field, fallback) => parseNumCell(row[field]) ?? fallback;
+          // 편직 kg단가 — 비었으면 예전 양식의 편직료(5k → 3k), 그것도 없으면 빈칸 (예전엔 2,000원을 몰래 넣었음 — 2026-12-29)
+          const knitKgRate = positiveOr(parseNumCell(row.KnitKgRate), positiveOr(parseNumCell(row.KnittingFee5k), positiveOr(parseNumCell(row.KnittingFee3k), '')));
+          const blankCosts = [dyeingFee === null && '염가공료', knitKgRate === '' && '편직 단가'].filter(Boolean);
+          if (blankCosts.length) blankCostArticles.push(`${artKey} (${blankCosts.join(' · ')})`);
           // 원단 MOQ · MCQ — 0보다 큰 값만 (빈 칸·0은 '' = 자동)
           const lotQty = (field) => { const v = Math.round(parseNumCell(row[field]) ?? 0); return v > 0 ? v : ''; };
 
@@ -160,10 +178,9 @@ export const useExcelIO = ({
             // [기획오류 #10 수정] ID를 문자열(fab_)로 통일
             id: `fab_${Date.now()}_${idx}`, date: new Date().toLocaleDateString(),
             article: artKey, itemName: String(row.ItemName ?? '').trim(), remarks: String(row.Remarks ?? '').trim(),
-            widthFull: positiveOr(parseNumCell(row.WidthFull), 58), widthCut: positiveOr(parseNumCell(row.WidthCut), 56),
-            gsm: positiveOr(parseNumCell(row.GSM), 300), costGYd: costGYd > 0 ? costGYd : '',
+            ...spec, costGYd: costGYd > 0 ? costGYd : '',
             knitGrade: findIdByName(costSettings.knitGrades, row.KnitGrade, DEFAULT_KNIT_GRADE_ID, '편직 난이도'),
-            knitKgRate: positiveOr(parseNumCell(row.KnitKgRate), positiveOr(parseNumCell(row.KnittingFee5k), positiveOr(parseNumCell(row.KnittingFee3k), DEFAULT_KNIT_KG_RATE))),
+            knitKgRate,
             knitKgRateTiers: [],
             processType: findIdByName(costSettings.processTypes, row.ProcessType, DEFAULT_PROCESS_TYPE_ID, '가공 유형'),
             visualInspector: findIdByName(costSettings.visualInspectors, row.VisualInspector, DEFAULT_VISUAL_INSPECTOR_ID, '외관검사 검사소'),
@@ -172,8 +189,8 @@ export const useExcelIO = ({
             // 생지 러닝 — 켜고 끄는 건 원단 관리 체크 한 곳이지만, 새로 등록하는 원단(백업 되살리기 포함)은 엑셀 값 그대로 + 기록
             ...(parseYesCell(row.GreigeRunning) ? { greigeRunning: true, greigeRunningLog: { on: true, by: '엑셀 일괄 등록', at: new Date().toISOString() } } : {}),
             etcCosts: [],
-            // 염가공료: 0(염색 없음)은 0 그대로, 빈 칸만 기본 8,800원 (예전엔 0을 넣어도 8,800이 됐음)
-            dyeingFee: dyeingFee === null ? 8800 : Math.max(0, dyeingFee),
+            // 염가공료: 0(염색 없음)은 0 그대로, 빈 칸은 빈칸 그대로 (예전엔 8,800원을 몰래 넣었음 — 2026-12-29)
+            dyeingFee: dyeingFee === null ? '' : Math.max(0, dyeingFee),
             knittingFee1k: positiveOr(parseNumCell(row.KnittingFee1k), 3000), knittingFee3k: positiveOr(parseNumCell(row.KnittingFee3k), 2000), knittingFee5k: positiveOr(parseNumCell(row.KnittingFee5k), 2000),
             extraFee1k: positiveOr(parseNumCell(row.ExtraFee1k), 900), extraFee3k: positiveOr(parseNumCell(row.ExtraFee3k), 700), extraFee5k: positiveOr(parseNumCell(row.ExtraFee5k), 500),
             losses: {
@@ -195,9 +212,14 @@ export const useExcelIO = ({
           ? `\n\n⛔ 원사 혼용률이 맞지 않아(합계 100% 아님 · 0~100% 밖) 등록하지 않은 원단 ${ratioSkipped.length}건 (엑셀에서 비율을 고친 뒤 다시 올려 주세요):\n${ratioSkipped.join(', ')}`
           : '';
 
-        // 유효 신규 건이 없으면 (전부 중복/빈값/혼용률 오류) 저장하지 않고 안내
+        const specNote = specSkipped.length > 0
+          ? `\n\n⛔ 폭 · GSM이 맞지 않아 등록하지 않은 원단 ${specSkipped.length}건 (엑셀 WidthFull · WidthCut · GSM 칸을 채운 뒤 다시 올려 주세요):\n${specSkipped.join('\n')}`
+          : '';
+        const skippedNote = `${ratioNote}${specNote}`; // 등록하지 않은 행 안내
+
+        // 유효 신규 건이 없으면 (전부 중복/빈값/혼용률 · 폭 · GSM 오류) 저장하지 않고 안내
         if (newFabrics.length === 0) {
-          if (ratioNote) alert(`등록할 원단이 없습니다.${dupSkipped > 0 ? `\n\n⚠️ 중복 Article ${dupSkipped}건은 건너뛰었습니다.` : ''}${ratioNote}`);
+          if (skippedNote) alert(`등록할 원단이 없습니다.${dupSkipped > 0 ? `\n\n⚠️ 중복 Article ${dupSkipped}건은 건너뛰었습니다.` : ''}${skippedNote}`);
           else showToast(dupSkipped > 0 ? `모든 행이 중복 Article이라 등록하지 않았습니다. (${dupSkipped}건)` : '등록할 데이터가 없습니다.', 'error');
           return;
         }
@@ -216,10 +238,13 @@ export const useExcelIO = ({
         const costNameNote = unknownCostNames.size > 0
           ? `\n\n⚠️ 원가 설정에 없는 이름은 기본값(난이도 A · 가공 일반 · 기본 검사소)으로 등록했습니다:\n${[...unknownCostNames].join(', ')}`
           : '';
+        const blankCostNote = blankCostArticles.length > 0
+          ? `\n\n⚠️ 칸이 비어 있는 원단 ${blankCostArticles.length}건 — 빈칸 그대로 등록했고 원단 관리에 '원가 확인'으로 보여요:\n${blankCostArticles.join('\n')}`
+          : '';
         if (missingYarnNames.size > 0) {
-          alert(`✅ 총 ${newFabrics.length}건이 성공적으로 등록되었습니다.${dupNote}${costNameNote}${ratioNote}\n\n⚠️ 주의: 다음 원사 정보가 아직 라이브러리에 없어서 임시 텍스트로 등록되었습니다.\n해당 원단들은 '원가 확인 필요'로 표시되고 그 원사 값이 0원으로 계산되니,\n원사 라이브러리에 아래 원사들을 추가하시거나 원단을 수정해주세요.\n\n[미등록 원사 목록]\n${[...missingYarnNames].join(', ')}`);
-        } else if (costNameNote || ratioNote) {
-          alert(`✅ 총 ${newFabrics.length}건이 등록되었습니다.${dupNote}${costNameNote}${ratioNote}`);
+          alert(`✅ 총 ${newFabrics.length}건이 성공적으로 등록되었습니다.${dupNote}${costNameNote}${blankCostNote}${skippedNote}\n\n⚠️ 주의: 다음 원사 정보가 아직 라이브러리에 없어서 임시 텍스트로 등록되었습니다.\n해당 원단들은 '원가 확인 필요'로 표시되고 그 원사 값이 0원으로 계산되니,\n원사 라이브러리에 아래 원사들을 추가하시거나 원단을 수정해주세요.\n\n[미등록 원사 목록]\n${[...missingYarnNames].join(', ')}`);
+        } else if (costNameNote || blankCostNote || skippedNote) {
+          alert(`✅ 총 ${newFabrics.length}건이 등록되었습니다.${dupNote}${costNameNote}${blankCostNote}${skippedNote}`);
         } else {
           showToast(`${newFabrics.length}건이 등록되었습니다.${dupSkipped > 0 ? ` (중복 ${dupSkipped}건 건너뜀)` : ''}`, 'success');
         }
@@ -333,7 +358,7 @@ export const useExcelIO = ({
             const p = Math.max(0, price ?? 0);
             sup = {
               id: `sup_${Date.now()}_${idx}`, name: supName, currency: parsedCurrency || 'KRW', price: p,
-              tariff: Math.max(0, tariff ?? 8), freight: Math.max(0, freight ?? 0),
+              tariff: Math.max(0, tariff ?? DEFAULT_SUPPLIER_TARIFF), freight: Math.max(0, freight ?? 0),
               isImport, ...(isImport ? { importCountry } : {}),
               history: [{ date: today, price: p }],
               isDefault: false,
@@ -423,6 +448,11 @@ export const useExcelIO = ({
         }
         if (unknownCurrencies.size > 0) {
           notes.push(`⚠️ 모르는 통화는 원화(KRW)로 등록했습니다: ${[...unknownCurrencies].join(', ')}\n(통화는 KRW 또는 USD만 써요)`);
+        }
+        // 수입 체크 · 관세 · 화폐가 이상한 것 같은 원사 (대표 공급처 — 원사 목록 '원가 확인' 배지와 같은 규칙, 2026-12-29)
+        const priceNotes = toSave.flatMap(y => supplierPriceWarnings(defaultSupplierOf(y)).map(w => `${y.name}: ${w}`));
+        if (priceNotes.length > 0) {
+          notes.push(`⚠️ 단가를 확인해 주세요 (원사 목록에 '원가 확인'으로 보여요):\n${priceNotes.slice(0, 15).join('\n')}${priceNotes.length > 15 ? `\n… 외 ${priceNotes.length - 15}건` : ''}`);
         }
         if (notes.length > 0) alert(`✅ ${summary}\n\n${notes.join('\n\n')}`);
         else showToast(summary, 'success');

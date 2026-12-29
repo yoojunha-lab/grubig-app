@@ -3,6 +3,7 @@ import { History, Edit2, Trash2, Info } from 'lucide-react';
 import { num, usd } from '../../utils/helpers';
 import { isImportSupplier } from '../../utils/costModel';
 import { getYarnRowInfo, getCategoryColor, YarnFiberLine } from './yarnRowModel';
+import { CostWarningBox } from '../cost/CostWarnings';
 
 export const MobileYarnCard = React.memo(({
   y,
@@ -15,7 +16,7 @@ export const MobileYarnCard = React.memo(({
   costSettings = null, // 수입 원사 운반비 구간 (원가 설정)
 }) => {
   // 대표 공급처 단가·관세·운반비·내수 단가·최종 수정일 — yarnRowModel (PC 행·모바일 카드 공통, 달러 원사는 내수 환율)
-  const { defSup, rate, convertedPrice, isImport, importCountry, importRange, freightAmt, domPrice, lastPriceDate } =
+  const { defSup, rate, convertedPrice, isImport, importCountry, importRange, freightAmt, domPrice, lastPriceDate, priceWarnings } =
     getYarnRowInfo(y, exchangeRates, costSettings);
   const catColor = getCategoryColor(y.category || '-');
 
@@ -41,6 +42,8 @@ export const MobileYarnCard = React.memo(({
 
       {/* 공급처 및 기본 정보 */}
       <div className="p-3.5 space-y-3">
+        {/* 수입 체크 · 관세 · 화폐가 이상한 것 같은 원사 — 휴대폰은 마우스를 못 올려서 사유를 바로 보여 줌 */}
+        <CostWarningBox warnings={priceWarnings} />
         <div className="flex flex-col gap-1.5 text-xs text-slate-600">
           <div className="font-bold text-slate-500 mb-0.5 text-[11px]">공급처 (Suppliers)</div>
           <div className="flex flex-wrap gap-1.5">

@@ -35,12 +35,13 @@ export const makeInitialCostFields = () => ({
 /**
  * 원가 모델 칸 꺼내기 — 값이 없는 예전 문서는 지금까지 계산해 온 기본값
  *  (난이도 A · 예전 편직료 → 2,000원 · 가공 일반 · 기본 검사소 · 후가공/추가비용 없음). 위험마진은 곳마다 달라 따로
+ *  편직 단가 칸을 비운 것('')은 빈칸 그대로 — 2,000원을 몰래 채우지 않고 '원가 확인'으로 알림 (계산은 같음 — 2026-12-29)
  */
 export const pickItemCostFields = (src) => {
   const s = src || {};
   return {
     knitGrade: s.knitGrade || DEFAULT_KNIT_GRADE_ID,
-    knitKgRate: resolveKnitKgRate(s),
+    knitKgRate: s.knitKgRate === '' ? '' : resolveKnitKgRate(s),
     knitKgRateTiers: Array.isArray(s.knitKgRateTiers) ? s.knitKgRateTiers : [],
     processType: s.processType || DEFAULT_PROCESS_TYPE_ID,
     visualInspector: s.visualInspector || DEFAULT_VISUAL_INSPECTOR_ID,

@@ -131,7 +131,7 @@ export const DesktopFabricRow = React.memo(({
             </div>
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-500 font-bold text-[10px] font-sans">염가공료</span>
-              <span className="text-slate-800 font-bold">￦{num(f.dyeingFee)}</span>
+              <span className="text-slate-800 font-bold">{String(f.dyeingFee ?? '').trim() === '' ? '-' : `￦${num(f.dyeingFee)}`}</span>
             </div>
             {/* 외관검사 검사소 (원가 설정의 검사소별 YD당 단가 — 2026-12-09) */}
             <div className="flex items-center justify-between border-t border-slate-100 pt-1 gap-2" title="외관검사 검사소 · YD당 단가">

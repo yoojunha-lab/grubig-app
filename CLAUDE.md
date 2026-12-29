@@ -180,6 +180,7 @@ GRUBIG-APP/
 │   │   ├── buyerForms/          # 시험 의뢰서 바이어 양식 — index(투입 양식 목록·기본 양식·지난 의뢰) · kolonSport(코오롱스포츠 칸 지도) · fillXlsxForm(양식 엑셀 글자·체크박스 채우기 — Node에서도) · download(양식 파일 받기 — 브라우저)
 │   │   ├── fdsModel.js          # FDS (칸 목록·설계서/원단 → 원본 값 fdsSourceOf·'다름' fdsDiffs·재투입 합격 반영 retestSkipsOf·결과 fdsResultsOf·주의사항 추천·예전 FDS 정리·바이어 전달 기록·창 열기 fdsEditorStateFor)
 │   │   ├── testReportModel.js   # 시험성적서 (KOTITI 의뢰 항목·빈 의뢰·같은 바이어 지난 의뢰·성적서 → 기록·오더 컬러 찾기·생산 현황 발행중/합격/불합격 · 항목 이름 TEST_CATALOG·가장 낮은 등급 worstResultsOf · FDS 일반 스펙·TECHNICAL DATA 줄)
+│   │   ├── yarnPriceCheck.js    # 원사 공급처 단가 확인 (수입 체크 없는 관세 · 달러, 화폐가 뒤바뀐 것 같은 단가 · 새 공급처 관세 0% — 원사 목록 '원가 확인' · 저장 확인 · 엑셀 안내)
 │   │   ├── yarnCount.js         # 원사 번수 읽기 · 바꾸기 (D · Nm · Ne · tex · dtex · 합사 2/48Nm · 필라멘트 75D/72F · '30수' = Ne · 실측 번수 measuredDenier · 원사 라이브러리 원사 번수) — 분석표 · 번수 바꿔보기
 │   │   ├── swatchAnalysisModel.js # 분석표 계산 (빈 양식·정리·분석 번호·원사 표 yarnTable(사중량 → 사비률)·시료 GSM·루프장 51코·예상 침수·설계안 planResult·목표 중량 solveTargetCount·설계서 채우기 sheetFillItems·목록)
 │   │   ├── fiberContent.js      # 섬유 혼용률 (원사 섬유 조성 정리·확인·엑셀 글자 · 이름에서 추측 · 원단 섬유 혼용률 fabricFiberBlend '59%Merino Wool 37%Nylon 4%PU' · 스판 원사 알아보기 베어/커버링)
@@ -311,6 +312,7 @@ GRUBIG-APP/
      생산 현황 수량 표시(자동 = 파랑 · '자동 N' · ↺ · 염색 완료 줄 — 현황표 · 상세창) `order/common/QtyLines` + 글자 `orderModel.describeOrderKg` · `describeDyeDone` ·
      생산 현황 입력 창 Enter 저장 · 수량 칸 · 출고 줄 고치기 `order/sheet/popoverForm.js` · 아래 [취소] [저장] `order/common/PopoverFooter` · 출고 합계 줄(체크한 출고 · 예상 포함) `OutLines.OutTotals` ·
      pp · 스와치 '다른 컬러에도'(이름 있는 다른 컬러만) `orderModel.sampleFillTargets` ·
+     원사 공급처 단가 확인(수입 체크 · 관세 · 화폐 — 원사 목록 배지 · 저장 확인 창 · 엑셀 안내) `utils/yarnPriceCheck` · 대표 공급처 찾기 `defaultSupplierOf` · '원가 확인' 배지/칸 `cost/CostWarnings` · 견적서 만들기 전 확인(이익율 10% 미만 · 60% 초과 등) `quoteModel.validateQuoteForExport` ·
      고객 상담 원단기타견적 계산 `utils/etcQuoteModel`(견적서와 같은 엔진 · 판매가 — 원가 엔진은 안 고치고 설정만 바꿔 넘김 `applyEtcAdjust`) · 견적 줄 고치기 창 `counsel/EtcLineModal` · 원가 표(설계서 단가 탭 · 원단기타견적 창) `cost/CostBreakdownTable`(`showResult`) ·
      kg 견적서 `quoteModel.isKgQuote` · `getKgRate` · `calcKgBase` · `calcKgPrice` · 견적 모양을 따로 만들어 PDF/엑셀로 `useQuoteExport`(`docLabel` · `fileName`) · 원사 · 등급 지우기 전 견적 확인 `etcLinesOfCounsels`
 2. **기능 통일** — 같은 일은 같은 함수 한 곳에서. 같은 값이 두 곳에 있으면 **기준(원본) 하나**를 정하고 나머지는 따라오게 (따라오는 칸은 잠금 · '다름' 표시 · [맞추기]).

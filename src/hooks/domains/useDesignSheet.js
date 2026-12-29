@@ -48,7 +48,7 @@ const normalizeSheetSpec = (sheet, initial) => ({
     brandExtra: { ...initial.costInput.brandExtra, ...(sheet.costInput?.brandExtra || {}) },
     // [원가 개편] 기존 설계서: kg단가는 옛 5,000YD 편직료에서 가져오고(목록 계산과 같은 값),
     //   추가비용은 예전 기본 3항목(외관/이화학/운임 — 이제 원가 설정)을 빼고 품목 항목만 남김
-    knitKgRate: resolveKnitKgRate(sheet.costInput),
+    knitKgRate: sheet.costInput?.knitKgRate === '' ? '' : resolveKnitKgRate(sheet.costInput), // 비워 둔 칸은 빈칸 그대로 (2026-12-29)
     etcCosts: normalizeExtraCosts(sheet.costInput?.etcCosts)
   },
   yarns: sheet.yarns || initial.yarns,
@@ -1305,7 +1305,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       knittingFee1k: (ci.knittingFee1k === '' || ci.knittingFee1k == null) ? 3000 : Number(ci.knittingFee1k),
       knittingFee3k: (ci.knittingFee3k === '' || ci.knittingFee3k == null) ? 2000 : Number(ci.knittingFee3k),
       knittingFee5k: (ci.knittingFee5k === '' || ci.knittingFee5k == null) ? 2000 : Number(ci.knittingFee5k),
-      dyeingFee: (ci.dyeingFee === '' || ci.dyeingFee == null) ? 8800 : Number(ci.dyeingFee),
+      // 염가공료 — 빈칸은 빈칸 그대로 ('원가 확인'으로 알림. 예전엔 8,800원을 몰래 넣었음 — 2026-12-29)
+      dyeingFee: (ci.dyeingFee === '' || ci.dyeingFee == null) ? '' : Number(ci.dyeingFee),
       extraFee1k: (ci.extraFee1k === '' || ci.extraFee1k == null) ? 900 : Number(ci.extraFee1k),
       extraFee3k: (ci.extraFee3k === '' || ci.extraFee3k == null) ? 700 : Number(ci.extraFee3k),
       extraFee5k: (ci.extraFee5k === '' || ci.extraFee5k == null) ? 500 : Number(ci.extraFee5k),

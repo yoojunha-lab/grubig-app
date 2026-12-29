@@ -37,6 +37,7 @@ import {
   QUOTE_TIERS, QUOTE_TIER_KEYS, LEGACY_TIER_KEYS, RETIRED_QUOTE_TIERS, DEFAULT_SHOWN_TIERS,
   MOQ_EXTRA_TIERS, MOQ_QUOTE_TIERS, MOQ_BASE_TIER_KEY, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODEL_TIERS,
   SALES_CHANNEL_WHOLESALE, GREIGE_RUNNING_START_TIER_KEY, GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX,
+  MARGIN_CHECK_MIN, MARGIN_CHECK_MAX,
 } from '../constants/quote';
 
 const isBlank = (v) => v === undefined || v === null || v === '';
@@ -552,9 +553,34 @@ export const validateRunning = (running) => {
 };
 
 /**
+ * 매출이익율이 이상하게 낮거나(10% 미만) 높은(60% 초과) 칸 — 견적서를 만들기 전에 물어볼 글자 목록 (2026-12-29)
+ *  entries: [{ label: 'GB-2401 1,000 YD', rate }] — 판매가를 낼 때 실제로 쓰는 이익율 (직접 넣은 값 · 비우면 따라가는 값)
+ *  정액(YD당)은 안 봄 — 화면에 보이는 '이익율 %' 그대로 판단
+ */
+const marginWarnings = (entries, listOf) => {
+  const show = (list) => listOf([...new Set(list.map(e => `${e.label} ${e.rate}%`))], 6);
+  const low = entries.filter(e => e.rate < MARGIN_CHECK_MIN);
+  const high = entries.filter(e => e.rate > MARGIN_CHECK_MAX);
+  return [
+    low.length ? `매출이익율이 ${MARGIN_CHECK_MIN}%보다 낮아요: ${show(low)}` : '',
+    high.length ? `매출이익율이 ${MARGIN_CHECK_MAX}%보다 높아요: ${show(high)}` : '',
+  ].filter(Boolean);
+};
+
+/** 별도 견적 줄에 쓰는 이익율 — 소량 견적 줄은 단가 이익율 + 서차지 이익율(다를 때) */
+const customRowMargins = (row, quote) => {
+  const label = `${row.article || ''} ${num(row.qty)}YD`;
+  if (!isSmallLotRow(row)) return [{ label, rate: getCustomRowRate(row, quote) }];
+  if (!isBlank(row.marginRate)) return [{ label, rate: clampRate(row.marginRate) }];
+  const rate = getItemTierRate(null, quote, row.smallCalc?.tierKey || MOQ_BASE_TIER_KEY);
+  const surRate = getItemTierRate(null, quote, MOQ_BASE_TIER_KEY);
+  return [{ label, rate }, ...(surRate !== rate ? [{ label: `${label} 서차지`, rate: surRate }] : [])];
+};
+
+/**
  * 바이어 견적서(PDF·엑셀)로 내보내기 전에 확인
  *  - errors: 하나라도 있으면 내보내지 않음 (바이어 이름 없음, 단가 '—' 칸, 수량·컬러 빈 별도 견적 줄 등)
- *  - warnings: 확인 창을 띄우고 진행 ('원가 확인 필요' 품목 등)
+ *  - warnings: 확인 창을 띄우고 진행 ('원가 확인 필요' 품목 · 매출이익율 10% 미만 · 60% 초과 등)
  * @param {'standard'|'special'} kind
  */
 export const validateQuoteForExport = (quote, kind = 'standard') => {
@@ -575,6 +601,7 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
     if (noCalc.length) errors.push(`소량 견적 서차지가 계산되지 않은 줄이 있어요: ${listOf(noCalc.map(r => r.article))}\n→ [현재 원가로 다시 계산]을 누르거나 소량 견적 창에서 다시 저장하세요.`);
     const under = small.map(r => ({ r, msg: smallLotMinWarning(r, quote) })).filter(x => x.msg);
     if (under.length) warnings.push(`소량 최소 미달 ${under.length}줄: ${listOf(under.map(x => `${x.r.article} (${x.msg})`), 4)}`);
+    warnings.push(...marginWarnings(rows.flatMap(r => customRowMargins(r, quote)), listOf));
     return { errors, warnings };
   }
   const items = quote?.items || [];
@@ -586,6 +613,7 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
     if (noPrice.length) errors.push(`기준 수량(kg)이 비어 있거나 원가가 없는 품목이 있어요: ${listOf(noPrice.map(it => it.article))}`);
     const warnedKg = items.filter(it => (it.costWarnings || []).length > 0);
     if (warnedKg.length) warnings.push(`'원가 확인 필요' 품목 ${warnedKg.length}개: ${listOf(warnedKg.map(it => it.article))}`);
+    warnings.push(...marginWarnings(items.map(it => ({ label: String(it.article || ''), rate: getKgRate(it, quote) })), listOf));
     return { errors, warnings };
   }
   if (items.length === 0) errors.push('기준 견적에 품목이 없어요.');
@@ -608,6 +636,20 @@ export const validateQuoteForExport = (quote, kind = 'standard') => {
   if (warned.length) warnings.push(`'원가 확인 필요' 품목 ${warned.length}개: ${listOf(warned.map(it => it.article))}`);
   const inverted = items.map(it => tierPriceInversion(it, quote)).filter(Boolean);
   if (inverted.length) warnings.push(`수량이 많은 구간 판가가 더 비싼 품목 ${inverted.length}개 (이익율·YD당 정액 확인): ${listOf(inverted, 4)}`);
+  // 매출이익율 확인 — 보이는 구간마다 (서차지 표를 넣으면 서차지가 쓰는 기본 단가 이익율도). 아주 옛날 extraMargin 견적은 이익율이 없어 뺌
+  if (isNewMarginModel(quote)) {
+    const marginTiers = hasSurchargeTable(quote) && !tiers.some(t => t.key === MOQ_BASE_TIER_KEY)
+      ? [findQuoteTier(MOQ_BASE_TIER_KEY), ...tiers] : tiers;
+    warnings.push(...marginWarnings(items.flatMap(it => {
+      const cells = marginTiers.map(t => {
+        const priced = quotePriceTierKey(it, t.key, quote);   // 생지 러닝 아이템의 기본 단가 칸은 2,000YD 이익율
+        const tierName = isMoqQuote(quote) && priced === MOQ_BASE_TIER_KEY ? '기본 단가' : findQuoteTier(priced)?.label || t.label;
+        return { label: `${it.article} ${tierName}`, rate: getItemTierRate(it, quote, priced) };
+      });
+      // 모든 구간이 같은 이익율이면 품목마다 한 번만 ('GB-2401 5%')
+      return cells.length > 1 && cells.every(c => c.rate === cells[0].rate) ? [{ label: String(it.article || ''), rate: cells[0].rate }] : cells;
+    }), listOf));
+  }
   return { errors, warnings };
 };
 

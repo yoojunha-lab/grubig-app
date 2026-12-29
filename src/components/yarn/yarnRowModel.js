@@ -3,6 +3,7 @@ import React from 'react';
 import { rateForMarket } from '../../utils/helpers';
 import { fibersText, normalizeFibers, fibersError, guessFibersFromYarnName, fiberKey } from '../../utils/fiberContent';
 import { yarnCountOfLibraryYarn, countTriple, parseYarnCount } from '../../utils/yarnCount';
+import { supplierPriceWarnings } from '../../utils/yarnPriceCheck';
 
 // ============================================================
 // 원사 목록 — PC 행(YarnLibraryRow)·모바일 카드(MobileYarnCard) 공통 계산 (2026-10-06 모음)
@@ -14,6 +15,7 @@ import { yarnCountOfLibraryYarn, countTriple, parseYarnCount } from '../../utils
  *  · 달러 원사의 원화 단가는 내수 환율로 (목록은 내수 단가를 보여 줌 — 2026-10-07 내수·수출 환율 분리)
  *  · 수입사는 운반비가 원사 kg 구간(원가 설정 · 국가별) → 운반비·내수 단가를 범위(importRange)로 표시
  *  · 최종 수정일: 대표 공급처 단가 이력 history[0](최신), 없으면 원사 updatedAt
+ *  · priceWarnings: 수입 체크 · 관세 · 화폐가 이상한 것 같은 사유 ('원가 확인' 배지 — utils/yarnPriceCheck, 2026-12-29)
  * @param {Object} exchangeRates 공통 환율 두 칸 { domestic, export }
  */
 export const getYarnRowInfo = (y, exchangeRates, costSettings) => {
@@ -29,7 +31,7 @@ export const getYarnRowInfo = (y, exchangeRates, costSettings) => {
   const freightAmt = isImport ? 0 : (Number(defSup.freight) || 0);
   const domPrice = Math.round(convertedPrice + tariffAmt + freightAmt);
   const lastPriceDate = (defSup.history && defSup.history.length > 0) ? defSup.history[0].date : (y.updatedAt || null);
-  return { defSup, rate, rawPrice, convertedPrice, tariffAmt, isImport, importCountry, importRange, freightAmt, domPrice, lastPriceDate };
+  return { defSup, rate, rawPrice, convertedPrice, tariffAmt, isImport, importCountry, importRange, freightAmt, domPrice, lastPriceDate, priceWarnings: supplierPriceWarnings(defSup) };
 };
 
 // 분류(카테고리) 배지 색 — 이름으로 정해짐 (같은 분류는 늘 같은 색)

@@ -3,6 +3,7 @@ import { History, Edit2, Trash2 } from 'lucide-react';
 import { num, usd } from '../../utils/helpers';
 import { describeImportBrackets, isImportSupplier } from '../../utils/costModel';
 import { getYarnRowInfo, getCategoryColor, YarnFiberLine } from './yarnRowModel';
+import { CostWarningBadge } from '../cost/CostWarnings';
 
 export const YarnLibraryRow = React.memo(({
   y,
@@ -15,7 +16,7 @@ export const YarnLibraryRow = React.memo(({
   costSettings = null, // 수입 원사 운반비 구간 (원가 설정)
 }) => {
   // 대표 공급처 단가·관세·운반비·내수 단가·최종 수정일 — yarnRowModel (PC 행·모바일 카드 공통)
-  const { defSup, isImport, importCountry, importRange, freightAmt, domPrice, lastPriceDate } =
+  const { defSup, isImport, importCountry, importRange, freightAmt, domPrice, lastPriceDate, priceWarnings } =
     getYarnRowInfo(y, exchangeRates, costSettings);
   const importTip = isImport
     ? [`${importCountry.name} 운반비 (원사 kg 구간)`, ...describeImportBrackets(importCountry).map(b => `${b.label}: ${num(b.perKg)}원/kg`)].join('\n')
@@ -39,6 +40,8 @@ export const YarnLibraryRow = React.memo(({
             같은 이름 {sameNameCount}개
           </span>
         )}
+        {/* 수입 체크 · 관세 · 화폐가 이상한 것 같은 원사 — 원단 관리 · 견적서와 같은 배지 (마우스를 올리면 사유) */}
+        <CostWarningBadge warnings={priceWarnings} className="ml-1.5 align-middle normal-case tracking-normal" />
         <YarnFiberLine fibers={y.fibers} />
       </td>
       <td className="px-6 py-2.5 font-medium text-slate-600 text-[11px] uppercase">

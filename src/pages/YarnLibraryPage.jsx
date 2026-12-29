@@ -214,7 +214,7 @@ export const YarnLibraryPage = ({
       const country = findImportCountry(costSettings, bulkCountryId);
       patch = { isImport: true, importCountry: country.id };
       confirmMsg = `선택한 업체(${names})를 수입사(${country.name})로 지정하시겠습니까?\n운반비가 원가 설정의 '${country.name}' kg 구간으로 계산돼요.`;
-      doneMsg = `선택된 업체를 수입사(${country.name})로 지정했습니다.`;
+      doneMsg = `선택된 업체를 수입사(${country.name})로 지정했습니다.\n관세는 바뀌지 않았어요 — 원사마다 관세(%)가 맞는지 확인해 주세요.`;
     } else {
       patch = { isImport: false };
       confirmMsg = `선택한 업체(${names})의 수입사 지정을 해제하시겠습니까?\n운반비는 원사마다 입력해 둔 금액으로 돌아가요.`;
@@ -526,6 +526,7 @@ export const YarnLibraryPage = ({
                             <span key={b.label} className="text-[11px] font-mono text-slate-700 whitespace-nowrap"><span className="font-sans text-slate-400">{b.label}</span> ￦{num(b.perKg)}</span>
                           ))}
                           {keptFreight > 0 && <span className="text-[10px] text-slate-400">· 입력해 둔 운반비 ￦{num(keptFreight)}는 수입 해제 시 다시 사용</span>}
+                          {!(Number(sup.tariff) > 0) && <span className="text-[11px] font-bold text-amber-700">· 관세 0%예요 — 관세가 있으면 넣어 주세요</span>}
                           {onOpenCostSettings && (
                             <button type="button" onClick={openImportFreightSettings} className="ml-auto text-[11px] font-bold text-emerald-700 hover:underline flex items-center gap-1 whitespace-nowrap"><Settings className="w-3 h-3" /> 구간 금액 수정</button>
                           )}

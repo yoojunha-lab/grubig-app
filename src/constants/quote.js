@@ -89,6 +89,10 @@ export const DEFAULT_SHOWN_TIERS = ['500', '700', '1k', '3k'];
 // 예전 견적(구간 선택 기능 전)의 구간 — 표시 구간 저장값이 없으면 이 3구간
 export const LEGACY_TIER_KEYS = ['1k', '3k', '5k'];
 
+// 견적서를 만들기 전에 물어보는 매출이익율 범위 (%) — 10% 미만이거나 60% 초과면 확인 창 (막지는 않음 — 대표님 결정 2026-12-29)
+export const MARGIN_CHECK_MIN = 10;
+export const MARGIN_CHECK_MAX = 60;
+
 // 별도 견적 줄을 새로 만들 때 기본 수량·컬러
 export const DEFAULT_CUSTOM_QTY = 300;
 export const DEFAULT_CUSTOM_COLORS = 2;
