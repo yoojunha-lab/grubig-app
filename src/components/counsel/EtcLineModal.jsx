@@ -86,7 +86,8 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
   const pricing = useMemo(() => ({ market, rate }), [market, rate]);
   const calcs = useMemo(() => calcEtcLine(line, pricing, ctx), [line, pricing, ctx]);
   const priced = useMemo(() => priceEtcLine(line, pricing, ctx, calcs), [line, pricing, ctx, calcs]);
-  const quote = buildEtcQuote({ ...counsel, etcQuote: { ...q, items: [priced] } });
+  // 견적 환율은 첫 줄을 넣을 때 정해져서 아직 비어 있을 수 있음 → 넣을 환율로 (안 그러면 수출 첫 줄은 창 안 단가와 넣은 뒤 단가가 달랐음 — 2026-12-30)
+  const quote = buildEtcQuote({ ...counsel, etcQuote: { ...q, exchangeRate: rate, items: [priced] } });
   const item = quote.items[0];
   const cells = etcPriceCells(item, quote, priced);
   const cellOf = (key) => cells.find(x => x.key === key) || {};

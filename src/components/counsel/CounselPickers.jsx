@@ -34,7 +34,7 @@ const SearchBox = ({ value, onChange, placeholder }) => (
   </div>
 );
 
-/** 컬렉션에서 담기 — onPick(fabrics, collection) */
+/** 컬렉션에서 담기 — onPick(fabrics) */
 export const CollectionPickModal = ({ collections = [], fabricMap, targetLabel = '', onPick, onClose }) => {
   const [term, setTerm] = useState('');
   const list = useMemo(() => {
@@ -58,7 +58,7 @@ export const CollectionPickModal = ({ collections = [], fabricMap, targetLabel =
             </div>
           )}
           {list.map(({ col, fabrics }) => (
-            <button key={col.id} type="button" disabled={fabrics.length === 0} onClick={() => onPick(fabrics, col)}
+            <button key={col.id} type="button" disabled={fabrics.length === 0} onClick={() => onPick(fabrics)}
               className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 disabled:opacity-50 disabled:cursor-not-allowed">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-800 truncate">{col.name || '(이름 없음)'}</span>

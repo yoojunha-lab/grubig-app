@@ -177,7 +177,7 @@ export const ArticleQuickAdd = ({ onAdd, tone = 'indigo', compact = false, place
     aria-label={ariaLabel}
     className={`w-full border rounded ${compact ? 'h-7 px-2 placeholder:font-semibold' : 'px-3 py-2'} outline-none focus:ring-2 text-xs font-bold shadow-sm uppercase ${tone === 'amber' ? 'bg-amber-50 border-amber-200 text-amber-800 focus:ring-amber-400' : 'bg-indigo-50 border-indigo-200 text-indigo-800 focus:ring-indigo-400'}`}
     onKeyDown={(e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
         e.preventDefault();
         const art = String(e.target.value).trim().toUpperCase();
         if (!art) return;

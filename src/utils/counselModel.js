@@ -16,11 +16,7 @@ import { blankEtcQuote, normalizeEtcQuote, hasEtcQuote, etcArticleLabel } from '
 
 export const COUNSEL_SCHEMA = 1;
 
-/** 내수/수출 — 견적서와 같은 값 ('domestic' | 'export') */
-export const COUNSEL_MARKETS = [
-  { key: 'domestic', label: '내수' },
-  { key: 'export', label: '수출' },
-];
+/** 내수/수출 이름 — 값은 견적서와 같음 ('domestic' | 'export') */
 export const marketLabel = (m) => (m === 'export' ? '수출' : '내수');
 
 /**
@@ -105,6 +101,9 @@ export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO(), kind
   favoriteBy: [],
 });
 
+/** 원단 줄 구별 — 원단 id로, 원단이 없는 줄은 Article 글자로 */
+const fabricRowKey = (r) => (r.fabricId ? `id:${r.fabricId}` : `art:${str(r.article).toUpperCase()}`);
+
 /** 원단 줄 정리 — fabricId 없는 줄도 Article 글자가 있으면 남김 (원단을 지운 뒤) */
 const normalizeFabricRow = (r) => ({
   fabricId: str(r?.fabricId),
@@ -117,7 +116,7 @@ const normalizeFabricRows = (rows) => {
   const seen = new Set();
   return (Array.isArray(rows) ? rows : []).map(normalizeFabricRow).filter(r => {
     if (!r.fabricId && !r.article) return false;
-    const key = r.fabricId ? `id:${r.fabricId}` : `art:${r.article}`;
+    const key = fabricRowKey(r);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -200,10 +199,36 @@ export const cleanCounselForSave = (c) => {
  *  Article · 원단명 · 폭 · 중량은 사람이 고치는 칸이 아니라 저장할 때 지금 원단 값으로 다시 적히므로,
  *  원단 관리에서 폭을 고친 뒤 상담을 열거나 저장해도 '저장 안 한 변경'으로 잡히지 않게
  */
-const fabricRowKeys = (rows) => (rows || []).map(r => (r.fabricId ? `id:${r.fabricId}` : `art:${r.article}`));
+const fabricRowKeys = (rows) => (rows || []).map(fabricRowKey);
 export const counselCompareShape = (c) => {
   const clean = cleanCounselForSave(c);
   return { ...clean, attachments: clean.attachments.map(a => a.id), fabrics: fabricRowKeys(clean.fabrics), swatch: { ...clean.swatch, fabrics: fabricRowKeys(clean.swatch.fabrics) } };
+};
+
+// 묶음마다: 여기서 하나도 안 고쳤고(처음 모양 그대로) 저장소가 다르면 저장소 값으로. 반환: 하나라도 받았으면 true
+const takeUntouched = (out, groups, { mine, before, stored, values }) => {
+  const same = (a, b, k) => JSON.stringify(a?.[k]) === JSON.stringify(b?.[k]);
+  const taken = groups.filter(keys => keys.every(k => same(mine, before, k)) && !keys.every(k => same(mine, stored, k)));
+  taken.flat().forEach(k => { out[k] = values[k]; });
+  return taken.length > 0;
+};
+const BUYER_GROUP = ['buyerName', 'contact', 'email', 'phone', 'address', 'brand'];
+/**
+ * 두 PC가 같은 상담을 고칠 때 — 이 화면에서 안 고친 칸은 저장소 값(다른 PC가 그 사이 고친 것)을 그대로 둠 (디버깅 2026-12-30)
+ *  같이 움직이는 칸은 묶음으로: 내수/수출 + 원단기타견적(단가가 달라짐) · 보낸 날 + 발송 완료 · 고객사가 서로 다르면 고객사 + 연락처
+ *  같은 칸을 둘 다 고쳤으면 나중에 저장한 쪽. 첨부파일은 따로 (attachmentsAfterSave)
+ * @param mine   이 화면의 상담  @param before 불러왔을 때 모양 (counselCompareShape)  @param stored 저장소 상담
+ * @returns {{ counsel, took: boolean }} took = 다른 쪽 값을 받은 칸이 있음
+ */
+export const mergeCounsel = (mine, before, stored) => {
+  const m = counselCompareShape(mine);
+  const s = counselCompareShape(stored);
+  const counsel = { ...mine, swatch: { ...mine.swatch } };
+  const oneByOne = ['kind', 'counselDate', 'counselor', 'note', 'fabrics', 'quote'].map(k => [k]);
+  const buyer = m.buyerName === s.buyerName ? BUYER_GROUP.map(k => [k]) : [BUYER_GROUP];
+  const tookTop = takeUntouched(counsel, [...oneByOne, ...buyer, ['marketType', 'etcQuote']], { mine: m, before, stored: s, values: stored });
+  const tookSwatch = takeUntouched(counsel.swatch, [['sendDate', 'done'], ['fabrics']], { mine: m.swatch, before: before?.swatch, stored: s.swatch, values: stored.swatch });
+  return { counsel, took: tookTop || tookSwatch };
 };
 
 /** 저장 전 확인 — 문제가 있으면 알림 글, 없으면 null */
@@ -276,7 +301,7 @@ export const refreshFabricRows = (rows, fabricMap) =>
  */
 export const addFabricRows = (rows, fabrics, fabricMap) => {
   const list = [...(rows || [])];
-  const has = new Set(list.map(r => (r.fabricId ? `id:${r.fabricId}` : `art:${str(r.article).toUpperCase()}`)));
+  const has = new Set(list.map(fabricRowKey));
   let added = 0;
   let skipped = 0;
   (fabrics || []).forEach(f => {
@@ -300,6 +325,7 @@ const PASTE_HEADER = /^(NO\.?|ART|ARTICLE|ART\.?\s*\/?\s*NO\.?|아티클|품번|
  * 붙여넣은 글 → 원단 (대표님 요청 2026-12-29 '아티클은 복사에서 한번에 붙여넣기로')
  *  엑셀 세로 줄 · 가로 줄 · 여러 칸(Article 옆에 원단명 · 수량이 같이 와도 됨) · 쉼표/띄어쓰기로 이어진 글(카톡 · 메일)
  *  Article은 견적서 복붙과 같이 글자가 똑같을 때만 (대소문자 · 앞뒤 띄어쓰기 무시)
+ *  Article 옆 칸의 원단명('C40/SP20 SINGLE JERSEY')에 든 번수 글자는 '못 찾은 Article'로 안 봄
  * @returns {{ fabrics: Array, notFound: string[] }} notFound = 원단 관리에 없는 Article (겹치면 하나)
  */
 export const fabricsFromPastedText = (text, savedFabrics) => {
@@ -315,15 +341,17 @@ export const fabricsFromPastedText = (text, savedFabrics) => {
   String(text ?? '').split(/\r\n|\r|\n/).forEach(line => {
     const cells = line.split('\t').map(clean).filter(Boolean);
     if (!cells.length) return;
-    let hit = false;
-    const miss = [];
-    cells.forEach(cell => {
-      if (byArticle.has(cell)) { take(cell); hit = true; return; }
+    const read = cells.map(cell => {
+      if (byArticle.has(cell)) { take(cell); return { hit: true, miss: [], words: false }; }
       // 한 칸에 여러 Article — 쉼표 · 띄어쓰기 · '/' 로 이어 적은 것
-      cell.split(/[,;·、\s]+/).flatMap(t => (byArticle.has(t) ? [t] : t.split('/'))).filter(Boolean).forEach(t => {
-        if (byArticle.has(t)) { take(t); hit = true; } else if (ARTICLE_LIKE.test(t)) miss.push(t);
-      });
+      const parts = cell.split(/[,;·、\s]+/).flatMap(t => (byArticle.has(t) ? [t] : t.split('/'))).filter(Boolean);
+      const known = parts.filter(t => byArticle.has(t));
+      known.forEach(take);
+      const others = parts.filter(t => !byArticle.has(t));
+      return { hit: known.length > 0, miss: others.filter(t => ARTICLE_LIKE.test(t)), words: others.some(t => !ARTICLE_LIKE.test(t)) };
     });
+    const hit = read.some(r => r.hit);
+    const miss = read.flatMap(r => (hit && !r.hit && r.words ? [] : r.miss));
     miss.forEach(m => missed.add(m));
     // Article처럼 안 생긴 줄도 조용히 버리지 않고 알려 줌 (제목 줄은 빼고)
     if (!hit && !miss.length && !PASTE_HEADER.test(cells[0])) missed.add(cells[0].slice(0, 30));
@@ -369,12 +397,13 @@ export const quoteStatus = (c) => {
 export const quoteValidUntilText = (q) => (isYmd(q?.date) ? getQuoteValidUntil(q.date, q.validityOption || '2weeks', 'ko') : '');
 
 /**
- * 스와치 보낸 날을 넣으면 완료 자동 체크 · 완료를 체크했는데 날짜가 없으면 오늘
+ * 스와치 보낸 날을 넣으면 완료 자동 체크 · 완료를 체크했는데 날짜가 없으면 오늘 · 보낸 날을 지우면 완료도 풀림 (날짜 없이 '보냄'으로 남지 않게)
  *  (EZ-TEX에서는 날짜를 넣고 완료를 안 눌러 '미완료'로 남은 상담이 많았음 — 대표님과 정함 2026-12-13)
  */
 export const withSwatchPatch = (swatch, patch, today = todayLocalISO()) => {
   const next = { ...(swatch || blankSwatch()), ...patch };
   if ('sendDate' in patch && patch.sendDate && !swatch?.sendDate) next.done = true;
+  if ('sendDate' in patch && !patch.sendDate && swatch?.sendDate) next.done = false;
   if ('done' in patch && patch.done && !next.sendDate) next.sendDate = today;
   return next;
 };

@@ -9,7 +9,7 @@ import { PopoverShell } from '../order/common/PopoverShell';
 //   disabled 는 흐리게 보이고 못 누름 (왜 못 누르는지는 desc 에)
 // ============================================================
 
-export const DropMenu = ({ items = [], title, subtitle, width = 280, className = '', buttonTitle, children }) => {
+export const DropMenu = ({ items = [], title, width = 280, className = '', children }) => {
   const [anchorRect, setAnchorRect] = useState(null);
   const list = items.filter(Boolean);
   const firstOn = list.findIndex(it => !it.disabled);
@@ -20,11 +20,11 @@ export const DropMenu = ({ items = [], title, subtitle, width = 280, className =
   return (
     <>
       <button type="button" onClick={e => setAnchorRect(e.currentTarget.getBoundingClientRect())}
-        className={className} title={buttonTitle} aria-haspopup="menu" aria-expanded={!!anchorRect}>
+        className={className} aria-haspopup="menu" aria-expanded={!!anchorRect}>
         {children} <ChevronDown className="w-3 h-3 opacity-80" />
       </button>
       {anchorRect && (
-        <PopoverShell anchorRect={anchorRect} width={width} title={title} subtitle={subtitle} onClose={() => setAnchorRect(null)}>
+        <PopoverShell anchorRect={anchorRect} width={width} title={title} onClose={() => setAnchorRect(null)}>
           <div className="p-1.5 space-y-0.5" role="menu">
             {list.map((it, i) => {
               const Icon = it.icon;
@@ -42,5 +42,3 @@ export const DropMenu = ({ items = [], title, subtitle, width = 280, className =
     </>
   );
 };
-
-export default DropMenu;

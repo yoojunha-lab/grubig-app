@@ -25,7 +25,6 @@ export const MarketBadge = ({ market, plain = false }) => {
   );
 };
 
-/** 개수 (목록 · 칸 제목 — 'EZ-TEX 원단 수' 모양) */
 /** 첨부파일 개수 (목록) — 없으면 아무것도 안 보임 */
 export const AttachCount = ({ files = [] }) => (files.length ? (
   <span title={files.map(a => a.name).join('\n')} className="inline-flex items-center gap-0.5 text-[11px] font-bold text-slate-600 whitespace-nowrap shrink-0">
@@ -33,6 +32,7 @@ export const AttachCount = ({ files = [] }) => (files.length ? (
   </span>
 ) : null);
 
+/** 개수 (목록 · 칸 제목 — 'EZ-TEX 원단 수' 모양) */
 export const CountPill = ({ n, tone = 'bg-slate-100 text-slate-700' }) => (
   <span className={`inline-block align-middle min-w-[24px] text-center rounded-full px-1.5 text-[11px] leading-[18px] font-mono font-bold ${tone}`}>{n}</span>
 );

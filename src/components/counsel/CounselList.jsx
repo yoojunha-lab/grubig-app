@@ -6,7 +6,7 @@ import { formatMonthDay, num } from '../../utils/helpers';
 import { formatQuotePrice, formatUnitPrice, isKgQuote, isSinglePriceQuote, quoteUnit, toUnitQty } from '../../utils/quoteModel';
 import { fileSizeText } from '../../utils/attachFiles';
 import { fabricView, swatchStatus, quoteStatus, hasLegacyQuote, kindLabel } from '../../utils/counselModel';
-import { buildEtcQuote, etcPriceCells } from '../../utils/etcQuoteModel';
+import { buildEtcQuote, etcHeadPrice, etcPriceCells } from '../../utils/etcQuoteModel';
 
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 목록 (2026-12-29 대표님 'EZ-TEX처럼 한 줄로 컴팩트하게')
@@ -40,27 +40,30 @@ const ArticleList = ({ rows, fabricMap }) => {
   );
 };
 
-// 견적 줄 — Article · 기본 단가 (견적서에 나가는 판매가. KG 견적은 kg당 단가 · 단일단가는 견적서 단위 단가 하나 + 수량 · 컬러 수)
+// 견적 줄 — Article · 기본 단가 (견적서에 나가는 판매가 — 기본 단가를 안 넣은 줄은 그다음 구간을 이름과 같이. KG 견적은 kg당 단가 · 단일단가는 견적서 단위 단가 하나 + 수량 · 컬러 수)
 const QuoteLines = ({ c }) => {
   const quote = buildEtcQuote(c);
   const lines = c.etcQuote.items;
   if (!lines.length) return hasLegacyQuote(c) ? <span className="text-slate-500">예전 견적 — 상담을 열면 보여요</span> : <Empty />;
   const single = isSinglePriceQuote(quote);
   const unit = isKgQuote(quote) ? '/kg' : single ? `/${quoteUnit(quote) === 'M' ? 'M' : 'yd'}` : '';
+  const heads = lines.map((line, i) => etcHeadPrice(etcPriceCells(quote.items[i], quote, line)));
+  const foot = [single ? '단일단가' : !unit && heads.some(h => !h.tierLabel) ? '기본 단가' : '', c.etcQuote.date && `견적일 ${formatMonthDay(c.etcQuote.date)}`].filter(Boolean).join(' · ');
   return (
     <span className="flex flex-wrap gap-x-3 gap-y-0.5">
       {lines.map((line, i) => {
         const item = quote.items[i];
-        const price = etcPriceCells(item, quote, line)[0]?.price;
+        const { price, tierLabel } = heads[i];
         return (
           <span key={line.id} className="whitespace-nowrap" title={item.itemName || undefined}>
             <b className="font-mono text-slate-800">{item.article || '(이름 없음)'}</b>{' '}
+            {tierLabel && <span className="text-slate-500">{tierLabel} </span>}
             <span className="font-mono font-bold text-emerald-800">{single ? formatUnitPrice(price, quote, quote.currency) : formatQuotePrice(price, quote.currency)}{unit}</span>
             {single && item.single && <span className="text-slate-500"> ({num(toUnitQty(item.single.moqYd, quote))}{quoteUnit(quote)} · {item.single.colors}컬러)</span>}
           </span>
         );
       })}
-      {(!unit || single) && <span className="text-[10px] text-slate-500">{single ? '단일단가' : '기본 단가'} · 견적일 {formatMonthDay(quote.date)}</span>}
+      {foot && <span className="text-[10px] text-slate-500">{foot}</span>}
     </span>
   );
 };

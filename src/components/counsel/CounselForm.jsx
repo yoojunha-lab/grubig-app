@@ -10,11 +10,11 @@ import { useFoldPref } from '../../hooks/useFoldPref';
 import { formatMonthDay, num, rateForMarket } from '../../utils/helpers';
 import {
   addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, buyerInfoOptions, buyerPatch, partnerDraftOf, hasLegacyQuote, marketLabel,
-  swatchStatus, articleSummary, noteRows, counselKindOptions, kindLabel, fabricsFromPastedText, typedBuyerPatch, buyerNameOptions,
+  swatchStatus, articleSummary, noteRows, counselKindOptions, kindLabel, fabricsFromPastedText, typedBuyerPatch, buyerNameOptions, BUYER_INFO_KEYS,
 } from '../../utils/counselModel';
 import { CounselSection, FavoriteStar, FabricRowsTable, MarketBadge } from './CounselParts';
 import { COUNSEL_FOLD_KEYS, COUNSEL_INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN, NO_LIST_ARROW } from './counselTableStyle';
-import { appendEtcLines, etcLineFromFabric, repriceEtcQuote } from '../../utils/etcQuoteModel';
+import { appendEtcLines, etcLineFromFabric, etcQuoteRate, fabricsNotInQuote, repriceEtcQuote } from '../../utils/etcQuoteModel';
 import { CollectionPickModal } from './CounselPickers';
 import { EtcQuoteSection } from './EtcQuoteSection';
 
@@ -77,7 +77,7 @@ export const CounselForm = ({
 
   const brandOptions = useMemo(() => brandsOfBuyer(counsels, c.buyerName), [counsels, c.buyerName]);
   const buyerOptions = useMemo(() => buyerNameOptions(counsels, partners), [counsels, partners]);
-  const infoOptions = useMemo(() => Object.fromEntries(['contact', 'email', 'phone', 'address'].map(k => [k, buyerInfoOptions(counsels, c.buyerName, partners, k)])), [counsels, c.buyerName, partners]);
+  const infoOptions = useMemo(() => Object.fromEntries(BUYER_INFO_KEYS.map(k => [k, buyerInfoOptions(counsels, c.buyerName, partners, k)])), [counsels, c.buyerName, partners]);
   const rowsOf = (target) => (target === 'swatch' ? c.swatch.fabrics : c.fabrics);
   // 줄마다 체크 (저장 안 함) — 상담 원단: 체크한 것만 스와치 발송 · 견적에 / 스와치: 체크한 것만 [TAG 뽑기] (2026-12-29)
   //  원단 관리에서 지워진 원단은 체크 못 함 · 뺀 원단은 저절로 빠짐
@@ -160,12 +160,11 @@ export const CounselForm = ({
   const counselFabrics = liveFabrics('counsel');
   // 체크한 상담 원단 → 견적 (이미 견적에 있는 원단은 빼고 — [견적 넣기 ▾] 상담 원단 불러오기와 같은 규칙). 상담 원단은 그대로 남음
   const addPickedToQuote = () => {
-    const inQuote = new Set(c.etcQuote.items.map(l => l.fabricId).filter(Boolean));
-    const fabrics = pickedFabrics.filter(f => !inQuote.has(String(f.id)));
+    const fabrics = fabricsNotInQuote(c.etcQuote, pickedFabrics);
     const skipped = pickedFabrics.length - fabrics.length;
     if (!fabrics.length) { showToast('이미 견적에 다 들어 있어요. 같은 원단을 조건만 바꿔 더 넣으려면 견적 줄의 복사 버튼을 누르세요.', 'info'); return; }
-    const rate = c.etcQuote.exchangeRate || rateForMarket(exchangeRates, c.marketType);
-    setC(prev => ({ ...prev, etcQuote: appendEtcLines(prev.etcQuote, fabrics.map(etcLineFromFabric), { market: c.marketType, rate }, { yarnLibrary, exchangeRates, costSettings }) }));
+    const pricing = { market: c.marketType, rate: etcQuoteRate(c.etcQuote, c.marketType, exchangeRates) };
+    setC(prev => ({ ...prev, etcQuote: appendEtcLines(prev.etcQuote, fabrics.map(etcLineFromFabric), pricing, { yarnLibrary, exchangeRates, costSettings }) }));
     quoteFold.setOpen(true);
     showToast(`원단기타견적에 ${fabrics.length}개 넣었어요.${skipped ? ` (이미 있는 ${skipped}개는 빼고)` : ''}`, 'success');
   };

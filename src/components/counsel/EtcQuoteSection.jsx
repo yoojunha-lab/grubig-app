@@ -13,8 +13,8 @@ import {
 } from '../../utils/quoteModel';
 import { noteRows, quoteValidUntilText } from '../../utils/counselModel';
 import {
-  ETC_PRICE_MODES, ETC_UNITS, appendEtcLines, applyEtcCondToAll, buildEtcQuote, duplicateEtcLine, etcChanges, etcLineFromFabric, etcLineFromTemp, etcLinesToPrice, etcMarketOf, etcPriceCells,
-  etcQuoteFileName, etcYarnText, hasEtcQuote, inheritEtcCond, makeBlankEtcLine, moveEtcLineUp, putEtcLine, removeEtcLine, repriceEtcQuote,
+  ETC_PRICE_MODES, ETC_UNITS, appendEtcLines, applyEtcCondToAll, buildEtcQuote, duplicateEtcLine, etcChanges, etcHeadPrice, etcLineFromFabric, etcLineFromTemp, etcLinesToPrice, etcMarketOf, etcPriceCells,
+  etcQuoteFileName, etcQuoteRate, etcYarnText, fabricsNotInQuote, hasEtcQuote, inheritEtcCond, makeBlankEtcLine, moveEtcLineUp, putEtcLine, removeEtcLine, repriceEtcQuote,
 } from '../../utils/etcQuoteModel';
 import { TempSheetPickModal } from './CounselPickers';
 import { CounselSection } from './CounselParts';
@@ -56,7 +56,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
   const isKg = q.priceUnit === 'KG';
   const ctx = useMemo(() => ({ yarnLibrary, exchangeRates, costSettings }), [yarnLibrary, exchangeRates, costSettings]);
   const nowRate = rateForMarket(exchangeRates, market);
-  const rate = q.exchangeRate || nowRate;
+  const rate = etcQuoteRate(q, market, exchangeRates);
   const setQ = (fn) => setC(prev => ({ ...prev, etcQuote: fn(prev.etcQuote) }));
   const patchQ = (p) => setQ(prev => ({ ...prev, ...p }));
 
@@ -104,8 +104,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
     if (only) setEditing({ line: only, isNew: false });   // 하나만 넣으면 바로 고치기 창으로 (세부 조정이 목적이라)
     showToast(`견적에 아티클 ${picked.length}개를 불러왔어요.`, 'success');
   };
-  const inQuote = new Set(q.items.map(l => l.fabricId).filter(Boolean));
-  const counselFabrics = c.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(f => f && !inQuote.has(String(f.id)));
+  const counselFabrics = fabricsNotInQuote(q, c.fabrics.map(r => fabricMap.get(String(r.fabricId))));
   // toAll: 창에서 [모든 품목에 똑같이]를 켜고 넣음 — 이 품목의 이익율 · 정액 · 구간을 다른 품목에도
   const applyLine = (line, toAll) => {
     setQ(prev => { const next = putEtcLine(prev, line, rate); return toAll ? applyEtcCondToAll(next, line, { market, rate }, ctx) : next; });
@@ -208,7 +207,10 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
       {warnN > 0 && <span className={`${tag} bg-red-50 border-red-200 text-red-600`}>원가 확인 {warnN}</span>}
     </>
   );
-  const summary = rows.map(({ item, cells }) => `${item.article || '(이름 없음)'} ${oneMoney(cells[0]?.price)}${isOne ? `/${onePer}` : ''}`).join(' · ');
+  const summary = rows.map(({ item, cells }) => {
+    const { price, tierLabel } = etcHeadPrice(cells);
+    return `${item.article || '(이름 없음)'} ${tierLabel && `${tierLabel} `}${oneMoney(price)}${isOne ? `/${onePer}` : ''}`;
+  }).join(' · ');
   const addItems = [
     { key: 'fabric', icon: Plus, tone: 'text-indigo-700', label: '아티클 불러오기', desc: '원단 관리에서 골라 원사 · 편직비 · 폭 · 중량을 이 견적에만 바꿔요', onPick: () => { setPicked([]); setPicker('fabric'); } },
     { key: 'counsel', icon: ListChecks, tone: 'text-indigo-700', label: `상담 원단 불러오기${counselFabrics.length ? ` (${counselFabrics.length})` : ''}`, disabled: !counselFabrics.length,
@@ -383,7 +385,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
 
     {/* 창 — 접는 칸 밖에 (칸이 접혀 있어도 [견적 넣기 ▾]에서 고르면 떠야 해서) */}
     {picker === 'fabric' && (
-      <FabricPickerModal isOpen repeat onClose={closePicker} fabrics={savedFabrics} existingFabricIds={[...inQuote]} counts={pickedCounts}
+      <FabricPickerModal isOpen repeat onClose={closePicker} fabrics={savedFabrics} existingFabricIds={q.items.map(l => l.fabricId).filter(Boolean)} counts={pickedCounts}
         title="견적할 아티클 불러오기" hint="하나만 넣고 [완료]하면 바로 고치기 창이 열려요."
         onPick={(id) => pickFabrics([fabricMap.get(String(id))])} onUnpick={unpickFabric} onPickAll={pickFabrics} />
     )}

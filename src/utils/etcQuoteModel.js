@@ -38,7 +38,7 @@ import {
 } from './quoteModel';
 import { smallLotOf, priceTierForQty } from './surchargeModel';
 import {
-  MOQ_QUOTE_TIERS, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODE_SINGLE, SALES_CHANNEL_BRAND, SALES_CHANNEL_WHOLESALE,
+  MOQ_BASE_TIER_KEY, MOQ_QUOTE_TIERS, DEFAULT_MOQ_SHOWN_TIERS, PRICE_MODEL_MOQ, PRICE_MODE_SINGLE, SALES_CHANNEL_BRAND, SALES_CHANNEL_WHOLESALE,
 } from '../constants/quote';
 
 const str = (v) => String(v ?? '').trim();
@@ -596,6 +596,16 @@ export const etcPriceCells = (item, quote, line) => {
   }));
 };
 
+/**
+ * 줄을 대표하는 단가 하나 — 상담 목록 · 접힌 제목 줄. 견적서에 나가는 첫 구간 (기본 단가를 안 넣은 줄이면 그다음 구간 — 바이어가 못 본 단가를 보여 주지 않게)
+ * @returns {{ price, tierLabel(기본 단가가 아닌 구간이면 '3,000 YD', 아니면 '') }}
+ */
+export const etcHeadPrice = (cells) => {
+  const cell = cells.find(x => x.shown) || cells[0] || {};
+  const tier = MOQ_QUOTE_TIERS.find(t => t.key === cell.key);
+  return { price: cell.price ?? null, tierLabel: tier && tier.key !== MOQ_BASE_TIER_KEY ? tier.label : '' };
+};
+
 /** 다시 계산해야 하는 줄 — 단가를 고정한 시장이 지금 상담 시장과 다르거나 아직 없음 · 단일단가를 넣기 전(2026-12-30)에 고정한 줄을 단일단가로 바꿈 */
 export const etcLinesToPrice = (counsel) => (counsel?.etcQuote?.items || []).filter(l => l.priced?.market !== etcMarketOf(counsel?.marketType)
   || (isSinglePriceQuote(counsel.etcQuote) && l.priced.single === undefined));
@@ -605,6 +615,15 @@ export const repriceEtcQuote = (q, market, ctx) => {
   const m = etcMarketOf(market);
   const rate = rateForMarket(ctx?.exchangeRates, m);
   return { ...q, exchangeRate: rate, items: (q.items || []).map(l => priceEtcLine(l, { market: m, rate }, ctx)) };
+};
+
+/** 견적에 쓸 환율 — 정해진 견적 환율, 아직 없으면(첫 줄) 그 시장의 지금 환율 */
+export const etcQuoteRate = (q, market, exchangeRates) => q?.exchangeRate || rateForMarket(exchangeRates, etcMarketOf(market));
+
+/** 아직 견적에 없는 원단만 — 상담 원단을 견적에 넣을 때 (체크해서 · [견적 넣기 ▾] 같은 규칙) */
+export const fabricsNotInQuote = (q, fabrics) => {
+  const has = new Set((q?.items || []).map(l => l.fabricId).filter(Boolean));
+  return (fabrics || []).filter(f => f && !has.has(String(f.id)));
 };
 
 /** 줄 넣기 · 고치기 (같은 id면 그 자리에) — 견적일 · 견적 환율이 비어 있으면 같이 채움 */
@@ -705,8 +724,12 @@ export const etcChanges = (line, { yarnLibrary = [], costSettings = null } = {})
   }
   // 원사 단가 — 같은 원사가 원래 직접 단가였으면 그 값에서. 라이브러리에 없는(이름만 적은) 원사는 견줄 단가가 없어
   //  새 스펙이면 안 적고, 불러온 견적에 새로 넣었으면 '새 원사'에서
+  //  같은 원사가 두 칸이면 앞에서부터 하나씩 짝지음 (한 칸만 직접 단가인 원단을 그대로 불러와도 '바꾼 것'이 뜨던 것 — 2026-12-30)
+  const sameYarn = (x, y) => yarnKey([{ ...x, ratio: 1 }]) === yarnKey([{ ...y, ratio: 1 }]);
+  const rest = o ? [...usedYarns(o.yarns)] : [];
   usedYarns(line?.yarns).forEach((y, i) => {
-    const before = o ? usedYarns(o.yarns).find(x => yarnKey([{ ...x, ratio: 1 }]) === yarnKey([{ ...y, ratio: 1 }])) : null;
+    const at = rest.findIndex(x => sameYarn(x, y));
+    const before = at < 0 ? null : rest.splice(at, 1)[0];
     const was = toNum(before?.priceOverride);
     const now = toNum(y.priceOverride);
     const typed = !baseYarnId(y);

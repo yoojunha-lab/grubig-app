@@ -28,13 +28,12 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
   const [pdfQuote, setPdfQuote] = useState(null);     // 인쇄할 견적 (목록에서 고른 견적) — 편집 중인 견적(quoteInput)은 건드리지 않음
 
   // 바이어 견적서로 내보내기 전 확인 — 못 보내는 문제(errors)는 막고, 확인할 것(warnings)은 물어봄. 진행하면 true
-  //  opts (고객 상담 원단기타견적처럼 견적 모양을 따로 만들어 넘길 때): docLabel 안내 문구의 문서 이름, extraErrors 부르는 쪽이 먼저 찾은 막는 사유
+  //  opts.docLabel: 안내 문구의 문서 이름 (고객 상담 원단기타견적처럼 견적 모양을 따로 만들어 넘길 때)
   const confirmQuoteExport = (quote, kind, opts = {}) => {
     const { errors, warnings } = validateQuoteForExport(quote, kind);
-    const allErrors = [...(opts.extraErrors || []), ...errors];
     const docLabel = opts.docLabel || `${kind === 'special' ? '별도' : '기준'} 견적서`;
-    if (allErrors.length > 0) {
-      alert(`${docLabel}를 만들 수 없어요.\n\n• ${allErrors.join('\n• ')}`);
+    if (errors.length > 0) {
+      alert(`${docLabel}를 만들 수 없어요.\n\n• ${errors.join('\n• ')}`);
       return false;
     }
     if (warnings.length > 0) {
@@ -44,7 +43,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
   };
 
   // kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — 바이어에게 따로 보냄 (대표님 요청 2026-10-05)
-  //  opts: { docLabel, extraErrors, fileName } — 고객 상담 원단기타견적처럼 견적 모양을 따로 만들어 넘길 때 (파일 이름도 그쪽에서)
+  //  opts: { docLabel, fileName } — 고객 상담 원단기타견적처럼 견적 모양을 따로 만들어 넘길 때 (파일 이름도 그쪽에서)
   const handleDownloadPDF = (targetQuoteFromHistory = null, kind = 'standard', opts = {}) => {
     // History 페이지 등에서 특정 견적서 출력 시 해당 견적서 데이터를 최우선으로 적용합니다.
     const targetQuote = (targetQuoteFromHistory && targetQuoteFromHistory.id) ? targetQuoteFromHistory : quoteInput;
@@ -87,7 +86,7 @@ export const useQuoteExport = ({ quoteInput, isXlsxReady, showToast }) => {
     }
     const targetQuote = (targetQuoteFromHistory && targetQuoteFromHistory.id) ? targetQuoteFromHistory : quoteInput;
     // kind: 'standard' 기준 견적서 / 'special' 별도 견적서 — PDF와 같이 따로 내보냄
-    //  opts: { docLabel, extraErrors, fileName } — PDF와 같음
+    //  opts: { docLabel, fileName } — PDF와 같음
     const isSpecial = kind === 'special';
     const specialRows = getShownCustomItems(targetQuote);
     if (!confirmQuoteExport(targetQuote, kind, opts)) return;

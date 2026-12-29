@@ -354,6 +354,8 @@ GRUBIG-APP/
 - 직접 적은 고객사 [거래처로 등록] `PartnerSelectField registerDraft`(값 `counselModel.partnerDraftOf`)
 - 원단 표 줄 체크 `CounselParts.FabricRowsTable check`
 - 고객 상담 원단기타견적 계산 `utils/etcQuoteModel`(견적서와 같은 엔진 · 판매가 — 원가 엔진은 안 고치고 설정만 바꿔 넘김 `applyEtcAdjust`)
+- 견적 줄을 대표하는 단가 하나(견적서에 나가는 첫 구간) `etcQuoteModel.etcHeadPrice` · 견적에 쓸 환율 `etcQuoteRate` · 아직 견적에 없는 원단 `fabricsNotInQuote`
+- 두 PC가 같은 문서를 고칠 때 안 고친 칸은 저장소 값으로 `counselModel.mergeCounsel`(쓰는 법은 `useCounsel.saveCounsel`)
 - 견적 줄 고치기 창 `counsel/EtcLineModal`
 - 견적 줄 여러 개 넣기(앞 품목 조건 이어받기) `etcQuoteModel.appendEtcLines`
 - 회사 공통 목록에서 지운 이름을 예전 기록에 남기기(`off`) `counselModel.resolveCounselKinds`
