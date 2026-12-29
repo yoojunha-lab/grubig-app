@@ -1,39 +1,54 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, FilePlus, ListChecks, Archive, RefreshCw, RotateCcw, Pencil, Copy, Trash2, ArrowUp, AlertTriangle } from 'lucide-react';
+import { Plus, FilePlus, ListChecks, Archive, RefreshCw, RotateCcw, Pencil, Copy, Trash2, ArrowUp, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { AddArticleModal } from '../collection/AddArticleModal';
+import { DropMenu } from '../common/DropMenu';
+import { FoldHead } from '../common/FoldHead';
+import { Th, Td, TInput, TTextarea, TSelect } from '../design-sheet/SheetCells';
 import { ExportButtons, ExcludeToggles, SurchargeLine, SurchargeTableToggle, GreigeRunningBadge } from '../quote/QuoteParts';
 import { COST_WARNING_TITLE } from '../cost/CostWarnings';
+import { useFoldPref } from '../../hooks/useFoldPref';
 import { QUOTE_VALIDITY_OPTIONS, num, rateForMarket, rateLabel, todayLocalISO } from '../../utils/helpers';
-import { MOQ_BASE_TIER_KEY, MOQ_QUOTE_TIERS } from '../../constants/quote';
+import { MOQ_BASE_TIER_KEY, MOQ_QUOTE_TIERS, SALES_CHANNELS, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
 import {
   chemIncludedParts, formatQuotePrice, isGreigeRunningItem, itemSurcharges, quoteTestFeePerColor, tierPriceInversion,
 } from '../../utils/quoteModel';
-import { quoteValidUntilText } from '../../utils/counselModel';
+import { noteRows, quoteValidUntilText } from '../../utils/counselModel';
 import {
-  blankEtcQuote, buildEtcQuote, duplicateEtcLine, etcChanges, etcLineFromFabric, etcLineFromTemp, etcLinesToPrice, etcMarketOf, etcPriceCells,
-  etcQuoteFileName, etcYarnText, makeBlankEtcLine, moveEtcLineUp, priceEtcLine, putEtcLine, removeEtcLine, repriceEtcQuote,
+  ETC_UNITS, blankEtcQuote, buildEtcQuote, duplicateEtcLine, etcChanges, etcLineFromFabric, etcLineFromTemp, etcLinesToPrice, etcMarketOf, etcPriceCells,
+  etcQuoteFileName, etcYarnText, hasEtcQuote, makeBlankEtcLine, moveEtcLineUp, priceEtcLine, putEtcLine, removeEtcLine, repriceEtcQuote,
 } from '../../utils/etcQuoteModel';
 import { TempSheetPickModal } from './CounselPickers';
+import { CounselSection } from './CounselParts';
+import { COUNSEL_FOLD_KEYS, CT, INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN } from './counselTableStyle';
 import { EtcLineModal } from './EtcLineModal';
-import { EtcChangeChips, EtcChannelToggle, EtcMarginTable, EtcTierName, EtcUnitToggle } from './EtcQuoteParts';
+import { EtcChangeChips, EtcMarginTable } from './EtcQuoteParts';
 
 // ============================================================
 // 고객 상담 — '원단기타견적' 칸 (2026-12-28 대표님 요청 — 예전 '견적'(견적서 연결) 자리, 가설계서 대신)
-//  줄 넣기: [아티클 불러오기](여러 개) · [상담 원단 불러오기] · [새 스펙으로] · [예전 가설계서에서]
+//  줄 넣기 [+ 견적 넣기 ▾]: 아티클 불러오기(여러 개) · 상담 원단 불러오기 · 새 스펙으로 · 예전 가설계서에서
 //  줄마다 [고치기] = EtcLineModal — 원사 단가 · 편직비 · 염가공료 · 폭 · 중량 · 원사 … 이 견적에만
+//  2026-12-29 컴팩트: 견적 줄 = 한 줄(Article · 폭 · GSM · 단가 4개), ▸를 누르면 원사 · 기준원가 · 바꾼 것 · 서차지 ·
+//   이익율 · 정액 · 서차지 표 · 제외는 '판매가 조건' 한 줄로 접음 (요약은 늘 보임) · 경고(원가 확인 · 단가 뒤집힘 · 다시 계산)는 접혀도 보임
 //  견적서 PDF · 엑셀은 영업 ▾ 견적서와 같은 양식 (onExport(quote, 'pdf' | 'excel', fileName))
 //  단가는 넣을 때 고정 — [현재 원가로 다시 계산]을 누를 때만 지금 원가 · 환율로 (견적서와 같은 원칙)
 //  계산은 utils/etcQuoteModel · docs/counsel.md
 // ============================================================
 
-const btn = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold border flex items-center gap-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
-const inputCls = 'w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white';
-const lbl = 'block text-[11px] font-bold text-slate-500 mb-1';
-const iconBtn = 'p-1 rounded text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed';
+const UNIT_LABELS = { YD: 'YD', M: 'M (PDF · 엑셀만)', KG: 'KG (kg당 단가 하나)' };
+const tierName = (t) => (t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : t.label);
+const tag = 'shrink-0 inline-flex items-center gap-0.5 rounded border px-1 text-[10px] leading-4 font-bold whitespace-nowrap';
+// 구간마다 같으면 하나로 ('25%'), 다르면 이어서 ('30 · 25 · 20 · 20%')
+const tierValues = (map, fmt = (v) => v) => {
+  const list = MOQ_QUOTE_TIERS.map(t => Number(map[t.key]) || 0);
+  return list.every(v => v === list[0]) ? `${fmt(list[0])}` : list.map(fmt).join(' · ');
+};
 
 export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLibrary = [], exchangeRates, costSettings, tempDesignSheets = [], onExport, showToast = () => {} }) => {
   const [picker, setPicker] = useState(null);     // 'fabric' | 'temp'
   const [editing, setEditing] = useState(null);   // { line, isNew }
+  const [openLines, setOpenLines] = useState(() => new Set());   // ▸ 펼친 견적 줄
+  const fold = useFoldPref(COUNSEL_FOLD_KEYS.quote);
+  const condFold = useFoldPref(COUNSEL_FOLD_KEYS.quoteCond);
   const q = c.etcQuote;
   const market = etcMarketOf(c.marketType);
   const isExport = market === 'export';
@@ -57,6 +72,7 @@ export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLib
     setQ(prev => priced.reduce((acc, l) => putEtcLine(acc, l, rate), prev));
     // 하나만 넣으면 바로 고치기 창으로 (세부 조정이 목적이라)
     if (priced.length === 1) setEditing({ line: priced[0], isNew: false });
+    fold.setOpen(true);
     showToast(note, 'success');
   };
   const addFabrics = (fabrics) => addLines(fabrics.map(etcLineFromFabric), `견적에 아티클 ${fabrics.length}개를 불러왔어요.`);
@@ -64,6 +80,7 @@ export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLib
   const counselFabrics = c.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(f => f && !inQuote.has(String(f.id)));
   const applyLine = (line) => {
     setQ(prev => putEtcLine(prev, line, rate));
+    fold.setOpen(true);
     showToast('견적에 넣었어요. 상담 [저장]을 눌러야 저장돼요.', 'success');
   };
   const copyLine = (line) => setQ(prev => putEtcLine(prev, duplicateEtcLine(line), rate));
@@ -76,164 +93,222 @@ export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLib
   const doExport = (kind) => onExport?.(quote, kind, etcQuoteFileName(quote));
   const resetMargins = () => { const b = blankEtcQuote(); patchQ({ marginRate: b.marginRate, marginAdd: b.marginAdd }); };
 
+  const toggleLine = (id) => setOpenLines(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
   // ── 견적 줄 (PC 표 · 휴대폰 카드가 같이 씀)
   const rows = q.items.map((line, i) => {
     const item = quote.items[i];
-    const changes = etcChanges(line, { yarnLibrary, costSettings });
-    const inversion = isKg ? '' : tierPriceInversion(item, quote);
-    // 아래 줄에 적을 것이 있을 때만 (kg 견적은 서차지가 없어 빈 줄이 남던 것)
-    const hasSub = !isKg || changes.length > 0 || !!line.memo || !!inversion || (item.costWarnings || []).length > 0;
-    return { line, item, cells: etcPriceCells(item, quote, line), changes, inversion, hasSub };
+    return {
+      line, item, cells: etcPriceCells(item, quote, line), changes: etcChanges(line, { yarnLibrary, costSettings }),
+      inversion: isKg ? '' : tierPriceInversion(item, quote), warnings: item.costWarnings || [],
+    };
   });
-  const priceOf = (cell) => (
+  const shownOn = (cell) => isKg || q.shownTiers.includes(cell.key);
+  const baseMoved = (cell) => cell.originBase !== null && cell.originBase !== cell.base;
+  // 접혀 있어도 보이는 표시 — 경고 · 바꾼 것
+  const lineFlags = ({ line, item, changes, inversion, warnings }) => (
     <>
-      <div className="font-mono font-extrabold text-sm text-emerald-800">{money(cell.price)}</div>
-      <div className="text-[10px] font-mono text-slate-500" title={cell.originBase !== null && cell.originBase !== cell.base ? '영업 기준원가 (원래 → 지금)' : '영업 기준원가'}>
-        {cell.originBase !== null && cell.originBase !== cell.base && <><span className="line-through">{money(cell.originBase)}</span>→</>}{money(cell.base)}
-      </div>
+      {isGreigeRunningItem(item) && <GreigeRunningBadge />}
+      {line.fabricId && !fabricMap.has(line.fabricId) && <span className={`${tag} bg-red-50 border-red-200 text-red-600`} title="원단 관리에서 지워진 원단 — 이 견적은 불러온 값으로 그대로 계산돼요">원단 없음</span>}
+      {warnings.length > 0 && <span className={`${tag} bg-red-50 border-red-200 text-red-600`} title={`${COST_WARNING_TITLE}: ${warnings.join(' / ')}`}><AlertTriangle className="w-3 h-3" /> 원가 확인</span>}
+      {inversion && <span className={`${tag} bg-amber-50 border-amber-200 text-amber-800`} title={`수량이 많은데 더 비싸요: ${inversion}`}><AlertTriangle className="w-3 h-3" /> 단가 뒤집힘</span>}
+      {changes.length > 0 && <span className={`${tag} bg-sky-50 border-sky-200 text-sky-800`} title={changes.map(ch => `${ch.label}: ${ch.from} → ${ch.to}`).join('\n')}>바꾼 것 {changes.length}</span>}
     </>
   );
-  const lineSpec = ({ line, item }) => (
-    <>
-      <div className="flex flex-wrap items-center gap-1">
-        <b className="font-mono text-xs text-slate-800">{item.article || '(이름 없음)'}</b>
-        {isGreigeRunningItem(item) && <GreigeRunningBadge />}
-        {line.fabricId && !fabricMap.has(line.fabricId) && <span className="text-[10px] font-bold text-red-500" title="원단 관리에서 지워진 원단 — 이 견적은 불러온 값으로 그대로 계산돼요">원단 없음</span>}
+  // 펼친 내용
+  const lineDetail = ({ line, item, cells, changes, inversion, warnings }) => (
+    <div className="space-y-1 text-[11px] text-slate-600">
+      <div><b className="text-slate-500">원사</b> {etcYarnText(line.yarns, yarnLibrary) || '—'} <span className="text-slate-400">·</span> <span className="font-mono">{num(item.gYd)} g/YD</span></div>
+      <div className="flex flex-wrap gap-x-3">
+        <b className="text-slate-500">기준원가</b>
+        {(isKg ? cells.slice(0, 1) : cells).map((cell, k) => (
+          <span key={cell.key} className="whitespace-nowrap">{isKg ? 'kg당' : tierName(MOQ_QUOTE_TIERS[k])}{' '}
+            <span className="font-mono">{baseMoved(cell) && <><span className="line-through text-slate-400">{money(cell.originBase)}</span> → </>}<b className="text-slate-700">{money(cell.base)}</b></span></span>
+        ))}
       </div>
-      {item.itemName && <div className="text-sm text-slate-700">{item.itemName}</div>}
-      <div className="text-[11px] text-slate-500 font-mono">{line.cost.widthCut || '-'}/{line.cost.widthFull || '-'}" · {line.cost.gsm || '-'} GSM · {num(item.gYd)} g/YD</div>
-      <div className="text-[11px] text-slate-500">{etcYarnText(line.yarns, yarnLibrary)}</div>
-    </>
-  );
-  const lineSub = ({ line, item, changes, inversion }) => (
-    <>
-      <EtcChangeChips changes={changes} max={6} />
-      {line.memo && <div className="text-[11px] text-slate-600">메모: {line.memo}</div>}
+      <EtcChangeChips changes={changes} max={8} />
+      {line.memo && <div><b className="text-slate-500">메모</b> {line.memo}</div>}
       {!isKg && line.priced?.market === market && <SurchargeLine sur={itemSurcharges(item, quote)} currency={quote.currency} unit="YD" warnings={item.smallLot?.warnings} testSeparate={!q.excludeChem} emptyText="원단 MOQ · MCQ를 계산하지 못했어요 — 원사 · 원가 칸을 확인해 주세요." />}
-      {inversion && <div className="flex items-start gap-1 text-[11px] font-bold text-amber-700"><AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" /> 수량이 많은데 더 비싸요: {inversion}</div>}
-      {(item.costWarnings || []).length > 0 && <div className="flex items-start gap-1 text-[11px] font-bold text-red-600"><AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" /> {COST_WARNING_TITLE}: {item.costWarnings.join(' / ')}</div>}
-    </>
+      {inversion && <div className="font-bold text-amber-700">수량이 많은데 더 비싸요: {inversion}</div>}
+      {warnings.length > 0 && <div className="font-bold text-red-600">{COST_WARNING_TITLE}: {warnings.join(' / ')}</div>}
+    </div>
   );
   const lineActions = ({ line, item }, i) => (
     <>
-      <button type="button" onClick={() => setEditing({ line, isNew: false })} className="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1 whitespace-nowrap"><Pencil className="w-3 h-3" /> 고치기</button>
-      <button type="button" onClick={() => setQ(prev => moveEtcLineUp(prev, line.id))} disabled={i === 0} title="위로 (견적서에 이 순서로 나가요)" className={`${iconBtn} hover:text-slate-700 hover:bg-slate-100`}><ArrowUp className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => copyLine(line)} title="같은 줄 하나 더 — 조건만 바꿔 비교 견적" className={`${iconBtn} hover:text-indigo-600 hover:bg-indigo-50`}><Copy className="w-3.5 h-3.5" /></button>
-      <button type="button" onClick={() => removeLine(line, item.article || `${i + 1}번`)} title="빼기" className={`${iconBtn} hover:text-red-600 hover:bg-red-50`}><Trash2 className="w-3.5 h-3.5" /></button>
+      <button type="button" onClick={() => setEditing({ line, isNew: false })} className="h-5 px-1.5 text-[11px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-0.5 whitespace-nowrap"><Pencil className="w-3 h-3" /> 고치기</button>
+      <button type="button" onClick={() => setQ(prev => moveEtcLineUp(prev, line.id))} disabled={i === 0} title="위로 (견적서에 이 순서로 나가요)" className={`${CT.icon} hover:text-slate-700 hover:bg-slate-100`}><ArrowUp className="w-3.5 h-3.5" /></button>
+      <button type="button" onClick={() => copyLine(line)} title="같은 줄 하나 더 — 조건만 바꿔 비교 견적" className={`${CT.icon} hover:text-indigo-600 hover:bg-indigo-50`}><Copy className="w-3.5 h-3.5" /></button>
+      <button type="button" onClick={() => removeLine(line, item.article || `${i + 1}번`)} title="빼기" className={`${CT.icon} hover:text-red-600 hover:bg-red-50`}><Trash2 className="w-3.5 h-3.5" /></button>
     </>
   );
+  const openBtn = (id, label) => (
+    <button type="button" onClick={(e) => { e.stopPropagation(); toggleLine(id); }} aria-expanded={openLines.has(id)} aria-label={`${label} ${openLines.has(id) ? '접기' : '펼치기'}`} title="원사 · 기준원가 · 바꾼 것 · 서차지"
+      className="p-1 rounded text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 align-middle">
+      {openLines.has(id) ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+    </button>
+  );
+  const colCount = 6 + (isKg ? 3 : MOQ_QUOTE_TIERS.length) + 1;
+
+  // ── 제목 줄 (접혀 있어도 보임)
+  const warnN = rows.filter(r => r.warnings.length > 0).length;
+  const status = (
+    <>
+      {hasEtcQuote(q) && (q.done ? <span className="text-[11px] font-bold text-slate-500">완료</span> : <span className="text-[11px] font-extrabold text-amber-600">미완료</span>)}
+      {stale.length > 0 && <span className={`${tag} bg-amber-50 border-amber-200 text-amber-800`}>다시 계산 필요 {stale.length}</span>}
+      {warnN > 0 && <span className={`${tag} bg-red-50 border-red-200 text-red-600`}>원가 확인 {warnN}</span>}
+    </>
+  );
+  const summary = rows.map(({ item, cells }) => `${item.article || '(이름 없음)'} ${money(cells[0]?.price)}${isKg ? '/kg' : ''}`).join(' · ');
+  const addItems = [
+    { key: 'fabric', icon: Plus, tone: 'text-indigo-700', label: '아티클 불러오기', desc: '원단 관리에서 골라 원사 · 편직비 · 폭 · 중량을 이 견적에만 바꿔요', onPick: () => setPicker('fabric') },
+    { key: 'counsel', icon: ListChecks, tone: 'text-indigo-700', label: `상담 원단 불러오기${counselFabrics.length ? ` (${counselFabrics.length})` : ''}`, disabled: !counselFabrics.length,
+      desc: counselFabrics.length ? '위 상담 원단을 그대로 (이미 견적에 있는 원단은 빼고)' : '불러올 상담 원단이 없어요', onPick: () => addFabrics(counselFabrics) },
+    { key: 'new', icon: FilePlus, tone: 'text-indigo-700', label: '새 스펙으로', desc: '없는 원단 — 원단명 · 폭 · 중량 · 원사를 직접 적어 원가를 내요', onPick: () => setEditing({ line: makeBlankEtcLine(), isNew: true }) },
+    tempDesignSheets.length > 0 && { key: 'temp', icon: Archive, tone: 'text-slate-700', label: '예전 가설계서에서', desc: '예전에 저장한 가설계서의 스펙 · 원가', onPick: () => setPicker('temp') },
+  ];
+  const wholesale = q.salesChannel === SALES_CHANNEL_WHOLESALE;
+  const condSummary = [
+    `이익율 ${tierValues(q.marginRate)}%`,
+    wholesale ? '정액 없음 (도매상)' : `정액 ${tierValues(q.marginAdd, v => `₩${num(v)}`)}`,
+    !isKg && q.shownTiers.length < MOQ_QUOTE_TIERS.length && `견적서 구간 ${q.shownTiers.length}개만`,
+    !isKg && (q.showSurchargeTable ? '서차지 표 넣음' : '서차지 표 안 넣음'),
+    q.excludeVisual && '외관검사 제외', q.excludeChem && '시험성적서 제외',
+    `견적 환율 ₩${num(rate)}`,
+  ].filter(Boolean).join(' · ');
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-indigo-50/20 p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-        <h3 className="text-sm font-extrabold text-slate-700 flex items-center gap-1.5">
-          원단기타견적 <span className="text-[11px] font-mono font-bold text-slate-400">{q.items.length}개</span>
-        </h3>
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => setPicker('fabric')} className={`${btn} bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700`}><Plus className="w-3.5 h-3.5" /> 아티클 불러오기</button>
-          <button type="button" onClick={() => addFabrics(counselFabrics)} disabled={counselFabrics.length === 0} title="위 상담 원단을 견적에 그대로 불러와요 (이미 견적에 있는 원단은 빼고)"
-            className={`${btn} bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100`}><ListChecks className="w-3.5 h-3.5" /> 상담 원단 불러오기{counselFabrics.length > 0 ? ` (${counselFabrics.length})` : ''}</button>
-          <button type="button" onClick={() => setEditing({ line: makeBlankEtcLine(), isNew: true })} className={`${btn} bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50`}><FilePlus className="w-3.5 h-3.5" /> 새 스펙으로</button>
-          {tempDesignSheets.length > 0 && (
-            <button type="button" onClick={() => setPicker('temp')} title="예전에 저장한 가설계서의 스펙 · 원가를 불러와요" className={`${btn} bg-white text-slate-600 border-slate-200 hover:bg-slate-50`}><Archive className="w-3.5 h-3.5" /> 예전 가설계서에서</button>
-          )}
-        </div>
-      </div>
-      <p className="text-[11px] text-slate-500 mb-3">아티클을 불러와 원사 단가 · 편직비 · 염가공료 · 폭 · 중량 · 원사를 이 견적에만 바꾸거나, 새 스펙으로 원가를 내요. 원단 관리 · 설계서는 안 바뀌어요.</p>
-
+    <CounselSection fold={fold} title="원단기타견적" count={q.items.length} status={status} summary={summary}
+      actions={(
+        <>
+          <DropMenu items={addItems} title="견적 넣기" width={300} className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 견적 넣기</DropMenu>
+          {hasLines && onExport && <ExportButtons compact label="견적서" unit={q.priceUnit} onPdf={() => doExport('pdf')} onExcel={() => doExport('excel')} />}
+        </>
+      )}>
       {/* 견적 정보 */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-        <div><label className={lbl}>견적일</label>
-          <input type="date" value={q.date} onChange={e => patchQ({ date: e.target.value })} aria-label="견적일" className={`${inputCls} font-mono`} /></div>
-        <div className="lg:col-span-2"><label className={lbl}>유효기간 {validUntil && <span className="font-medium text-slate-400">~ {validUntil}</span>}</label>
-          <select value={q.validityOption} onChange={e => patchQ({ validityOption: e.target.value })} aria-label="유효기간" className={inputCls}>
+      <div className={INFO_GRID}>
+        <Th>견적일</Th>
+        <Td sm={3}><TInput type="date" value={q.date} onChange={e => patchQ({ date: e.target.value })} aria-label="견적일" className="font-mono" /></Td>
+        <Th title={validUntil ? `~ ${validUntil}까지` : undefined}>유효기간</Th>
+        <Td>
+          <TSelect value={q.validityOption} onChange={e => patchQ({ validityOption: e.target.value })} aria-label="유효기간" title={validUntil ? `~ ${validUntil}까지` : undefined}>
             {QUOTE_VALIDITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select></div>
-        <div><label className={lbl}>받는 사람 <span className="font-medium text-slate-400">선택</span></label>
-          <input value={q.attention} onChange={e => patchQ({ attention: e.target.value })} placeholder="ATTN" aria-label="받는 사람" className={inputCls} /></div>
-        <div><label className={lbl}>견적 단위</label><EtcUnitToggle value={q.priceUnit} onChange={u => patchQ({ priceUnit: u })} /></div>
-        <div className="col-span-2 lg:col-span-1"><label className={lbl}>거래 구분</label><EtcChannelToggle value={q.salesChannel} onChange={v => patchQ({ salesChannel: v })} /></div>
+          </TSelect>
+        </Td>
+        <Th auto={!!c.contact} title="견적서 ATTN 칸 — 비우면 위 담당자가 나가요">받는 사람</Th>
+        <Td><TInput auto={!!c.contact} value={q.attention} onChange={e => patchQ({ attention: e.target.value })} placeholder={c.contact ? `= ${c.contact}` : 'ATTN'} aria-label="받는 사람" /></Td>
+        <Th>견적 단위</Th>
+        <Td>
+          <TSelect value={q.priceUnit} onChange={e => patchQ({ priceUnit: e.target.value })} aria-label="견적 단위" title="YD: 구간 4개 단가 · M: PDF · 엑셀만 M로 바꿔 나가요 · KG: 품목마다 기준 수량(kg) 하나, kg당 단가 하나"
+            className={q.priceUnit === 'YD' ? '' : 'font-bold text-teal-700'}>
+            {ETC_UNITS.map(u => <option key={u} value={u}>{UNIT_LABELS[u]}</option>)}
+          </TSelect>
+        </Td>
+        <Th>거래 구분</Th>
+        <Td>
+          <TSelect value={q.salesChannel} onChange={e => patchQ({ salesChannel: e.target.value })} aria-label="거래 구분" title={SALES_CHANNELS.map(ch => `${ch.label}: ${ch.hint}`).join(' · ')} className={wholesale ? 'font-bold text-orange-600' : ''}>
+            {SALES_CHANNELS.map(ch => <option key={ch.key} value={ch.key}>{ch.label}</option>)}
+          </TSelect>
+        </Td>
+        <Th>견적서 보냄</Th>
+        <Td sm={3}>
+          <label className="w-full h-full min-h-[32px] px-2 flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer select-none">
+            <input type="checkbox" checked={q.done} onChange={e => patchQ({ done: e.target.checked, ...(e.target.checked && !q.date ? { date: todayLocalISO() } : {}) })} className="w-3.5 h-3.5 accent-indigo-600" /> 완료
+          </label>
+        </Td>
+        <Th title="우리만 봐요 — 견적서에 안 나가요">견적 비고</Th>
+        <Td span={3}><TTextarea value={q.note} onChange={e => patchQ({ note: e.target.value })} rows={noteRows(q.note)} placeholder="우리만 봐요 — 예) 타겟 단가 $9, 재견적 필요" aria-label="견적 비고" className="!min-h-[32px] block" /></Td>
       </div>
 
       {/* 견적 줄 */}
-      <div className="mt-3">
+      <div className="mt-2">
         {!hasLines ? (
-          <div className="py-6 text-center text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg bg-white">견적할 원단을 넣어요 — [아티클 불러오기] 또는 [새 스펙으로]</div>
+          <div className="py-3 px-2 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded">[견적 넣기 ▾]로 견적할 원단을 넣어요. 고친 값은 이 견적에만 쓰고 원단 관리 · 설계서는 안 바뀌어요.</div>
         ) : (
           <>
             {stale.length > 0 && (
-              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-bold text-amber-900">
-                <AlertTriangle className="w-4 h-4 shrink-0" /> 내수/수출이 바뀌어서 단가를 다시 계산해야 하는 줄이 {stale.length}개 있어요.
-                <button type="button" onClick={reprice} className={`${btn} bg-amber-600 text-white border-amber-600 hover:bg-amber-700`}><RefreshCw className="w-3.5 h-3.5" /> 다시 계산</button>
+              <div className="mb-1.5 flex flex-wrap items-center gap-2 rounded bg-amber-50 border border-amber-200 px-2 py-1 text-[11px] font-bold text-amber-900">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> 내수/수출이 바뀌어서 단가를 다시 계산해야 하는 줄이 {stale.length}개 있어요.
+                <button type="button" onClick={reprice} className={`${MINI_BTN} bg-amber-600 text-white border-amber-600 hover:bg-amber-700`}><RefreshCw className="w-3 h-3" /> 다시 계산</button>
               </div>
             )}
             {/* 휴대폰 — 줄마다 카드 (단가가 옆으로 밀려 안 보이지 않게) */}
-            <div className="sm:hidden space-y-2">
+            <div className="sm:hidden border border-slate-200 divide-y divide-slate-200">
               {rows.map((r, i) => (
-                <div key={r.line.id} className="border border-slate-200 rounded-lg bg-white p-2.5 space-y-2">
-                  <div className="flex items-start gap-2" onClick={() => setEditing({ line: r.line, isNew: false })}>
-                    <span className="font-mono text-xs text-slate-400 pt-px">{i + 1}</span>
-                    <div className="min-w-0 flex-1">{lineSpec(r)}</div>
+                <div key={r.line.id} className="p-2 space-y-1.5">
+                  <div className="flex items-start gap-1" onClick={() => setEditing({ line: r.line, isNew: false })}>
+                    {openBtn(r.line.id, r.item.article)}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1"><b className="font-mono text-xs text-slate-800">{r.item.article || '(이름 없음)'}</b>{lineFlags(r)}</div>
+                      <div className="text-[11px] text-slate-500 truncate">{r.item.itemName} <span className="font-mono">{r.line.cost.widthCut || '-'}/{r.line.cost.widthFull || '-'}" · {r.line.cost.gsm || '-'} GSM</span></div>
+                    </div>
                   </div>
-                  {isKg ? (
-                    <div className="flex items-end justify-between gap-2 rounded bg-slate-50 px-2 py-1.5">
-                      <span className="text-[11px] text-slate-600">기준 <b className="font-mono">{r.item.kg ? `${num(r.item.kg.qtyKg)} kg` : '—'}</b> · MCQ <b className="font-mono">{r.item.kg?.mcqKg ? `${num(r.item.kg.mcqKg)} kg` : '—'}</b></span>
-                      <span className="text-right"><span className="text-[10px] font-bold text-slate-500">판매가 / kg</span>{priceOf(r.cells[0])}</span>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {MOQ_QUOTE_TIERS.map((t, k) => (
-                        <div key={t.key} className={`rounded bg-slate-50 px-2 py-1.5 min-w-0 ${q.shownTiers.includes(t.key) ? '' : 'opacity-50'}`}>
-                          <div className="text-[10px] font-bold text-slate-600 leading-tight">{t.key === MOQ_BASE_TIER_KEY ? '기본 단가 (MOQ~1,999)' : t.label}</div>
-                          <div className="text-right">{priceOf(r.cells[k])}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {r.hasSub && <div className="space-y-1">{lineSub(r)}</div>}
-                  <div className="flex items-center justify-end gap-1">{lineActions(r, i)}</div>
+                  <div className="grid grid-cols-4 gap-1 text-center">
+                    {isKg ? (
+                      <>
+                        <span><span className="block text-[10px] text-slate-500">기준 수량</span><b className="font-mono text-xs">{r.item.kg ? `${num(r.item.kg.qtyKg)}kg` : '—'}</b></span>
+                        <span><span className="block text-[10px] text-slate-500">MCQ</span><b className="font-mono text-xs">{r.item.kg?.mcqKg ? `${num(r.item.kg.mcqKg)}kg` : '—'}</b></span>
+                        <span className="col-span-2"><span className="block text-[10px] text-slate-500">판매가 / kg</span><b className="font-mono text-xs text-emerald-800">{money(r.cells[0].price)}</b></span>
+                      </>
+                    ) : r.cells.map((cell, k) => (
+                      <span key={cell.key} className={shownOn(cell) ? '' : 'opacity-50'}><span className="block text-[10px] text-slate-500">{tierName(MOQ_QUOTE_TIERS[k])}</span><b className="font-mono text-xs text-emerald-800">{money(cell.price)}</b></span>
+                    ))}
+                  </div>
+                  {openLines.has(r.line.id) && lineDetail(r)}
+                  <div className="flex items-center justify-end gap-0.5">{lineActions(r, i)}</div>
                 </div>
               ))}
             </div>
-            <div className="hidden sm:block overflow-x-auto border border-slate-200 rounded-lg bg-white">
-              <table className="w-full text-sm min-w-[860px]">
+            <div className="hidden sm:block overflow-x-auto border border-slate-200">
+              <table className="w-full table-fixed min-w-[980px] text-left">
                 <thead>
-                  <tr className="text-left text-[11px] font-extrabold text-slate-500 bg-slate-50 border-b border-slate-200">
-                    <th className="py-2 px-2 w-8 text-center">No</th>
-                    <th className="py-2 px-2">ARTICLE · 스펙</th>
+                  <tr className={CT.headRow}>
+                    <th className="w-[26px]" />
+                    <th className="px-1 py-1 w-7 text-center">No</th>
+                    <th className="px-1.5 py-1 w-[190px]">ARTICLE</th>
+                    <th className="px-1.5 py-1">원단명</th>
+                    <th className="px-1.5 py-1 w-[76px]">폭 (내/외)</th>
+                    <th className="px-1.5 py-1 w-[48px] text-right">GSM</th>
                     {isKg ? (
-                      <><th className="py-2 px-2 w-28 text-right">기준 수량</th><th className="py-2 px-2 w-24 text-right">MCQ</th><th className="py-2 px-2 w-32 text-right">판매가 / kg</th></>
+                      <><th className="px-1.5 py-1 w-[92px] text-right">기준 수량</th><th className="px-1.5 py-1 w-[80px] text-right">MCQ</th><th className="px-1.5 py-1 w-[96px] text-right">판매가 / kg</th></>
                     ) : MOQ_QUOTE_TIERS.map(t => (
-                      <th key={t.key} className={`py-2 px-2 w-24 text-right ${q.shownTiers.includes(t.key) ? '' : 'text-slate-400'}`} title={q.shownTiers.includes(t.key) ? '판매가 / yd' : '견적서에는 안 나가는 구간 (아래 표에서 켜요)'}><EtcTierName t={t} /></th>
+                      <th key={t.key} className={`px-1.5 py-1 w-[78px] text-right ${q.shownTiers.includes(t.key) ? '' : 'text-slate-400'}`}
+                        title={`판매가 / yd${t.key === MOQ_BASE_TIER_KEY ? ' · MOQ~1,999YD' : ''}${q.shownTiers.includes(t.key) ? '' : ' — 견적서에는 안 나가는 구간 (판매가 조건에서 켜요)'}`}>{tierName(t)}</th>
                     ))}
-                    <th className="py-2 px-2 w-36 text-center">작업</th>
+                    <th className="px-1.5 py-1 w-[146px]" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {rows.map((r, i) => (
-                    <React.Fragment key={r.line.id}>
-                      <tr className="hover:bg-slate-50/60 cursor-pointer" onClick={() => setEditing({ line: r.line, isNew: false })}>
-                        <td className="py-2 px-2 text-center font-mono text-xs text-slate-400 align-top">{i + 1}</td>
-                        <td className="py-2 px-2 align-top min-w-[240px]">{lineSpec(r)}</td>
-                        {isKg && (
-                          <>
-                            <td className="py-2 px-2 text-right align-top font-mono text-xs text-slate-700 whitespace-nowrap">{r.item.kg ? <>{num(r.item.kg.qtyKg)} kg<div className="text-[10px] text-slate-500">≈ {num(r.item.kg.qtyYd)} YD</div></> : '—'}</td>
-                            <td className="py-2 px-2 text-right align-top font-mono text-xs text-slate-700 whitespace-nowrap">{r.item.kg?.mcqKg ? `${num(r.item.kg.mcqKg)} kg` : '—'}</td>
-                          </>
-                        )}
-                        {(isKg ? r.cells.slice(0, 1) : r.cells).map(cell => (
-                          <td key={cell.key} className={`py-2 px-2 text-right align-top whitespace-nowrap ${isKg || q.shownTiers.includes(cell.key) ? '' : 'opacity-50'}`}>{priceOf(cell)}</td>
-                        ))}
-                        <td className="py-2 px-2 align-top" onClick={e => e.stopPropagation()}><div className="flex items-center justify-center gap-0.5">{lineActions(r, i)}</div></td>
-                      </tr>
-                      {r.hasSub && (
-                        <tr className="!border-t-0">
-                          <td />
-                          <td colSpan={isKg ? 5 : MOQ_QUOTE_TIERS.length + 2} className="px-2 pb-2 space-y-1">{lineSub(r)}</td>
+                <tbody>
+                  {rows.map((r, i) => {
+                    const open = openLines.has(r.line.id);
+                    return (
+                      <React.Fragment key={r.line.id}>
+                        <tr className={`${CT.row} ${open ? 'bg-indigo-50/40' : ''}`} onClick={() => setEditing({ line: r.line, isNew: false })}>
+                          <td className="p-0 text-center">{openBtn(r.line.id, r.item.article)}</td>
+                          <td className="px-1 py-1 text-center font-mono text-[10px] text-slate-400">{i + 1}</td>
+                          <td className={CT.td}><div className="font-mono font-extrabold text-xs text-slate-800 truncate" title={r.item.article}>{r.item.article || '(이름 없음)'}</div></td>
+                          <td className={CT.td}><div className="flex items-center gap-1 min-w-0"><span className="text-xs text-slate-700 truncate" title={r.item.itemName}>{r.item.itemName}</span>{lineFlags(r)}</div></td>
+                          <td className={`${CT.td} ${CT.mono}`}>{r.line.cost.widthCut || '-'}/{r.line.cost.widthFull || '-'}"</td>
+                          <td className={`${CT.td} ${CT.mono} text-right`}>{r.line.cost.gsm || '-'}</td>
+                          {isKg && (
+                            <>
+                              <td className={`${CT.td} ${CT.mono} text-right`} title={r.item.kg ? `≈ ${num(r.item.kg.qtyYd)} YD` : undefined}>{r.item.kg ? `${num(r.item.kg.qtyKg)} kg` : '—'}</td>
+                              <td className={`${CT.td} ${CT.mono} text-right`}>{r.item.kg?.mcqKg ? `${num(r.item.kg.mcqKg)} kg` : '—'}</td>
+                            </>
+                          )}
+                          {(isKg ? r.cells.slice(0, 1) : r.cells).map(cell => (
+                            <td key={cell.key} className={`${CT.td} text-right font-mono font-extrabold text-xs text-emerald-800 whitespace-nowrap ${shownOn(cell) ? '' : 'opacity-50'}`}
+                              title={`기준원가 ${baseMoved(cell) ? `${money(cell.originBase)} → ` : ''}${money(cell.base)}`}>{money(cell.price)}</td>
+                          ))}
+                          <td className="p-0" onClick={e => e.stopPropagation()}><div className="flex items-center justify-center gap-0.5">{lineActions(r, i)}</div></td>
                         </tr>
-                      )}
-                    </React.Fragment>
-                  ))}
+                        {open && <tr className={CT.open}><td colSpan={colCount} className="py-1.5 pl-9 pr-3">{lineDetail(r)}</td></tr>}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -241,44 +316,40 @@ export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLib
         )}
       </div>
 
-      {/* 판매가 조건 · 견적서 */}
+      {/* 판매가 조건 — 한 줄로 접음 */}
       {hasLines && (
-        <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-emerald-800 flex flex-wrap items-center gap-1.5">판매가 — 견적서와 같은 계산
-              <span className={`text-[10px] font-bold rounded px-1.5 py-0.5 border text-white ${isExport ? 'bg-emerald-600 border-emerald-600' : 'bg-blue-600 border-blue-600'}`}>{isExport ? '수출 $' : '내수 ₩'} · 견적 환율 ₩{num(rate)}</span>
-              {rate !== nowRate && <span className="text-[11px] font-bold text-amber-700">지금 환율 ₩{num(nowRate)} — [현재 원가로 다시 계산]하면 바뀌어요</span>}
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button type="button" onClick={resetMargins} title="매출이익율 · YD당 정액을 견적서 기본값으로" className={`${btn} bg-white text-slate-600 border-slate-300 hover:bg-slate-50`}><RotateCcw className="w-3 h-3" /> 기본값으로</button>
-              <button type="button" onClick={reprice} title="견적 줄을 지금 원사 단가 · 원가 설정 · 환율로 다시 계산해요" className={`${btn} bg-white text-slate-700 border-slate-300 hover:bg-slate-50`}><RefreshCw className="w-3.5 h-3.5" /> 현재 원가로 다시 계산</button>
-              {onExport && <ExportButtons label="견적서" unit={q.priceUnit} onPdf={() => doExport('pdf')} onExcel={() => doExport('excel')} />}
+        <div className="mt-2 border border-slate-200 rounded">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 bg-slate-50/80">
+            <div className="flex-1 min-w-[200px]">
+              <FoldHead open={condFold.open} onToggle={condFold.toggle} title="판매가 조건" titleCls="text-xs font-extrabold text-slate-700 whitespace-nowrap shrink-0" className="!flex-nowrap overflow-hidden min-h-[24px]"
+                summary={<span className="text-[11px] text-slate-600 truncate min-w-0" title={condSummary}>{condSummary}</span>} />
             </div>
+            {rate !== nowRate && <span className="text-[11px] font-bold text-amber-700 whitespace-nowrap" title="[현재 원가로 다시 계산]하면 지금 환율로 바뀌어요">지금 환율 ₩{num(nowRate)}</span>}
+            <button type="button" onClick={reprice} title="견적 줄을 지금 원사 단가 · 원가 설정 · 환율로 다시 계산해요" className={`${MINI_BTN} ${MINI_PLAIN}`}><RefreshCw className="w-3 h-3" /> 현재 원가로 다시 계산</button>
           </div>
-          <EtcMarginTable q={q} isExport={isExport} rate={rate} onPatch={patchQ} />
-          {!isKg && (
-            <SurchargeTableToggle checked={q.showSurchargeTable} onChange={v => patchQ({ showSurchargeTable: v })} testFee={quoteTestFeePerColor(quote)}
-              chemIncluded={!q.excludeChem} chemParts={chemIncludedParts(quote, 'ko')} />
+          {condFold.open && (
+            <div className="p-2 border-t border-slate-200 grid xl:grid-cols-2 gap-2 items-start">
+              <EtcMarginTable q={q} isExport={isExport} rate={rate} onPatch={patchQ} />
+              <div className="space-y-1.5 min-w-0">
+                {!isKg && (
+                  <SurchargeTableToggle checked={q.showSurchargeTable} onChange={v => patchQ({ showSurchargeTable: v })} testFee={quoteTestFeePerColor(quote)}
+                    chemIncluded={!q.excludeChem} chemParts={chemIncludedParts(quote, 'ko')} />
+                )}
+                <ExcludeToggles label="이 견적" visual={q.excludeVisual} chem={q.excludeChem} onChange={(field, value) => patchQ({ [field]: value })}
+                  note="누르면 원가에서 그 비용을 빼고, 견적서에 '미포함'으로 적혀요." />
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    {isKg
+                      ? '판매가 = kg당 기준원가 ÷ (1 − 이익율) + 정액(kg으로 환산). 이익율 · 정액은 기준 수량이 든 구간 값을 써요.'
+                      : '판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액. 견적서에는 단가만 나가요.'}
+                  </p>
+                  <button type="button" onClick={resetMargins} title="매출이익율 · YD당 정액을 견적서 기본값으로" className={`${MINI_BTN} ${MINI_PLAIN} shrink-0`}><RotateCcw className="w-3 h-3" /> 기본값으로</button>
+                </div>
+              </div>
+            </div>
           )}
-          <ExcludeToggles label="이 견적" visual={q.excludeVisual} chem={q.excludeChem} onChange={(field, value) => patchQ({ [field]: value })}
-            note="누르면 원가에서 그 비용을 빼고, 견적서에 '미포함'으로 적혀요." />
-          <p className="text-[11px] text-slate-500">
-            {isKg
-              ? '판매가 = kg당 기준원가 ÷ (1 − 이익율) + 정액(kg으로 환산) · 이익율 · 정액은 기준 수량이 든 구간 값을 써요. 견적서에는 품목마다 kg당 단가 하나만 나가요.'
-              : '판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액. 견적서에는 단가만 나가고 원가 · 바꾼 내용은 안 나가요.'}
-          </p>
         </div>
       )}
-
-      {/* 완료 · 비고 */}
-      <div className="mt-3 flex flex-col sm:flex-row gap-3">
-        <label className="flex items-center gap-2 text-sm font-bold text-slate-700 cursor-pointer select-none shrink-0 sm:pt-6">
-          <input type="checkbox" checked={q.done} onChange={e => patchQ({ done: e.target.checked, ...(e.target.checked && !q.date ? { date: todayLocalISO() } : {}) })} className="w-4 h-4 accent-indigo-600" />
-          견적서 보냄 (완료)
-        </label>
-        <div className="flex-1 min-w-0"><label className={lbl}>견적 비고 <span className="font-medium text-slate-400">우리만 봐요</span></label>
-          <textarea value={q.note} onChange={e => patchQ({ note: e.target.value })} rows={2} placeholder="예) 타겟 단가 $9 — 재견적 필요" aria-label="견적 비고" className={`${inputCls} resize-y`} /></div>
-      </div>
 
       {/* 창 */}
       {picker === 'fabric' && (
@@ -294,6 +365,6 @@ export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLib
         <EtcLineModal key={editing.line.id} initial={editing.line} isNew={editing.isNew} counsel={c} q={q} rate={rate} ctx={ctx}
           onApply={applyLine} onClose={() => setEditing(null)} />
       )}
-    </section>
+    </CounselSection>
   );
 };

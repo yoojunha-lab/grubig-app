@@ -617,7 +617,7 @@ export const DEV_SAMPLE_COUNSELS = [
   },
   {
     id: 'cs_20261208-002', counselNo: '20261208-002', counselDate: '2026-12-08', schemaVersion: 1,
-    buyerName: '케일(CAYL)', brand: 'CAYL', marketType: 'domestic', counselor: 'DEV 검증용', note: "'분기 방문 상담'\n신제품 들고 감.",
+    buyerName: '케일(CAYL)', contact: '샘플 담당자', brand: 'CAYL', marketType: 'domestic', counselor: 'DEV 검증용', note: "'분기 방문 상담'\n신제품 들고 감.",
     fabrics: [],
     swatch: { sendDate: '2026-12-09', done: true, fabrics: [csFab('fab_dev_2', 'GB-2402', 'Cotton Span Rib'), csFab('fab_dev_5', 'GB-2405', 'Cotton Single'), csFab('fab_dev_gone', 'PW9999', '지운 원단 (확인용)', '50.0/52.0', '150 g/㎡ 181 g/yd')] },
     quote: { date: '2026-12-08', validityOption: '2weeks', done: false, note: '타겟 단가 확인 후 재견적', quoteIds: [] },

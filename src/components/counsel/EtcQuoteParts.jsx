@@ -1,8 +1,7 @@
 import React from 'react';
 import { CheckSquare, Square } from 'lucide-react';
 import { num, usd, clampNum, rateLabel } from '../../utils/helpers';
-import { MOQ_QUOTE_TIERS, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNELS, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
-import { ETC_UNITS } from '../../utils/etcQuoteModel';
+import { MOQ_QUOTE_TIERS, MOQ_TIER_GROUPS, MOQ_BASE_TIER_KEY, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
 import { DraftNumberInput } from '../quote/QuoteParts';
 
 // ============================================================
@@ -97,32 +96,6 @@ export const EtcMarginTable = ({ q, isExport, rate, onPatch }) => {
     </EtcPriceTable>
   );
 };
-
-const segBtn = (on, color = 'text-indigo-600') => `px-2.5 py-1.5 rounded-md text-xs font-bold ${on ? `bg-white shadow-sm ${color}` : 'text-slate-500 hover:text-slate-700'}`;
-
-/** 견적 단위 [YD | M | KG] */
-export const EtcUnitToggle = ({ value, onChange }) => (
-  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg gap-0.5">
-    {ETC_UNITS.map(u => (
-      <button key={u} type="button" aria-pressed={value === u} onClick={() => { if (value !== u) onChange(u); }} className={segBtn(value === u, u === 'YD' ? 'text-indigo-600' : 'text-teal-700')}
-        title={u === 'YD' ? 'YD당 단가 (기본 · 2,000 · 3,000 · 5,000YD 구간)' : u === 'M' ? 'M 견적서 — PDF · 엑셀의 단가 · 중량 · 수량이 M로 나가요 (화면은 YD)' : 'kg 견적서 — 품목마다 기준 수량(kg) 하나, kg당 단가 하나'}>
-        {u}
-      </button>
-    ))}
-  </div>
-);
-
-/** 거래 구분 — 브랜드 직거래 / 도매상(YD당 정액 없음) */
-export const EtcChannelToggle = ({ value, onChange }) => (
-  <div className="inline-flex bg-slate-100 p-0.5 rounded-lg gap-0.5">
-    {SALES_CHANNELS.map(ch => (
-      <button key={ch.key} type="button" aria-pressed={value === ch.key} title={ch.hint} onClick={() => { if (value !== ch.key) onChange(ch.key); }}
-        className={segBtn(value === ch.key, ch.key === SALES_CHANNEL_WHOLESALE ? 'text-orange-600' : 'text-indigo-600')}>
-        {ch.label}
-      </button>
-    ))}
-  </div>
-);
 
 /** 바꾼 것 — '염가공료 8,800원/kg → 9,900원/kg' 칩 줄 (스펙이 바뀐 것은 주황, 원가만은 하늘색) */
 export const EtcChangeChips = ({ changes, max = Infinity }) => {

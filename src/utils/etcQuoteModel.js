@@ -430,6 +430,9 @@ const itemOf = (line, q, market) => {
   };
 };
 
+/** 견적서 '받는 사람'(ATTN) — 견적 칸에 직접 적은 글자, 비우면 상담 담당자 (2026-12-29) */
+export const etcAttention = (counsel) => str(counsel?.etcQuote?.attention) || str(counsel?.contact);
+
 /** 상담 → 견적서 모양 (id가 있어야 출력 함수가 '편집 중인 견적서' 대신 이 견적을 씀) */
 export const buildEtcQuote = (counsel) => {
   const q = normalizeEtcQuote(counsel?.etcQuote);
@@ -438,7 +441,7 @@ export const buildEtcQuote = (counsel) => {
     id: `etc_${counsel?.id || 'new'}`,
     sourceType: 'counselEtc',
     buyerName: str(counsel?.buyerName),
-    attention: q.attention,
+    attention: etcAttention(counsel),
     marketType: market,
     currency: currencyOf(market),
     exchangeRate: q.exchangeRate,

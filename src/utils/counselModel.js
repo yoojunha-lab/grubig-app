@@ -5,7 +5,7 @@ import { blankEtcQuote, normalizeEtcQuote, hasEtcQuote, etcArticleLabel } from '
 // ============================================================
 // GRUBIG ERP (GRP) - 영업 ▾ 고객 상담 관리 계산 — 대표님 요청 2026-12-13 (docs/counsel.md)
 //  EZ-TEX '고객 상담 관리'를 GRP로 옮김 (EZ-TEX 상담은 더 안 씀 — 예전 상담은 가져오지 않음)
-//  - 상담 한 건: 상담 번호(상담일-순번) · 상담일 · 고객사 · 브랜드 · 내수/수출 · 상담자 · 비고
+//  - 상담 한 건: 상담 번호(상담일-순번) · 상담일 · 고객사 · 담당자(고객사 쪽 사람 — 2026-12-29) · 브랜드 · 내수/수출 · 상담자 · 비고
 //               + 상담 원단 · 스와치 발송(보낸 날 · 완료 · 원단) · 원단기타견적(etcQuote — 2026-12-28, 계산은 etcQuoteModel)
 //  - 예전 견적(quote — 견적일 · 비고 · GRP 견적서 연결)은 2026-12-28부터 새로 적지 않음. 적어 둔 상담에만 읽기로 보임 (지우지 않음)
 //  - 원단 줄은 fabricId로 원단 관리를 가리킴 — Article · 원단명 · 폭 · 중량은 늘 지금 원단 값
@@ -38,6 +38,7 @@ export const makeBlankCounsel = ({ counselor = '', today = todayLocalISO() } = {
   counselNo: '',
   counselDate: today,
   buyerName: '',
+  contact: '',
   brand: '',
   marketType: 'domestic',
   counselor: str(counselor),
@@ -78,6 +79,7 @@ export const normalizeCounsel = (raw = {}) => {
     counselNo: str(raw.counselNo),
     counselDate: isYmd(raw.counselDate) ? str(raw.counselDate) : todayLocalISO(),
     buyerName: str(raw.buyerName),
+    contact: str(raw.contact),
     brand: str(raw.brand),
     marketType: raw.marketType === 'export' ? 'export' : 'domestic',
     counselor: str(raw.counselor),
@@ -115,6 +117,7 @@ export const cleanCounselForSave = (c) => {
     counselNo: n.counselNo,
     counselDate: n.counselDate,
     buyerName: n.buyerName,
+    contact: n.contact,
     brand: n.brand,
     marketType: n.marketType,
     counselor: n.counselor,
@@ -186,6 +189,13 @@ export const fabricView = (row, fabricMap) => {
   if (fabric) return { ...fabricRowOf(fabric), missing: false };
   return { ...normalizeFabricRow(row), missing: true };
 };
+
+/** 비고 칸 줄 수 — 적은 만큼만 커짐 (한 줄 = 한글 40자쯤 · 최대 8줄, 그 뒤는 칸 안에서 스크롤) */
+export const noteRows = (text, perLine = 40, max = 8) =>
+  Math.min(max, String(text || '').split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0));
+
+/** 접힌 칸 요약 — Article 이어 쓰기 ('GB-2401 · PW1050') */
+export const articleSummary = (rows, fabricMap) => (rows || []).map(r => fabricView(r, fabricMap).article).filter(Boolean).join(' · ');
 
 /** 줄들 — 저장할 때마다 지금 원단 값으로 다시 적어 둠 (컬렉션과 같음 — 원단을 나중에 지워도 마지막 값이 남게) */
 export const refreshFabricRows = (rows, fabricMap) =>
@@ -268,11 +278,11 @@ export const withSwatchPatch = (swatch, patch, today = todayLocalISO()) => {
 // 5. 목록 — 찾기 · 거르기 · 정렬
 // ------------------------------------------------------------
 
-/** 찾기 글자 — 상담 번호 · 고객사 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
+/** 찾기 글자 — 상담 번호 · 고객사 · 담당자 · 브랜드 · 상담자 · 비고 · 견적 비고 · 상담/스와치 원단 Article · 원단명 · 견적 줄 */
 export const counselSearchText = (c, fabricMap) => {
   const rows = [...(c.fabrics || []), ...(c.swatch?.fabrics || [])].map(r => fabricView(r, fabricMap));
   return [
-    c.counselNo, c.buyerName, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
+    c.counselNo, c.buyerName, c.contact, c.brand, c.counselor, c.note, c.quote?.note, c.etcQuote?.note,
     ...rows.flatMap(r => [r.article, r.itemName]),
     ...(c.etcQuote?.items || []).flatMap(l => [etcArticleLabel(l, c.marketType), l.name, l.specText, l.memo]),
   ].filter(Boolean).join(' ').toUpperCase();
@@ -296,6 +306,17 @@ export const hasCounselFilters = (f) => {
   const b = blankCounselFilters();
   return Object.keys(b).some(k => f[k] !== b[k]);
 };
+
+/**
+ * '전체 상담 ▾' 드롭다운 하나 ↔ 거르기 칸 셋(내 상담 · 즐겨찾기 · 상담자) — 2026-12-29 목록 한 줄로 모음
+ *  값: 'all' | 'mine' | 'favorite' | 'by:이름'
+ */
+export const counselWhoValue = (f) => (f.mine ? 'mine' : f.favorite ? 'favorite' : f.counselor !== 'all' ? `by:${f.counselor}` : 'all');
+export const counselWhoPatch = (value) => ({
+  mine: value === 'mine',
+  favorite: value === 'favorite',
+  counselor: String(value).startsWith('by:') ? String(value).slice(3) : 'all',
+});
 
 /**
  * 상담 거르기
@@ -346,19 +367,44 @@ export const counselorNames = (counsels) => {
   return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([n]) => n);
 };
 
-/** 그 고객사에 쓴 브랜드들 (작성 칸 고르기) */
-export const brandsOfBuyer = (counsels, buyerName) => {
-  const key = str(buyerName).toUpperCase();
+const buyerKey = (name) => str(name).toUpperCase();
+// 그 고객사 상담에 적었던 값들 (겹치면 하나 · 가나다순)
+const usedByBuyer = (counsels, buyerName, field) => {
+  const key = buyerKey(buyerName);
   return [...new Set((counsels || [])
-    .filter(c => str(c?.buyerName).toUpperCase() === key)
-    .map(c => str(c?.brand)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    .filter(c => buyerKey(c?.buyerName) === key)
+    .map(c => str(c?.[field])).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+};
+
+/** 그 고객사에 쓴 브랜드들 (작성 칸 고르기) */
+export const brandsOfBuyer = (counsels, buyerName) => usedByBuyer(counsels, buyerName, 'brand');
+
+/** 거래처(partners)에 적어 둔 담당자 */
+export const partnerContact = (partners, buyerName) => {
+  const key = buyerKey(buyerName);
+  return key ? str((partners || []).find(p => buyerKey(p?.name) === key)?.contact) : '';
+};
+
+/** 그 고객사 담당자들 (작성 칸 고르기) — 거래처에 적힌 담당자 먼저, 그다음 예전 상담에 적었던 담당자 */
+export const contactsOfBuyer = (counsels, buyerName, partners) =>
+  (buyerKey(buyerName) ? [...new Set([partnerContact(partners, buyerName), ...usedByBuyer(counsels, buyerName, 'contact')].filter(Boolean))] : []);
+
+/**
+ * 고객사를 골랐을 때 바뀌는 칸 — 담당자는 거래처에 적힌 담당자로 (2026-12-29)
+ *  고객사가 바뀌면 앞 고객사 담당자는 지움. 고객사보다 담당자를 먼저 적었거나 같은 고객사를 다시 고르면 적은 담당자 그대로
+ */
+export const buyerPatch = (c, partner) => {
+  const buyerName = str(partner?.name);
+  const changed = !!str(c?.buyerName) && buyerKey(c.buyerName) !== buyerKey(buyerName);
+  const typed = str(c?.contact);
+  return { buyerName, contact: typed && !changed ? c.contact : str(partner?.contact) };
 };
 
 // ------------------------------------------------------------
 // 6. 복제 — 같은 원단으로 다른 고객사 상담 (EZ-TEX에서 같은 38개를 고객사마다 다시 담던 것)
 // ------------------------------------------------------------
 
-/** 복제 — 원단 · 스와치 원단 · 내수/수출만 가져가고, 번호 · 고객사 · 날짜 · 진행 기록은 새로 */
+/** 복제 — 원단 · 스와치 원단 · 내수/수출만 가져가고, 번호 · 고객사 · 담당자 · 날짜 · 진행 기록은 새로 */
 export const duplicateCounsel = (src, { counselor = '', today = todayLocalISO() } = {}) => {
   const s = normalizeCounsel(src);
   return {

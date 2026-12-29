@@ -27,7 +27,7 @@ export const FoldHead = ({ open, onToggle, title, summary, right, className = ''
       : <ChevronRight className="w-4 h-4 text-slate-500 shrink-0 group-hover/fold:text-blue-600" />}
     <span className={titleCls}>{title}</span>
     {!open && summary}
-    {!open && <span className="text-[10px] font-bold text-slate-400 group-hover/fold:text-blue-600">눌러서 펼치기</span>}
+    {!open && <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap shrink-0 group-hover/fold:text-blue-600">눌러서 펼치기</span>}
     {open && right && <span className="ml-auto">{right}</span>}
   </button>
 );

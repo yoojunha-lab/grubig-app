@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { X, Check, Calculator, RotateCcw, Plus } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
+import { FoldHead } from '../common/FoldHead';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { useGuardedModal } from '../../hooks/useGuardedModal';
-import { Th, Td, GroupRow, TInput, SectionBar, SectionEn, AutoLegend } from '../design-sheet/SheetCells';
-import { SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN } from '../design-sheet/sheetCellStyle';
+import { useFoldPref } from '../../hooks/useFoldPref';
+import { Th, Td, TInput, SectionBar, SectionEn, AutoLegend } from '../design-sheet/SheetCells';
+import { HEAD_BTN, HEAD_BTN_PLAIN } from '../design-sheet/sheetCellStyle';
 import { autoGapText, autoFillOn, AUTO_FILL, AUTO_BORDER, AUTO_LABEL, AUTO_LABEL_PILL } from '../common/autoCellStyle';
 import { NumCell } from '../analysis/AnalysisParts';
 import { YarnPickField } from '../yarn/YarnPickerModal';
@@ -19,6 +21,7 @@ import {
   etcAutoArticle, etcAutoSpec, validateEtcLine, autoMcqKg, ETC_ADJUST_FIELDS, ETC_AUTO_RESET_LABELS,
 } from '../../utils/etcQuoteModel';
 import { MarketBadge } from './CounselParts';
+import { COUNSEL_FOLD_KEYS } from './counselTableStyle';
 import { EtcPriceTable, EtcPriceRow, EtcTierName, EtcChangeChips, etcRateInputCls } from './EtcQuoteParts';
 
 // ============================================================
@@ -26,17 +29,19 @@ import { EtcPriceTable, EtcPriceRow, EtcTierName, EtcChangeChips, etcRateInputCl
 //  불러온 아티클의 폭 · 중량 · 원사 · 원사 단가 · 편직비 · 염가공료 · 후가공 · LOSS · 운임 · 검사비를 이 견적에만 바꿔서 단가를 냄 (또는 새 스펙)
 //  왼쪽 = 고치는 칸 (스펙 · 원사 / 원가 조건 — 설계서 '단가' 탭과 같은 표 CostBreakdownTable) | 오른쪽 = 결과 (원가 원래 → 지금 · 판매가 — 넓은 화면은 따라다님)
 //  고친 값은 이 견적에만 — 원단 관리 · 설계서 · 원사 라이브러리 · 원가 설정은 그대로. 설계(편직 사양 · 조직도)는 여기서 안 함
+//  2026-12-29 컴팩트: 원사는 채운 줄 + 빈 줄 하나만 ([원사 추가]로 더) · LOSS · 정액 · 운임 · 검사비 · MOQ · MCQ는 접는 칸 (직접 넣은 값은 접혀도 보임)
 //  [견적에 넣기] = 상담 화면 값에만 (실제 저장은 상담 [저장]) · 닫을 때 '저장할까요?' (useGuardedModal)
 //  계산은 utils/etcQuoteModel — 스펙을 바꾸면 그 스펙에서만 맞던 값(생산 G/YD · MOQ · MCQ · 생지 러닝)은 자동으로 되돌림 (settleEtcLine)
 // ============================================================
 
-const Card = ({ title, en, note, className = '', children }) => (
-  <section className={`bg-white border border-slate-200 rounded-xl p-3 md:p-4 shadow-sm min-w-0 ${className}`}>
-    <h3 className={SECTION_TITLE}><SectionBar /> {title} <SectionEn>{en}</SectionEn></h3>
-    {note && <p className="text-[11px] text-slate-500 -mt-1 mb-2">{note}</p>}
+const Card = ({ title, en, className = '', children }) => (
+  <section className={`bg-white border border-slate-200 rounded-lg p-2.5 min-w-0 ${className}`}>
+    <h3 className="text-[13px] font-extrabold text-slate-800 mb-1.5 flex items-center gap-1.5 flex-wrap"><SectionBar /> {title} <SectionEn>{en}</SectionEn></h3>
     {children}
   </section>
 );
+
+const isBlankYarnRow = (y) => !y.yarnId && !y.tempName && !(Number(y.ratio) > 0) && !(Number(y.priceOverride) > 0);
 
 const sourceLabel = { fabric: '아티클', new: '새 스펙', temp: '예전 가설계서' };
 
@@ -44,6 +49,8 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
   const [line, setLineRaw] = useState(initial);
   const [tried, setTried] = useState(false); // [견적에 넣기]를 눌러 본 뒤 — 남은 것만 머리판에 계속 (치는 중에 사라지면 화면이 밀려 옆 칸이 눌림)
   const [tierKey, setTierKey] = useState('3k');
+  const [yarnMin, setYarnMin] = useState(1);     // [원사 추가]로 더 보이게 한 줄 수
+  const extraFold = useFoldPref(COUNSEL_FOLD_KEYS.lineExtra);
   const setLine = (fn) => setLineRaw(prev => settleEtcLine(fn(prev)));
   const set = (p) => setLine(prev => ({ ...prev, ...p }));
   const setCost = (fn) => setLine(prev => ({ ...prev, cost: fn(prev.cost) }));
@@ -83,47 +90,57 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
   const adjustAuto = etcAdjustAutoText(calcs.baseSettings, line.cost);
   const groups = etcCostGroups(calcs, tierKey, market);
   const mcqKgAuto = autoMcqKg(priced.priced.mcqYd, priced.priced.effGYd);
+  // 원사 줄 — 채운 줄 + 빈 줄 하나만 보임 (칸은 늘 4개 이상 있어서 빈 줄이 자리를 차지하던 것)
+  const yarnRowsShown = Math.min(line.yarns.length, Math.max(yarnMin, line.yarns.reduce((last, y, i) => (isBlankYarnRow(y) ? last : i), -1) + 2));
+  const addYarnRow = () => {
+    if (yarnRowsShown >= line.yarns.length) setLine(prev => ({ ...prev, yarns: [...prev.yarns, { yarnId: '', ratio: '', priceOverride: '', tempName: '' }] }));
+    setYarnMin(yarnRowsShown + 1);
+  };
+  // 접는 칸에 직접 넣은 값 — 접혀 있어도 보이게
+  const extraTyped = [
+    ...ETC_ADJUST_FIELDS.filter(f => line.adjust[f.key] !== '' && line.adjust[f.key] !== undefined).map(f => `${f.label} ${num(line.adjust[f.key])}${f.unit}`),
+    line.cost.greigeRunning === true ? '생지 러닝' : Number(line.cost.moqYd) > 0 && `MOQ ${num(line.cost.moqYd)}YD`,
+    Number(line.cost.mcqYd) > 0 && `MCQ ${num(line.cost.mcqYd)}YD`,
+  ].filter(Boolean);
   const resetNames = line.autoReset.map(k => ETC_AUTO_RESET_LABELS[k]).filter(Boolean);
   const inputCls = 'w-full h-7 px-1.5 text-xs font-mono font-bold text-right border rounded outline-none focus:ring-1 ring-blue-400';
   const autoCls = (value, auto) => (autoFillOn(value, auto) ? `${AUTO_BORDER} ${AUTO_FILL}` : 'border-slate-300 bg-white placeholder-slate-400 placeholder:font-normal');
 
   return (
-    <ModalBackdrop className="fixed inset-0 z-[130] bg-black/50 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-2 md:p-6" onClose={requestClose}>
-      <div className="bg-slate-50 rounded-2xl w-full max-w-[1200px] shadow-2xl my-auto" onClick={e => e.stopPropagation()}>
+    <ModalBackdrop className="fixed inset-0 z-[130] bg-black/50 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-2 md:p-4" onClose={requestClose}>
+      <div className="bg-slate-50 rounded-xl w-full max-w-[1200px] shadow-2xl my-auto" onClick={e => e.stopPropagation()}>
         {/* 머리판 */}
-        <div className="md:sticky md:top-0 z-20 bg-white rounded-t-2xl border-b border-slate-200 px-4 md:px-5 py-3 flex flex-wrap items-center gap-2">
-          <Calculator className="w-5 h-5 text-indigo-600" />
-          <h2 className="text-lg font-black text-slate-800">원단기타견적</h2>
+        <div className="md:sticky md:top-0 z-20 bg-white rounded-t-xl border-b border-slate-200 px-3 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Calculator className="w-4 h-4 text-indigo-600" />
+          <h2 className="text-sm font-black text-slate-800">원단기타견적</h2>
           <span className="font-mono text-sm font-bold text-slate-700">{item.article || '새 스펙'}</span>
           <span className="text-[10px] font-extrabold text-slate-600 bg-slate-100 border border-slate-200 rounded px-1.5 py-px">{sourceLabel[line.source]}</span>
           <MarketBadge market={market} />
+          <span className="text-[11px] text-slate-600">고친 값은 <b>이 견적에만</b> 써요</span>
+          <AutoLegend />
           <div className="ml-auto flex items-center gap-1.5 whitespace-nowrap">
             {hasOrigin && changes.length > 0 && (
               <button type="button" onClick={() => setLine(prev => ({ ...prev, cost: prev.origin.cost, yarns: prev.origin.yarns, adjust: Object.fromEntries(ETC_ADJUST_FIELDS.map(f => [f.key, ''])), autoReset: [] }))}
-                className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`} title="바꾼 스펙 · 원가를 불러온 값으로 모두 되돌려요">
+                className={`${HEAD_BTN} !h-7 !px-2.5 ${HEAD_BTN_PLAIN}`} title="바꾼 스펙 · 원가를 불러온 값으로 모두 되돌려요">
                 <RotateCcw className="w-3.5 h-3.5 text-slate-500" /> 불러온 값으로
               </button>
             )}
-            <button type="button" onClick={requestClose} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>닫기</button>
-            <button type="button" onClick={apply} className={`${HEAD_BTN} bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 shadow-sm`}>
+            <button type="button" onClick={requestClose} className={`${HEAD_BTN} !h-7 !px-2.5 ${HEAD_BTN_PLAIN}`}>닫기</button>
+            <button type="button" onClick={apply} className={`${HEAD_BTN} !h-7 !px-2.5 bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 shadow-sm`}>
               <Check className="w-3.5 h-3.5" /> 견적에 넣기
             </button>
-            <button type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg" aria-label="닫기"><X className="w-5 h-5 text-slate-400" /></button>
-          </div>
-          <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-            <span className="text-slate-600">여기서 고친 값은 <b>이 견적에만</b> 써요 — 원단 관리 · 설계서 · 원사 단가는 그대로예요.</span>
-            <AutoLegend className="ml-auto" />
+            <button type="button" onClick={requestClose} className="p-1 hover:bg-slate-100 rounded" aria-label="닫기"><X className="w-4 h-4 text-slate-500" /></button>
           </div>
           {tried && (
-            <div role="alert" className={`basis-full rounded-lg border px-3 py-1.5 text-xs font-bold ${errors.length ? 'bg-red-50 border-red-200 text-red-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
+            <div role="alert" className={`basis-full rounded border px-2 py-1 text-xs font-bold ${errors.length ? 'bg-red-50 border-red-200 text-red-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>
               {errors.length ? errors.join(' · ') : '다 채웠어요 — [견적에 넣기]를 누르세요.'}
             </div>
           )}
         </div>
 
-        <div className="p-3 md:p-5 space-y-3">
-          <div className="grid lg:grid-cols-2 gap-3 items-start">
-            <div className="space-y-3 min-w-0">
+        <div className="p-2">
+          <div className="grid lg:grid-cols-2 gap-2 items-start">
+            <div className="space-y-2 min-w-0">
             {/* 스펙 · 원사 */}
             <Card title="스펙 · 원사" en="SPEC">
               <div className="border-t border-l border-slate-200 grid grid-cols-4">
@@ -133,7 +150,6 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
                 <Td><TInput auto value={line.articleText} onChange={e => set({ articleText: e.target.value })} placeholder={etcAutoArticle(line, market) ? `= ${etcAutoArticle(line, market)}` : '원단명'} /></Td>
                 <Th auto title="견적서 Spec 칸 — 비우면 자동: 아티클 견적은 원단명, 새 스펙은 빈칸">견적서 Spec</Th>
                 <Td><TInput auto={!!etcAutoSpec(line)} value={line.specText} onChange={e => set({ specText: e.target.value })} placeholder={etcAutoSpec(line) ? `= ${etcAutoSpec(line)}` : '선택'} /></Td>
-                <GroupRow span={4}>폭 · 중량</GroupRow>
                 <Th>내폭 (inch)</Th>
                 <Td><TInput type="number" min="0" step="any" value={line.cost.widthCut} onChange={e => setCostField('widthCut', e.target.value)} className="font-mono text-center" /></Td>
                 <Th>외폭 (inch)<span className="text-red-500 ml-0.5">*</span></Th>
@@ -145,13 +161,13 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
                   placeholder={theoreticalGYd > 0 ? `= ${num(theoreticalGYd)}` : '자동'} autoGap={theoreticalGYd > 0 ? autoGapText(line.cost.costGYd, theoreticalGYd, num(theoreticalGYd)) : ''} /></Td>
               </div>
 
-              <div className="mt-3 overflow-x-auto">
+              <div className="mt-2 overflow-x-auto">
                 <div className="sm:min-w-[440px]">
                   <div className="grid grid-cols-[22px_minmax(0,1fr)_112px] sm:grid-cols-[22px_minmax(0,1fr)_64px_104px] gap-1.5 text-[11px] font-bold text-slate-600 mb-1 items-center">
                     <span /><span className="hidden sm:block">원사</span><span className="text-center">비율 %</span>
                     <span className={`text-center rounded py-0.5 ${AUTO_LABEL}`} title="비우면 원사 라이브러리 단가 (내수는 관세 포함). 적으면 그 값으로 바꿔 계산해요 — 수입 원사 운반비는 원사 kg에 따라 따로 붙어요">단가 (원/kg)</span>
                   </div>
-                  {line.yarns.map((y, i) => {
+                  {line.yarns.slice(0, yarnRowsShown).map((y, i) => {
                     const auto = etcYarnAutoPrice(y, pricing, ctx);
                     const country = etcYarnImportCountry(y, ctx);
                     return (
@@ -170,50 +186,54 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
                       </div>
                     );
                   })}
-                  <div className="flex items-center justify-between mt-1.5">
-                    <button type="button" onClick={() => setLine(prev => ({ ...prev, yarns: [...prev.yarns, { yarnId: '', ratio: '', priceOverride: '', tempName: '' }] }))}
+                  <div className="flex items-center justify-between mt-1">
+                    <button type="button" onClick={addYarnRow}
                       className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><Plus className="w-3 h-3" /> 원사 추가</button>
                     <span className={`text-xs font-bold ${isYarnRatioComplete(line.yarns) ? 'text-slate-600' : 'text-red-600'}`}>합계 <span className="font-mono">{ratioSum}%</span>{!isYarnRatioComplete(line.yarns) && ' — 100%가 되어야 해요'}</span>
                   </div>
                 </div>
               </div>
               {resetNames.length > 0 && (
-                <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900">
+                <p className="mt-1.5 rounded bg-amber-50 border border-amber-200 px-2 py-1 text-[11px] text-amber-900">
                   스펙이 바뀌어서 아티클에 직접 적혀 있던 <b>{resetNames.join(' · ')}</b> 값은 자동 계산으로 바꿨어요. (스펙을 되돌리면 원래 값으로)
                 </p>
               )}
             </Card>
 
               {/* 원가 조건 — 설계서 '단가' 탭과 같은 표 */}
-              <Card title="원가 조건" en="COSTING" note="편직 단가 · 가공 유형 · 염가공료 · 후가공 · 검사소 · 위험 마진을 이 견적에만 바꿔요.">
+              <Card title="원가 조건" en="COSTING">
                 <CostBreakdownTable cost={line.cost} yarns={line.yarns} calc={calc} viewMode={market} yarnLibrary={yarnLibrary} exchangeRates={ctx.exchangeRates}
                   costSettings={calcs.settings} setCost={setCost} showMaterial={false} showResult={false} compact
                   inputsExtra={(
-                    <div className="space-y-3">
-                      <div>
-                        <div className="text-[11px] font-extrabold text-slate-600 mb-1">LOSS · 정액 · 운임 · 검사비 <span className="font-semibold text-slate-500">— 비우면 원가 설정대로</span></div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          {ETC_ADJUST_FIELDS.map(f => (
-                            <label key={f.key} className="block">
-                              <span className="block text-[10px] font-bold mb-0.5"><span className={AUTO_LABEL_PILL}>{f.label} ({f.unit})</span></span>
-                              <input type="number" min="0" max={f.max} step="any" value={line.adjust[f.key]} aria-label={f.label}
-                                onChange={e => set({ adjust: { ...line.adjust, [f.key]: e.target.value === '' ? '' : clampNum(e.target.value, 0, f.max ?? Infinity) } })}
-                                placeholder={`= ${adjustAuto[f.key]}`} className={`${inputCls} ${autoCls(line.adjust[f.key], 'x')}`} />
-                            </label>
-                          ))}
+                    <div>
+                      <FoldHead open={extraFold.open} onToggle={extraFold.toggle} title="LOSS · 정액 · 운임 · 검사비 · MOQ · MCQ" titleCls="text-[11px] font-extrabold text-slate-600"
+                        summary={<span className="text-[11px] text-slate-500">{extraTyped.length ? <b className="text-slate-700">직접: {extraTyped.join(' · ')}</b> : '원가 설정대로'}</span>}
+                        right={<span className="text-[10px] font-semibold text-slate-500">비우면 원가 설정대로</span>} />
+                      {extraFold.open && (
+                        <div className="space-y-2 mt-1.5">
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            {ETC_ADJUST_FIELDS.map(f => (
+                              <label key={f.key} className="block">
+                                <span className="block text-[10px] font-bold mb-0.5"><span className={AUTO_LABEL_PILL}>{f.label} ({f.unit})</span></span>
+                                <input type="number" min="0" max={f.max} step="any" value={line.adjust[f.key]} aria-label={f.label}
+                                  onChange={e => set({ adjust: { ...line.adjust, [f.key]: e.target.value === '' ? '' : clampNum(e.target.value, 0, f.max ?? Infinity) } })}
+                                  placeholder={`= ${adjustAuto[f.key]}`} className={`${inputCls} ${autoCls(line.adjust[f.key], 'x')}`} />
+                              </label>
+                            ))}
+                          </div>
+                          <FabricLotQtyInputs moqYd={line.cost.moqYd} mcqYd={line.cost.mcqYd} calc={calc} onChange={setCostField}
+                            greigeRunning={line.cost.greigeRunning === true} onToggleGreigeRunning={(on) => setCostField('greigeRunning', on)} />
                         </div>
-                      </div>
-                      <FabricLotQtyInputs moqYd={line.cost.moqYd} mcqYd={line.cost.mcqYd} calc={calc} onChange={setCostField}
-                        greigeRunning={line.cost.greigeRunning === true} onToggleGreigeRunning={(on) => setCostField('greigeRunning', on)} />
+                      )}
                     </div>
                   )} />
               </Card>
             </div>
 
             {/* 원가 비교 · 판매가 — 고치면서 바로 보이게 따라다님 */}
-            <Card title="원가 비교 · 판매가" en="PRICE" className="lg:sticky lg:top-[104px]">
+            <Card title="원가 비교 · 판매가" en="PRICE" className="lg:sticky lg:top-[48px]">
               {isKg ? (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 space-y-2">
+                <div className="rounded border border-emerald-200 bg-emerald-50/50 p-2 space-y-2">
                   <div className="grid grid-cols-3 gap-2">
                     <label className="block"><span className="block text-[11px] font-bold text-slate-600 mb-0.5">기준 수량 (kg)</span>
                       <input type="number" min="0" step="any" value={line.qtyKg} onChange={e => set({ qtyKg: e.target.value })} className={`${inputCls} border-slate-300 bg-white`} />
@@ -253,16 +273,16 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
               )}
 
               {/* 원가 묶음 — 어디서 달라졌는지 */}
-              <div className="mt-3">
+              <div className="mt-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                   <span className="text-[11px] font-extrabold text-slate-600">원가 내역 <span className="font-semibold text-slate-500">YD당 · 바이어 견적서에는 안 나가요</span></span>
-                  <select value={tierKey} onChange={e => setTierKey(e.target.value)} aria-label="원가 내역 구간" className="border border-slate-200 rounded px-1.5 py-1 text-[11px] font-bold text-slate-600 bg-white outline-none focus:ring-1 ring-blue-400">
+                  <select value={tierKey} onChange={e => setTierKey(e.target.value)} aria-label="원가 내역 구간" className="border border-slate-200 rounded px-1 py-0.5 text-[11px] font-bold text-slate-600 bg-white outline-none focus:ring-1 ring-blue-400">
                     {MOQ_QUOTE_TIERS.map(t => <option key={t.key} value={t.key}>{t.key === '1k' ? '기본 단가' : t.label}</option>)}
                   </select>
                 </div>
                 <table className="w-full text-xs border border-slate-200">
                   <thead><tr className="bg-slate-50 text-[11px] font-extrabold text-slate-500">
-                    <th className="py-1.5 px-2 text-left">항목</th>{hasOrigin && <th className="py-1.5 px-2 text-right">원래</th>}<th className="py-1.5 px-2 text-right">지금</th>{hasOrigin && <th className="py-1.5 px-2 text-right">차이</th>}
+                    <th className="py-1 px-2 text-left">항목</th>{hasOrigin && <th className="py-1 px-2 text-right">원래</th>}<th className="py-1 px-2 text-right">지금</th>{hasOrigin && <th className="py-1 px-2 text-right">차이</th>}
                   </tr></thead>
                   <tbody>
                     {groups.map(g => {
@@ -271,10 +291,10 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
                       const moved = Math.abs(diff) >= (market === 'export' ? 0.005 : 0.5);
                       return (
                         <tr key={g.key} className={`border-t border-slate-100 ${g.strong ? 'bg-slate-50 font-extrabold' : ''}`}>
-                          <td className="py-1 px-2 text-slate-700">{g.label}</td>
-                          {hasOrigin && <td className="py-1 px-2 text-right font-mono text-slate-500">{digits(g.origin)}</td>}
-                          <td className="py-1 px-2 text-right font-mono text-slate-800">{digits(g.now)}</td>
-                          {hasOrigin && <td className={`py-1 px-2 text-right font-mono ${!moved ? 'text-slate-400' : diff > 0 ? 'text-red-600' : 'text-blue-700'}`}>{moved ? `${diff > 0 ? '+' : '−'}${digits(Math.abs(diff))}` : '–'}</td>}
+                          <td className="py-0.5 px-2 text-slate-700">{g.label}</td>
+                          {hasOrigin && <td className="py-0.5 px-2 text-right font-mono text-slate-500">{digits(g.origin)}</td>}
+                          <td className="py-0.5 px-2 text-right font-mono text-slate-800">{digits(g.now)}</td>
+                          {hasOrigin && <td className={`py-0.5 px-2 text-right font-mono ${!moved ? 'text-slate-400' : diff > 0 ? 'text-red-600' : 'text-blue-700'}`}>{moved ? `${diff > 0 ? '+' : '−'}${digits(Math.abs(diff))}` : '–'}</td>}
                         </tr>
                       );
                     })}
@@ -282,13 +302,13 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, onApply, o
                 </table>
               </div>
 
-              <div className="mt-3">
+              <div className="mt-2">
                 <div className="text-[11px] font-extrabold text-slate-600 mb-1">바꾼 것 <span className="font-mono text-slate-500">{changes.length}</span></div>
                 {changes.length ? <EtcChangeChips changes={changes} />
                   : <p className="text-[11px] text-slate-500">{hasOrigin ? '아직 바꾼 것이 없어요 — 불러온 그대로라 견적서와 같은 단가예요.' : '새 스펙이라 비교할 원래 값이 없어요.'}</p>}
               </div>
-              <label className="block mt-3"><span className="block text-[11px] font-bold text-slate-600 mb-0.5">이 줄 메모 <span className="font-medium text-slate-500">우리만 봐요</span></span>
-                <input value={line.memo} onChange={e => set({ memo: e.target.value })} placeholder="예) 원사 단가 네고 전제" className="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-indigo-500 bg-white" /></label>
+              <label className="flex items-center gap-2 mt-2"><span className="text-[11px] font-bold text-slate-600 whitespace-nowrap">이 줄 메모 <span className="font-medium text-slate-500">우리만 봐요</span></span>
+                <input value={line.memo} onChange={e => set({ memo: e.target.value })} placeholder="예) 원사 단가 네고 전제" className="flex-1 min-w-0 h-7 border border-slate-200 rounded px-2 text-xs outline-none focus:ring-1 focus:ring-indigo-500 bg-white" /></label>
             </Card>
           </div>
         </div>

@@ -1,58 +1,49 @@
 import React, { useMemo, useState } from 'react';
-import { Save, X, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks } from 'lucide-react';
+import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, ChevronLeft, ChevronRight, FilePlus } from 'lucide-react';
 import { PartnerSelectField } from '../common/PartnerSelectField';
+import { DropMenu } from '../common/DropMenu';
 import { AddArticleModal } from '../collection/AddArticleModal';
+import { Th, Td, TInput, TTextarea, TSelect } from '../design-sheet/SheetCells';
+import { useFoldPref } from '../../hooks/useFoldPref';
 import { formatMonthDay, num, rateForMarket } from '../../utils/helpers';
 import {
-  addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, hasLegacyQuote, marketLabel,
+  addFabricRows, removeFabricRow, withSwatchPatch, quoteValidUntilText, brandsOfBuyer, contactsOfBuyer, buyerPatch, hasLegacyQuote, marketLabel,
+  swatchStatus, articleSummary, noteRows,
 } from '../../utils/counselModel';
-import { MarketToggle, FavoriteStar, FabricRowsTable } from './CounselParts';
+import { CounselSection, FavoriteStar, FabricRowsTable, MarketBadge } from './CounselParts';
+import { COUNSEL_FOLD_KEYS, INFO_GRID, MINI_BTN, MINI_MAIN, MINI_PLAIN } from './counselTableStyle';
 import { repriceEtcQuote } from '../../utils/etcQuoteModel';
 import { CollectionPickModal } from './CounselPickers';
 import { EtcQuoteSection } from './EtcQuoteSection';
 
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 작성 화면 (2026-12-13, EZ-TEX '고객 상담 관리'와 같은 칸)
-//  기본 정보: 상담 번호(저장할 때 자동) · 상담일 · 고객사(거래처) · 브랜드 · 내수/수출 · 상담자 · 즐겨찾기
-//  비고 / 상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 원단기타견적(EtcQuoteSection — 2026-12-28, 예전 '견적서 연결' 자리)
+//  기본 정보: 상담 번호(저장할 때 자동) · 상담일 · 고객사(거래처) · 담당자(거래처에 적힌 담당자가 자동으로 — 2026-12-29) · 브랜드 · 내수/수출 · 상담자 · 비고
+//  상담 원단 / 스와치 발송(보낸 날 · 완료 · 원단) / 원단기타견적(EtcQuoteSection — 2026-12-28, 예전 '견적서 연결' 자리)
+//  2026-12-29 컴팩트 (대표님 '드롭다운 방식으로 · 너무 넓게 쓰는 것 같아'): 칸마다 제목 줄을 눌러 펼치고 접음(CounselSection — 이 컴퓨터에 기억) ·
+//   접혀 있어도 개수 · 미발송 · 미완료 · Article 이 보임 · 담기 버튼은 드롭다운 하나로 · 담으면 그 칸이 저절로 펼쳐짐
+//   머리 줄: [‹ 목록] · 이전/다음(nav — 지금 거른 목록 순서) · 복제 · 삭제 · 저장
 //  예전 견적 칸에 적어 둔 상담은 맨 아래 '예전 견적'으로 읽기만 (지우지 않음)
 //  내수/수출을 바꾸면 원단기타견적 단가를 그 시장 원가 · 환율로 다시 계산 (물어보고)
-//  원단 담기: [+ 원단 추가](컬렉션 관리와 같은 창) · [컬렉션에서 담기] · 스와치는 [상담 원단 그대로]
+//  원단 담기: 원단 관리에서 고르기(컬렉션 관리와 같은 창) · 컬렉션에서 담기 · 스와치는 상담 원단 그대로
 //  [TAG 뽑기] = 스와치 발송 원단 SWATCH TAG 엑셀 한 번에 (EZ-TEX TAG 양식 — 원단 하나 = 시트 하나, 2026-12-13 useTagInfo.downloadSwatches)
 // ============================================================
 
-const inputCls = 'w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white';
-const subBtn = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold border flex items-center gap-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
-
-const Field = ({ label, hint, className = '', children }) => (
-  <div className={className}>
-    <label className="block text-[11px] font-bold text-slate-500 mb-1">
-      {label}{hint && <span className="ml-1 font-medium text-slate-400">{hint}</span>}
-    </label>
-    {children}
-  </div>
-);
-
-const Section = ({ title, count, right, children, tone = 'bg-white' }) => (
-  <section className={`rounded-xl border border-slate-200 ${tone} p-3 sm:p-4`}>
-    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-      <h3 className="text-sm font-extrabold text-slate-700 flex items-center gap-1.5">
-        {title}{count !== undefined && <span className="text-[11px] font-mono font-bold text-slate-400">{count}개</span>}
-      </h3>
-      {right}
-    </div>
-    {children}
-  </section>
-);
+const headBtn = 'h-7 px-2.5 rounded-md text-xs font-bold border flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+const headPlain = 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100';
 
 export const CounselForm = ({
-  c, setC, isSaved, dirty, busy, nextNo, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
-  counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onDuplicate, onDelete, onPrintQuote, onDownloadSwatchTags,
+  c, setC, isSaved, dirty, busy, nextNo, nav = null, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
+  counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onNew, onDuplicate, onDelete, onPrintQuote, onDownloadSwatchTags,
   partners = [], savePartner, deletePartner, makeEmptyPartner, showToast = () => {},
   exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote,
 }) => {
   // 고르는 창 — { kind: 'fabric' | 'collection', target: 'counsel' | 'swatch' }
   const [picker, setPicker] = useState(null);
+  const infoFold = useFoldPref(COUNSEL_FOLD_KEYS.info, true);
+  const fabricsFold = useFoldPref(COUNSEL_FOLD_KEYS.fabrics);
+  const swatchFold = useFoldPref(COUNSEL_FOLD_KEYS.swatch);
+  const [legacyOpen, setLegacyOpen] = useState(false);
   const patch = (p) => setC(prev => ({ ...prev, ...p }));
   const patchSwatch = (p) => setC(prev => ({ ...prev, swatch: withSwatchPatch(prev.swatch, p) }));
   // 내수/수출 — 견적 줄이 있으면 원가(관세) · 환율 · 통화가 달라져서 단가를 다시 계산
@@ -65,6 +56,7 @@ export const CounselForm = ({
   };
 
   const brandOptions = useMemo(() => brandsOfBuyer(counsels, c.buyerName), [counsels, c.buyerName]);
+  const contactOptions = useMemo(() => contactsOfBuyer(counsels, c.buyerName, partners), [counsels, c.buyerName, partners]);
   const rowsOf = (target) => (target === 'swatch' ? c.swatch.fabrics : c.fabrics);
   // [TAG 뽑기] — 스와치 발송 원단 중 원단 관리에 있는 것 (지운 원단은 빼고 알려 줌 — 2026-12-13)
   const [tagBusy, setTagBusy] = useState(false);
@@ -84,6 +76,7 @@ export const CounselForm = ({
     setC(prev => (target === 'swatch'
       ? { ...prev, swatch: { ...prev.swatch, fabrics: rows } }
       : { ...prev, fabrics: rows }));
+    (target === 'swatch' ? swatchFold : fabricsFold).setOpen(true); // 담은 것이 바로 보이게
     showToast(added
       ? `${targetLabel(target)}에 ${added}개 담았어요.${skipped ? ` (이미 있는 ${skipped}개는 빼고)` : ''}`
       : '이미 다 담겨 있어요.', added ? 'success' : 'info');
@@ -97,10 +90,20 @@ export const CounselForm = ({
     setC(prev => (target === 'swatch' ? { ...prev, swatch: { ...prev.swatch, fabrics: [] } } : { ...prev, fabrics: [] }));
   };
   // 스와치 ← 상담 원단 그대로 (EZ-TEX에서 같은 목록을 두 번 담던 것)
-  const copyCounselToSwatch = () => {
-    const fabrics = c.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
-    if (!fabrics.length) return;
-    addTo('swatch', fabrics);
+  const counselFabrics = c.fabrics.map(r => fabricMap.get(String(r.fabricId))).filter(Boolean);
+  // 담기 드롭다운 — 상담 원단 · 스와치가 같은 모양 (스와치는 '상담 원단 그대로'가 맨 위)
+  const addMenu = (target) => {
+    const n = rowsOf(target).length;
+    return [
+      target === 'swatch' && {
+        key: 'same', icon: ListChecks, tone: 'text-amber-700', label: `상담 원단 그대로${counselFabrics.length ? ` (${counselFabrics.length})` : ''}`,
+        desc: counselFabrics.length ? '위 상담 원단을 모두 담아요 (이미 있는 원단은 빼고)' : '상담 원단을 먼저 담아 주세요', disabled: !counselFabrics.length,
+        onPick: () => addTo('swatch', counselFabrics),
+      },
+      { key: 'fabric', icon: Plus, tone: 'text-indigo-700', label: '원단 고르기', desc: '원단 관리에서 여러 개 골라 담아요', onPick: () => setPicker({ kind: 'fabric', target }) },
+      { key: 'collection', icon: Boxes, tone: 'text-indigo-700', label: '컬렉션에서 담기', desc: '컬렉션에 모아 둔 원단을 한 번에', onPick: () => setPicker({ kind: 'collection', target }) },
+      n > 0 && { key: 'clear', icon: Trash2, tone: 'text-red-600', label: '모두 빼기', desc: `담은 ${n}개를 모두 빼요`, onPick: () => clearAll(target) },
+    ];
   };
 
   // ── 예전 견적 (2026-12-28 전에 적은 것 — 읽기만) ──
@@ -108,158 +111,143 @@ export const CounselForm = ({
   const validUntil = quoteValidUntilText(c.quote);
   const pickerTarget = picker?.target || 'counsel';
 
+  const swStatus = swatchStatus(c);
+  const infoSummary = [c.counselDate, c.brand, c.contact && `담당 ${c.contact}`, c.counselor && `상담 ${c.counselor}`, c.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
+  const oldNo = isSaved && c.counselNo && c.counselDate && c.counselNo.slice(0, 8) !== c.counselDate.replace(/-/g, '');
+
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-      {/* ── 머리 ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3">
-        <div className="min-w-0">
-          <h3 className="text-base font-bold text-slate-800 flex items-center gap-2 flex-wrap">
-            <span className="font-mono">{c.counselNo || '새 상담'}</span>
-            {c.buyerName && <span className="uppercase">{c.buyerName}</span>}
-            <FavoriteStar on={favoriteOn} onClick={onToggleFavorite} disabled={!isSaved} />
-          </h3>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            {isSaved
-              ? <>작성 {c.authorName || '-'}{c.updatedBy ? ` · 마지막 저장 ${c.updatedBy}` : ''}</>
-              : <>저장하면 붙는 상담 번호 <b className="font-mono">{nextNo}</b></>}
-            {dirty && <span className="ml-2 font-bold text-amber-600">● 저장 안 한 변경 있음</span>}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {isSaved && (
-            <button type="button" onClick={onDuplicate} title="같은 원단 · 스와치 원단으로 다른 고객사 상담 만들기"
-              className="bg-white border border-slate-300 text-slate-600 px-3 py-2 rounded-lg hover:bg-slate-100 flex items-center gap-1.5 text-sm font-bold">
-              <Copy className="w-4 h-4" /> 복제
-            </button>
+    <div className="bg-white rounded-lg border border-slate-200">
+      {/* ── 머리 줄 ── */}
+      <div className="rounded-t-lg bg-slate-50 border-b border-slate-200 px-2 sm:px-3 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <button type="button" onClick={onClose} className={`${headBtn} ${headPlain} !pl-1.5`}><ChevronLeft className="w-4 h-4" /> 목록</button>
+        <span className="font-mono text-sm font-extrabold text-slate-800 whitespace-nowrap">{c.counselNo || '새 상담'}</span>
+        {c.buyerName && <span className="text-sm font-extrabold text-slate-800 uppercase truncate max-w-[260px]" title={c.buyerName}>{c.buyerName}</span>}
+        <MarketBadge market={c.marketType} />
+        <FavoriteStar on={favoriteOn} onClick={onToggleFavorite} disabled={!isSaved} />
+        <span className="text-[11px] text-slate-500 min-w-0 truncate">
+          {isSaved
+            ? <>작성 {c.authorName || '-'}{c.updatedBy ? ` · 마지막 저장 ${c.updatedBy}` : ''}</>
+            : <>저장하면 붙는 번호 <b className="font-mono">{nextNo}</b></>}
+        </span>
+        {dirty && <span className="text-[11px] font-bold text-amber-600 whitespace-nowrap">● 저장 안 한 변경 있음</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {nav && (
+            <span className="flex items-center mr-1" title="지금 목록(거른 것) 순서로 앞 · 뒤 상담">
+              <button type="button" onClick={nav.onPrev || undefined} disabled={!nav.onPrev} aria-label="이전 상담" className="h-7 w-6 flex items-center justify-center rounded text-slate-600 hover:bg-slate-200 disabled:opacity-30 disabled:hover:bg-transparent"><ChevronLeft className="w-4 h-4" /></button>
+              <span className="text-[11px] font-mono font-bold text-slate-600 whitespace-nowrap">{nav.at}/{nav.total}</span>
+              <button type="button" onClick={nav.onNext || undefined} disabled={!nav.onNext} aria-label="다음 상담" className="h-7 w-6 flex items-center justify-center rounded text-slate-600 hover:bg-slate-200 disabled:opacity-30 disabled:hover:bg-transparent"><ChevronRight className="w-4 h-4" /></button>
+            </span>
           )}
           {isSaved && (
-            <button type="button" onClick={onDelete}
-              className="bg-white border border-slate-300 text-slate-500 px-3 py-2 rounded-lg hover:bg-red-50 hover:text-red-600 hover:border-red-200 flex items-center gap-1.5 text-sm font-bold">
-              <Trash2 className="w-4 h-4" /> 삭제
-            </button>
+            <>
+              <button type="button" onClick={onNew} aria-label="새 상담" className={`${headBtn} ${headPlain}`}><FilePlus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">새 상담</span></button>
+              <button type="button" onClick={onDuplicate} aria-label="복제" title="같은 원단 · 스와치 원단으로 다른 고객사 상담 만들기" className={`${headBtn} ${headPlain}`}><Copy className="w-3.5 h-3.5" /> <span className="hidden sm:inline">복제</span></button>
+              <button type="button" onClick={onDelete} aria-label="삭제" className={`${headBtn} bg-white border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200`}><Trash2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">삭제</span></button>
+            </>
           )}
-          <button type="button" onClick={onSave} disabled={busy}
-            className="bg-slate-900 text-white px-4 py-2 rounded-lg hover:bg-slate-800 flex items-center gap-1.5 text-sm font-bold disabled:opacity-50">
-            <Save className="w-4 h-4" /> 저장
-          </button>
-          <button type="button" onClick={onClose}
-            className="bg-white border border-slate-300 text-slate-600 px-3 py-2 rounded-lg hover:bg-slate-100 flex items-center gap-1.5 text-sm font-bold">
-            <X className="w-4 h-4" /> 닫기
-          </button>
+          <button type="button" onClick={onSave} disabled={busy} className={`${headBtn} bg-slate-900 border-slate-900 text-white hover:bg-slate-800 !px-3.5`}><Save className="w-3.5 h-3.5" /> 저장</button>
         </div>
       </div>
 
-      <div className="p-4 sm:p-5 space-y-4">
-        {/* ── 기본 정보 ── */}
-        <Section title="기본 정보">
-          <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-            <Field label="상담일" className="col-span-1 lg:col-span-1">
-              <input type="date" value={c.counselDate || ''} onChange={e => patch({ counselDate: e.target.value })} className={`${inputCls} font-mono`} />
-            </Field>
-            <Field label="고객사" hint="필수" className="col-span-1 lg:col-span-2">
-              <PartnerSelectField value={c.buyerName || ''} onSelect={p => patch({ buyerName: String(p?.name || '').trim() })} placeholder="고객사 고르기"
-                partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner} />
-            </Field>
-            <Field label="브랜드" hint="선택" className="col-span-1 lg:col-span-1">
-              <input value={c.brand || ''} onChange={e => patch({ brand: e.target.value })} list="counsel-brand-list" placeholder="브랜드" className={inputCls} />
-              <datalist id="counsel-brand-list">{brandOptions.map(b => <option key={b} value={b} />)}</datalist>
-            </Field>
-            <Field label="내수/수출" className="col-span-1 lg:col-span-1">
-              <MarketToggle value={c.marketType} onChange={changeMarket} />
-            </Field>
-            <Field label="상담자" className="col-span-1 lg:col-span-1">
-              <input value={c.counselor || ''} onChange={e => patch({ counselor: e.target.value })} list="counsel-counselor-list" placeholder="상담자" className={inputCls} />
-              <datalist id="counsel-counselor-list">{counselors.map(n => <option key={n} value={n} />)}</datalist>
-            </Field>
-          </div>
-          {isSaved && c.counselNo && c.counselDate && c.counselNo.slice(0, 8) !== c.counselDate.replace(/-/g, '') && (
-            <p className="mt-2 text-[11px] text-slate-500">상담 번호는 처음 저장한 상담일로 붙어서, 상담일을 고쳐도 번호는 그대로예요.</p>
-          )}
-          <Field label="비고" hint="상담 내용 · 다음에 할 일" className="mt-3">
-            <textarea value={c.note || ''} onChange={e => patch({ note: e.target.value })} rows={3}
-              placeholder="예) 11/19 방문 미팅 — 신제품 위주로 소개, 경량 메쉬 관심" className={`${inputCls} resize-y`} />
-          </Field>
-        </Section>
+      {/* ── 기본 정보 ('이름 | 값' 칸 — 설계서와 같은 모양) ── */}
+      <CounselSection fold={infoFold} title="기본 정보" summary={infoSummary}>
+        <div className={INFO_GRID}>
+          <Th title={oldNo ? '상담 번호는 처음 저장한 상담일로 붙어서, 상담일을 고쳐도 번호는 그대로예요' : undefined}>상담일</Th>
+          <Td sm={3}><TInput type="date" value={c.counselDate || ''} onChange={e => patch({ counselDate: e.target.value })} aria-label="상담일" className="font-mono" /></Td>
+          <Th>고객사<span className="text-red-500 ml-0.5">*</span></Th>
+          <Td sm={3}>
+            <PartnerSelectField value={c.buyerName || ''} onSelect={p => setC(prev => ({ ...prev, ...buyerPatch(prev, p) }))} placeholder="고르기"
+              partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
+              className="!border-0 !rounded-none !px-2 !py-1 !text-xs h-full min-h-[32px]" />
+          </Td>
+          <Th title="고객사 쪽 담당자 — 거래처에 적어 둔 담당자가 자동으로 들어와요. 견적서 '받는 사람'에도 써요">담당자</Th>
+          <Td>
+            <TInput value={c.contact || ''} onChange={e => patch({ contact: e.target.value })} list="counsel-contact-list" placeholder="고객사 담당자" aria-label="담당자" />
+            <datalist id="counsel-contact-list">{contactOptions.map(n => <option key={n} value={n} />)}</datalist>
+          </Td>
+          <Th>브랜드</Th>
+          <Td>
+            <TInput value={c.brand || ''} onChange={e => patch({ brand: e.target.value })} list="counsel-brand-list" placeholder="선택" aria-label="브랜드" />
+            <datalist id="counsel-brand-list">{brandOptions.map(b => <option key={b} value={b} />)}</datalist>
+          </Td>
+          <Th>내수/수출</Th>
+          <Td>
+            <TSelect value={c.marketType} onChange={e => changeMarket(e.target.value)} aria-label="내수/수출" className={`font-bold ${c.marketType === 'export' ? 'text-emerald-700' : 'text-blue-700'}`}>
+              <option value="domestic">내수 (₩)</option><option value="export">수출 ($)</option>
+            </TSelect>
+          </Td>
+          <Th title="상담한 우리 쪽 사람">상담자</Th>
+          <Td>
+            <TInput value={c.counselor || ''} onChange={e => patch({ counselor: e.target.value })} list="counsel-counselor-list" placeholder="상담자" aria-label="상담자" />
+            <datalist id="counsel-counselor-list">{counselors.map(n => <option key={n} value={n} />)}</datalist>
+          </Td>
+          <Th>비고</Th>
+          <Td span={3}>
+            <TTextarea value={c.note || ''} onChange={e => patch({ note: e.target.value })} rows={noteRows(c.note)} aria-label="비고"
+              placeholder="상담 내용 · 다음에 할 일" className="!min-h-[32px] block" />
+          </Td>
+        </div>
+      </CounselSection>
 
-        {/* ── 상담 원단 ── */}
-        <Section title="상담 원단" count={c.fabrics.length}
-          right={(
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" onClick={() => setPicker({ kind: 'fabric', target: 'counsel' })} className={`${subBtn} bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700`}><Plus className="w-3.5 h-3.5" /> 원단 추가</button>
-              <button type="button" onClick={() => setPicker({ kind: 'collection', target: 'counsel' })} className={`${subBtn} bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100`}><Boxes className="w-3.5 h-3.5" /> 컬렉션에서 담기</button>
-              {c.fabrics.length > 0 && <button type="button" onClick={() => clearAll('counsel')} className={`${subBtn} bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:bg-red-50`}>모두 빼기</button>}
-            </div>
-          )}>
-          <FabricRowsTable rows={c.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('counsel', r)}
-            emptyText="상담한 원단을 담아요 — [원단 추가] 또는 [컬렉션에서 담기]" />
-        </Section>
+      {/* ── 상담 원단 ── */}
+      <CounselSection fold={fabricsFold} title="상담 원단" count={c.fabrics.length} summary={articleSummary(c.fabrics, fabricMap)}
+        actions={<DropMenu items={addMenu('counsel')} title="상담 원단 담기" className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 원단 추가</DropMenu>}>
+        <FabricRowsTable rows={c.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('counsel', r)} emptyText="상담한 원단을 담아요 — [원단 추가 ▾]" />
+      </CounselSection>
 
-        {/* ── 스와치 발송 ── */}
-        <Section title="스와치 발송" count={c.swatch.fabrics.length} tone="bg-amber-50/30"
-          right={(
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" onClick={copyCounselToSwatch} disabled={!c.fabrics.some(r => fabricMap.has(String(r.fabricId)))}
-                title="위 상담 원단을 스와치 원단에 그대로 담아요 (이미 있는 원단은 빼고)"
-                className={`${subBtn} bg-amber-500 text-white border-amber-500 hover:bg-amber-600`}><ListChecks className="w-3.5 h-3.5" /> 상담 원단 그대로</button>
-              <button type="button" onClick={() => setPicker({ kind: 'fabric', target: 'swatch' })} className={`${subBtn} bg-white text-amber-700 border-amber-200 hover:bg-amber-50`}><Plus className="w-3.5 h-3.5" /> 원단 추가</button>
-              <button type="button" onClick={() => setPicker({ kind: 'collection', target: 'swatch' })} className={`${subBtn} bg-white text-amber-700 border-amber-200 hover:bg-amber-50`}><Boxes className="w-3.5 h-3.5" /> 컬렉션에서 담기</button>
-              {c.swatch.fabrics.length > 0 && <button type="button" onClick={() => clearAll('swatch')} className={`${subBtn} bg-white text-slate-500 border-slate-200 hover:text-red-600 hover:bg-red-50`}>모두 빼기</button>}
-              {onDownloadSwatchTags && (
-                <button type="button" onClick={downloadSwatchTags} disabled={swatchTagFabrics.length === 0 || tagBusy}
-                  title="스와치 발송 원단 SWATCH TAG를 엑셀 하나로 (원단 하나 = 시트 하나 · EZ-TEX TAG 양식) — TAG 정보는 원단 관리 → 설계서 '정보' 탭에서"
-                  className={`${subBtn} bg-white text-teal-800 border-teal-300 hover:bg-teal-50`}><Tag className="w-3.5 h-3.5" /> TAG 뽑기{swatchTagFabrics.length > 0 ? ` (${swatchTagFabrics.length}장)` : ''}</button>
-              )}
-            </div>
-          )}>
-          <div className="flex flex-wrap items-end gap-3 mb-3">
-            <Field label="보낸 날" hint="넣으면 완료로">
-              <input type="date" value={c.swatch.sendDate || ''} onChange={e => patchSwatch({ sendDate: e.target.value })} className={`${inputCls} font-mono w-44`} />
-            </Field>
-            <label className="flex items-center gap-2 text-sm font-bold text-slate-700 pb-2 cursor-pointer select-none">
-              <input type="checkbox" checked={!!c.swatch.done} onChange={e => patchSwatch({ done: e.target.checked })} className="w-4 h-4 accent-amber-500" />
-              발송 완료
-              {!c.swatch.done && c.swatch.fabrics.length > 0 && <span className="text-[11px] font-extrabold text-amber-600">미발송</span>}
-            </label>
-          </div>
-          <FabricRowsTable rows={c.swatch.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('swatch', r)}
-            emptyText="보낼 스와치 원단을 담아요 — [상담 원단 그대로] · [원단 추가] · [컬렉션에서 담기]" />
-        </Section>
-
-        {/* ── 원단기타견적 ── */}
-        <EtcQuoteSection c={c} setC={setC} savedFabrics={savedFabrics} fabricMap={fabricMap} yarnLibrary={yarnLibrary} exchangeRates={exchangeRates}
-          costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExport={onExportEtcQuote} showToast={showToast} />
-
-        {/* ── 예전 견적 (읽기만) — 적어 둔 상담에만 ── */}
-        {hasLegacyQuote(c) && (
-          <Section title="예전 견적" tone="bg-slate-50/60" right={<span className="text-[11px] text-slate-500">예전 견적 칸에 적어 둔 내용 — 보기만</span>}>
-            <div className="text-sm text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
-              <span>견적일 <b className="font-mono">{c.quote.date || '-'}</b></span>
-              {validUntil && <span>유효기간 <b className="font-mono">~ {validUntil}</b></span>}
-              <span className="font-bold">{c.quote.done ? '완료' : '미완료'}</span>
-            </div>
-            {c.quote.note && <p className="mt-1.5 text-sm text-slate-700 whitespace-pre-line">{c.quote.note}</p>}
-            {linkedQuotes.length > 0 && (
-              <ul className="mt-2 space-y-1.5">
-                {linkedQuotes.map(({ id, q }) => (
-                  <li key={id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-                    {q ? (
-                      <span className="text-sm min-w-0">
-                        <b className="text-slate-800">견적서 {[formatMonthDay(q.date), String(q.buyerName || '').toUpperCase()].filter(Boolean).join(' · ')}</b>
-                        <span className="ml-2 text-[11px] text-slate-500">품목 {(q.items || []).length + (q.customItems || []).length}개{q.authorName ? ` · ${q.authorName}` : ''}</span>
-                      </span>
-                    ) : <span className="text-sm text-red-500 font-bold">지워진 견적서</span>}
-                    {q && onPrintQuote && (
-                      <button type="button" onClick={() => onPrintQuote(q)} title="기준 견적서 PDF" className="px-2 py-0.5 text-[11px] font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1 shrink-0">
-                        <Printer className="w-3 h-3" /> PDF
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+      {/* ── 스와치 발송 — 보낸 날 · 완료는 제목 줄에서 바로 ── */}
+      <CounselSection fold={swatchFold} title="스와치 발송" count={c.swatch.fabrics.length}
+        status={swStatus === 'waiting' ? <span className="text-[11px] font-extrabold text-amber-600">미발송</span> : swStatus === 'sent' ? <span className="text-[11px] font-bold text-slate-500">보냄</span> : null}
+        summary={articleSummary(c.swatch.fabrics, fabricMap)}
+        actions={(
+          <>
+            <label className="flex items-center gap-1 text-[11px] font-bold text-slate-600 whitespace-nowrap" title="보낸 날을 넣으면 발송 완료로">보낸 날
+              <input type="date" value={c.swatch.sendDate || ''} onChange={e => patchSwatch({ sendDate: e.target.value })} aria-label="스와치 보낸 날"
+                className="h-6 w-[112px] border border-slate-200 rounded px-1 text-[11px] font-mono bg-white outline-none focus:ring-1 ring-indigo-500" /></label>
+            <label className="flex items-center gap-1 text-[11px] font-bold text-slate-700 cursor-pointer select-none whitespace-nowrap mr-1">
+              <input type="checkbox" checked={!!c.swatch.done} onChange={e => patchSwatch({ done: e.target.checked })} className="w-3.5 h-3.5 accent-amber-500" /> 발송 완료</label>
+            <DropMenu items={addMenu('swatch')} title="스와치 원단 담기" className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 담기</DropMenu>
+            {onDownloadSwatchTags && (
+              <button type="button" onClick={downloadSwatchTags} disabled={swatchTagFabrics.length === 0 || tagBusy}
+                title="스와치 발송 원단 SWATCH TAG를 엑셀 하나로 (원단 하나 = 시트 하나 · EZ-TEX TAG 양식) — TAG 정보는 원단 관리 → 설계서 '정보' 탭에서"
+                className={`${MINI_BTN} ${MINI_PLAIN}`}><Tag className="w-3 h-3 text-teal-700" /> TAG 뽑기{swatchTagFabrics.length > 0 ? ` (${swatchTagFabrics.length}장)` : ''}</button>
             )}
-          </Section>
-        )}
-      </div>
+          </>
+        )}>
+        <FabricRowsTable rows={c.swatch.fabrics} fabricMap={fabricMap} onRemove={r => removeFrom('swatch', r)} emptyText="보낼 스와치 원단을 담아요 — [담기 ▾]" />
+      </CounselSection>
+
+      {/* ── 원단기타견적 ── */}
+      <EtcQuoteSection c={c} setC={setC} savedFabrics={savedFabrics} fabricMap={fabricMap} yarnLibrary={yarnLibrary} exchangeRates={exchangeRates}
+        costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExport={onExportEtcQuote} showToast={showToast} />
+
+      {/* ── 예전 견적 (읽기만) — 적어 둔 상담에만 ── */}
+      {hasLegacyQuote(c) && (
+        <CounselSection fold={{ open: legacyOpen, toggle: () => setLegacyOpen(v => !v) }} title="예전 견적"
+          status={<span className="text-[11px] font-bold text-slate-500">{c.quote.done ? '완료' : '미완료'} · 보기만</span>}
+          summary={[c.quote.date, linkedQuotes.length > 0 && `견적서 ${linkedQuotes.length}`, c.quote.note.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')}>
+          <div className="text-xs text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+            <span>견적일 <b className="font-mono">{c.quote.date || '-'}</b></span>
+            {validUntil && <span>유효기간 <b className="font-mono">~ {validUntil}</b></span>}
+          </div>
+          {c.quote.note && <p className="mt-1 text-xs text-slate-700 whitespace-pre-line">{c.quote.note}</p>}
+          {linkedQuotes.length > 0 && (
+            <ul className="mt-1.5 border border-slate-200 divide-y divide-slate-100">
+              {linkedQuotes.map(({ id, q }) => (
+                <li key={id} className="flex items-center justify-between gap-2 px-2 py-1">
+                  {q ? (
+                    <span className="text-xs min-w-0">
+                      <b className="text-slate-800">견적서 {[formatMonthDay(q.date), String(q.buyerName || '').toUpperCase()].filter(Boolean).join(' · ')}</b>
+                      <span className="ml-2 text-[11px] text-slate-500">품목 {(q.items || []).length + (q.customItems || []).length}개{q.authorName ? ` · ${q.authorName}` : ''}</span>
+                    </span>
+                  ) : <span className="text-xs text-red-500 font-bold">지워진 견적서</span>}
+                  {q && onPrintQuote && <button type="button" onClick={() => onPrintQuote(q)} title="기준 견적서 PDF" className={`${MINI_BTN} ${MINI_PLAIN}`}><Printer className="w-3 h-3" /> PDF</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CounselSection>
+      )}
 
       {/* ── 고르는 창 ── */}
       {picker?.kind === 'fabric' && (

@@ -88,15 +88,17 @@ export const WholesaleBadge = () => (
 );
 
 // 칸 머리줄의 PDF·엑셀 버튼 — unit 'M'이면 버튼에 'M' 표시 (M 견적서로 나감)
-export const ExportButtons = ({ onPdf, onExcel, label, unit = 'YD' }) => {
+//  compact: 칸 제목 줄에 들어가는 작은 버튼 (고객 상담 원단기타견적 — 2026-12-29)
+export const ExportButtons = ({ onPdf, onExcel, label, unit = 'YD', compact = false }) => {
   const isM = unit === 'M';
+  const size = compact ? 'h-6 px-2 rounded gap-1 text-[11px]' : 'px-3 py-1.5 rounded-lg gap-1.5 text-xs shadow-sm';
   const badge = isM ? <MeterUnitBadge className="bg-white/20 text-white border-white/40" /> : null;
   return (
     <>
-      <button type="button" onClick={onPdf} title={`${label} PDF${isM ? ' (M 견적서)' : ''}`} className="bg-indigo-600 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-700 flex items-center gap-1.5 text-xs font-bold shadow-sm">
+      <button type="button" onClick={onPdf} title={`${label} PDF${isM ? ' (M 견적서)' : ''}`} className={`bg-indigo-600 text-white hover:bg-indigo-700 flex items-center font-bold whitespace-nowrap ${size}`}>
         <Download className="w-3.5 h-3.5" /> {label} PDF {badge}
       </button>
-      <button type="button" onClick={onExcel} title={`${label} 엑셀${isM ? ' (M 견적서)' : ''}`} className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700 flex items-center gap-1.5 text-xs font-bold shadow-sm">
+      <button type="button" onClick={onExcel} title={`${label} 엑셀${isM ? ' (M 견적서)' : ''}`} className={`bg-emerald-600 text-white hover:bg-emerald-700 flex items-center font-bold whitespace-nowrap ${size}`}>
         <FileSpreadsheet className="w-3.5 h-3.5" /> 엑셀 {badge}
       </button>
     </>
