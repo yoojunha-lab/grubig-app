@@ -263,22 +263,22 @@ export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLib
               ))}
             </div>
             <div className="hidden sm:block overflow-x-auto border border-slate-200">
-              <table className="w-full table-fixed min-w-[980px] text-left">
+              <table className="w-full table-fixed min-w-[830px] text-left">
                 <thead>
                   <tr className={CT.headRow}>
                     <th className="w-[26px]" />
                     <th className="px-1 py-1 w-7 text-center">No</th>
-                    <th className="px-1.5 py-1 w-[190px]">ARTICLE</th>
-                    <th className="px-1.5 py-1">원단명</th>
-                    <th className="px-1.5 py-1 w-[76px]">폭 (내/외)</th>
+                    <th className="px-1.5 py-1 w-[120px] 2xl:w-[190px]">ARTICLE</th>
+                    <th className="px-1.5 py-1 whitespace-nowrap">원단명</th>
+                    <th className="px-1.5 py-1 w-[70px] 2xl:w-[76px] whitespace-nowrap">폭 (내/외)</th>
                     <th className="px-1.5 py-1 w-[48px] text-right">GSM</th>
                     {isKg ? (
                       <><th className="px-1.5 py-1 w-[92px] text-right">기준 수량</th><th className="px-1.5 py-1 w-[80px] text-right">MCQ</th><th className="px-1.5 py-1 w-[96px] text-right">판매가 / kg</th></>
                     ) : MOQ_QUOTE_TIERS.map(t => (
-                      <th key={t.key} className={`px-1.5 py-1 w-[78px] text-right ${q.shownTiers.includes(t.key) ? '' : 'text-slate-400'}`}
+                      <th key={t.key} className={`px-1.5 py-1 w-[70px] 2xl:w-[78px] text-right whitespace-nowrap ${q.shownTiers.includes(t.key) ? '' : 'text-slate-400'}`}
                         title={`판매가 / yd${t.key === MOQ_BASE_TIER_KEY ? ' · MOQ~1,999YD' : ''}${q.shownTiers.includes(t.key) ? '' : ' — 견적서에는 안 나가는 구간 (판매가 조건에서 켜요)'}`}>{tierName(t)}</th>
                     ))}
-                    <th className="px-1.5 py-1 w-[146px]" />
+                    <th className="px-1.5 py-1 w-[138px] 2xl:w-[146px]" />
                   </tr>
                 </thead>
                 <tbody>
@@ -328,7 +328,7 @@ export const EtcQuoteSection = ({ c, setC, savedFabrics = [], fabricMap, yarnLib
             <button type="button" onClick={reprice} title="견적 줄을 지금 원사 단가 · 원가 설정 · 환율로 다시 계산해요" className={`${MINI_BTN} ${MINI_PLAIN}`}><RefreshCw className="w-3 h-3" /> 현재 원가로 다시 계산</button>
           </div>
           {condFold.open && (
-            <div className="p-2 border-t border-slate-200 grid xl:grid-cols-2 gap-2 items-start">
+            <div className="p-2 border-t border-slate-200 grid 2xl:grid-cols-2 gap-2 items-start">
               <EtcMarginTable q={q} isExport={isExport} rate={rate} onPatch={patchQ} />
               <div className="space-y-1.5 min-w-0">
                 {!isKg && (

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, ChevronLeft, ChevronRight, FilePlus } from 'lucide-react';
+import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, ChevronLeft, ChevronRight, FilePlus, X } from 'lucide-react';
 import { PartnerSelectField } from '../common/PartnerSelectField';
 import { DropMenu } from '../common/DropMenu';
 import { AddArticleModal } from '../collection/AddArticleModal';
@@ -23,6 +23,7 @@ import { EtcQuoteSection } from './EtcQuoteSection';
 //  2026-12-29 컴팩트 (대표님 '드롭다운 방식으로 · 너무 넓게 쓰는 것 같아'): 칸마다 제목 줄을 눌러 펼치고 접음(CounselSection — 이 컴퓨터에 기억) ·
 //   접혀 있어도 개수 · 미발송 · 미완료 · Article 이 보임 · 담기 버튼은 드롭다운 하나로 · 담으면 그 칸이 저절로 펼쳐짐
 //   머리 줄: [‹ 목록] · 이전/다음(nav — 지금 거른 목록 순서) · 복제 · 삭제 · 저장
+//   sideList: 왼쪽에 상담 목록이 같이 떠 있음 (PC lg~) → [‹ 목록] 대신 오른쪽 끝 [닫기], [새 상담]은 위 제목 줄 것 하나만
 //  예전 견적 칸에 적어 둔 상담은 맨 아래 '예전 견적'으로 읽기만 (지우지 않음)
 //  내수/수출을 바꾸면 원단기타견적 단가를 그 시장 원가 · 환율로 다시 계산 (물어보고)
 //  원단 담기: 원단 관리에서 고르기(컬렉션 관리와 같은 창) · 컬렉션에서 담기 · 스와치는 상담 원단 그대로
@@ -33,7 +34,7 @@ const headBtn = 'h-7 px-2.5 rounded-md text-xs font-bold border flex items-cente
 const headPlain = 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100';
 
 export const CounselForm = ({
-  c, setC, isSaved, dirty, busy, nextNo, nav = null, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
+  c, setC, isSaved, dirty, busy, nextNo, nav = null, sideList = false, fabricMap, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
   counsels = [], counselors = [], favoriteOn = false, onToggleFavorite, onSave, onClose, onNew, onDuplicate, onDelete, onPrintQuote, onDownloadSwatchTags,
   partners = [], savePartner, deletePartner, makeEmptyPartner, showToast = () => {},
   exchangeRates, costSettings, tempDesignSheets = [], onExportEtcQuote,
@@ -119,7 +120,7 @@ export const CounselForm = ({
     <div className="bg-white rounded-lg border border-slate-200">
       {/* ── 머리 줄 ── */}
       <div className="rounded-t-lg bg-slate-50 border-b border-slate-200 px-2 sm:px-3 py-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <button type="button" onClick={onClose} className={`${headBtn} ${headPlain} !pl-1.5`}><ChevronLeft className="w-4 h-4" /> 목록</button>
+        <button type="button" onClick={onClose} className={`${headBtn} ${headPlain} !pl-1.5 ${sideList ? 'lg:hidden' : ''}`}><ChevronLeft className="w-4 h-4" /> 목록</button>
         <span className="font-mono text-sm font-extrabold text-slate-800 whitespace-nowrap">{c.counselNo || '새 상담'}</span>
         {c.buyerName && <span className="text-sm font-extrabold text-slate-800 uppercase truncate max-w-[260px]" title={c.buyerName}>{c.buyerName}</span>}
         <MarketBadge market={c.marketType} />
@@ -140,12 +141,13 @@ export const CounselForm = ({
           )}
           {isSaved && (
             <>
-              <button type="button" onClick={onNew} aria-label="새 상담" className={`${headBtn} ${headPlain}`}><FilePlus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">새 상담</span></button>
+              <button type="button" onClick={onNew} aria-label="새 상담" className={`${headBtn} ${headPlain} ${sideList ? 'lg:hidden' : ''}`}><FilePlus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">새 상담</span></button>
               <button type="button" onClick={onDuplicate} aria-label="복제" title="같은 원단 · 스와치 원단으로 다른 고객사 상담 만들기" className={`${headBtn} ${headPlain}`}><Copy className="w-3.5 h-3.5" /> <span className="hidden sm:inline">복제</span></button>
               <button type="button" onClick={onDelete} aria-label="삭제" className={`${headBtn} bg-white border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200`}><Trash2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">삭제</span></button>
             </>
           )}
           <button type="button" onClick={onSave} disabled={busy} className={`${headBtn} bg-slate-900 border-slate-900 text-white hover:bg-slate-800 !px-3.5`}><Save className="w-3.5 h-3.5" /> 저장</button>
+          {sideList && <button type="button" onClick={onClose} title="상세를 닫고 목록을 넓게" className={`${headBtn} ${headPlain} hidden lg:flex`}><X className="w-3.5 h-3.5" /> 닫기</button>}
         </div>
       </div>
 

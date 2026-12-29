@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MessagesSquare, FilePlus, Search, FilterX } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
+import { useFitToViewport } from '../hooks/useFitToViewport';
 import { CounselForm } from '../components/counsel/CounselForm';
-import { CounselTable, CounselCards } from '../components/counsel/CounselList';
+import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
 import {
   normalizeCounsel, counselSearchText, filterCounsels, sortCounsels, nextCounselNo, counselorNames, fabricMapOf,
   blankCounselFilters, hasCounselFilters, swatchStatus, quoteStatus, counselWhoValue, counselWhoPatch, COUNSEL_ART_SCOPES,
@@ -16,7 +17,8 @@ import {
 //  - 목록: 상담일 최신순. 찾기(상담 번호 · 고객사 · 담당자 · 브랜드 · 상담자 · 비고 · Article · 원단명) +
 //          거르기(전체 상담 ▾ = 내 상담 · 즐겨찾기 · 상담자 / 내수 · 수출 / 스와치 / 견적 / 기간 / Article 찾을 곳) — EZ-TEX 조건 그대로
 //  - 2026-12-29 컴팩트 (대표님 '간단하고 컴팩트하게 한눈에'): 제목 · 거르기 한 줄 · 상담 하나 = 한 줄 (▸ 펼치기 — CounselList) ·
-//    상세는 화면 하나 (왼쪽 좁은 목록 없앰 → [‹ 목록] · 이전/다음 — 지금 거른 목록 순서)
+//    상세 = 왼쪽 상담 목록 + 오른쪽 상세 (대표님 '옆에 목록도 띄워줘' — EZ-TEX 모양, PC lg~). 위 거르기 줄도 그대로 · 두 칸이 따로 스크롤
+//    화면이 좁으면(휴대폰 · 태블릿) 상세만 — [‹ 목록] · 이전/다음 (지금 거른 목록 순서)
 //  - 저장 안 한 변경이 있으면 다른 상담 · 목록 · 다른 메뉴로 갈 때 '저장할까요?' (navGuardRef)
 // ============================================================
 
@@ -97,6 +99,13 @@ export const CounselPage = ({
     onNext: at < shown.length - 1 ? () => openEdit(shown[at + 1].id) : null,
   };
 
+  // 상세 왼쪽 목록 — 두 칸 높이를 화면에 남은 높이로 (페이지는 안 움직이고 칸마다 스크롤)
+  const splitRef = useRef(null);
+  const splitHeight = useFitToViewport(splitRef, { active: view === 'form', gap: 32 });   // 32 = 본문 아래 여백
+  const paneRef = useRef(null);
+  useEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [editingCounselId, view]);  // 다른 상담을 열면 위에서부터
+  const sideList = items.length > 0;   // 첫 상담을 만드는 중이면 목록 없이
+
   // ════════════════════════════════════════════════════════
   // 제목 · 거르기 한 줄 (좁으면 다음 줄로)
   const header = (
@@ -147,12 +156,15 @@ export const CounselPage = ({
               <FilterX className="w-3.5 h-3.5" /> 지우기
             </button>
           )}
-          <span className="relative flex-1 min-w-[180px] max-w-[280px] ml-auto">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
-            <input value={filters.term} onChange={e => setF({ term: e.target.value })} placeholder="번호 · 고객사 · 담당자 · 비고 · Article" aria-label="상담 찾기"
-              className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
+          {/* 찾기 · 글자 크기 — 자리가 모자라면 둘이 같이 다음 줄로 (휴대폰은 찾기가 한 줄 전체) */}
+          <span className="w-full md:w-auto md:flex-1 md:min-w-[290px] flex items-center justify-end gap-1.5">
+            <span className="relative flex-1 md:max-w-[280px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
+              <input value={filters.term} onChange={e => setF({ term: e.target.value })} placeholder="번호 · 고객사 · 담당자 · 비고 · Article" aria-label="상담 찾기"
+                className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
+            </span>
+            <ZoomToggle value={zoomKey} onChange={setZoomKey} where="고객 상담 목록" />
           </span>
-          <ZoomToggle value={zoomKey} onChange={setZoomKey} where="고객 상담 목록" />
         </>
       )}
     </div>
@@ -195,20 +207,33 @@ export const CounselPage = ({
             {items.length === 0 ? emptyAll : list}
           </>
         ) : (
-          <div className="max-w-[1280px] mx-auto w-full">
-            <CounselForm
-              c={counselInput} setC={setCounselInput} isSaved={isSaved} dirty={counselDirty} busy={busy} nextNo={nextNo} nav={nav}
-              fabricMap={fabricMap} savedFabrics={savedFabrics} yarnLibrary={yarnLibrary} collections={collections} quotes={quotes}
-              counsels={counsels} counselors={counselors}
-              favoriteOn={isFav(counselInput)} onToggleFavorite={() => toggleFavorite(editingCounselId)}
-              onSave={handleSave} onClose={backToList} onNew={openNew} onDuplicate={() => duplicate(editingCounselId)} onDelete={() => remove(editingCounselId)}
-              onPrintQuote={onPrintQuote}
-              exchangeRates={exchangeRates} costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExportEtcQuote={onExportEtcQuote}
-              onDownloadSwatchTags={onDownloadSwatchTags}
-              partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
-              showToast={showToast}
-            />
-          </div>
+          <>
+            {sideList && <div className="hidden lg:block">{header}</div>}
+            <div ref={splitRef} style={{ '--cs-h': splitHeight ? `${splitHeight}px` : 'calc(100vh - 140px)', '--cs-zoom': zoom }}
+              className={sideList ? 'lg:grid lg:gap-2 lg:items-start lg:[--cs-side:264px] xl:[--cs-side:340px] 2xl:[--cs-side:400px] lg:[grid-template-columns:calc(var(--cs-side)*var(--cs-zoom))_minmax(0,1fr)]' : 'max-w-[1280px] mx-auto w-full'}>
+              {sideList && (
+                <aside aria-label="상담 목록" className="hidden lg:block h-[var(--cs-h)] bg-white rounded-lg border border-slate-200 overflow-hidden">
+                  {shown.length === 0
+                    ? <div className="py-10 text-center text-slate-400 text-sm">찾는 상담이 없어요.</div>
+                    : <CounselSideList items={shown} currentId={editingCounselId} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} zoom={zoom} />}
+                </aside>
+              )}
+              <div ref={paneRef} className={sideList ? 'min-w-0 lg:max-h-[var(--cs-h)] lg:overflow-y-auto' : ''}>
+                <CounselForm
+                  c={counselInput} setC={setCounselInput} isSaved={isSaved} dirty={counselDirty} busy={busy} nextNo={nextNo} nav={nav} sideList={sideList}
+                  fabricMap={fabricMap} savedFabrics={savedFabrics} yarnLibrary={yarnLibrary} collections={collections} quotes={quotes}
+                  counsels={counsels} counselors={counselors}
+                  favoriteOn={isFav(counselInput)} onToggleFavorite={() => toggleFavorite(editingCounselId)}
+                  onSave={handleSave} onClose={backToList} onNew={openNew} onDuplicate={() => duplicate(editingCounselId)} onDelete={() => remove(editingCounselId)}
+                  onPrintQuote={onPrintQuote}
+                  exchangeRates={exchangeRates} costSettings={costSettings} tempDesignSheets={tempDesignSheets} onExportEtcQuote={onExportEtcQuote}
+                  onDownloadSwatchTags={onDownloadSwatchTags}
+                  partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
+                  showToast={showToast}
+                />
+              </div>
+            </div>
+          </>
         )}
       </div>
 

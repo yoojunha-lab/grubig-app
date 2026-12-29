@@ -37,8 +37,8 @@ export const CT = {
   icon: 'p-1 rounded text-slate-400 disabled:opacity-30 disabled:cursor-not-allowed',
 };
 
-// '이름 | 값' 칸 묶음 (기본 정보 · 견적 정보) — 설계서 칸(SheetCells)과 같은 모양, 이름 칸은 좁게 해서 값 칸을 넓게. PC 4쌍 · 휴대폰 2쌍
-export const INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))]';
+// '이름 | 값' 칸 묶음 (기본 정보 · 견적 정보) — 설계서 칸(SheetCells)과 같은 모양, 이름 칸은 좁게 해서 값 칸을 넓게. PC 4쌍 · 휴대폰 2쌍 (왼쪽 목록이 같이 뜨는 좁은 PC는 이름 칸을 좁게 · 첫 칸(날짜)은 '일'까지 보이게 조금 넓게)
+export const INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))] lg:[grid-template-columns:64px_minmax(126px,1fr)_repeat(3,64px_minmax(0,1fr))] xl:[grid-template-columns:84px_minmax(136px,1fr)_repeat(3,84px_minmax(0,1fr))]';
 
 // 칸 제목 줄의 작은 버튼 (높이 24px)
 export const MINI_BTN = 'h-6 px-2 rounded text-[11px] font-bold border flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed';

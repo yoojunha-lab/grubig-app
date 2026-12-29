@@ -107,9 +107,9 @@ export const QuoteCell = ({ c }) => {
 const FABRIC_TWO_COL_FROM = 6;   // 이만큼부터 두 칸
 
 const FabricRowsHalf = ({ rows, from, fabricMap, onRemove, second = false }) => (
-  <div className={`border border-slate-200 bg-white ${second ? 'border-t-0 xl:border-t' : ''}`}>
+  <div className={`border border-slate-200 bg-white ${second ? 'border-t-0 2xl:border-t' : ''}`}>
     <table className="w-full table-fixed text-left">
-      <thead className={second ? 'hidden xl:table-header-group' : ''}>
+      <thead className={second ? 'hidden 2xl:table-header-group' : ''}>
         <tr className={CT.headRow}>
           <th className="px-1 py-1 w-8 text-center">No</th>
           <th className="px-1.5 py-1 w-[92px]">ARTICLE</th>
@@ -153,7 +153,7 @@ export const FabricRowsTable = ({ rows, fabricMap, onRemove, emptyText = '아직
   const half = list.length >= FABRIC_TWO_COL_FROM ? Math.ceil(list.length / 2) : list.length;
   return (
     <div className="overflow-x-auto">
-      <div className="grid xl:grid-cols-2 xl:gap-3 items-start min-w-[520px]">
+      <div className="grid 2xl:grid-cols-2 2xl:gap-3 items-start min-w-[520px]">
         <FabricRowsHalf rows={list.slice(0, half)} from={0} fabricMap={fabricMap} onRemove={onRemove} />
         {half < list.length && <FabricRowsHalf rows={list.slice(half)} from={half} fabricMap={fabricMap} onRemove={onRemove} second />}
       </div>

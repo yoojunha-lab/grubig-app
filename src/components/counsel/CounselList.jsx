@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Trash2, Star } from 'lucide-react';
 import { MarketBadge, FavoriteStar, SwatchCell, QuoteCell, CountPill } from './CounselParts';
 import { COUNSEL_COLS, COUNSEL_TABLE_CLS, CT } from './counselTableStyle';
@@ -10,6 +10,7 @@ import { buildEtcQuote, etcPriceCells } from '../../utils/etcQuoteModel';
 // ============================================================
 // 영업 ▾ 고객 상담 관리 — 목록 (2026-12-29 대표님 'EZ-TEX처럼 한 줄로 컴팩트하게')
 //  PC: 상담 하나 = 한 줄. 앞의 ▸를 누르면 그 자리에서 펼쳐짐 (상담 원단 · 스와치 · 견적 단가 · 비고 전체) — 줄을 누르면 상세
+//  상세 왼쪽: 좁은 목록 CounselSideList (2026-12-29 대표님 '옆에 목록도 띄워줘' — EZ-TEX처럼 상담 번호 · 고객사 · 담당자, 지금 보는 상담은 파란 줄)
 //  휴대폰: 카드
 //  칸 폭 · 글자 모양은 counselTableStyle
 // ============================================================
@@ -61,9 +62,9 @@ const QuoteLines = ({ c }) => {
   );
 };
 
-/** 펼친 내용 — 보기만 (고치기는 줄을 눌러 상세에서) */
-const CounselExpand = ({ c, fabricMap }) => (
-  <div className="py-1.5 pl-9 pr-3 space-y-0.5">
+/** 펼친 내용 — 보기만 (고치기는 줄을 눌러 상세에서). narrow: 상세 왼쪽 좁은 목록 (들여쓰기 줄임) */
+const CounselExpand = ({ c, fabricMap, narrow = false }) => (
+  <div className={`py-1.5 pr-3 space-y-0.5 ${narrow ? 'pl-2.5' : 'pl-9'}`}>
     <ExpandRow label="상담 원단"><ArticleList rows={c.fabrics} fabricMap={fabricMap} /></ExpandRow>
     <ExpandRow label="스와치"><ArticleList rows={c.swatch.fabrics} fabricMap={fabricMap} /></ExpandRow>
     <ExpandRow label="견적"><QuoteLines c={c} /></ExpandRow>
@@ -71,13 +72,26 @@ const CounselExpand = ({ c, fabricMap }) => (
   </div>
 );
 
-export const CounselTable = ({ items, fabricMap, isFav, onToggleFavorite, onOpen, onDuplicate, onDelete }) => {
+// 펼친 줄 (▸) — 목록 · 상세 왼쪽 목록이 같은 규칙
+const useOpenRows = () => {
   const [openIds, setOpenIds] = useState(() => new Set());
   const toggle = (id) => setOpenIds(prev => {
     const next = new Set(prev);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
+  return { openIds, toggle };
+};
+
+const ExpandButton = ({ open, no, onClick }) => (
+  <button type="button" onClick={onClick} aria-expanded={open} aria-label={`${no} ${open ? '접기' : '펼치기'}`} title={open ? '접기' : '원단 · 스와치 · 견적 · 비고 펼치기'}
+    className="p-1 rounded text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 align-middle">
+    {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+  </button>
+);
+
+export const CounselTable = ({ items, fabricMap, isFav, onToggleFavorite, onOpen, onDuplicate, onDelete }) => {
+  const { openIds, toggle } = useOpenRows();
   return (
     <div className="overflow-x-auto">
       <table className={COUNSEL_TABLE_CLS}>
@@ -94,10 +108,7 @@ export const CounselTable = ({ items, fabricMap, isFav, onToggleFavorite, onOpen
               <React.Fragment key={id}>
                 <tr onClick={() => onOpen(id)} className={`${CT.row} ${open ? 'bg-indigo-50/40' : ''}`}>
                   <td className="p-0 text-center" onClick={e => e.stopPropagation()}>
-                    <button type="button" onClick={() => toggle(id)} aria-expanded={open} aria-label={`${c.counselNo} ${open ? '접기' : '펼치기'}`} title={open ? '접기' : '원단 · 스와치 · 견적 · 비고 펼치기'}
-                      className="p-1 rounded text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 align-middle">
-                      {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                    </button>
+                    <ExpandButton open={open} no={c.counselNo} onClick={() => toggle(id)} />
                   </td>
                   <td className="p-0 text-center" onClick={e => e.stopPropagation()}><FavoriteStar on={isFav(c)} onClick={() => onToggleFavorite(id)} size="w-3.5 h-3.5" /></td>
                   <td className={CT.td}><span className={CT.no}>{c.counselNo || '-'}</span></td>
@@ -121,6 +132,66 @@ export const CounselTable = ({ items, fabricMap, isFav, onToggleFavorite, onOpen
                 {open && (
                   <tr className={CT.open}>
                     <td colSpan={COUNSEL_COLS.length} className="p-0"><CounselExpand c={c} fabricMap={fabricMap} /></td>
+                  </tr>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+/**
+ * 상세 왼쪽 목록 (PC) — 지금 거른 상담들. 줄을 누르면 오른쪽 상세가 그 상담으로 (저장 안 한 변경이 있으면 먼저 물음)
+ *  currentId: 지금 보는 상담 — 파란 줄 · 이전/다음으로 넘어가도 이 목록 안에서 보이게 스크롤 (새 상담이면 없음)
+ *  담당자 칸은 넓은 화면(xl)에서만 · 칸을 줄이지 않고 이름을 … 으로 (마우스를 올리면 전체)
+ */
+export const CounselSideList = ({ items, currentId, fabricMap, isFav, onToggleFavorite, onOpen, zoom = 1 }) => {
+  const { openIds, toggle } = useOpenRows();
+  const boxRef = useRef(null);
+  const currentRef = useRef(null);
+  // 이 상자만 움직임 (scrollIntoView 는 페이지까지 움직여서 안 씀)
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const row = currentRef.current;
+    if (!box || !row) return;
+    const b = box.getBoundingClientRect();
+    const r = row.getBoundingClientRect();
+    const head = box.querySelector('thead')?.getBoundingClientRect().height || 0;
+    if (r.top < b.top + head) box.scrollTop -= b.top + head - r.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  }, [currentId]);
+  return (
+    <div ref={boxRef} className="h-full overflow-y-auto overflow-x-hidden">
+      <table className="w-full table-fixed text-left border-collapse" style={{ zoom }}>
+        <thead className="sticky top-0 z-10">
+          <tr className={CT.headRow}>
+            <th className="w-[26px]" />
+            <th className="w-[26px]" />
+            <th className={`${CT.th} w-[100px]`}>상담 번호</th>
+            <th className={CT.th}>고객사</th>
+            <th className={`${CT.th} hidden xl:table-cell w-[84px]`}>담당자</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(({ id, c }) => {
+            const open = openIds.has(id);
+            const current = String(id) === String(currentId || '');
+            return (
+              <React.Fragment key={id}>
+                <tr ref={current ? currentRef : undefined} onClick={() => onOpen(id)} aria-current={current || undefined}
+                  className={`${CT.row} ${current ? '!bg-indigo-100/70' : open ? 'bg-indigo-50/40' : ''}`}>
+                  <td className="p-0 text-center" onClick={e => e.stopPropagation()}><ExpandButton open={open} no={c.counselNo} onClick={() => toggle(id)} /></td>
+                  <td className="p-0 text-center" onClick={e => e.stopPropagation()}><FavoriteStar on={isFav(c)} onClick={() => onToggleFavorite(id)} size="w-3.5 h-3.5" /></td>
+                  <td className={CT.td}><span className={CT.no}>{c.counselNo || '-'}</span></td>
+                  <td className={CT.td}><div className={`${CT.main} uppercase`} title={c.buyerName}>{c.buyerName || <Empty />}</div></td>
+                  <td className={`${CT.td} hidden xl:table-cell`}><div className={CT.text} title={c.contact}>{c.contact}</div></td>
+                </tr>
+                {open && (
+                  <tr className={CT.open}>
+                    <td colSpan={5} className="p-0"><CounselExpand c={c} fabricMap={fabricMap} narrow /></td>
                   </tr>
                 )}
               </React.Fragment>
