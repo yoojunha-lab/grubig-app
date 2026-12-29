@@ -177,11 +177,22 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
     }));
   };
 
+  // 공급처 줄 삭제 — 대표가 아닌 줄을 지우면 대표는 그대로, 대표 줄을 지우면 남은 첫 줄이 대표 (알림)
+  //  (예전엔 어느 줄을 지워도 맨 위 줄이 대표가 돼서 원가 단가가 조용히 바뀌었음 — 2026-12-29)
   const handleRemoveSupplier = (supId) => {
-    setYarnInput(prev => ({
-      ...prev,
-      suppliers: prev.suppliers.filter(s => s.id !== supId).map((s, i) => ({ ...s, isDefault: i === 0 }))
-    }));
+    const withoutRow = (list) => {
+      const rest = (list || []).filter(s => s.id !== supId);
+      const defaultIdx = Math.max(0, rest.findIndex(s => s.isDefault));
+      return rest.map((s, i) => ({ ...s, isDefault: i === defaultIdx }));
+    };
+    // 지금 대표 = 원가 계산과 같은 규칙 (대표 표시가 없는 예전 원사는 첫 줄 — costModel.buildMaterialLines)
+    const list = yarnInput.suppliers || [];
+    const currentDefault = list.find(s => s.isDefault) || list[0];
+    const nextDefault = withoutRow(list).find(s => s.isDefault);
+    setYarnInput(prev => ({ ...prev, suppliers: withoutRow(prev.suppliers) }));
+    if (currentDefault?.id === supId && nextDefault) {
+      showToast(`대표 공급처를 지웠어요 — 이제 대표는 '${nextDefault.name || '이름 없는 업체'}' (저장하면 이 업체 단가로 원가 계산)`, 'info');
+    }
   };
 
   const handleSupplierChange = (supId, field, value) => {
