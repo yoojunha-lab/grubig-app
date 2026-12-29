@@ -1,4 +1,5 @@
-import { useState, useRef, useMemo, useEffect } from 'react';
+import { useState, useRef, useMemo } from 'react';
+import { useLiveDocs } from '../useLiveDocs';
 import {
   makeBlankCounsel, normalizeCounsel, cleanCounselForSave, counselCompareShape, validateCounsel, nextCounselNo, counselDocId,
   duplicateCounsel, refreshFabricRows, fabricMapOf, defaultCounselKind, mergeCounsel,
@@ -40,21 +41,8 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
 
   const counselDirty = useMemo(() => snapshotOf(counselInput) !== baseline, [counselInput, baseline]);
 
-  // 저장소 상담 — 늘 지금 것으로 (저장 · '저장할까요?'를 기다리는 동안 바뀐 것까지). 방금 저장한 것이 목록에 아직 안 왔으면 저장한 것으로
-  const listRef = useRef(counsels);
-  const lastSavedRef = useRef(null);
-  const isNewer = (a, b) => String(a?.updatedAt || '') > String(b?.updatedAt || '');
-  useEffect(() => {
-    listRef.current = counsels;
-    const mine = lastSavedRef.current;
-    const listed = mine && (counsels || []).find(d => String(d.id) === String(mine.id));
-    if (listed && !isNewer(mine, listed)) lastSavedRef.current = null;
-  }, [counsels]);
-  const findDoc = (id) => {
-    const listed = (listRef.current || []).find(d => String(d.id) === String(id)) || null;
-    const mine = lastSavedRef.current;
-    return mine && String(mine.id) === String(id) && (!listed || isNewer(mine, listed)) ? mine : listed;
-  };
+  // 저장소 상담 — 늘 지금 것으로 (저장 · '저장할까요?'를 기다리는 동안 바뀐 것까지)
+  const { listDocs, findDoc, remember, forget } = useLiveDocs(counsels);
 
   // 화면에 상담을 띄우고 그 모양을 기준으로
   const show = (c, id, base = c) => {
@@ -164,13 +152,13 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
       let toSave;
       let bumpedNote = '';
       if (selfId) {
-        toSave = { ...base, id: selfId, counselNo: String(existing.counselNo || clean.counselNo || nextCounselNo(listRef.current, clean.counselDate)) };
+        toSave = { ...base, id: selfId, counselNo: String(existing.counselNo || clean.counselNo || nextCounselNo(listDocs(), clean.counselDate)) };
         const ok = await saveDocToCloud(COLLECTION, toSave);
         if (ok === false) return null; // 실패 알림은 saveDocToCloud가 띄움
       } else {
         // 새 상담 — 문서 id를 번호로 만들어 '없을 때만' 만듦. 다른 PC가 방금 그 번호를 썼으면 다음 번호로
         const taken = [];
-        let counselNo = nextCounselNo(listRef.current, clean.counselDate);
+        let counselNo = nextCounselNo(listDocs(), clean.counselDate);
         for (let tries = 0; ; tries += 1) {
           toSave = { ...base, id: counselDocId(counselNo), counselNo };
           const res = await createDocToCloud(COLLECTION, toSave);
@@ -181,12 +169,12 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
             return null;
           }
           taken.push({ counselNo });
-          counselNo = nextCounselNo([...(listRef.current || []), ...taken], clean.counselDate);
+          counselNo = nextCounselNo([...listDocs(), ...taken], clean.counselDate);
           bumpedNote = ' (다른 곳에서 같은 번호를 먼저 써서 다음 번호를 붙였어요)';
         }
       }
       saved = true;
-      lastSavedRef.current = toSave;
+      remember(toSave);
       dropFiles(removedFiles);
       const { id, counselNo } = toSave;
       const savedText = selfId ? `상담 ${counselNo} 저장했어요.${took ? ' (그 사이 다른 곳에서 고친 칸도 그대로 남겼어요)' : ''}` : `상담 ${counselNo} 새로 저장했어요.${bumpedNote}`;
@@ -230,7 +218,7 @@ export const useCounsel = (counsels, savedFabrics, saveDocToCloud, createDocToCl
     try {
       const ok = await deleteDocFromCloud(COLLECTION, id);
       if (!ok) return false; // 실패 알림은 deleteDocFromCloud가 띄움
-      if (String(lastSavedRef.current?.id) === String(id)) lastSavedRef.current = null;
+      forget(id);
       dropFiles(files);
       showToast(`상담 ${target.counselNo || ''} 삭제했어요.`, 'success');
       // 지우는 동안 다른 상담을 열었으면 그 화면은 그대로

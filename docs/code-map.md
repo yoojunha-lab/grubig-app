@@ -46,6 +46,7 @@ GRUBIG-APP/
 │   │   ├── useExternalScripts.js       # SheetJS 외부 스크립트 로더
 │   │   ├── useUnsavedGuard.js          # 팝업 '저장 안 한 변경' 확인 (UnsavedChangesDialog와 같이)
 │   │   ├── useGuardedModal.js          # 입력 팝업 공통 — 저장 중 잠금 + 닫을 때 '저장할까요?' (useUnsavedGuard 위에 — 시험성적서 창들)
+│   │   ├── useLiveDocs.js              # 저장소 목록에서 문서 찾기 — 늘 지금 것 · 방금 저장한 것까지 (고객 상담 · LAB-DIP)
 │   │   ├── useMarketRate.js            # 실시간 환율 (참고용 — 화면 위 내수·수출 환율 칸 옆)
 │   │   ├── useFitToViewport.js         # 스크롤 상자 높이를 화면에 남은 높이로 (생산 현황 현황표·간트 — 가로 스크롤바 늘 화면 맨 아래)
 │   │   ├── useOrderEditHelpers.js      # 생산 현황 입력 창 보조 값 (원사 창 제안·염색소·검사처·외주처·예상 YD 스펙 yieldSpecOf · 설계서/원단 찾기) — 생산 현황 · 홈 공용 (2026-12-20)
@@ -135,6 +136,7 @@ GRUBIG-APP/
 │   │   ├── knitFactoryModel.js  # 편직처 기계 현황 (문서 모양·종류/계열 설정·종류+인치 묶음·침수 계산·기계로 찾기·설계서에 넣을 값·카카오 링크·정리본 읽기)
 │   │   ├── kakaoMap.js          # 카카오맵 SDK 불러오기 · 편직처 주소 → 좌표 (브라우저 전용)
 │   │   ├── counselModel.js      # 고객 상담 계산 (빈 상담·저장 모양·비교 모양·상담 번호·원단 줄 담기/빼기/지금 값·스와치 보낸 날 → 완료·상태·찾기·거르기·정렬·복제)
+│   │   ├── mergeDocs.js         # 두 PC가 같은 문서를 고칠 때 합치기 — 안 고친 칸은 저장소 값 (고객 상담 · LAB-DIP)
 │   │   ├── paging.js            # 긴 목록 페이지 나누기 (페이지 수·자르기·'1 … 8 9 10 … 20' — 버튼은 common/Pager)
 │   │   ├── attachFiles.js       # 작은 첨부파일 규칙 (받는 종류·한 개 3MB·모두 500MB·사진 줄이기·900KB씩 나누기·저장 뒤 목록) — 고객 상담
 │   │   ├── dashboardEdit.js     # 홈 줄 → 생산 현황 입력 창 (dashEditTargetOf — 원사·공정·생지 출고·LOT·외관검사·컨펌·pp/스와치·출고, 없으면 생산 현황으로)
@@ -355,7 +357,8 @@ GRUBIG-APP/
 - 원단 표 줄 체크 `CounselParts.FabricRowsTable check`
 - 고객 상담 원단기타견적 계산 `utils/etcQuoteModel`(견적서와 같은 엔진 · 판매가 — 원가 엔진은 안 고치고 설정만 바꿔 넘김 `applyEtcAdjust`)
 - 견적 줄을 대표하는 단가 하나(견적서에 나가는 첫 구간) `etcQuoteModel.etcHeadPrice` · 견적에 쓸 환율 `etcQuoteRate` · 아직 견적에 없는 원단 `fabricsNotInQuote`
-- 두 PC가 같은 문서를 고칠 때 안 고친 칸은 저장소 값으로 `counselModel.mergeCounsel`(쓰는 법은 `useCounsel.saveCounsel`)
+- 두 PC가 같은 문서를 고칠 때 안 고친 칸은 저장소 값으로 `utils/mergeDocs.takeUntouched` — 상담 `counselModel.mergeCounsel` · LAB-DIP `labdipModel.mergeLabdip`(쓰는 법은 `useCounsel.saveCounsel` · `useLabdip.saveLabdip`)
+- 저장소 문서를 늘 지금 것으로 찾기(방금 저장한 것 포함) `hooks/useLiveDocs`(`findDoc` · `listDocs` · `remember` · `forget`)
 - 견적 줄 고치기 창 `counsel/EtcLineModal`
 - 견적 줄 여러 개 넣기(앞 품목 조건 이어받기) `etcQuoteModel.appendEtcLines`
 - 회사 공통 목록에서 지운 이름을 예전 기록에 남기기(`off`) `counselModel.resolveCounselKinds`

@@ -1,7 +1,8 @@
 import { useState, useRef, useMemo } from 'react';
+import { useLiveDocs } from '../useLiveDocs';
 import { todayLocalISO } from '../../utils/helpers';
 import {
-  makeBlankLabdip, normalizeLabdip, cleanLabdipForSave, validateLabdip, nextLdNo, ldDocId, duplicateLabdip,
+  makeBlankLabdip, normalizeLabdip, cleanLabdipForSave, mergeLabdip, validateLabdip, nextLdNo, findLdNoOwner, ldDocId, duplicateLabdip,
   withArrival, withSend, withResults, withRedip, withColorDrop, withDropOpen, withRestoreDropped, withLegacyReopen, withStepBack,
 } from '../../utils/labdipModel';
 import { applyLabdipExtension } from '../../utils/dueExtension';
@@ -14,10 +15,13 @@ import { applyLabdipExtension } from '../../utils/dueExtension';
 //  - L/D NO.는 저장할 때 붙음 (비어 있으면 그해 다음 번호 — 26년은 GB26023부터. 직접 넣은 번호는 같은 번호가 있으면 막음)
 //    새 L/D는 문서 id = L/D NO.(ldDocId)로 '없을 때만 만들기'(createDocToCloud) — 두 PC가 동시에 저장해도 번호가 겹치지 않음
 //  - 진행 버튼(도착 · 발송 · 결과 · 2차 의뢰 · Drop · 되돌리기)은 누르면 바로 저장 — 그때 고쳐 둔 다른 칸도 같이 저장
+//  - 두 PC가 같은 L/D를 고치면(2026-12-30): 이 화면에서 안 고친 칸은 저장소 값 그대로 (mergeLabdip — 컬러마다 · 차수마다). 다른 곳에서 지운 L/D는 물어보고 새로
 //  - 계산 규칙은 utils/labdipModel.js
 // ============================================================
 
 const COLLECTION = 'labdips';
+const GONE = 'L/D를 찾을 수 없어요. 다른 곳에서 지웠을 수 있어요.';
+const SAVING = '저장하는 중이에요. 잠시만 기다려 주세요.';
 const snapshotOf = (ld) => JSON.stringify(cleanLabdipForSave(ld));
 
 export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user) => {
@@ -30,7 +34,8 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
 
   const labdipDirty = useMemo(() => snapshotOf(labdipInput) !== baseline, [labdipInput, baseline]);
   const userName = () => user?.displayName || user?.email?.split('@')[0] || 'Unknown';
-  const findDoc = (id) => (labdips || []).find(d => String(d.id) === String(id)) || null;
+  // 저장소 L/D — 늘 지금 것으로 (저장 · '저장할까요?'를 기다리는 동안 바뀐 것까지)
+  const { listDocs, findDoc, remember, forget } = useLiveDocs(labdips);
 
   // 화면에 의뢰를 띄우고 그 모양을 기준으로
   const show = (ld, id, base = ld) => {
@@ -54,7 +59,7 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
   /** 복제 — 같은 바이어 · 원단 · 컬러로 새 의뢰 (번호 · 진행 기록 없이). 새 문서라 빈 양식 기준 → 저장 전에 나가면 물어봄 */
   const duplicateLabdipById = (id) => {
     const src = findDoc(id);
-    if (!src) return false;
+    if (!src) { showToast(GONE, 'error'); return false; }
     const copy = duplicateLabdip(src);
     show(copy, null, makeBlankLabdip(copy.mode));
     showToast('복제했어요. 번호는 저장할 때 새로 붙어요.', 'success');
@@ -72,20 +77,30 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
    * 반환: 저장된 문서 (확인에 막히거나 실패하면 null — 입력값은 그대로)
    */
   const saveLabdip = async (next = null, { message } = {}) => {
-    if (savingRef.current) return null;
+    if (savingRef.current) { showToast(SAVING, 'info'); return null; }
     const src = next || labdipInput;
     const screen = screenRef.current;
-    const clean = cleanLabdipForSave(src);
-    const selfId = editingLabdipId || src.id || '';
-    const problem = validateLabdip(clean, { labdips, selfId });
+    let input = cleanLabdipForSave(src);
+    let selfId = editingLabdipId || src.id || '';
+    let existing = selfId ? findDoc(selfId) : null;
+    // 다른 곳에서 지웠거나, 지운 번호를 새 L/D가 다시 쓴 것 (만든 때가 다름) — 그대로 저장하면 남의 L/D를 덮어씀. 번호는 비어 있으면 그대로, 누가 쓰면 다음 번호
+    const gone = !!selfId && (!existing || !!(existing.createdAt && src.createdAt && existing.createdAt !== src.createdAt));
+    if (gone) {
+      if (!window.confirm(`${src.ldNo || '이 L/D'}은(는) 다른 곳에서 지워졌어요.\n지금 화면 내용으로 새 L/D를 만들까요?`)) return null;
+      selfId = '';
+      existing = null;
+      if (findLdNoOwner(listDocs(), input.ldNo, '')) input = { ...input, ldNo: '' };
+    }
+    const { ld: clean, took } = existing ? mergeLabdip(input, JSON.parse(baseline), cleanLabdipForSave(normalizeLabdip(existing))) : { ld: input, took: false };
+    const problem = validateLabdip(clean, { labdips: listDocs(), selfId });
     if (problem) { showToast(problem, 'error'); return null; }
 
-    const existing = selfId ? findDoc(selfId) : null;
     const now = new Date().toISOString();
     const who = userName();
     const base = {
       // 폼에 없는 칸(나중에 생길 칸)은 저장소 값 유지 — 예전 기록은 새 모양으로 바꿔 씀 (예전 칸은 normalize에서 옮김)
       ...(existing?.schemaVersion ? existing : {}),
+      ...(gone && src.dueExtensions ? { dueExtensions: src.dueExtensions } : {}),   // 납기 연장 기록도 새 L/D로
       ...clean,
       authorName: existing?.authorName || src.authorName || who,
       createdAt: existing?.createdAt || src.createdAt || now,
@@ -99,14 +114,14 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       let bumpedNote = '';
       if (selfId) {
         // 저장돼 있던 L/D (예전 기록 포함) — 번호: 넣은 번호 → 저장돼 있던 번호 → 그해 다음 번호 (예전 기록은 직접 넣을 때만)
-        const ldNo = clean.ldNo || String(existing?.ldNo || '') || (clean.legacy ? '' : nextLdNo(labdips, clean.requestDate));
+        const ldNo = clean.ldNo || String(existing?.ldNo || '') || (clean.legacy ? '' : nextLdNo(listDocs(), clean.requestDate));
         toSave = { ...base, id: selfId, ldNo };
         const ok = await saveDocToCloud(COLLECTION, toSave);
         if (ok === false) return null; // 실패 알림은 saveDocToCloud가 띄움
       } else {
         // 새 L/D — 문서 id를 L/D NO.로 만들어 '없을 때만' 만듦. 다른 PC가 방금 그 번호를 썼으면 다음 번호로 (직접 넣은 번호면 멈춤)
         const taken = [];
-        let ldNo = clean.ldNo || nextLdNo(labdips, clean.requestDate);
+        let ldNo = clean.ldNo || nextLdNo(listDocs(), clean.requestDate);
         for (let tries = 0; ; tries += 1) {
           toSave = { ...base, id: ldDocId(ldNo), ldNo };
           const res = await createDocToCloud(COLLECTION, toSave);
@@ -117,10 +132,11 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
             return null;
           }
           taken.push({ ldNo });
-          ldNo = nextLdNo([...(labdips || []), ...taken], clean.requestDate);
+          ldNo = nextLdNo([...listDocs(), ...taken], clean.requestDate);
           bumpedNote = ' (다른 곳에서 같은 번호를 먼저 써서 다음 번호를 붙였어요)';
         }
       }
+      remember(toSave);
       const { id, ldNo } = toSave;
       const saved = normalizeLabdip(toSave);
       // 저장을 기다리는 동안 다른 L/D를 열었으면 그 화면은 건드리지 않음 — 앞 L/D 번호가 덮여 다음 저장 때 앞 L/D를 덮어쓰던 것 (2026-12-30)
@@ -128,12 +144,14 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       if (sameScreen && next) {
         show(saved, id);
       } else if (sameScreen) {
-        // 화면 입력은 그대로 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (번호 · id · 작성자만 채움)
-        setLabdipInput(prev => ({ ...prev, id, ldNo, authorName: toSave.authorName, createdAt: toSave.createdAt }));
+        // 화면 입력은 그대로 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (번호 · id · 작성자 + 다른 곳에서 고친 칸만 채움)
+        const sent = cleanLabdipForSave(src);
+        setLabdipInput(prev => ({ ...mergeLabdip(prev, sent, saved).ld, id, ldNo, authorName: toSave.authorName, createdAt: toSave.createdAt }));
         setEditingLabdipId(id);
         setBaseline(snapshotOf(saved));
       }
-      showToast(message || (selfId ? `${ldNo || 'L/D'} 저장했어요.` : `${ldNo} 새 L/D를 저장했어요.${bumpedNote}`), 'success');
+      const tookNote = took ? ' (그 사이 다른 곳에서 고친 칸도 그대로 남겼어요)' : '';
+      showToast(`${message || (selfId ? `${ldNo || 'L/D'} 저장했어요.` : `${ldNo} 새 L/D를 저장했어요.${bumpedNote}`)}${tookNote}`, 'success');
       return toSave;
     } finally {
       savingRef.current = false;
@@ -171,7 +189,6 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
   const reopenLegacy = () => act(withLegacyReopen, '예전 기록을 다시 진행해요 — 보낸 컬러는 컨펌대기로 넘어갔어요.');
   const stepBackColor = (colorId) => act(ld => withStepBack(ld, colorId), '한 단계 되돌렸어요.');
 
-  /** 삭제 (복구 불가 확인) — 지금 열려 있는 의뢰면 빈 양식으로. 반환: 지웠으면 true */
   /**
    * 납기 연장 (홈 대시보드 [연장] — 2026-12-20) — 공장 진행중 컬러의 공장 납기 (+ 바이어 납기) · 사유 기록 ld.dueExtensions
    *  작성 화면을 건드리지 않고 저장 (다른 L/D 를 고치던 중이어도 그대로). 이 L/D 를 열어 두고 고치는 중이면 막음
@@ -203,6 +220,7 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
     try {
       const ok = await saveDocToCloud(COLLECTION, toSave);
       if (ok === false) return false;
+      remember(toSave);
       // 작성 화면에 같은 L/D 가 떠 있으면 저장본으로 (고치던 중은 위에서 막음 · 그 사이 다른 L/D 를 열었으면 그대로)
       if (String(editingLabdipId) === String(id) && screenRef.current === screen) show(normalizeLabdip(toSave), id);
       showToast(`${toSave.ldNo || 'L/D'} 납기를 ${to}로 미뤘어요. (사유: ${reason})`, 'success');
@@ -212,17 +230,28 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
     }
   };
 
+  /** 삭제 (복구 불가 확인) — 지금 열려 있는 의뢰면 빈 양식으로. 반환: 화면에 띄운 L/D를 지워서 닫았으면 true */
   const deleteLabdip = async (id) => {
     const target = findDoc(id);
-    if (!target) return false;
+    if (!target) { showToast(GONE, 'error'); return false; }
+    if (savingRef.current) { showToast(SAVING, 'info'); return false; }
     const ld = normalizeLabdip(target);
     const label = [ld.ldNo || '번호 없음', ld.buyerName, ld.article].filter(Boolean).join(' · ');
     if (!window.confirm(`이 L/D를 지울까요?\n(${label})\n\n지우면 되돌릴 수 없어요. 그만둔 의뢰는 지우지 말고 [남은 컬러 모두 Drop]으로 남겨 두세요.`)) return false;
-    const ok = await deleteDocFromCloud(COLLECTION, id);
-    if (ok === false) return false;
-    if (String(editingLabdipId) === String(id)) newLabdip(labdipInput.mode);
-    showToast('L/D를 지웠어요.', 'success');
-    return true;
+    const screen = screenRef.current;
+    savingRef.current = true;
+    try {
+      const ok = await deleteDocFromCloud(COLLECTION, id);
+      if (ok === false) return false;
+      forget(id);
+      showToast('L/D를 지웠어요.', 'success');
+      // 지우는 동안 다른 L/D를 열었으면 그 화면은 그대로
+      if (String(editingLabdipId) !== String(id) || screenRef.current !== screen) return false;
+      newLabdip(labdipInput.mode);
+      return true;
+    } finally {
+      savingRef.current = false;
+    }
   };
 
   return {

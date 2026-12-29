@@ -2,6 +2,7 @@ import { compareArticle, todayLocalISO, getQuoteValidUntil } from './helpers';
 import { stickerFieldsFromFabric } from './hangerSticker';
 import { normalizeAttachments, attachmentsForSave } from './attachFiles';
 import { blankEtcQuote, normalizeEtcQuote, hasEtcQuote, etcArticleLabel } from './etcQuoteModel';
+import { takeUntouched } from './mergeDocs';
 
 // ============================================================
 // GRUBIG ERP (GRP) - 영업 ▾ 고객 상담 관리 계산 — 대표님 요청 2026-12-13 (docs/counsel.md)
@@ -205,13 +206,6 @@ export const counselCompareShape = (c) => {
   return { ...clean, attachments: clean.attachments.map(a => a.id), fabrics: fabricRowKeys(clean.fabrics), swatch: { ...clean.swatch, fabrics: fabricRowKeys(clean.swatch.fabrics) } };
 };
 
-// 묶음마다: 여기서 하나도 안 고쳤고(처음 모양 그대로) 저장소가 다르면 저장소 값으로. 반환: 하나라도 받았으면 true
-const takeUntouched = (out, groups, { mine, before, stored, values }) => {
-  const same = (a, b, k) => JSON.stringify(a?.[k]) === JSON.stringify(b?.[k]);
-  const taken = groups.filter(keys => keys.every(k => same(mine, before, k)) && !keys.every(k => same(mine, stored, k)));
-  taken.flat().forEach(k => { out[k] = values[k]; });
-  return taken.length > 0;
-};
 const BUYER_GROUP = ['buyerName', 'contact', 'email', 'phone', 'address', 'brand'];
 /**
  * 두 PC가 같은 상담을 고칠 때 — 이 화면에서 안 고친 칸은 저장소 값(다른 PC가 그 사이 고친 것)을 그대로 둠 (디버깅 2026-12-30)

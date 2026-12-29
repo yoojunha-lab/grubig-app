@@ -3,6 +3,7 @@ import { diffDaysYmd, isYmd } from './orderCalculations';
 import { DONE_TONE } from '../constants/production';
 import { DEV_REQUEST_STATUS_LABELS } from '../constants/common';
 import { liveSheetOfDev, liveSheetsOfDev } from './devFlowModel';
+import { sameValue, takeUntouched } from './mergeDocs';
 
 // ============================================================
 // GRUBIG ERP - LAB-DIP (생산 ▾ LAB-DIP) 계산 모음 — 대표님 요청 2026-10-27
@@ -178,10 +179,11 @@ const normalizeRound = (r, i) => {
   };
 };
 
-const normalizeColor = (c) => ({
+//  id가 없는 옛 컬러는 자리로 이름 지음 — 읽을 때마다 같은 id라야 두 PC 합치기(mergeLabdip)가 같은 컬러로 봄
+const normalizeColor = (c, i) => ({
   ...makeColor(),
   ...(c || {}),
-  id: str(c?.id) || newLocalId('c'),
+  id: str(c?.id) || `c_${i + 1}`,
   swatch: !!c?.swatch,
   droppedAt: str(c?.droppedAt),
   rounds: (Array.isArray(c?.rounds) && c.rounds.length ? c.rounds : [{}]).map(normalizeRound),
@@ -190,8 +192,8 @@ const normalizeColor = (c) => ({
 /** 예전 'Lab-Dip 발송' 기록 (2026-08 ~ 10, 바이어 시트만 있던 기록) → 새 모양 */
 const fromLegacy = (raw) => {
   const base = makeBlankLabdip('direct', str(raw.date) || todayLocalISO());
-  const colors = (Array.isArray(raw.colors) ? raw.colors : []).map(c => makeColor({
-    id: str(c?.id) || newLocalId('c'),
+  const colors = (Array.isArray(raw.colors) ? raw.colors : []).map((c, i) => makeColor({
+    id: str(c?.id) || `c_${i + 1}`,
     name: str(c?.name),
     comment: str(c?.comment),
     rounds: [makeRound(1, {
@@ -770,6 +772,75 @@ export const cleanLabdipForSave = (ld) => ({
     rounds: (Array.isArray(c.rounds) && c.rounds.length ? c.rounds : [makeRound(1)]).map(cleanRound),
   })),
 });
+
+// ── 두 PC가 같은 L/D를 고칠 때 (2026-12-30 — 고객 상담 mergeCounsel과 같은 규칙) ──
+const ONE_BY_ONE = (keys) => keys.map(k => [k]);
+// 한 번에 같이 적히는 칸: 도착(공장 번호 · 도착일 · 낱장) / 발송 / 결과
+const ROUND_GROUPS = [
+  ['factoryNo', 'receivedDate', 'letters', 'startIdx'], ['sentDate', 'sentMethod'], ['result', 'resultDate', 'confirmedLetter'],
+  ...ONE_BY_ONE(['requestDate', 'factoryDue', 'requestNote', 'buyerComment']),
+];
+const COLOR_GROUPS = ONE_BY_ONE(['name', 'pantone', 'swatch', 'memo', 'comment', 'droppedAt']);
+const HEAD_GROUPS = ONE_BY_ONE(['ldNo', 'mode', 'eztexNo', 'buyerName', 'factory', 'requestDate', 'factoryDue', 'buyerDue', 'style', 'lightSources', 'remarks', 'memo', 'legacy', 'legacyDone']);
+const FABRIC_LINK = ['fabricId', 'devRequestId', 'designSheetId', 'article'];
+const FABRIC_SPEC = [['devOrderNo'], ['itemName'], ['gsm'], ['widthCut'], ['widthFull'], ['woolType', 'woolManual']];
+
+// 차수 — 같은 차수끼리 칸 묶음마다. 한쪽만 차수를 늘리거나(2차 의뢰) 줄였으면(되돌리기) 그쪽대로
+const mergeRounds = (rounds, mine, before, stored, values) => {
+  let took = false;
+  let out = rounds.map((r, i) => {
+    if (!before[i] || !stored[i]) return r;
+    const next = { ...r };
+    if (takeUntouched(next, ROUND_GROUPS, { mine: mine[i], before: before[i], stored: stored[i], values: values[i] })) took = true;
+    return next;
+  });
+  const changedFrom = (list, from) => list.slice(from).some((r, i) => !sameValue(r, before[from + i]));
+  if (mine.length === before.length && stored.length > before.length) { out = [...out, ...values.slice(before.length)]; took = true; }
+  else if (mine.length === before.length && stored.length < before.length && !changedFrom(mine, stored.length)) { out = out.slice(0, stored.length); took = true; }
+  else if (mine.length < before.length && changedFrom(stored, mine.length)) { out = [...out, ...values.slice(mine.length)]; took = true; } // 여기서 지운 차수에 다른 쪽이 기록을 넣었음
+  return { rounds: out, took };
+};
+
+/**
+ * 이 화면에서 안 고친 칸은 저장소 값(다른 PC가 그 사이 고친 것) 그대로 — 컬러마다 · 차수마다 봄
+ *  (한 사람은 NAVY 도착, 다른 사람은 BEIGE 결과를 넣어도 둘 다 남음)
+ *  같은 칸을 둘 다 고쳤으면 나중에 저장한 쪽 · 한쪽이 지우고 다른 쪽이 고친 컬러는 남김 (진행 기록이 말없이 사라지지 않게)
+ *  원단 · 개발 건이 서로 다르면 원단 칸(ARTICLE · GSM · 폭 · 울 종류)은 통째로 한쪽 것
+ * @param mine 이 화면의 L/D (빈 컬러 줄은 그대로 둠)  @param before 불러왔을 때 모양 (cleanLabdipForSave)  @param stored 저장소 L/D (normalize한 것)
+ * @returns {{ ld, took: boolean }} took = 다른 쪽 값을 받은 칸이 있음
+ */
+export const mergeLabdip = (mine, before, stored) => {
+  const m = cleanLabdipForSave(mine);
+  const s = cleanLabdipForSave(stored);
+  const ld = { ...mine };
+  const sameFabric = FABRIC_LINK.every(k => sameValue(m[k], s[k]));
+  const fabric = sameFabric ? FABRIC_SPEC : [[...FABRIC_LINK, ...FABRIC_SPEC.flat()]];
+  let took = takeUntouched(ld, [...HEAD_GROUPS, ...fabric], { mine: m, before, stored: s, values: stored });
+
+  const byId = (colors) => new Map((colors || []).map(c => [str(c.id), c]));
+  const [mById, bById, sById, storedById] = [m.colors, before?.colors, s.colors, stored.colors].map(byId);
+  const onScreen = byId(mine.colors);
+  const fromStored = (id) => { took = true; return storedById.get(id); };
+  const colors = (mine.colors || []).flatMap(c => {
+    const id = str(c.id);
+    const [mc, bc, sc] = [mById.get(id), bById.get(id), sById.get(id)];
+    if (!bc) return [c];                                                      // 여기서 새로 넣은 컬러 · 빈 줄
+    if (!sc) { if (!mc || !sameValue(mc, bc)) return [c]; took = true; return []; }   // 다른 쪽이 지움 — 여기서 고쳤으면 남김
+    if (!mc) return [sameValue(sc, bc) ? c : fromStored(id)];                 // 여기서 비움
+    const next = { ...c };
+    if (takeUntouched(next, COLOR_GROUPS, { mine: mc, before: bc, stored: sc, values: storedById.get(id) })) took = true;
+    const merged = mergeRounds(Array.isArray(c.rounds) && c.rounds.length ? c.rounds : [makeRound(1)], mc.rounds, bc.rounds, sc.rounds, storedById.get(id).rounds);
+    if (merged.took) { next.rounds = merged.rounds; took = true; }
+    return [next];
+  });
+  // 여기 없는 컬러 — 다른 쪽이 새로 넣었거나, 여기서 뺀 사이 다른 쪽이 고친 것
+  s.colors.forEach(sc => {
+    if (!onScreen.has(sc.id) && !sameValue(sc, bById.get(sc.id))) colors.push(fromStored(sc.id));
+  });
+  // 두 쪽이 서로 다른 컬러를 빼서 하나도 안 남으면 이 화면의 컬러로 (컬러가 0개면 저장이 막힘)
+  const keepMine = m.colors.length > 0 && colors.every(isBlankColor);
+  return { ld: { ...ld, colors: keepMine ? mine.colors : colors }, took };
+};
 
 /** 저장 전 확인 — 문제가 있으면 알림 글자, 없으면 '' */
 export const validateLabdip = (clean, { labdips = [], selfId = '' } = {}) => {

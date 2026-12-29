@@ -159,8 +159,7 @@ export const LabdipPage = ({
   }, [openRequest]);
   const duplicate = (id) => guard(() => { if (duplicateLabdip(id)) setView('form'); });
   const remove = async (id) => {
-    const ok = await deleteLabdip(id);
-    if (ok && view === 'form' && String(id) === String(editingLabdipId)) setView('list');
+    if (await deleteLabdip(id)) setView('list');
   };
 
   const handleSave = async () => {
