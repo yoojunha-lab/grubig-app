@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Trash2, Star } from 'lucide-react';
 import { MarketBadge, FavoriteStar, SwatchCell, QuoteCell, CountPill, AttachCount } from './CounselParts';
-import { COUNSEL_COLS, COUNSEL_TABLE_CLS, CT } from './counselTableStyle';
+import { COUNSEL_COLS, COUNSEL_GRID, COUNSEL_TABLE_CLS, CT } from './counselTableStyle';
 import { formatMonthDay } from '../../utils/helpers';
 import { formatQuotePrice, isKgQuote } from '../../utils/quoteModel';
 import { fileSizeText } from '../../utils/attachFiles';
@@ -172,7 +172,7 @@ export const CounselSideList = ({ items, currentId, page = 1, footer = null, fab
   return (
     <div className="h-full flex flex-col">
     <div ref={boxRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-      <table className="w-full table-fixed text-left border-collapse" style={{ zoom }}>
+      <table className={`w-full table-fixed text-left border-collapse ${COUNSEL_GRID}`} style={{ zoom }}>
         <thead className="sticky top-0 z-10">
           <tr className={CT.headRow}>
             <th className="w-[26px]" />

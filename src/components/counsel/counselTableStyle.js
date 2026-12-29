@@ -26,7 +26,9 @@ export const COUNSEL_COLS = [
   { key: 'note', label: '비고', cls: '' },
   { key: 'work', label: '', cls: 'w-[58px]' },
 ];
-export const COUNSEL_TABLE_CLS = 'w-full table-fixed text-left border-collapse min-w-[1210px]';
+// 연한 격자 (대표님 2026-12-30 '연하게 격자 — 더 잘 구분해서') — 칸 사이 세로 선 · 줄 사이 가로 선. 넓은 목록 · 상세 왼쪽 목록 같이 (개발/설계 현황 · 생산 현황 표와 같은 slate-200)
+export const COUNSEL_GRID = '[&_tr>*:not(:last-child)]:border-r [&_tr>*]:border-slate-200 [&_tbody>tr]:border-slate-200';
+export const COUNSEL_TABLE_CLS = `w-full table-fixed text-left border-collapse min-w-[1210px] ${COUNSEL_GRID}`;
 
 export const CT = {
   headRow: 'bg-slate-50 text-[11px] font-extrabold text-slate-500 border-b border-slate-200',
