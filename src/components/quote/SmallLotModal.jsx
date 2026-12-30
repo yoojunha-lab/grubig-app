@@ -146,6 +146,7 @@ export const SmallLotModal = ({
   const selectFabric = (fabricId) => {
     const id = String(fabricId || '');
     if (!id) { setForm(prev => ({ ...prev, fabricId: '', rowId: null })); return; }
+    if (id === String(form.fabricId || '')) return; // 고른 원단을 다시 누름 — 적은 값을 저장된 값으로 덮어쓰지 않게
     const switching = !!lastFabricRef.current && lastFabricRef.current !== id;
     lastFabricRef.current = id;
     const base = switching ? BLANK_FORM : form;

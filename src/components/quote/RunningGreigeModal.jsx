@@ -191,6 +191,7 @@ export const RunningGreigeModal = ({
   const selectFabric = (fabricId) => {
     const id = String(fabricId || '');
     if (!id) { setForm(prev => ({ ...prev, fabricId: '', rowId: null })); return; } // 검색칸을 지우는 중 — 넣은 값은 그대로
+    if (id === String(form.fabricId || '')) return; // 고른 원단을 다시 누름 — 적은 값을 저장된 값으로 덮어쓰지 않게
     // 다른 원단으로 바꾸면 앞 원단의 생지 짠 수량·컬러별 수량·이익율을 들고 가지 않게 빈 양식에서 시작
     const switching = !!lastFabricRef.current && lastFabricRef.current !== id;
     lastFabricRef.current = id;

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Plus, Save, X, Edit2 } from 'lucide-react';
 import { SearchableSelect } from '../common/SearchableSelect';
 import { ModalBackdrop } from '../common/ModalBackdrop';
@@ -41,6 +41,16 @@ export const MainDetailFormModal = ({
   // 저장 중 잠금 — 빠르게 두 번 눌러도 한 장만 (디버깅 2026-11-24, 예전엔 같은 시트가 두 장 생길 수 있었음)
   const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
+
+  // Article 고르는 목록 — 원단 관리 (오른쪽에 원단명). 원단 관리에 없는 번호는 적은 그대로 (2026-12-30)
+  const fabricOptions = useMemo(() => {
+    const byArticle = new Map();
+    (savedFabrics || []).forEach(f => {
+      const article = String(f?.article || '').trim().toUpperCase();
+      if (article && !byArticle.has(article)) byArticle.set(article, { id: article, name: article, note: f.itemName || '' });
+    });
+    return [...byArticle.values()];
+  }, [savedFabrics]);
 
   if (!isOpen) return null;
 
@@ -118,11 +128,11 @@ export const MainDetailFormModal = ({
               <label className="block text-xs font-bold text-slate-500 mb-1">Article No {detailInput.type === 'main' && '*'}</label>
               <SearchableSelect
                 value={detailInput.articleNo || ''}
-                options={(savedFabrics || []).map(f => ({ article: f.article, id: f.article }))}
-                onChange={(val) => setDetailInput(prev => ({ ...prev, articleNo: val?.toUpperCase?.() || val || '' }))}
-                placeholder="원단 검색 또는 직접 입력..."
-                labelKey="article"
-                valueKey="id"
+                options={fabricOptions}
+                onChange={(val) => setDetailInput(prev => ({ ...prev, articleNo: val }))}
+                placeholder="찾아 고르거나 직접 적기"
+                typedNote="원단 관리에 없는 번호예요 — 적은 그대로 저장돼요"
+                ariaLabel="Article"
               />
             </div>
             <div className="col-span-1">

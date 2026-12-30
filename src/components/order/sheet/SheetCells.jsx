@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fmtKg, isYmd, shortDateYear, toNumberOrNull } from '../../../utils/orderCalculations';
+import { useFloatingList } from '../../../hooks/useFloatingList';
 
 // ============================================================
 // 생산 현황표 인라인 편집 칸 (엑셀처럼)
@@ -129,40 +130,16 @@ const useInlineEdit = (text, startEditing, onStartEditingDone) => {
 };
 
 // ============================================================
-// 자동완성 목록 (body 포털 + fixed 위치 → 표 overflow 에 잘리지 않음)
+// 자동완성 목록 (body 포털 + fixed 위치 → 표 overflow 에 잘리지 않음 · 자리 계산은 useFloatingList)
 // ============================================================
 const SuggestList = ({ anchorRef, items, activeIdx, title, onPick }) => {
   const listRef = useRef(null);
-
-  // 입력칸 바로 아래(공간 없으면 위)에 위치. 스크롤/창 크기 변경 시 다시 계산
-  useLayoutEffect(() => {
-    const place = () => {
-      const a = anchorRef.current;
-      const el = listRef.current;
-      if (!a || !el) return;
-      const r = a.getBoundingClientRect();
-      const w = Math.min(Math.max(r.width, 240), window.innerWidth - 16);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-      let top = r.bottom + 2;
-      if (top + el.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - el.offsetHeight - 2);
-      el.style.left = `${left}px`;
-      el.style.top = `${top}px`;
-      el.style.width = `${w}px`;
-      el.style.visibility = 'visible';
-    };
-    place();
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-    };
-  });
+  useFloatingList(anchorRef, listRef);
 
   return createPortal(
     <div
       ref={listRef}
-      className="fixed z-[210] bg-white border border-slate-300 rounded-lg shadow-xl overflow-hidden max-h-72 overflow-y-auto"
+      className="fixed z-[210] bg-white border border-slate-300 rounded-lg shadow-xl overflow-y-auto"
       style={{ left: 0, top: 0, visibility: 'hidden' }}
       onMouseDown={e => e.preventDefault()}
     >

@@ -62,7 +62,6 @@ export const ProductionCalcPage = ({
   const [search, setSearch] = useState('');
   const [pending, setPending] = useState(null);   // '저장할까요?' 뒤에 할 일
   const [busy, setBusy] = useState(false);
-  const [odKey, setOdKey] = useState(0);          // O/D 칸 다시 그리기 — '줄을 바꿀까요?'를 취소하면 칸 글자를 원래 O/D로
 
   const editingDoc = editingDyeCalcId ? calcs.find(c => c.id === editingDyeCalcId) || null : null;
   const stripe = useMemo(() => (isStripe ? computeStripe(calc) : null), [isStripe, calc]);
@@ -151,10 +150,7 @@ export const ProductionCalcPage = ({
     const order = (orders || []).find(o => String(o.id) === String(orderId));
     if (!order) { patch({ orderId: '', orderNumber: '' }); return; } // 칸을 비우면 O/D 연결만 풂
     const hasRows = calcHasData({ ...calc, memo: '', baseYarnName: '', orderId: '', fabricId: '' });
-    if (hasRows && !window.confirm(`지금 넣은 줄을 ${order.orderNumber || '이 오더'}의 컬러(${(order.colors || []).length}개)로 바꿀까요?`)) {
-      setOdKey(k => k + 1); // 취소 — 칸에 남은 새 O/D 글자를 원래 O/D로 되돌림
-      return;
-    }
+    if (hasRows && !window.confirm(`지금 넣은 줄을 ${order.orderNumber || '이 오더'}의 컬러(${(order.colors || []).length}개)로 바꿀까요?`)) return;
     // 그 오더의 ARTICLE(원단) — 연결된 원단, 없으면 같은 Article 번호의 원단. 원사는 ARTICLE을 바꿀 때와 같은 규칙 (nextBaseYarnName)
     const fabric = findFabricForOrder(order, savedFabrics);
     const next = calcFromOrder(order, calc.kind, {
@@ -281,7 +277,7 @@ export const ProductionCalcPage = ({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-3 items-start">
               <div className="md:col-span-4">
                 <label className="block text-[11px] font-bold text-slate-500 mb-0.5">O/D <span className="font-medium text-slate-400">(생산 현황 — 고르면 컬러·kg)</span></label>
-                <SearchableSelect key={`od_${odKey}`} value={calc.orderId} options={orderOptions} onChange={applyOrder} placeholder="O/D·Article로 검색" />
+                <SearchableSelect value={calc.orderId} options={orderOptions} onChange={applyOrder} placeholder="O/D·Article로 검색" />
                 {calc.orderNumber && !orderOptions.some(o => o.id === String(calc.orderId)) && (
                   <p className="text-[10px] text-slate-400 mt-0.5">저장된 O/D {calc.orderNumber} (생산 현황에서 찾을 수 없음)</p>
                 )}
