@@ -50,6 +50,9 @@ GRUBIG-APP/
 │   │   ├── useDialogForm.js            # 작은 입력 창 공통 값·저장 안 한 변경·저장 중 잠금 (LAB-DIP 진행 창·시료 창 — 틀은 labdip/LabdipDialogShell)
 │   │   ├── useMarketRate.js            # 실시간 환율 (참고용 — 화면 위 내수·수출 환율 칸 옆)
 │   │   ├── useFitToViewport.js         # 스크롤 상자 높이를 화면에 남은 높이로 (생산 현황 현황표·간트 — 가로 스크롤바 늘 화면 맨 아래)
+│   │   ├── useScreenTabs.js            # 화면 탭 — 열어 둔 화면 · 옮기기 · 닫기('저장할까요?') · 새로고침 뒤 되살리기 · 새 창으로(openScreenWindow)
+│   │   ├── useScreen.js                # 이 부품이 어느 화면에 있는지 · 지금 보이는지(useScreenActive) · 저장 안 함 알리기(useUnsavedMark · useUnsavedCheck)
+│   │   ├── useWideScreen.js            # 탭 줄이 보이는 폭(768px 이상)인지
 │   │   ├── useOrderEditHelpers.js      # 생산 현황 입력 창 보조 값 (원사 창 제안·염색소·검사처·외주처·예상 YD 스펙 yieldSpecOf · 설계서/원단 찾기) — 생산 현황 · 홈 공용 (2026-12-20)
 │   │   ├── useColWidths.js             # 표 칸 폭 끌어서 조절 + 이 컴퓨터에 기억 (손잡이는 common/ColResizeHandle — 생산 현황 현황표)
 │   │   ├── useListWorkspace.js         # 목록 ↔ 작성이 한 화면인 곳의 움직임 (열기 · 이전/다음 · 페이지 따라가기 · 나가기 확인 · 두 칸 높이 — 고객 상담 · 견적서)
@@ -87,7 +90,7 @@ GRUBIG-APP/
 │   │   ├── common/              # 공통 UI (Toast, SearchableSelect(찾아서 고르는 칸 — 목록은 화면 기준 · 화살표 · Enter), **ModalFrame(새 팝업 창 틀 — 제목 줄 · 버튼 줄)** · modalStyle.js(창 버튼 · 입력 칸 모양) · ModalBackdrop(팝업 배경 — 늘 화면 기준) · modalStack.js(겹친 창 순서 — Esc는 맨 위 창만), **PickTableModal(하나 고르면 끝나는 창 — 찾기 + 표)** · PickSearch(그 찾기 줄), MasterDataModal(목록 고치기 — 편직처 · 염가공처 · 조직 …), ExcelUploadModal(엑셀로 한꺼번에 등록 — 양식 받기 · 올리기 · 결과), TitleCount(제목 옆 '10건 중 3건'), ListHead(목록 제목 줄 [지우기] · 찾기 칸 · 빈 목록 안내), UnsavedChangesDialog(저장할까요?), AttachField(작은 첨부파일 칸 — 고객 상담), ZoomToggle([글자 크기] '가 가 가'), Pager(페이지 버튼 '‹ 1 2 3 ›'), DropMenu(버튼 여러 개 → 드롭다운 '[+ 담기 ▾]' · 줄 끝 [⋯] · 제목 줄 [더보기 ▾]), FilterSelect(목록 위 거르기 칸 — 고르면 남색), ExpandButton(줄 앞 ▸) · ExpandRow(펼친 칸 '이름 | 내용' 한 줄), CheckAllBox(표 머리 '모두 고르기'), SearchPickField(등록해 둔 이름 고르는 칸 — 찾기 + 목록, 창 안에서도 안 잘림), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ColResizeHandle(표 머리글 경계선 — 끌어서 칸 폭), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사), autoCellStyle.js(자동 계산 칸 파랑 — ERP 전체) 등) + CategoryModal(원사 분류 관리 — 추가·이름 바꾸기·합치기·삭제), PartnerSelectField(거래처 고르는 칸 — 직접 적기·[거래처로 등록])·PartnerPickerModal(거래처 고르는 창 — 찾기·새 거래처·고치기·삭제)
 │   │   ├── home/                # 홈 대시보드 (두 칸 화면) — DashSummary(위 두 칸: [공정 현황] 숫자 표 DashMatrix · [확인할 것] 카드 DashAlertCards · 거르기 중 표시 DashFilterBadge) · DashboardParts(줄 DashRow · 공정 묶음 작은 표 DashLanePanel(접기 · 이 칸만 크게) · 휴대폰 DashLaneCards · order# → 생산 현황) · dashTableStyle.js(칸 폭 DASH_COLS · 칸 모양 DASH_T · 두 칸 폭 DASH_TWO_COL) · DashEditPopover(줄 누르면 뜨는 생산 현황 입력 창 — 현황표와 같은 부품·저장)
 │   │   ├── stockYarn/           # 비축사 — StockYarnEditModal(입력 창 — 입고 기록(부분 입고)·연결된 오더·연장 기록)
-│   │   ├── layout/              # Sidebar, LoginScreen
+│   │   ├── layout/              # Sidebar(위 메뉴), ScreenTabs(화면 탭 줄), ScreenPane(화면 하나 — 안 보일 때 숨기기만 하고 살려 둠), LoginScreen
 │   │   ├── dashboard/           # 개발/설계 현황 — DevList(목록 — PC 한 줄 표 · 휴대폰 카드 · 단계 이름 줄 · ▸ 펼치기), DevRowParts(한 줄의 부품, PC · 휴대폰 같이 — 바이어 RowBuyer · 표시 RowChips(아이템 1/2 · L/D · ⚠ 기계 현황 · '← ○○에서' …) · 단계 칸 StageCell(고르기 · 며칠째 · 회신 대기) · 납기 DueDate · [연장] DueExtend · 다음 할 일 NextStep · 줄 끝 [⋯] RowMore), devTableStyle.js(칸 폭 devListCols · 줄 안 모양 DEV_ROW · 비축사/시료 관리 표가 쓰는 DEV_T), DevStageBar(단계 줄 — 바로 가기 · 지연 · 임박 · 오늘 신규), DevGuidePanel(단계 안내), DevStatsPanel(개발 통계), DevRequestFormModal(의뢰 창 — 폭/중량·바이어 특이사항 칸), DevLinkModal(설계서 · 분석표를 의뢰에 연결 — 고르는 창), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요) · DevRequestPrintSheet(개발 의뢰서 인쇄 — 편직처 전달용/내부 전달용, 한 장에 맞추기)
 │   │   ├── order/               # 생산 현황 — sheet/(현황표·⋯ 메뉴·입력 창: Process·ProvisionalDue·GreigeOut(선염/후염·kg)·LotEditor(염색소·배색량·예상 YD)·ColorPopovers(컨펌·성적서)·Inspection(LOT별 1차·2차)·Ship·Closing(마무리)·StepManager(공정 추가)·Yarn(원사 — 사종 줄·재고 사용·원사염색)), gantt/(간트·GanttAddMenu [+]·GanttDateMenu 날짜 → 그 날에 넣기), common/(SheetLinkChips '설계서' 표시·SampleCloseDialog 샘플 끝내기·OrderKindChip 구분 표시·AddOrderMenu [+ 오더 추가 ▾]·OrderKindDialog 구분 바꾸기·LinkSheetDialog 작성 중인 설계서 연결·SkipBar 컨펌/외관검사 '안 함'(SkippedPopover 창)·SkipChip 회색 '안 함·재고 사용·생지 재고'·PopoverShell(저장할까요?)·StatusSelect 상태 드롭다운·TrackEditor 상태 기록·StepChip(YarnDyeChip)·QcResultSection 상세창 '메인/QC 결과'), OrderDetailModal · MobileOrderList(휴대폰 오더 카드)
 │   │   │   ├── sheet/           # ProductionSheet(현황표) · SheetCells(현황표 바로 고치는 칸) · OrderMenuPopover(⋯ 메뉴) · 입력 창: YarnPopover(원사)·ProcessPopover(공정)·ProvisionalDuePopover(가납기)·GreigeOutPopover(생지 출고)·LotEditor(LOT)·ColorPopovers(컨펌·성적서)·InspectionPopover(외관검사)·PpSwatchPopover(pp · 스와치)·ShipPopover(출고)·ClosingPopover(마무리)·StepManagerPopover(공정 추가) · popoverForm(입력 창 공용 — Enter 저장·수량 칸·출고 줄)
@@ -116,6 +119,8 @@ GRUBIG-APP/
 │   │   └── db.js                # Firestore 추상화 (saveDocToCloud, deleteDocFromCloud 등)
 │   │
 │   ├── utils/
+│   │   ├── unsavedStore.js      # 저장 안 한 내용이 있는 화면 · 창 모음 (화면 탭 ● · 탭 닫기 · 새로고침 경고 · 로그아웃 확인 — 2026-12-30)
+│   │   ├── screenPref.js        # 화면마다 따로 기억하는 설정 — 처음엔 예전 공용 값을 이어받음 (생산 현황 메인 / 샘플)
 │   │   ├── helpers.js           # num, calculateGYd, todayLocalISO(오늘 날짜), compareArticle·sortByArticle(Article 순서 — PW1001 → PW1002 …) 등 순수 함수
 │   │   ├── orderModel.js        # 생산 오더 데이터 구조 + 규칙 전부 (순수 함수 — 공정·원사·LOT·생지/출고·컨펌·성적서·외관검사·마무리·bal.·끝났는지·줄 색·설계서 → 샘플 오더)
 │   │   ├── orderCalculations.js # 생산 화면 날짜·수량 헬퍼 (달력 기준)
@@ -169,6 +174,7 @@ GRUBIG-APP/
 │   │   └── costModel.js         # 원단 원가 엔진 (수량 함수 computeCostAtQty / 원가 표 6구간 calculateCostTiers + 소량 견적 calc.smallLot / 염색 청구 kg dyeBillOf / 운임 이어 붙임 getFreightAmount)
 │   │
 │   ├── constants/
+│   │   ├── screens.js           # 화면 목록 한 곳 — 메뉴 묶음 · 탭 이름 · 아이콘 · 색 (새 화면은 여기 한 줄)
 │   │   ├── common.js            # DESIGN_STAGES, STAGE_COLORS 등 상수
 │   │   ├── costing.js           # 원가 설정 기본값 (편직 정액·LOSS 구간·가공 유형·이화학·운임)
 │   │   ├── production.js        # 생산 현황 상수 (상태·색 DONE_TONE·SKIP_TONE·ROW_TONES·BAL_STATES·성적서 줄 TEST_TRACKS·출고 종류·공정 목록)
@@ -220,6 +226,9 @@ GRUBIG-APP/
 
 - 컴팩트 목록 표 모양(줄 · 글자 `CT` · 격자 `COUNSEL_GRID` · 작은 버튼 `MINI_BTN`) `counsel/counselTableStyle.js` — 목록마다 칸 폭만 `quote/quoteTableStyle` · `dashboard/devTableStyle` · `fabric/fabricTableStyle` · `yarn/yarnTableStyle`
 - 글자 크기 `components/common/ZoomToggle` + `hooks/useZoomPref`
+- 화면 탭 · 화면 유지 `constants/screens` + `layout/ScreenPane` + `hooks/useScreenTabs`(App — 여는 것은 모두 `openScreen`) · 이 화면이 보이는지 `useScreen.useScreenActive` · 저장 안 한 내용 모음 `utils/unsavedStore`(탭 ● · 새로고침 경고 · 로그아웃 확인) — 규칙은 `docs/ui-guide.md` §6
+- 화면마다 따로 기억하는 설정(칸 숨김 · 정렬 · 보기)을 예전 공용 값에서 이어받기 `utils/screenPref.readPref(새 이름, 예전 이름)`
+- 설계서 창 열기 App `openSheetWindow(값 채우기, 설계서 id?)` 한 곳 — 내려둔 설계서가 있으면 먼저 확인 (원단 관리 · 개발/설계 현황 · 생산 현황 · 편직처 공통)
 - Article 순서 `helpers.compareArticle`
 - 개발/설계 현황 정렬 `devRowModel.sortDevRows`
 - 표 칸 폭 끌기 `hooks/useColWidths` + `common/ColResizeHandle`
@@ -453,6 +462,7 @@ GRUBIG-APP/
 - **문서**: `docs/production-schedule-spec.md` (기획서 원본), `docs/production-schedule-plan.md` (구현 플랜 & 진행상황, **현황표 수정 12가지는 '현황표 수정 — 12가지' 절(최신)**, 엑셀 정리표 개편은 '엑셀 정리표 개편 — 10가지' 절, 구분 잠금은 '구분 잠금 · 샘플 종류' 절, 진행 안 함·마무리 안 됨은 '진행 안 함 · 마무리 안 됨 모아 보기 · 메모 칸' 절, v10은 '생산 현황 v10' 절, v9 개편은 '생산 현황 개편 v9' 절, 가납기는 '가납기 · 간트 메모' 절, 샘플 오더는 '설계서 ↔ 샘플 오더' 절 + '샘플 흐름 점검·디버깅' 절, 계산기는 '생산 ▾ 계산기' 절, 가로 스크롤바 고정·order# 정렬은 '가로 스크롤바 고정 · order# 정렬' 절, 출고 끝 = 완료(마무리는 [마무리 안 됨]에서)·[완료로 넘기기]는 '출고 끝 = 완료' 절, 샘플 오더 article#·detail(원단명)·폭·GSM이 설계서를 따라옴(잠금·detail 둘째 줄 폭·GSM·'설계서와 다름' [설계서대로 맞추기])은 '설계서 → 샘플 오더 article# · detail · 폭 · GSM' 절, 생산 현황 [글자 크기](보통·크게·아주 크게)는 '[글자 크기]' 절)
 - "생산 스케줄 다음 단계 하자" / "오더 관련 기능 추가해줘" / "간트 차트 만들자" / "알람 붙이자" / "선염 계산기·원사 컬러 배분·멜란지 비율" / "가납기·간트 메모" / "가납기 일수·기준일" / "편직 예상 종료일·기계별 생산량·프리세팅·공정 추가" / "생지 부분출고·시험성적서·브랜드 컨펌·외관검사·LOT" / "배색량·예상 YD·프리세팅·외관검사 1차 2차·재가공" / "남은 배색량·생지kg(예전 작지kg)·와이드 모니터에서 현황표·간트 넓게" / "원사 사종·발주대기·발주완료·입고완료·중지·재고 사용·원사염색" / "오더 마무리·원사재고정리·EZTEX 종결·마무리 대기" / "선염/후염·생지 출고 한 번에·출고 kg" / "간트 날짜 눌러 공정 넣기" / "샘플 오더·메인/샘플·설계서 샘플 진행·생산 현황에서 아이템화" / "개발 의뢰 현황·EZ-TEX 등록·자체개발 설계서" / "샘플 Drop·복원·아이템화 대기·샘플 끝내기·리포트 메인/샘플" / "샘플/메인 바꾸기·구분 잠금·신제품/재샘플·종류 미정·설계서 없음·아이템 선택·구분 바꾸기" / "편직 재고 사용·생지 재고·컨펌/외관검사 안 함·진행 안 함·마무리 안 됨 모아 보기·메모 칸 위치" / "완료 탭으로 언제 가나·출고 끝 자동 완료·마무리 대기·완료로 넘기기" → `docs/production-schedule-spec.md` · `docs/production-schedule-plan.md` 먼저 읽고 작업 시작
 - "생산 현황 엑셀 정리표·칸 순서·놓치기 쉬운 칸 왼쪽·가납기 납기 아래·안 함 진한 회색·bal.·+OVER·−kg·생지 출고 bal.·상태 위치 통일·pp sample·수선감·bulk swatch·color submit·KC/GB·바이어 승인·override·KC 안 함·GB 안 함·수선감 안 함·pp · 스와치 칸·오더 YD·재요척·검사소 PASS·출고 YD·염색 완료 kg/YD·재염" → `docs/production-schedule-plan.md` '엑셀 정리표 개편 — 10가지' 절 먼저 (색 · bal. 규칙 `docs/terminology.md` §2-J · KC/GB 줄 자동 고르기 `docs/test-report.md` §10)
+- "생산 현황 메인 화면·샘플 화면 나누기·칸 보이기 숨기기 따로·샘플에서 보기" → `docs/production-schedule-plan.md` '메인 / 샘플 화면 나누기' 절 먼저
 - "생산 현황 줄 색·노랑 초록 파랑·완료 진한 회색·상태 칸 위치·컬러별 메모·메모 날짜·염색처 표시·칸 폭 끌기·칸 폭 저장·balance·오더 − 출고·선가공·후가공·사가공 안 함" → `docs/production-schedule-plan.md` '현황표 수정 — 12가지' 절 먼저 (색 · balance 규칙 `docs/terminology.md` §2-J · 칸 폭 `docs/ui-guide.md` §5-C)
 
 ### 홈 · 비축사 · 연장
@@ -529,6 +539,7 @@ GRUBIG-APP/
 
 - **문서**: 화면 모양 · 팝업 규칙은 `docs/ui-guide.md`, 낱말 · 저장 규약 · 목록 정렬(§3-A)은 `docs/terminology.md` (용어 사전)
 - "글자 크기 · 가독성 · UI 통일 · 싱크로나이즈" → `docs/ui-guide.md` 먼저
+- "화면 탭 · 멀티태스킹 · 화면 유지 · 노란 점 · 내려두기 · 새 창으로 · 새로고침하면 사라짐 · 새 메뉴 추가" → `docs/ui-guide.md` §6 먼저
 - "새 팝업 창 · 창 틀 · 고르는 창 · 거래처 고르기 · Esc · 창이 화면 밖에 뜸 · 저장할까요 · 창 버튼 자리" → `docs/ui-guide.md` §4 먼저 (부품은 이 문서 §3 '팝업 · 입력 · 고르기')
 - "원단 · 원사 엑셀 등록 · 양식 칸 이름 · 백업 파일 다시 올리기 · (예시) 줄" → `docs/costing-model.md` §4-A 먼저 (칸 이름 `utils/excelColumns`)
 - "자동 계산 칸 · 파랑 칸 · 비우면 자동 · 계산한 값 색" → `docs/ui-guide.md` §5-B '자동 계산 칸은 파랑' 먼저 (`components/common/autoCellStyle`)
