@@ -1877,10 +1877,9 @@ const App = () => {
             handleDeleteSheet={handleDeleteSheet}
             linkSheetToDevRequest={linkSheetToDevRequest}
             unlinkSheetFromDevRequest={unlinkSheetFromDevRequest}
-            saveDocToCloud={saveDocToCloud}
             setStage={setStage}
             dropDesignSheet={dropDesignSheet}
-            // 샘플 진행은 생산 현황에서 (대표님 요청 2026-10-10) — 개발 의뢰 현황 한 표: EZ-TEX 등록 → 샘플 오더(표에서 빠짐)
+            // 샘플 진행은 생산 현황에서 (대표님 요청 2026-10-10) — EZ-TEX 등록 → 샘플 오더 (목록 맨 아래 '샘플 진행' 칸으로)
             registerEztexOrderNo={registerEztexOrderNo}
             productionOrders={productionOrders}
             onOpenProductionOrder={openProductionOrder}

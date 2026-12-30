@@ -4,7 +4,7 @@ import { DEV_DROP_REASONS } from '../../constants/common';
 import { isDevItemOf, liveSheetOfDev, devWithoutDrop } from '../../utils/devFlowModel';
 
 // GRUBIG ERP - 바이어 R&D 개발 의뢰 관리 훅
-// 상태: pending(대기) → analyzing(분석) → confirmed(개발투입확정, 설계서 저장 시 자동) / rejected(미진행)
+// 상태: pending(의뢰 접수) → analyzing(분석 중) → hold(대기 중) → confirmed(개발 확정, 설계서 저장 시 자동) → articled(아이템화 완료) / rejected(Drop)
 //
 // [원가 견적 — 2026-10-06 만듦 → 2026-11-29 대표님 요청으로 없앰] 예전에 저장한 costQuote 는 의뢰 문서에 그대로 남지만 화면·계산에서 안 씀
 //  · Drop 은 사유(dropReason)·메모(dropMemo)와 같이 — 복원하면 사유는 지움
@@ -204,7 +204,7 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
 
     // [방어] confirmed → 다른 상태로 되돌릴 때, 연결된 설계서가 있으면 경고
     if (devReq.status === 'confirmed' && devReq.linkedDesignSheetId) {
-      if (!window.confirm('⚠️ 이 의뢰에는 연결된 설계서가 있습니다.\n상태를 변경하면 의뢰 쪽 연결이 해제됩니다.\n(설계서는 유지되며, 의뢰를 다시 "개발투입확정"으로 돌리면 자동 복구됩니다.)\n\n정말 계속하시겠습니까?')) {
+      if (!window.confirm('⚠️ 이 의뢰에는 연결된 설계서가 있습니다.\n상태를 변경하면 의뢰 쪽 연결이 해제됩니다.\n(설계서는 유지되며, 의뢰를 다시 "개발 확정"으로 돌리면 자동 복구됩니다.)\n\n정말 계속하시겠습니까?')) {
         return false;
       }
     }
@@ -280,7 +280,7 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
   };
 
   // 설계서 저장 시 자동 확정 (연결 + confirmed 전환)
-  // 설계서가 저장되면 이 함수가 호출 → 의뢰를 자동 '개발투입확정'으로
+  // 설계서가 저장되면 이 함수가 호출 → 의뢰를 자동 '개발 확정'으로
   //  Drop(미진행)된 의뢰는 건드리지 않음 — 되살리는 건 [복원]으로만 (Drop된 설계서를 열어 저장했다고
   //  Drop 사유가 남은 채 '개발 확정'으로 살아나던 문제, 2026-10-10)
   const linkAndConfirm = (devReqId, designSheetId) => {

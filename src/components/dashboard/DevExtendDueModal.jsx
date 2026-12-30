@@ -17,7 +17,7 @@ import {
 //  · 지난 연장 기록을 아래에 보여 줌 (처음 납기 → …)
 //  · 적은 채 닫으면 '연장할까요?' (팝업 규약 — useUnsavedGuard + UnsavedChangesDialog)
 //
-// @param {Object}   row       개발/설계 현황 줄 (위 표 · 샘플 진행 표)
+// @param {Object}   row       개발/설계 현황 줄 (utils/devRowModel 맨 위 설명)
 // @param {string}   shown     줄에 보이는 납기 (지금 납기)
 // @param {Function} onConfirm async ({ kind, from, to, reason, main, targets: ['dev'|'sheet'|'order'] }) => 저장됐으면 true (부르는 쪽이 창을 닫음)
 //                   main = 줄에 보이는 납기를 가진 곳 (먼저 저장하고, 되면 기록을 남김 — App.extendDevDeadline)
@@ -99,7 +99,7 @@ export const DevExtendDueModal = ({ row, shown, onClose, onConfirm }) => {
               <span className="font-mono font-extrabold text-slate-800">{shown || '-'}</span>
               {late != null && (late < 0
                 ? <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-500 text-white">D+{-late} 지연</span>
-                : <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-300">{late === 0 ? 'Today' : `D-${late} 임박`}</span>)}
+                : <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-300">{late === 0 ? '오늘' : `D-${late} 임박`}</span>)}
             </div>
 
             {/* 새 납기 */}

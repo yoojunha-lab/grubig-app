@@ -7,9 +7,10 @@ import { PopoverShell } from '../order/common/PopoverShell';
 //  누르면 그 자리 아래에 고르는 목록 (PopoverShell — [+ 오더 추가 ▾] · [+ 새 L/D ▾] · [+ 새 원단 ▾]와 같은 모양)
 //  items: [{ key, label, desc, icon, tone, disabled, onPick }] — 없는 항목(null · false)은 빠짐
 //   disabled 는 흐리게 보이고 못 누름 (왜 못 누르는지는 desc 에)
+//  줄 끝의 [⋯] 처럼 그림만 있는 버튼은 label(버튼 이름 — 마우스를 올리면 보임) + caret={false}(▾ 안 그림) (2026-12-30)
 // ============================================================
 
-export const DropMenu = ({ items = [], title, width = 280, className = '', children }) => {
+export const DropMenu = ({ items = [], title, width = 280, className = '', label, caret = true, children }) => {
   const [anchorRect, setAnchorRect] = useState(null);
   const list = items.filter(Boolean);
   const firstOn = list.findIndex(it => !it.disabled);
@@ -20,8 +21,8 @@ export const DropMenu = ({ items = [], title, width = 280, className = '', child
   return (
     <>
       <button type="button" onClick={e => setAnchorRect(e.currentTarget.getBoundingClientRect())}
-        className={className} aria-haspopup="menu" aria-expanded={!!anchorRect}>
-        {children} <ChevronDown className="w-3 h-3 opacity-80" />
+        className={className} aria-haspopup="menu" aria-expanded={!!anchorRect} aria-label={label} title={label}>
+        {children} {caret && <ChevronDown className="w-3 h-3 opacity-80" />}
       </button>
       {anchorRect && (
         <PopoverShell anchorRect={anchorRect} width={width} title={title} onClose={() => setAnchorRect(null)}>

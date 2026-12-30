@@ -365,7 +365,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
   // --- 진행 단계 관리 ---
 
-  // 단계 직접 선택 (수동 전이) — 설계서 창 단계 바·개발 의뢰 현황 단계 칸에서 고르면 호출됨
+  // 단계 직접 선택 (수동 전이) — 설계서 창 단계 바·개발/설계 현황 단계 칸에서 고르면 호출됨
   // 앞/뒤 양방향 이동 모두 허용. articled 진입 시에만 필수값 검증 + 원단 자동 등록.
   // 생산 현황 [아이템화]도 이 함수 (대표님 요청 2026-10-10 '아이템화·설계서 ARTICLE 연동까지 동일하게')
   //  → 아이템화되면 연결된 샘플 오더도 article# 연결 + '완료' (registerFabricFromSheet → sampleOrderLink.onArticled)
@@ -617,7 +617,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     const linkPatch = { devRequestId: devReqId, devOrderNo: dev.devOrderNo || sheet.devOrderNo || '', updatedAt: now };
     saveDocToCloud('designSheets', { ...sheet, ...linkPatch });
     syncOpenSheet(sheetId, linkPatch);
-    // 의뢰 쪽: 아이템에 맞춰 (모두 아이템화된 설계서면 '아이템화 완료' — 2026-11-24) + 안 끝났으면 '개발투입확정' 승격
+    // 의뢰 쪽: 아이템에 맞춰 (모두 아이템화된 설계서면 '아이템화 완료' — 2026-11-24) + 안 끝났으면 '개발 확정' 승격
     //  (confirmed 신규 진입 시에만 시점 기록 — 예전과 같음). Drop된 의뢰는 연결 후보에 없음
     if (dev.status !== 'rejected') {
       const linkedSheet = { ...sheet, ...linkPatch };
@@ -1160,7 +1160,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       notes.push(otherItems.length > 0
         ? `개발 의뢰(${linkedDev.devOrderNo || '-'})의 다른 아이템 ${otherItems.length}개는 그대로예요.`
           + (devClosesWith(linkedDev, otherItems) ? ` 남은 아이템이 모두 아이템화돼서, 의뢰는 '아이템화 완료'로 닫혀요.` : '')
-        : `연결된 개발 의뢰(${linkedDev.devOrderNo || '-'})는 남고 연결만 풀려요 — 개발 의뢰 현황에 '설계 대기'로 다시 보여요.`);
+        : `연결된 개발 의뢰(${linkedDev.devOrderNo || '-'})는 남고 연결만 풀려요 — 개발/설계 현황에 의뢰 줄로 다시 보여요.`);
     }
     if (linkedFabrics.length > 0) notes.push(`연결된 원단(${linkedFabrics.map(f => f.article || f.itemName || '-').join(', ')})은 원단 리스트에 남고, 설계서 연결만 풀려요.`);
     if (linkedOrderNo) notes.push(`생산 현황 샘플 오더(${linkedOrderNo})는 남고 설계서 연결만 풀려요.`);

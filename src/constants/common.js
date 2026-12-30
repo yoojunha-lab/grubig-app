@@ -41,8 +41,8 @@ export const STAGE_COLORS = {
 export const DEV_REQUEST_STATUSES = {
   PENDING: 'pending',     // 의뢰 접수
   ANALYZING: 'analyzing', // 분석 중
-  HOLD: 'hold',           // 대기중 (분석완료, 설계서 작성 대기)
-  CONFIRMED: 'confirmed', // 개발투입확정 (설계서 연결됨)
+  HOLD: 'hold',           // 대기 중 (분석 완료 — 바이어 회신 대기)
+  CONFIRMED: 'confirmed', // 개발 확정 (개발하기로 정함 · 설계서를 저장하면 자동)
   ARTICLED: 'articled',   // 아이템화 완료 (설계서 아이템화 → 자동, 되돌리면 '개발 확정'으로 — 2026-11-24)
   REJECTED: 'rejected'    // Drop (미진행)
 };
@@ -50,8 +50,8 @@ export const DEV_REQUEST_STATUSES = {
 export const DEV_REQUEST_STATUS_LABELS = {
   pending: '의뢰 접수',
   analyzing: '분석 중',
-  hold: '대기중',
-  confirmed: '개발투입확정',
+  hold: '대기 중',
+  confirmed: '개발 확정',   // 단계 칸 이름과 같게 (예전 '개발투입확정' — 2026-12-30)
   articled: '아이템화 완료',   // 설계서가 아이템화되면 자동 (개발 고도화 2026-11-24 — 예전엔 '개발 확정'에 영원히 남았음)
   rejected: 'Drop (미진행)'
 };
@@ -74,16 +74,6 @@ export const DEV_DROP_REASONS = [
   { key: 'spec',     label: '품질·스펙',   desc: '원하는 스펙·느낌으로 개발하기 어려움',    cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   { key: 'buyer',    label: '바이어 사정', desc: '바이어 쪽 오더 취소·보류 등',             cls: 'bg-violet-50 text-violet-700 border-violet-200' },
   { key: 'etc',      label: '기타',        desc: '메모에 사유를 적어 주세요',               cls: 'bg-slate-100 text-slate-600 border-slate-300' }
-];
-
-// 개발/설계 현황 줄의 통합 진행 5단계 (아이템화 직전까지 — EZ-TEX 단계는 설계서 작성에 합침 2026-11-28)
-// 의뢰(devRequest.status) + 설계서(designSheet.stage) 두 축을 하나의 흐름으로 시각화
-export const UNIFIED_PENDING_STAGES = [
-  { key: 'pending',   label: '의뢰접수',   source: 'devRequest' },
-  { key: 'analyzing', label: '분석중',     source: 'devRequest' },
-  { key: 'hold',      label: '대기중',     source: 'devRequest' },
-  { key: 'draft',     label: '설계서작성', source: 'designSheet' },
-  { key: 'sampling',  label: '샘플진행',   source: 'designSheet' }
 ];
 
 // ※ '샘플 진행' 세부단계(SAMPLING_SUBSTAGES: 원사 발주/편직/염가공/중단)는 없앰 (2026-10-10)

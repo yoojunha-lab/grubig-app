@@ -14,7 +14,7 @@ const textMatches = (q, text) => !q || String(text || '').toLowerCase().includes
 // Drop 사유 찾기 — 사유 기능 전에 Drop된 의뢰(값 없음)는 null
 const findDropReason = (key) => DEV_DROP_REASONS.find(r => r.key === key) || null;
 
-// 생산 현황 샘플 오더의 지금 상황 (보관함 '샘플 진행' 카드) — utils/devFlowModel.productionStateOf (개발/설계 현황 '샘플 진행' 표와 같이)
+// 생산 현황 샘플 오더의 지금 상황 (보관함 '샘플 진행' 카드) — utils/devFlowModel.productionStateOf (개발/설계 현황 '샘플 진행' 칸과 같이)
 
 // 'inProgress' = 샘플 진행 (생산 현황) — EZ-TEX 를 등록해 생산 현황 샘플 오더로 넘어간 의뢰 (2026-10-10)
 //  (설계서를 쓰는 중인 의뢰는 개발/설계 현황 표에 그대로 있음 — 예전 '진행중 (설계서 연결)' 탭)

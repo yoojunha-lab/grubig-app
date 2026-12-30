@@ -66,7 +66,7 @@ export const DEV_SAMPLE_FABRICS = [
 // ── [DEV 검증 전용] 개발의뢰 / 설계서 샘플 (개발·설계 현황 화면 확인용) ──────────
 //   기준일(테스트 가정) = 2026-06-22. 납기 지연(D+)/임박(D-3 이내)/정상/미설정 케이스를 모두 커버.
 //   - dr_dev_1, dr_dev_2 : 설계서에 연결된 '확정' 의뢰 → 바이어명 조회용 (보관함에 표시)
-//   - dr_dev_3~5         : 진행 중 의뢰 → [개발 의뢰 현황] 섹션 표시용 (pending/analyzing/hold)
+//   - dr_dev_3~5         : 진행 중 의뢰 → 개발/설계 현황 단계 칸 표시용 (pending/analyzing/hold)
 export const DEV_SAMPLE_DEV_REQUESTS = [
   {
     id: 'dr_dev_1', devOrderNo: 'F-26D006', buyerName: '효성TNC', status: 'confirmed',

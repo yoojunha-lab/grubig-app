@@ -31,7 +31,7 @@ export const daysBetween = (from, to = new Date()) => {
 
 // ── 생산 현황 샘플 오더의 지금 상황 ──
 //  Drop 으로 닫힘 / 완료했지만 설계서가 아직 = 아이템화 대기 / 보류 / 그 밖엔 가장 덜 진행된 컬러 단계 (편직중·염색중 …)
-//  반환 { key, label, cls } (오더가 없으면 null) — 개발/설계 현황 '샘플 진행' 표 · 보관함 '샘플 진행' 카드가 같이 씀
+//  반환 { key, label, cls } (오더가 없으면 null) — 개발/설계 현황 '샘플 진행' 칸 · 보관함 '샘플 진행' 카드가 같이 씀
 export const productionStateOf = (order, sheet) => {
   if (!order) return null;
   if (isDropClosed(order)) return { key: 'drop', label: 'Drop', cls: 'bg-rose-50 text-rose-600 border-rose-200' };
@@ -388,7 +388,7 @@ export const devItemsProgressText = (items = []) => {
   return `아이템 ${list.length}개 중 ${list.filter(s => s.stage === 'articled').length}개 아이템화`;
 };
 
-// ── 개발 건 한 줄 (개발/설계 현황 표 · 샘플 진행 표 공용 — 리팩토링 2026-11-24) ──
+// ── 개발 건 한 줄 (개발/설계 현황 목록 — 납기 · 정렬 · 찾기 같은 나머지 계산은 utils/devRowModel) ──
 //  row = { dev, sheet, linkedDev, item, others, ... }
 //   item: { no, total } — 아이템이 여럿인 의뢰의 줄 (2026-12-18, devItemNo) · others: 같은 의뢰의 다른 아이템 [{ sheet, order, item }] (납기 연장)
 export const rowOdNo = (row) => str(row?.dev?.devOrderNo || row?.sheet?.devOrderNo);
@@ -396,14 +396,14 @@ export const rowOdNo = (row) => str(row?.dev?.devOrderNo || row?.sheet?.devOrder
 export const rowTitle = (row) => (row?.dev
   ? ((row.item && str(row.sheet?.fabricName)) || row.dev.devItem || row.dev.targetSpec?.composition || '품목명 미입력')
   : (row?.sheet?.fabricName || '원단명 미입력'));
-/** 의뢰 + 설계서 줄: 설계서 원단명을 둘째 줄에 (품목명과 같으면 한 번만) */
+/** 의뢰 + 설계서 줄: 설계서 원단명을 품목명 뒤에 (품목명과 같으면 한 번만) */
 export const showSheetName = (row) => !!(row?.dev && row?.sheet) && str(row.sheet.fabricName) !== str(rowTitle(row));
 /** 바이어 — 의뢰 바이어 / 설계서가 가리키는 의뢰(Drop 등) / 예전 가설계서로 시작한 설계서의 바이어 */
 export const rowBuyerName = (row) => row?.dev?.buyerName || row?.linkedDev?.buyerName || row?.sheet?.fromTemp?.buyerName || '';
 
 // ── 단계별 칸 (대표님 요청 2026-11-28) ──
 //  처음엔 단계 탭 → 같은 날 "한 페이지에서 각 단계를 나눠서 다 볼 수 있게" + EZ-TEX 단계는 설계서 작성에 합침 (대표님 결정)
-//  개발/설계 현황 한 페이지에 칸이 차례로: 의뢰 접수 → 분석 중 → 대기 중 → 개발 확정 → 설계서 작성 (위 표) → 샘플 진행 (아래 표)
+//  개발/설계 현황 한 페이지에 칸이 차례로: 의뢰 접수 → 분석 중 → 대기 중 → 개발 확정 → 설계서 작성 → 샘플 진행 (2026-12-30부터 표 하나)
 //  group: dev(의뢰 — 보라) · sheet(설계서 — 남색) · prod(생산 현황 — 노랑)
 //  dueLabel: 그 칸 줄의 납기 칸이 보여 주는 날짜 (의뢰 접수 · 분석 중 = 분석 마감, 그 뒤 = 샘플 납기)
 //  hint: 칸 머리 한 줄 — 이 단계에서 할 일 + 무엇을 누르면 다음 단계로 가는지
@@ -418,13 +418,13 @@ export const DEV_STAGE_SECTIONS = [
     hint: "개발하기로 정했고 설계서는 아직 — [설계 시작]으로 설계서를 저장하면 '설계서 작성'으로" },
   { key: 'draft',     label: '설계서 작성', group: 'sheet', dueLabel: '샘플 납기',
     hint: 'EZ-TEX에 오더를 만들면 번호를 넣어 [등록] → 생산 현황(샘플)으로 넘어가요' },
-  { key: 'sample',    label: '샘플 진행',   group: 'prod',  dueLabel: '납기',
+  { key: 'sample',    label: '샘플 진행',   group: 'prod',  dueLabel: '샘플 납기',
     hint: '생산 현황(샘플)에서 진행 — 진행 · 아이템화 · Drop은 생산 현황에서 해요' },
 ];
 export const devStageMeta = (key) => DEV_STAGE_SECTIONS.find(t => t.key === key) || null;
 
 /** 이 줄은 어느 칸인지
- *  · 샘플 진행 표 줄(kind 'prod') = 샘플 진행
+ *  · 생산 현황 샘플 오더가 있는 줄(kind 'prod') = 샘플 진행
  *  · 설계서가 있는 줄 = 설계서 작성 (단계가 '샘플 진행'인데 생산 현황 오더가 없는 예전 설계서도 — [생산 현황에 올리기] 할 줄, isSheetWithoutOrder)
  *  · 의뢰만 있는 줄 = 의뢰 상태 (의뢰 접수 · 분석 중 · 대기 중 · 개발 확정) */
 export const devStageOf = (row) => {
@@ -434,7 +434,7 @@ export const devStageOf = (row) => {
   return str(row.dev?.status);
 };
 // ── 납기 연장 (대표님 요청 2026-11-28 '지연됐을 경우 연장 — 간단한 사유를 적고 납기를 지연시켜서 관리') ──
-//  [연장] = 지연 · 임박 줄 (DevStatusPage · DevSampleProgress) → 연장 창(DevExtendDueModal) → App.extendDevDeadline
+//  [연장] = 지연 · 임박 줄 (DevRowParts.DueExtend) → 연장 창(DevExtendDueModal) → App.extendDevDeadline
 //  기록 한 건 = { kind: 'analysis'|'sample', from, to, reason, by, at, targets: ['dev','sheet','order'] }
 //   의뢰가 있으면 의뢰 deadlineExtensions, 없으면(자체개발) 설계서 deadlineExtensions 에 쌓음 (처음 납기를 잃지 않게)
 export const EXTEND_REASON_PRESETS = ['원사 입고 지연', '편직 지연', '염색·가공 지연', '바이어 회신 대기', '스펙 변경'];

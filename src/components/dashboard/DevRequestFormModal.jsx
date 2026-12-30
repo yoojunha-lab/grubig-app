@@ -127,7 +127,7 @@ export const DevRequestFormModal = ({
             </div>
             <div className="col-span-2">
               <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                샘플 생산 납기 📅 <span className="text-slate-400">(개발투입확정 시 필수)</span>
+                샘플 생산 납기 📅 <span className="text-slate-400">('개발 확정'이면 꼭)</span>
               </label>
               <input
                 type="date"

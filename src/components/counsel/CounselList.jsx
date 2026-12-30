@@ -1,6 +1,7 @@
 import React from 'react';
 import { Copy, Trash2, Star } from 'lucide-react';
 import { ExpandButton } from '../common/ExpandButton';
+import { ExpandRow } from '../common/ExpandRow';
 import { useOpenRows } from '../../hooks/useOpenRows';
 import { useCurrentRowInView } from '../../hooks/useCurrentRowInView';
 import { MarketBadge, FavoriteStar, SwatchCell, QuoteCell, CountPill, AttachCount } from './CounselParts';
@@ -20,13 +21,6 @@ import { buildEtcQuote, etcHeadPrice, etcPriceCells } from '../../utils/etcQuote
 // ============================================================
 
 const Empty = () => <span className="text-slate-400">—</span>;
-
-const ExpandRow = ({ label, children }) => (
-  <div className="flex gap-2 text-[11px] leading-relaxed">
-    <span className="w-16 shrink-0 font-extrabold text-slate-500">{label}</span>
-    <div className="min-w-0 flex-1 text-slate-700">{children}</div>
-  </div>
-);
 
 const ArticleList = ({ rows, fabricMap }) => {
   const views = (rows || []).map(r => fabricView(r, fabricMap));
