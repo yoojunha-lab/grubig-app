@@ -1,93 +1,88 @@
-import React, { useState } from 'react';
-import { X, Trash2, Settings2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Droplets, Factory, Layers, Plus, Trash2 } from 'lucide-react';
+import { ModalFrame } from './ModalFrame';
+import { MODAL_CANCEL, MODAL_INPUT, MODAL_SAVE } from './modalStyle';
+import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
-export const MasterDataModal = ({
-  isOpen,
-  onClose,
-  title,
-  description,
-  items = [],
-  onAdd,
-  onDelete,
-  icon: Icon = Settings2
-}) => {
-  const [newItem, setNewItem] = useState('');
+// ============================================================
+// 고르는 목록 고치기 창 — 염가공처 · 편직 조직 · 원사 업체 (회사 공통 — settings/general)
+//  · 이름을 적고 [추가] (Enter) · 휴지통 — 누르면 바로 저장 (상담 구분 설정 · TAG 목록 설정과 같은 방식)
+//  · 목록에서 지워도 이미 넣은 값은 그대로 · 적고 [추가]를 안 누른 채 닫으면 물어봄 (2026-12-30 — 예전엔 적은 글자가 그냥 사라졌음)
+//  · 여는 곳은 이름표(kind)만 넘김 — 제목 · 안내는 여기 한 곳에서 (예전엔 여는 곳마다 따로 적어서 서로 달랐음)
+//  props: kind(LISTS 의 이름) · items · onAdd(이름) → 저장했으면 true · onDelete(이름) · onClose
+// ============================================================
 
-  if (!isOpen) return null;
+const LISTS = {
+  dyeingFactories: { title: '염가공처 목록', icon: Droplets, hint: '설계서 · LAB-DIP에서 골라 쓰는 염색소 · 후가공 업체예요.', placeholder: '예: OO염공' },
+  structures: { title: '편직 조직 목록', icon: Layers, hint: '설계서 [조직] 칸에서 골라 쓰는 조직이에요.', placeholder: '예: 싱글' },
+  yarnSuppliers: { title: '원사 업체 목록', icon: Factory, hint: '원사를 등록할 때 골라 쓰는 공급처예요. 견적서 · 상담의 거래처와는 따로예요.', placeholder: '예: OO방적' },
+};
 
-  const handleAdd = () => {
-    const trimmed = newItem.trim();
-    if (!trimmed) return;
-    
-    // onAdd는 Promise가 될 수 있으므로 성공 여부를 판단해 비워줌 (App.jsx 내부 로직상 true/false 반환 예상)
-    // 현재 addMasterItem은 성공 시 true를 리턴함. (비동기)
-    Promise.resolve(onAdd(trimmed)).then((success) => {
-      if (success !== false) {
-        setNewItem('');
-      }
-    });
-  };
+export const MasterDataModal = ({ kind, items = [], onAdd, onDelete, onClose }) => {
+  const { title, icon, hint, placeholder } = LISTS[kind];
+  const [text, setText] = useState('');
+  const [added, setAdded] = useState('');   // 방금 추가한 이름 — 그 줄로 내려가고 색으로 알려 줌
+  const [asking, setAsking] = useState(false);
+  const busyRef = useRef(false);
+  const inputRef = useRef(null);
+  const name = text.trim();
 
-  const handleDelete = (item) => {
-    if (window.confirm(`'${item}' 항목을 정말 삭제하시겠습니까?`)) {
-      onDelete(item);
+  const add = async () => {
+    if (!name) return true;
+    if (busyRef.current) return false;   // 빠른 두 번 누름
+    busyRef.current = true;
+    try {
+      const ok = (await onAdd(name)) !== false;
+      if (ok) { setText(''); setAdded(name); }
+      return ok;
+    } finally {
+      busyRef.current = false;
     }
   };
+  const remove = (item) => {
+    if (window.confirm(`'${item}'을(를) 목록에서 지울까요?\n이미 넣은 값은 그대로 남아요.`)) onDelete(item);
+  };
+  const requestClose = () => { if (name) setAsking(true); else onClose(); };
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl p-6 relative">
-        <button 
-          onClick={() => { onClose(); setNewItem(''); }} 
-          className="absolute right-4 top-4 text-slate-400 hover:text-slate-600"
-        >
-          <X className="w-6 h-6" />
-        </button>
-        
-        <h3 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-          <Icon className="w-5 h-5 text-slate-500" /> {title}
-        </h3>
-        
-        <div className="bg-indigo-50 text-indigo-800 text-xs p-3 rounded-lg mb-4 leading-relaxed">
-          ℹ️ {description || '이곳에 항목을 등록해 두면 오타 없이 정확하고 빠르게 선택할 수 있습니다.'}
-        </div>
-        
-        <div className="space-y-2 max-h-60 overflow-y-auto mb-4 p-2 border border-slate-100 rounded-lg bg-slate-50 custom-scrollbar">
-          {items.length === 0 && <p className="text-xs text-slate-400 text-center py-4 font-bold">등록된 항목이 없습니다.</p>}
-          {items.map((item, idx) => (
-            <div key={idx} className="flex justify-between items-center bg-white p-2.5 rounded shadow-sm border border-slate-200">
-              <span className="font-extrabold text-sm text-slate-700 uppercase">{item}</span>
-              <button 
-                onClick={() => handleDelete(item)} 
-                className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-        
-        <div className="border-t border-slate-200 pt-4">
-          <p className="text-xs font-bold text-slate-500 mb-2">새 항목 추가</p>
-          <div className="flex gap-2">
-            <input 
-              type="text" 
-              value={newItem} 
-              onChange={e => setNewItem(e.target.value.toUpperCase())} 
-              placeholder="등록할 새 항목 입력..." 
-              className="flex-1 border border-slate-300 rounded px-3 py-2 text-sm outline-none focus:ring-2 ring-indigo-500 uppercase font-bold text-slate-800 placeholder:font-normal" 
-              onKeyDown={e => e.key === 'Enter' && handleAdd()} 
-              autoFocus
-            />
-            <button 
-              onClick={handleAdd} 
-              className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm hover:bg-indigo-700 active:scale-95 transition-all whitespace-nowrap"
-            >
-              추가
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <>
+      <ModalFrame title={title} icon={icon} sub={`${hint} [추가] · 휴지통을 누르면 바로 저장돼요.`} width="max-w-md" onClose={requestClose} bodyClass="p-0"
+        bar={(
+          <form className="flex-1 flex gap-1.5" onSubmit={async e => { e.preventDefault(); await add(); inputRef.current?.focus(); }}>
+            <input ref={inputRef} type="text" value={text} onChange={e => setText(e.target.value.toUpperCase())} autoFocus placeholder={placeholder} aria-label="추가할 이름"
+              className={`${MODAL_INPUT} !h-9 font-bold`} />
+            <button type="submit" disabled={!name} className={`${MODAL_SAVE} !px-4 disabled:!cursor-not-allowed`}><Plus className="w-4 h-4" /> 추가</button>
+          </form>
+        )}
+        footer={(
+          <>
+            <span className="mr-auto text-xs text-slate-500"><b className="font-mono text-slate-700">{items.length}</b>개</span>
+            <button type="button" onClick={requestClose} className={MODAL_CANCEL}>닫기</button>
+          </>
+        )}>
+        {items.length === 0
+          ? <p className="py-12 text-center text-sm text-slate-500">아직 없어요 — 위 칸에 적고 [추가]를 누르세요.</p>
+          : (
+            <ul className="divide-y divide-slate-100">
+              {items.map(item => (
+                <li key={item} ref={item === added ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                  className={`flex items-center gap-2 pl-4 sm:pl-5 pr-3 py-1 ${item === added ? 'bg-emerald-50' : ''}`}>
+                  <span className="flex-1 min-w-0 truncate text-sm font-bold text-slate-800" title={item}>{item}</span>
+                  {item === added && <span className="shrink-0 text-[11px] font-bold text-emerald-700">방금 추가</span>}
+                  <button type="button" onClick={() => remove(item)} aria-label={`${item} 지우기`} title="목록에서 지우기"
+                    className="shrink-0 p-1.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50"><Trash2 className="w-4 h-4" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+      </ModalFrame>
+      <UnsavedChangesDialog
+        open={asking}
+        message={`적은 '${name}'을(를) 아직 [추가]하지 않았어요. 목록에 추가할까요?`}
+        onSave={async () => { setAsking(false); if (await add()) onClose(); }}
+        onDiscard={() => { setAsking(false); onClose(); }}
+        onKeepEditing={() => setAsking(false)}
+      />
+    </>
   );
 };

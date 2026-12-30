@@ -80,7 +80,7 @@ export const ExtendDateDialog = ({
               </h3>
               {title && <p className="text-[11px] text-slate-500 mt-0.5 truncate" title={title}>{title}</p>}
             </div>
-            <button type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg shrink-0"><X className="w-5 h-5 text-slate-400" /></button>
+            <button aria-label="닫기" title="닫기" type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg shrink-0"><X className="w-5 h-5 text-slate-400" /></button>
           </div>
 
           <div className="p-4 space-y-3 overflow-y-auto">

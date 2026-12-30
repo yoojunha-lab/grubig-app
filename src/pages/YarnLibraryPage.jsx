@@ -79,12 +79,7 @@ export const YarnLibraryPage = ({
   const closeForm = () => { setAdding(false); resetYarnForm(); };
   const supplierActs = { add: handleAddSupplier, change: handleSupplierChange, remove: handleRemoveSupplier, deleteHistory: handleDeleteHistoryItem };
   const openImportFreight = onOpenCostSettings ? () => onOpenCostSettings('importFreight') : null;
-  const openSupplierManager = setActiveMasterModal ? () => setActiveMasterModal({
-    key: 'yarnSuppliers',
-    title: '원사 업체(공급처) 관리',
-    description: '여기에 원사 업체를 등록해 두면, 원사 등록 시 목록에서 정확하게 검색·선택할 수 있습니다. (견적 거래처와는 별도로 관리됩니다)',
-    icon: Factory,
-  }) : null;
+  const openSupplierManager = setActiveMasterModal ? () => setActiveMasterModal('yarnSuppliers') : null;
 
   // 줄에서 할 수 있는 일 — 줄이 memo 라 늘 같은 객체로 넘기고, 누르는 순간의 최신 함수를 부름
   const latest = useRef(null);

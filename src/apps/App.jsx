@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  FileSpreadsheet, X, Users, Upload, Download, Droplets,
+  FileSpreadsheet, X, Upload, Download,
 } from 'lucide-react';
 
 // 🔥 Firebase 모듈 (서비스 레이어 연동)
@@ -220,8 +220,7 @@ const App = () => {
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [isYarnBulkModalOpen, setIsYarnBulkModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
-  const [isBuyerModalOpen, setIsBuyerModalOpen] = useState(false);
-  const [activeMasterModal, setActiveMasterModal] = useState(null);
+  const [activeMasterModal, setActiveMasterModal] = useState(null);   // 고르는 목록 고치기 창 — 'dyeingFactories' · 'structures' · 'yarnSuppliers'
 
   const [fabricSearchTerm, setFabricSearchTerm] = useState('');
 
@@ -1539,30 +1538,6 @@ const App = () => {
     }
   };
 
-  const handleSaveBuyer = async (newName) => {
-    const safeNewName = String(newName || '').trim().toUpperCase();
-    if (!safeNewName) { alert("바이어 상호명을 입력해주세요."); return; }
-    if (buyers.includes(safeNewName)) { alert("이미 등록된 바이어입니다."); return; }
-    try {
-      setSyncStatus('syncing');
-      // arrayUnion: 서버에서 원자적으로 추가 — 로컬 state 무관, 다른 기기 동시 추가도 안전
-      await writeSettingsList('buyers', { add: [safeNewName] });
-      setSyncStatus('saved'); showToast('새로운 바이어가 추가되었습니다.', 'success');
-    } catch (e) {
-      setSyncStatus('error'); alert(`오류 발생: ${e.message}`);
-    }
-  };
-
-  const handleDeleteBuyer = async (buyerName) => {
-    const isUsed = savedQuotes.some(q => String(q.buyerName).toUpperCase() === String(buyerName).toUpperCase());
-    if (isUsed) { if (!window.confirm("이미 이 바이어로 작성된 견적 히스토리가 있습니다. 그래도 목록에서 삭제하시겠습니까? (기존 히스토리는 유지됩니다)")) return; }
-    else if (!window.confirm(`'${buyerName}' 바이어를 목록에서 삭제하시겠습니까?`)) return;
-
-    // arrayRemove: 서버에서 해당 항목만 원자적으로 제거 (다른 항목 보호)
-    await writeSettingsList('buyers', { remove: [buyerName] });
-    showToast('바이어가 삭제되었습니다.', 'success');
-  };
-
   // OLD QUOTATION LOGICS MOVED TO HOOKS
 
   // 바이어 견적서 내보내기 (PDF 인쇄 · 엑셀) — hooks/domains/useQuoteExport.js
@@ -1746,7 +1721,6 @@ const App = () => {
             proformaInvoices={proformaInvoices}
             savedFabrics={savedFabrics}
             buyers={buyers}
-            setIsBuyerModalOpen={setIsBuyerModalOpen}
             onOpenSettings={() => setIsPISettingsOpen(true)}
             {...partnerBag}
           />
@@ -1802,7 +1776,7 @@ const App = () => {
             dyeingFactories={dyeingFactories}
             devRequests={devRequests}
             designSheets={designSheets}
-            onOpenFactoryMaster={() => setActiveMasterModal({ key: 'dyeingFactories', title: '염가공처 사전 등록 관리', description: '자주 거래하는 염색소 및 후가공 업체를 미리 등록해 관리할 수 있습니다. (LAB-DIP 공장 목록도 여기서)', icon: Droplets })}
+            onOpenFactoryMaster={() => setActiveMasterModal('dyeingFactories')}
             onPrint={handlePrintLabdip}
             openRequest={labdipFocus}
             onOpenHandled={() => setLabdipFocus(null)}
@@ -2120,37 +2094,16 @@ const App = () => {
           yarnLibrary={yarnLibrary}
         />
 
-        {/* Master Data Manager Modal */}
+        {/* 고르는 목록 고치기 — 염가공처 · 편직 조직 · 원사 업체 */}
         {activeMasterModal && (
           <MasterDataModal
-            isOpen={true}
+            kind={activeMasterModal}
+            items={{ dyeingFactories, structures, yarnSuppliers }[activeMasterModal]}
             onClose={() => setActiveMasterModal(null)}
-            title={activeMasterModal.title}
-            description={activeMasterModal.description}
-            icon={activeMasterModal.icon}
-            items={
-              activeMasterModal.key === 'knittingFactories' ? knittingFactories :
-              activeMasterModal.key === 'dyeingFactories' ? dyeingFactories :
-              activeMasterModal.key === 'machineTypes' ? machineTypes :
-              activeMasterModal.key === 'structures' ? structures :
-              activeMasterModal.key === 'yarnSuppliers' ? yarnSuppliers : []
-            }
-            onAdd={(name) => addMasterItem(activeMasterModal.key, name)}
-            onDelete={(name) => removeMasterItem(activeMasterModal.key, name)}
+            onAdd={(name) => addMasterItem(activeMasterModal, name)}
+            onDelete={(name) => removeMasterItem(activeMasterModal, name)}
           />
         )}
-
-        {/* Buyer Manager Modal (Reusing MasterDataModal) */}
-        <MasterDataModal
-          isOpen={isBuyerModalOpen}
-          onClose={() => setIsBuyerModalOpen(false)}
-          title="바이어 사전 등록 관리"
-          description={<span>ℹ️ 이곳에 바이어를 등록해 두면 견적서 작성 시 <b>오타 없이 정확하고 빠르게</b> 바이어를 선택할 수 있습니다.</span>}
-          icon={Users}
-          items={buyers}
-          onAdd={handleSaveBuyer}
-          onDelete={handleDeleteBuyer}
-        />
 
         {/* PDF Document */}
         <PDFRenderer

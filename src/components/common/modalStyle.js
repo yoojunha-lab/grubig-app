@@ -8,6 +8,10 @@ export const MODAL_CANCEL = `${BTN} px-4 bg-white border border-slate-300 text-s
 export const MODAL_SAVE = `${BTN} px-5 bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-wait`;
 export const MODAL_DELETE = `${BTN} px-3 bg-white border border-slate-200 text-slate-500 hover:bg-red-50 hover:border-red-200 hover:text-red-600`;
 
+// 고르는 창의 줄 끝 단추 '고르기 · 추가 · 불러오기' (PickTableModal · quote/FabricPickerModal)
+export const PICK_CHIP = 'inline-flex items-center gap-1 h-6 px-2 rounded border text-[11px] font-bold whitespace-nowrap transition-colors';
+export const PICK_BTN = `${PICK_CHIP} text-rose-600 bg-white border-rose-200 hover:text-white hover:bg-rose-600 hover:border-rose-600`;
+
 // 입력 칸 (이름이 위에 있는 칸 — 원사 창 · 수축 시험 칸)
 export const MODAL_INPUT = 'w-full h-8 border border-slate-200 rounded-md px-2 text-sm bg-white outline-none focus:border-indigo-400 focus:ring-2 ring-indigo-100 placeholder:text-slate-400 placeholder:font-normal placeholder:font-sans';
 

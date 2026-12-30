@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { X, Settings2, Trash2, Plus } from 'lucide-react';
-import { ModalBackdrop } from '../common/ModalBackdrop';
+import { Settings2, Trash2, Plus } from 'lucide-react';
+import { ModalFrame } from '../common/ModalFrame';
+import { MODAL_CANCEL, MODAL_INPUT } from '../common/modalStyle';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { normalizeCare } from '../../utils/hangerSticker';
 
@@ -98,26 +99,16 @@ export const StickerSettingsModal = ({ options, stickers = [], fabrics = [], onS
 
   return (
     <>
-      <ModalBackdrop className="fixed inset-0 z-[10005] bg-black/50 flex items-center justify-center p-4" onClose={requestClose}>
-        <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
-          <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-slate-200 shrink-0">
-            <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <Settings2 className="w-5 h-5 text-amber-600" /> TAG 목록 설정
-            </h3>
-            <button type="button" onClick={requestClose} className="text-slate-400 hover:text-slate-600" title="닫기"><X className="w-6 h-6" /></button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-5 space-y-5">
-            <p className="text-[11px] text-slate-500 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
-              회사 공통 목록이에요 (헹거 스티커 · 설계서 'TAG · 부가 정보' · SWATCH TAG가 같이 써요). [추가]·🗑 를 누르면 바로 저장돼요. 목록에서 지워도 이미 넣은 값은 그대로예요.
-            </p>
+      <ModalFrame title="TAG 목록 설정" icon={Settings2} z="z-[10005]" onClose={requestClose} bodyClass="p-4 sm:p-5 space-y-5"
+        sub="회사 공통 목록이에요 (헹거 스티커 · 설계서 'TAG · 부가 정보' · SWATCH TAG가 같이 써요). [추가] · 휴지통을 누르면 바로 저장돼요. 지워도 이미 넣은 값은 그대로예요."
+        footer={<button type="button" onClick={requestClose} className={MODAL_CANCEL}>닫기</button>}>
             {SECTIONS.map(sec => {
               const list = options[sec.key] || [];
               return (
                 <section key={sec.key}>
                   <div className="mb-1.5">
                     <h4 className="text-sm font-extrabold text-slate-700">{sec.title}</h4>
-                    <p className="text-[11px] text-slate-400">{sec.hint}</p>
+                    <p className="text-[11px] text-slate-500">{sec.hint}</p>
                   </div>
                   <ul className="space-y-1.5 mb-2">
                     {list.map((item) => {
@@ -125,8 +116,8 @@ export const StickerSettingsModal = ({ options, stickers = [], fabrics = [], onS
                       return (
                         <li key={item} className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg pl-3 pr-1.5 py-1.5">
                           <span className="flex-1 min-w-0 truncate text-sm font-extrabold text-slate-700">{item}</span>
-                          <span className="text-[10px] text-slate-400 shrink-0">{used}</span>
-                          <button type="button" onClick={() => removeItem(sec.key, item)} title="목록에서 지우기"
+                          <span className="text-[11px] text-slate-500 shrink-0">{used}</span>
+                          <button type="button" onClick={() => removeItem(sec.key, item)} aria-label={`${item} 지우기`} title="목록에서 지우기"
                             className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded shrink-0">
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -138,26 +129,17 @@ export const StickerSettingsModal = ({ options, stickers = [], fabrics = [], onS
                     <input type="text" value={drafts[sec.key]} placeholder={sec.placeholder}
                       onChange={e => { const v = sec.upper ? e.target.value.toUpperCase() : e.target.value; setDrafts(prev => ({ ...prev, [sec.key]: v })); setNotes(prev => ({ ...prev, [sec.key]: '' })); }}
                       onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) addItem(sec.key); }}
-                      className={`flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-bold outline-none focus:ring-2 ring-amber-200 placeholder:font-normal ${sec.upper ? 'uppercase' : ''}`} />
+                      aria-label={`${sec.title} 추가할 글자`} className={`${MODAL_INPUT} font-bold`} />
                     <button type="button" onClick={() => addItem(sec.key)}
-                      className="bg-amber-500 text-white px-3 py-1.5 rounded-lg text-sm font-bold hover:bg-amber-600 flex items-center gap-1 shrink-0">
-                      <Plus className="w-4 h-4" /> 추가
+                      className="h-8 px-3 rounded-md border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 flex items-center gap-1 shrink-0">
+                      <Plus className="w-3.5 h-3.5" /> 추가
                     </button>
                   </div>
                   {notes[sec.key] && <p className="text-[11px] font-bold text-red-600 mt-1">{notes[sec.key]}</p>}
                 </section>
               );
             })}
-          </div>
-
-          <div className="flex justify-end px-5 py-3 border-t border-slate-200 shrink-0">
-            <button type="button" onClick={requestClose}
-              className="bg-white border border-slate-300 text-slate-600 px-4 py-2 rounded-lg hover:bg-slate-50 text-sm font-bold">
-              닫기
-            </button>
-          </div>
-        </div>
-      </ModalBackdrop>
+      </ModalFrame>
 
       <UnsavedChangesDialog
         open={pendingClose}

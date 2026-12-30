@@ -315,9 +315,9 @@ export const KnitMapView = ({
                     <span className="w-5 h-5 rounded-full bg-sky-600 text-white text-[10px] font-bold inline-flex items-center justify-center shrink-0">{i + 1}</span>
                     <button type="button" onClick={() => setSelectedId(f.id)} className="font-bold text-slate-800 truncate flex-1 text-left hover:text-violet-700">{f.name}</button>
                     {!f.geo && <span className="text-[10px] text-amber-600">위치 없음</span>}
-                    <button type="button" onClick={() => moveVisit(i, -1)} className="p-0.5 text-slate-400 hover:text-slate-700"><ArrowUp className="w-3 h-3" /></button>
-                    <button type="button" onClick={() => moveVisit(i, 1)} className="p-0.5 text-slate-400 hover:text-slate-700"><ArrowDown className="w-3 h-3" /></button>
-                    <button type="button" onClick={() => toggleVisit(f.id)} className="p-0.5 text-slate-400 hover:text-red-600"><X className="w-3 h-3" /></button>
+                    <button type="button" onClick={() => moveVisit(i, -1)} aria-label={`${f.name} 먼저 가기`} title="먼저 가기" className="p-0.5 text-slate-400 hover:text-slate-700"><ArrowUp className="w-3 h-3" /></button>
+                    <button type="button" onClick={() => moveVisit(i, 1)} aria-label={`${f.name} 나중에 가기`} title="나중에 가기" className="p-0.5 text-slate-400 hover:text-slate-700"><ArrowDown className="w-3 h-3" /></button>
+                    <button type="button" onClick={() => toggleVisit(f.id)} aria-label={`${f.name} 방문 목록에서 빼기`} title="방문 목록에서 빼기" className="p-0.5 text-slate-400 hover:text-red-600"><X className="w-3 h-3" /></button>
                   </div>
                 </li>
               ))}
@@ -381,7 +381,7 @@ export const KnitMapView = ({
                     <p className="font-extrabold text-slate-800">{selected.name} {selected.region && <span className="text-[11px] font-bold text-slate-400">{selected.region}</span>}</p>
                     <p className="text-[11px] text-slate-500 truncate">{(selected.addresses || [])[0] || '주소 없음'}</p>
                   </div>
-                  <button type="button" onClick={() => setSelectedId(null)} className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>
+                  <button aria-label="닫기" title="닫기" type="button" onClick={() => setSelectedId(null)} className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                   <CheckBadge factory={selected} today={today} size="xs" />

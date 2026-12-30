@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, Save, Printer, ChevronDown, Microscope, Trash2, Plus, Loader2, Check, Calculator } from 'lucide-react';
+import { Save, Printer, Microscope, Trash2, Plus, Loader2, Check, Calculator } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 import { SearchableSelect } from '../common/SearchableSelect';
@@ -57,7 +57,6 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
   const [v, setV] = useState(blank);
   const isNew = !v?.id;
   const [saving, setSaving] = useState(false);
-  const [printOpen, setPrintOpen] = useState(false);
   const work = useFoldPref('grubig.analysis.work.open', false);
   const { printJob, startPrint } = useSheetPrint();
 
@@ -156,18 +155,14 @@ export const AnalysisEditorModal = ({ initial = null, dev = null, bag, onClose, 
             {!isNew && deleteAnalysis && (
               <button type="button" onClick={doDelete} className={`${HEAD_BTN} ${HEAD_BTN_DANGER}`} title="이 분석표 지우기"><Trash2 className="w-3.5 h-3.5" /> 삭제</button>
             )}
-            <div className="relative">
-              <button type="button" onClick={() => setPrintOpen(o => !o)} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
-                <Printer className="w-3.5 h-3.5 text-slate-500" /> 인쇄 <ChevronDown className="w-3 h-3" />
-              </button>
-              {printOpen && <AnalysisPrintMenu hasPlans={printablePlans(v, yarnLibrary).length > 0} onSelect={doPrint} onClose={() => setPrintOpen(false)} />}
-            </div>
+            <AnalysisPrintMenu className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`} hasPlans={printablePlans(v, yarnLibrary).length > 0} onSelect={doPrint}>
+              <Printer className="w-3.5 h-3.5 text-slate-500" /> 인쇄
+            </AnalysisPrintMenu>
             <button type="button" onClick={requestClose} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>닫기</button>
             <button type="button" disabled={saving} onClick={() => doSave()}
               className={`${HEAD_BTN} bg-sky-600 border-sky-600 text-white hover:bg-sky-700 shadow-sm disabled:opacity-60`}>
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} 저장
             </button>
-            <button type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg" aria-label="닫기"><X className="w-5 h-5 text-slate-400" /></button>
           </div>
           {/* 한눈에 (결과 한 줄) + 오른쪽 안내 '파랑 이름 칸 = 비워 두면 자동으로 계산돼요' (2026-12-20 대표님 '뭐가 자동으로 나올 수 있는지 알 수 있게') */}
           <div className="basis-full flex flex-wrap items-center gap-1 text-[11px]">

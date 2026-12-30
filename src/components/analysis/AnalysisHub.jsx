@@ -40,7 +40,6 @@ const AnalysisListModal = ({ bag, dev, onClose, onOpen, onNew }) => {
   const { analyses = [], devRequests = [], yarnLibrary = [], deleteAnalysis } = bag || {};
   const [term, setTerm] = useState('');
   const [onlyDev, setOnlyDev] = useState(!!dev);
-  const [printMenu, setPrintMenu] = useState(null); // { id, anchor } — 메뉴는 누른 버튼 자리에 (목록 스크롤 상자에 안 잘리게)
   const { printJob, startPrint } = useSheetPrint();
 
   const list = useMemo(() => {
@@ -104,12 +103,10 @@ const AnalysisListModal = ({ bag, dev, onClose, onOpen, onNew }) => {
                     <button type="button" onClick={() => onOpen(raw)} className="h-7 px-2.5 text-[11px] font-bold rounded-lg bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 flex items-center gap-1">
                       <FolderOpen className="w-3 h-3" /> 열기
                     </button>
-                    <div className="relative">
-                      <button type="button" onClick={e => setPrintMenu(printMenu?.id === a.id ? null : { id: a.id, anchor: e.currentTarget.getBoundingClientRect() })} className="h-7 px-2 text-[11px] font-bold rounded-lg bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 flex items-center gap-1" title="인쇄">
-                        <Printer className="w-3 h-3" />
-                      </button>
-                      {printMenu?.id === a.id && <AnalysisPrintMenu anchor={printMenu.anchor} hasPlans={printablePlans(raw, yarnLibrary).length > 0} onSelect={opt => doPrint(raw, opt)} onClose={() => setPrintMenu(null)} />}
-                    </div>
+                    <AnalysisPrintMenu label={`${a.analysisNo} 인쇄`} hasPlans={printablePlans(raw, yarnLibrary).length > 0} onSelect={opt => doPrint(raw, opt)}
+                      className="h-7 px-2 text-[11px] font-bold rounded-lg bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 flex items-center gap-1">
+                      <Printer className="w-3 h-3" />
+                    </AnalysisPrintMenu>
                     {deleteAnalysis && (
                       <button type="button" onClick={() => doDelete(a)} className="h-7 w-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200" title="분석표 지우기 (되돌릴 수 없어요)">
                         <Trash2 className="w-3.5 h-3.5" />

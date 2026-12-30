@@ -28,7 +28,7 @@ const localDateOf = (iso) => {
 
 const inputCls = 'w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:ring-2 ring-amber-200';
 const labelCls = 'block text-[11px] font-bold text-slate-500 mb-0.5';
-const ItemBadge = () => <span className="ml-1 text-[9px] font-extrabold px-1 py-px rounded bg-blue-50 text-blue-600 border border-blue-200">아이템</span>;
+const ItemBadge = () => <span className="ml-1 text-[10px] font-bold px-1 py-px rounded bg-blue-50 text-blue-600 border border-blue-200">아이템</span>;
 
 // 아이템 값만 보이는 잠긴 칸 (WIDTH · WEIGHT · TAG 정보) — old: 아이템 칸이 비어서 스티커에 저장된 예전 값을 보여 줄 때
 const LockedField = ({ label, sub, value, placeholder, old = false, className = '' }) => (

@@ -2,6 +2,7 @@ import React from 'react';
 import { Printer } from 'lucide-react';
 import { COUNT_UNITS, countTriple, countLabelOf, formatCount } from '../../utils/yarnCount';
 import { AUTO_BORDER, AUTO_FILL, isBlankValue } from '../common/autoCellStyle';
+import { DropMenu } from '../common/DropMenu';
 
 // ============================================================
 // 분석표 공용 작은 부품 — 번수 칸 · 번수 뜻 줄 · 인쇄 고르기 · 의뢰 표시 (작성 창 · 설계안 · 설계서 옆 칸 · 보관함)
@@ -89,39 +90,19 @@ export const TextCell = ({ value, onChange, placeholder = '', className = '', ti
     className={`w-full h-7 px-1.5 text-xs font-semibold border border-slate-200 rounded outline-none focus:ring-1 ring-blue-400 placeholder-slate-400 placeholder:font-normal ${className}`} />
 );
 
-// 메뉴 높이 (두 줄) — 화면 아래가 모자라면 위로 펼침
-const PRINT_MENU_H = 84;
-
 /**
- * 인쇄 고르기 — 분석표만 / 설계안도 같이 (바뀐 설계안이 있을 때만 — swatchAnalysisModel.printablePlans)
- *  anchor: 누른 버튼 자리(getBoundingClientRect) — 주면 화면 기준으로 띄움 (스크롤 상자 안 목록에서 메뉴가 잘리지 않게 · 아래가 모자라면 위로)
+ * [인쇄 ▾] — 분석표만 / 설계안도 같이 (바뀐 설계안이 있을 때만 — swatchAnalysisModel.printablePlans)
+ *  공용 드롭다운(common/DropMenu)으로 2026-12-30 — 화면 아래가 모자라면 위로 펼치는 것 · 바깥 누르기 · Esc 는 거기서. children: 버튼 안 글자
  */
-export const AnalysisPrintMenu = ({ onSelect, onClose, hasPlans, align = 'right', anchor = null }) => {
-  const fixedStyle = anchor ? {
-    position: 'fixed',
-    right: Math.max(8, window.innerWidth - anchor.right),
-    ...(anchor.bottom + 4 + PRINT_MENU_H > window.innerHeight
-      ? { bottom: window.innerHeight - anchor.top + 4 }
-      : { top: anchor.bottom + 4 }),
-  } : undefined;
-  return (
-  <>
-    <div className="fixed inset-0 z-40" onClick={onClose} />
-    <div style={fixedStyle}
-      className={`${anchor ? '' : `absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full mt-1`} z-50 w-48 bg-white border border-slate-200 rounded-lg shadow-xl py-1`}>
-      <button type="button" onClick={() => { onClose(); onSelect({ withPlans: false }); }}
-        className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2">
-        <Printer className="w-3.5 h-3.5 text-slate-500" /> 분석표만
-      </button>
-      <button type="button" disabled={!hasPlans} onClick={() => { onClose(); onSelect({ withPlans: true }); }}
-        title={hasPlans ? '아래에 번수 바꿔보기 설계안까지 찍어요 (분석표와 달라진 설계안만)' : '분석표와 달라진 설계안이 없어요'}
-        className="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:text-slate-400 disabled:hover:bg-white flex items-center gap-2">
-        <Printer className="w-3.5 h-3.5 text-sky-600" /> 설계안도 같이
-      </button>
-    </div>
-  </>
-  );
-};
+export const AnalysisPrintMenu = ({ onSelect, hasPlans, children, ...button }) => (
+  <DropMenu width={250} {...button} items={[
+    { key: 'only', label: '분석표만', icon: Printer, onPick: () => onSelect({ withPlans: false }) },
+    {
+      key: 'plans', label: '설계안도 같이', icon: Printer, disabled: !hasPlans, onPick: () => onSelect({ withPlans: true }),
+      desc: hasPlans ? '아래에 번수 바꿔보기 설계안까지 (분석표와 달라진 설계안만)' : '분석표와 달라진 설계안이 없어요',
+    },
+  ]}>{children}</DropMenu>
+);
 
 /** 의뢰 표시 칩 — 'F-26D011 · 피플앤네이쳐' (의뢰가 Drop · 지워졌으면 같이 적음) / 의뢰 없음 = '참고 스와치' */
 export const AnalysisDevChip = ({ analysis, devRequests, className = '' }) => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { compareArticle, sortByArticle } from '../../utils/helpers';
 
 // GRUBIG ERP - 컬렉션 관리 (영업: 시즌/전시회/바이어/월별 아티클 묶음) 로직 훅
@@ -26,7 +26,13 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
 
   const [collectionInput, setCollectionInput] = useState(getInitialCollectionInput());
 
-  const findCollection = (id) => (collections || []).find(c => c.id === id);
+  //  방금 저장한 컬렉션 — 저장한 값이 화면에 돌아오기 전에 이어서 담아도 앞에 담은 것이 안 지워지게 (줄마다 [추가] — 2026-12-30)
+  const justSaved = useRef(new Map());   // id → 저장한 값
+  const findCollection = (id) => {
+    const live = (collections || []).find(c => c.id === id);
+    const mine = justSaved.current.get(id);
+    return live && mine && String(mine.updatedAt) > String(live.updatedAt || '') ? mine : live;
+  };
 
   // 담긴 아티클의 원단 (원단 관리에서 지웠으면 없음)
   const fabricOf = (item) => (savedFabrics || []).find(f => String(f.id) === String(item?.fabricId));
@@ -44,11 +50,13 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
   };
 
   // 아티클 목록을 바꿔 컬렉션 저장 — 성공 true / 실패 false ('저장 실패' 알림은 saveDocToCloud가 띄움)
-  const saveItems = (col, items) => saveDocToCloud('collections', {
-    ...col,
-    items: items.map(withLiveSnapshot),
-    updatedAt: new Date().toISOString(),
-  });
+  const saveItems = async (col, items) => {
+    const next = { ...col, items: items.map(withLiveSnapshot), updatedAt: new Date().toISOString() };
+    justSaved.current.set(col.id, next);
+    const ok = await saveDocToCloud('collections', next);
+    if (!ok && justSaved.current.get(col.id) === next) justSaved.current.delete(col.id);   // 실패하면 화면 값 기준으로
+    return ok;
+  };
 
   const resetCollectionForm = () => {
     setCollectionInput(getInitialCollectionInput());
@@ -115,7 +123,8 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
   //  fabrics: 담을 원단 객체 배열 (savedFabrics에서 선택된 것들)
   //  이미 담긴 fabricId는 자동 제외, article/itemName은 스냅샷으로 함께 저장(원단 삭제 대비)
   //  새 아티클은 Article 순서 자리에 끼워 넣음 — 지금 목록에서 처음으로 Article이 더 큰 아티클 앞 (없으면 맨 뒤)
-  const addArticlesToCollection = async (collectionId, fabrics) => {
+  //  quiet: 알림 없이 — 원단 추가 창에서 줄마다 누를 때 (그 줄이 '추가됨'으로 바뀌는 게 알림)
+  const addArticlesToCollection = async (collectionId, fabrics, { quiet = false } = {}) => {
     const col = findCollection(collectionId);
     if (!col) return;
 
@@ -130,7 +139,7 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
       }));
 
     if (newItems.length === 0) {
-      showToast('이미 담겨 있는 아티클입니다.', 'error');
+      if (!quiet) showToast('이미 담겨 있는 아티클입니다.', 'error');
       return;
     }
 
@@ -141,7 +150,7 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
       if (at === -1) items.push(item);
       else items.splice(at, 0, item);
     });
-    if (await saveItems(col, items)) showToast(`${newItems.length}개 아티클을 담았습니다.`, 'success');
+    if (await saveItems(col, items) && !quiet) showToast(`아티클 ${newItems.length}개를 담았어요.`, 'success');
   };
 
   // ── 아티클 ART 순서로 정렬 (한 번에 — ↑↓로 바꾼 순서는 사라져서 먼저 확인) ──
@@ -160,7 +169,7 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
 
   // ── 아티클(원단) 빼기 ──────────────────────────────────────
   //  메모를 적어 둔 아티클만 '빼시겠어요?' 확인 (대표님 결정 2026-10-19 — 메모는 다시 담아도 안 돌아와서). 메모 없으면 바로 뺌
-  const removeArticleFromCollection = async (collectionId, fabricId) => {
+  const removeArticleFromCollection = async (collectionId, fabricId, { quiet = false } = {}) => {
     const col = findCollection(collectionId);
     if (!col) return;
     const target = (col.items || []).find(it => String(it.fabricId) === String(fabricId));
@@ -171,7 +180,7 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
       if (!window.confirm(`'${article}'을(를) 컬렉션에서 빼시겠어요?\n적어 둔 메모 '${memo}'도 같이 사라져요.`)) return;
     }
     const items = (col.items || []).filter(it => String(it.fabricId) !== String(fabricId));
-    if (await saveItems(col, items)) showToast('아티클을 컬렉션에서 제외했습니다.', 'success');
+    if (await saveItems(col, items) && !quiet) showToast('아티클을 컬렉션에서 뺐어요.', 'success');
   };
 
   // ── 아티클 메모 수정 (blur 시 호출, 앞뒤 공백 빼고 변경 없으면 스킵 — 토스트 없이 조용히 저장) ──

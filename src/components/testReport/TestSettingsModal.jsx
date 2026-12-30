@@ -34,7 +34,7 @@ export const TestSettingsModal = ({ initial, onSave, onClose }) => {
         <div className="flex items-center gap-2 px-5 py-3 border-b border-slate-200">
           <Settings2 className="w-5 h-5 text-teal-600" />
           <h3 className="text-base font-extrabold text-slate-800">의뢰자 정보 <span className="text-xs font-normal text-slate-400">— 모든 시험 의뢰서에 찍혀요 (회사 공통)</span></h3>
-          <button onClick={requestClose} className="ml-auto p-1.5 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
+          <button aria-label="닫기" title="닫기" onClick={requestClose} className="ml-auto p-1.5 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
         </div>
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5">
           <div><h4 className="text-xs font-extrabold text-slate-700 mb-2">신청자</h4>{Fields({ sec: 'company', list: COMPANY })}</div>

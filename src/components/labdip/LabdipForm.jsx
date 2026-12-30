@@ -303,7 +303,7 @@ export const LabdipForm = ({
             <LdField label="바이어 *" hint="공장 의뢰서엔 안 찍혀요" className="col-span-2">
               <PartnerSelectField value={ld.buyerName || ''} onSelect={p => patch({ buyerName: p.name || '' })}
                 partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
-                placeholder="거래처 선택 / 등록" />
+                placeholder="거래처 고르기 · 등록" />
             </LdField>
             <LdField label="공장" hint="바이어 시트엔 안 찍혀요" className="col-span-2">
               <div className="flex gap-1.5">

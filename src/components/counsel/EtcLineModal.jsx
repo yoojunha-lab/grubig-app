@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, Check, Calculator, RotateCcw, Plus } from 'lucide-react';
+import { Check, Calculator, RotateCcw, Plus } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { FoldHead } from '../common/FoldHead';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
@@ -172,7 +172,6 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
             <button type="button" onClick={apply} className={`${HEAD_BTN} !h-7 !px-2.5 bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700 shadow-sm`}>
               <Check className="w-3.5 h-3.5" /> 견적에 넣기
             </button>
-            <button type="button" onClick={requestClose} className="p-1 hover:bg-slate-100 rounded" aria-label="닫기"><X className="w-4 h-4 text-slate-500" /></button>
           </div>
           {tried && (
             <div role="alert" className={`basis-full rounded border px-2 py-1 text-xs font-bold ${errors.length ? 'bg-red-50 border-red-200 text-red-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>

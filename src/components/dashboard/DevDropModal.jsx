@@ -72,7 +72,7 @@ export const DevDropModal = ({ devReq, sheet = null, items = [], orderNo = '', s
                   : `${devReq?.buyerName || '-'} · ${devReq?.devItem || devReq?.targetSpec?.composition || '품목명 미입력'}`}
               </p>
             </div>
-            <button type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg shrink-0"><X className="w-5 h-5 text-slate-400" /></button>
+            <button aria-label="닫기" title="닫기" type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg shrink-0"><X className="w-5 h-5 text-slate-400" /></button>
           </div>
 
           <div className="p-4 space-y-3 overflow-y-auto">

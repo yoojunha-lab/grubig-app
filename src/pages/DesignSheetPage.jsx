@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope, Settings, MoreHorizontal } from 'lucide-react';
+import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, FileCheck, XCircle, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope, Settings, MoreHorizontal } from 'lucide-react';
 import { DesignStepper } from '../components/design/DesignStepper';
 import { YarnPickField } from '../components/yarn/YarnPickerModal';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
@@ -9,7 +9,6 @@ import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots
 import { sheetPatchFromFabric, greigeRunningOf } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
 import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabricRowModel';
-import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { DropMenu } from '../components/common/DropMenu';
 import { autoGapText, AUTO_CALC_BG } from '../components/common/autoCellStyle';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
@@ -18,6 +17,8 @@ import { analysesForSheet, PLAN_DRAFT_LEAVE_TEXT } from '../utils/swatchAnalysis
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
 import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrderPanel';
 import { SheetTestFdsPanel } from '../components/design-sheet/SheetTestFdsPanel';
+import { SheetQcModal } from '../components/design-sheet/SheetQcModal';
+import { StructurePickerModal } from '../components/design-sheet/StructurePickerModal';
 import { SheetHistoryList } from '../components/design-sheet/HistoryFieldLine';
 import { FoldHead } from '../components/common/FoldHead';
 import { FabricPickerModal } from '../components/quote/FabricPickerModal';
@@ -268,7 +269,7 @@ export const DesignSheetPage = ({
   const [calcYd, setCalcYd] = React.useState('');
   // [편직 사양] 조직/기종 선택 모달 — 칩 나열 대신 버튼 클릭 → 창에서 선택
   //  { field: 'structure'|'machineType', title, options[], allowCustom, master{key,title,description,icon} }
-  const [optionPicker, setOptionPicker] = React.useState(null);
+  const [structureOpen, setStructureOpen] = React.useState(false);
   // [편직 사양] 편직처 기계 현황에서 고르기 창 (2026-11-23) — 고른 기계로 편직처·게이지·인치·침수·피더 채움
   const [knitPickerOpen, setKnitPickerOpen] = React.useState(false);
   // 편직 사양 = 기계 현황에서만 (대표님 2026-11-24) — 칸을 누르면 고르기 창. 기계 현황에 없는 기계면 알람
@@ -398,10 +399,11 @@ export const DesignSheetPage = ({
     orderNo: sheetInput.eztexOrderNo || '',
     articleNo: sheetInput.articleNo || '',
   }), [mainDetails, sampleOrder?.id, sheetInput.eztexOrderNo, sheetInput.articleNo]);
-  // '작성' 클릭: 현재 Article을 기본값으로 세팅해 작성 팝업 오픈
+  // [작성] — Article이 있으면 메인, 아직 없으면 샘플로 (메인은 Article이 꼭 있어야 저장돼서) · EZ-TEX 번호도 미리 — 그래야 이 설계서와 이어짐 (2026-12-30)
   const openMainDetailForm = () => {
+    const articleNo = sheetInput.articleNo || '';
     resetDetailForm?.();
-    setDetailInput?.(prev => ({ ...prev, articleNo: sheetInput.articleNo || '', type: 'main' }));
+    setDetailInput?.(prev => ({ ...prev, articleNo, type: articleNo ? 'main' : 'sample', orderNo: articleNo ? prev.orderNo : (sheetInput.eztexOrderNo || '') }));
     setMdFormOpen(true);
   };
 
@@ -900,7 +902,7 @@ export const DesignSheetPage = ({
           <Th>조직</Th>
           <SpecCell {...specProps('knitting.structure', 3)}>
             <button type="button" disabled={isFullyLocked}
-              onClick={() => setOptionPicker({ field: 'structure', title: '조직 (Structure) 선택', options: structuresList || [], allowCustom: true, master: { key: 'structures', title: '편직 조직 등록 관리', description: '자주 쓰이는 기본 조직 항목을 관리합니다. (예: 싱글, 쭈리, 양면 등)', icon: Layers } })}
+              onClick={() => setStructureOpen(true)}
               className="w-full h-full min-h-[32px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-xs disabled:cursor-not-allowed hover:bg-blue-50/40 transition-colors">
               <span className={`truncate ${sheetInput.knitting?.structure ? 'font-bold text-slate-800' : 'text-slate-400'}`}>{sheetInput.knitting?.structure || '고르기'}</span>
               {!isFullyLocked && <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
@@ -1058,7 +1060,7 @@ export const DesignSheetPage = ({
                 <option value="">고르기</option>
                 {(dyeingFactories || []).map(f => <option key={f} value={f}>{f}</option>)}
               </TSelect>
-              {!isFullyLocked && <button type="button" onClick={() => setActiveMasterModal?.({ key: 'dyeingFactories', title: '염가공처 사전 등록 관리', description: '자주 거래하는 염색소 및 후가공 업체를 미리 등록해 관리할 수 있습니다.', icon: Droplets })} className="shrink-0 h-6 px-1.5 text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded hover:bg-violet-100 whitespace-nowrap">+ 등록</button>}
+              {!isFullyLocked && <button type="button" onClick={() => setActiveMasterModal?.('dyeingFactories')} className="shrink-0 h-6 px-1.5 text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded hover:bg-violet-100 whitespace-nowrap">+ 등록</button>}
             </div>
           </SpecCell>
           {/* 염색 방식 · 프리세팅 (2026-11-29) — EZ-TEX 등록으로 생기는 샘플 오더에 그대로 넘어감 */}
@@ -1322,48 +1324,10 @@ export const DesignSheetPage = ({
         {/* 정보 탭 끝 */}
         </div>
 
-      {/* === 편직 사양 조직/기종 선택 모달 (칩 나열 대신 클릭→창에서 선택) === */}
-      {optionPicker && (
-        <ModalBackdrop className="fixed inset-0 z-[140] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClose={() => setOptionPicker(null)}>
-          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <h3 className="text-sm font-extrabold text-slate-800">{optionPicker.title}</h3>
-              <button onClick={() => setOptionPicker(null)} className="p-1.5 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
-            </div>
-            <div className="p-4 overflow-y-auto">
-              <div className="flex flex-wrap gap-2">
-                {(optionPicker.options || []).length === 0 && (
-                  <span className="text-xs text-slate-400">등록된 항목이 없습니다. 아래 [항목 등록/관리]에서 추가하세요.</span>
-                )}
-                {(optionPicker.options || []).map(opt => {
-                  const selected = sheetInput.knitting?.[optionPicker.field] === opt;
-                  return (
-                    <button key={opt} type="button" onClick={() => { handleSectionChange('knitting', optionPicker.field, opt); setOptionPicker(null); }}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-colors ${selected ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50'}`}>
-                      {opt}{selected && ' ✓'}
-                    </button>
-                  );
-                })}
-              </div>
-              {optionPicker.allowCustom && (
-                <div className="mt-4 pt-3 border-t border-slate-100">
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">기타 직접 입력 (목록에 없을 때)</label>
-                  <input type="text" value={sheetInput.knitting?.[optionPicker.field] || ''} onChange={e => handleSectionChange('knitting', optionPicker.field, e.target.value)} placeholder="직접 입력" className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 ring-indigo-200" />
-                </div>
-              )}
-            </div>
-            <div className="p-3 border-t border-slate-200 flex justify-between items-center shrink-0">
-              <button type="button" onClick={() => { const m = optionPicker.master; setOptionPicker(null); setActiveMasterModal?.(m); }}
-                className="text-[11px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-1"><Plus className="w-3 h-3" /> 항목 등록/관리</button>
-              <div className="flex gap-2">
-                <button type="button" onClick={() => { handleSectionChange('knitting', optionPicker.field, ''); setOptionPicker(null); }}
-                  className="px-3 py-1.5 text-[11px] font-bold text-slate-500 bg-slate-100 rounded-lg hover:bg-slate-200">선택 해제</button>
-                <button type="button" onClick={() => setOptionPicker(null)}
-                  className="px-3 py-1.5 text-[11px] font-bold text-white bg-slate-800 rounded-lg hover:bg-slate-700">완료</button>
-              </div>
-            </div>
-          </div>
-        </ModalBackdrop>
+      {/* === 조직 고르기 (칩 나열 대신 클릭 → 창에서 고르기) === */}
+      {structureOpen && (
+        <StructurePickerModal value={sheetInput.knitting?.structure || ''} options={structuresList || []} onClose={() => setStructureOpen(false)}
+          onPick={v => handleSectionChange('knitting', 'structure', v)} onManage={() => setActiveMasterModal?.('structures')} />
       )}
 
       {/* === 메인 디테일 시트 작성 팝업 (공용 컴포넌트 재사용) === */}
@@ -1384,57 +1348,9 @@ export const DesignSheetPage = ({
         productionOrders={sampleOrder ? [sampleOrder] : []}
       />
 
-      {/* === 메인 디테일 시트 연동 현황 보기 팝업 === */}
+      {/* === 메인 디테일 시트 연동 현황 === */}
       {mdViewOpen && (
-        <ModalBackdrop className="fixed inset-0 z-[130] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClose={() => setMdViewOpen(false)}>
-          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
-                <FileCheck className="w-4 h-4 text-emerald-600" /> 메인 디테일 시트 연동 현황
-                <span className="text-[10px] font-normal text-slate-500">[{sheetInput.articleNo}]</span>
-              </h3>
-              <button onClick={() => setMdViewOpen(false)} className="p-1.5 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5 text-slate-400" /></button>
-            </div>
-            <div className="p-4 overflow-y-auto flex flex-col gap-2">
-              {linkedMainDetails.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">
-                  연동된 메인 디테일 시트가 없습니다.<br />
-                  <span className="text-[10px]">상단 [작성] 버튼으로 이 Article의 QC 시트를 등록하세요.</span>
-                </div>
-              ) : linkedMainDetails.map(d => {
-                const latestTest = d.tests?.length ? d.tests[d.tests.length - 1] : null;
-                const isPass = latestTest?.status === 'Pass';
-                const isFail = latestTest?.status === 'Fail';
-                return (
-                  <div key={d.id} className="flex bg-slate-50/50 items-center p-2 border border-slate-400 shadow-sm gap-3 shrink-0">
-                    <div className="w-1.5 self-stretch bg-slate-800" />
-                    <div className="w-[120px] shrink-0">
-                      <span className="text-[10px] bg-slate-200 text-slate-800 px-1.5 py-0.5 font-bold font-mono">{d.orderNo || '-'}</span>
-                      <div className="text-xs font-black text-slate-800 mt-1 truncate">{d.colorInfo || '-'}</div>
-                      <div className="text-[10px] font-mono text-slate-500">LOT: {d.lotNo || '-'}</div>
-                    </div>
-                    <div className="flex-1 border-l border-slate-400 pl-3 min-w-[150px]">
-                      <div className="text-[10px] font-bold text-slate-500 mb-0.5">최종 수축 QC (폭 / 장 / 토킹 / GSM)</div>
-                      <div className="flex gap-2 text-[10px] font-mono whitespace-nowrap">
-                        <span className="text-red-600 font-bold">{latestTest?.shrinkWidth || '-'}</span> /
-                        <span className="text-red-600 font-bold">{latestTest?.shrinkLength || '-'}</span> /
-                        <span className="text-amber-600 font-bold">{latestTest?.torque || '-'}</span> /
-                        <span className="text-blue-600 font-bold">{latestTest?.gsm || '-'}</span>
-                      </div>
-                    </div>
-                    <div className="shrink-0 flex justify-end">
-                      {latestTest ? (
-                        isPass ? <span className="flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-1 text-[10px] font-bold whitespace-nowrap border border-emerald-300"><CheckCircle2 className="w-3.5 h-3.5" /> PASS <span className="text-[10px] font-normal">({d.tests.length}차)</span></span>
-                          : isFail ? <span className="flex items-center gap-1 text-red-700 bg-red-50 px-2 py-1 text-[10px] font-bold whitespace-nowrap border border-red-300"><XCircle className="w-3.5 h-3.5" /> FAIL <span className="text-[10px] font-normal">({d.tests.length}차)</span></span>
-                            : <span className="text-[10px] text-slate-400">결과 대기</span>
-                      ) : <span className="text-[10px] text-slate-400">테스트 없음</span>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </ModalBackdrop>
+        <SheetQcModal sheet={sheetInput} details={linkedMainDetails} onCreate={openMainDetailForm} onClose={() => setMdViewOpen(false)} />
       )}
 
       {/* === 편직처 기계 현황에서 고르기 (편직 사양 — 2026-11-23) === */}

@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, Archive, BarChart3, ClipboardList, FileText, FilterX, Info, Link2, Microscope, Plus, Search, SlidersHorizontal, XCircle } from 'lucide-react';
+import { Activity, Archive, BarChart3, ClipboardList, FileText, FilterX, Info, Microscope, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { DEV_REQUEST_STATUS_LABELS, DEV_REQUEST_STATUS_BADGE_CLS } from '../constants/common';
 import { DevRequestFormModal } from '../components/dashboard/DevRequestFormModal';
 import { DevArchiveModal } from '../components/dashboard/DevArchiveModal';
 import { DevRequestPrintSheet } from '../components/dashboard/DevRequestPrintSheet';
 import { DevDropModal } from '../components/dashboard/DevDropModal';
 import { DevExtendDueModal } from '../components/dashboard/DevExtendDueModal';
+import { DevLinkModal } from '../components/dashboard/DevLinkModal';
 import { DevList } from '../components/dashboard/DevList';
 import { DevStageBar } from '../components/dashboard/DevStageBar';
 import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
@@ -13,7 +14,6 @@ import { DevGuidePanel } from '../components/dashboard/DevGuidePanel';
 import { AnalysisHub } from '../components/analysis/AnalysisHub';
 import { DropMenu } from '../components/common/DropMenu';
 import { FilterSelect } from '../components/common/FilterSelect';
-import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { filterCls } from '../components/counsel/counselTableStyle';
 import { useZoomPref } from '../hooks/useZoomPref';
@@ -97,8 +97,7 @@ export const DevStatusPage = ({
   const [devSortBy, setDevSortBy] = useState('odno');   // odno | date | buyer ('단계순'은 단계별 칸이 생겨서 뺌 — 2026-11-28)
   const filtered = !!searchTerm.trim() || !!assigneeFilter || priorityFilter !== 'all';
   const clearFilters = () => { setSearchTerm(''); setAssigneeFilter(''); setPriorityFilter('all'); };
-  const [linkTargetSheet, setLinkTargetSheet] = useState(null); // '의뢰 연결' 모달 대상 설계서
-  const [linkSearch, setLinkSearch] = useState('');
+  const [linkTargetSheet, setLinkTargetSheet] = useState(null); // '의뢰 연결' 창 대상 설계서
   // 분석표 (2026-12-20) — { list, dev, row } · 의뢰 줄 [분석표] = 그 의뢰 것 / 머리 [분석표] = 전체
   const [analysisOpen, setAnalysisOpen] = useState(null);
   //  의뢰마다 분석표 수는 한 번에 세어 둠 (줄마다 전체를 다시 걸러 세던 것 — 2026-12-20 리팩토링)
@@ -389,7 +388,7 @@ export const DevStatusPage = ({
     openOrder: onOpenProductionOrder ? (row) => onOpenProductionOrder(row.order.orderNumber) : null,
     analysis: analysisBag ? openDevAnalysis : null,
     print: (row, mode) => { if (row.dev.status === 'pending') markMove(row, 'analyzing'); handlePrint(row.dev, mode); },
-    link: (row) => { setLinkSearch(''); setLinkTargetSheet(row.sheet); },
+    link: (row) => setLinkTargetSheet(row.sheet),
     unlink: (row) => { markMove(row, 'confirmed'); unlinkSheetFromDevRequest?.(row.sheet.id); },
     drop: (row) => (row.dev ? handleDropDev(row.dev, row.sheet) : handleDropSheet(row.sheet.id)),
     remove: (row) => (row.sheet ? handleDeleteSheet?.(row.sheet.id) : handleDeleteDevRequest?.(row.dev.id)),   // 의뢰 삭제는 수정 창의 삭제와 같은 규칙
@@ -553,67 +552,12 @@ export const DevStatusPage = ({
           />
         )}
 
-        {/* 개발 의뢰 수동 연결 모달 (설계서 → 기존 의뢰 선택) */}
-        {linkTargetSheet && (() => {
-          const q = linkSearch.trim().toLowerCase();
-          const list = linkCandidateDevs.filter(d => !q ||
-            String(d.devOrderNo || '').toLowerCase().includes(q) ||
-            String(d.buyerName || '').toLowerCase().includes(q) ||
-            String(d.devItem || '').toLowerCase().includes(q) ||
-            String(d.targetSpec?.composition || '').toLowerCase().includes(q)
-          );
-          return (
-            <ModalBackdrop className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClose={() => setLinkTargetSheet(null)}>
-              <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-                <div className="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-                  <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
-                    <Link2 className="w-4 h-4 text-violet-600"/> 개발 의뢰 연결
-                  </h3>
-                  <button onClick={() => setLinkTargetSheet(null)} className="p-1.5 hover:bg-slate-100 rounded-lg">
-                    <XCircle className="w-5 h-5 text-slate-400"/>
-                  </button>
-                </div>
-                <div className="p-4 pb-2 shrink-0">
-                  <p className="text-[11px] text-slate-500 mb-2 leading-relaxed">
-                    <span className="font-bold text-slate-700">{linkTargetSheet.fabricName || '이 설계서'}</span>에 연결할 개발 의뢰를 선택하세요.
-                    선택 시 해당 의뢰가 <span className="font-bold text-emerald-700">개발 확정</span> 상태로 연결됩니다.
-                    이미 설계서가 있는 의뢰를 고르면 <span className="font-bold text-teal-700">아이템</span>으로 더 붙어요.
-                  </p>
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                    <input value={linkSearch} onChange={e => setLinkSearch(e.target.value)} placeholder="개발번호/바이어/품목 검색..." className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-violet-200" />
-                  </div>
-                </div>
-                <div className="px-4 pb-4 overflow-y-auto space-y-1.5">
-                  {list.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      연결 가능한 개발 의뢰가 없습니다.<br/>
-                      <span className="text-[10px]">(Drop · 아이템화 완료된 의뢰는 제외됩니다)</span>
-                    </div>
-                  ) : list.map(d => (
-                    <button key={d.id} onClick={() => { linkSheetToDevRequest?.(linkTargetSheet.id, d.id); setLinkTargetSheet(null); }}
-                      className="w-full text-left p-3 border border-slate-200 rounded-xl hover:border-violet-400 hover:bg-violet-50/50 transition-colors">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-mono font-extrabold text-violet-700">{d.devOrderNo || '-'}</span>
-                        <span className="flex items-center gap-1">
-                          {itemsOfDev(d).length > 0 && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-teal-50 text-teal-700 border-teal-200"
-                              title={itemsOfDev(d).map((x, i) => `아이템 ${i + 1}: ${x.fabricName || '원단명 미입력'}`).join('\n')}>
-                              아이템 {itemsOfDev(d).length}개 있음
-                            </span>
-                          )}
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${statusCls[d.status] || ''}`}>{statusLabels[d.status] || d.status}</span>
-                        </span>
-                      </div>
-                      <div className="text-sm font-bold text-slate-800 mt-0.5 truncate">{d.devItem || d.targetSpec?.composition || '품목명 미입력'}</div>
-                      <div className="text-[11px] text-slate-500">{d.buyerName || '-'}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </ModalBackdrop>
-          );
-        })()}
+        {/* 의뢰 연결 (자체 설계서 → 이미 있는 의뢰) */}
+        {linkTargetSheet && (
+          <DevLinkModal sheet={linkTargetSheet} devs={linkCandidateDevs} itemsOfDev={itemsOfDev} statusLabels={statusLabels} statusCls={statusCls}
+            onClose={() => setLinkTargetSheet(null)}
+            onPick={d => { linkSheetToDevRequest?.(linkTargetSheet.id, d.id); setLinkTargetSheet(null); }} />
+        )}
       </div>
 
       {/* 인쇄 시트 — body 직속 포털 (편직처 전달용 / 내부 전달용) */}

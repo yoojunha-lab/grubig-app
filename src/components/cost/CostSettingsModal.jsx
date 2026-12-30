@@ -210,7 +210,7 @@ export const CostSettingsModal = ({
             <p className="text-[11px] text-slate-500 mt-1">여기서 바꾸면 <b>모든 품목 원가</b>에 바로 반영돼요. 이미 저장한 견적서 단가는 바뀌지 않아요.</p>
             <p className="text-[10px] text-slate-400 mt-0.5">마지막 수정: {updated}</p>
           </div>
-          <button onClick={requestClose} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5" /></button>
+          <button aria-label="닫기" title="닫기" onClick={requestClose} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5" /></button>
         </div>
 
         {/* 본문 */}

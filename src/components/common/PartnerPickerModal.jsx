@@ -1,37 +1,49 @@
-import React, { useState, useMemo, useRef } from 'react';
-import { X, Search, Plus, Pencil, Trash2, Check, ArrowLeft, Building2 } from 'lucide-react';
-import { ModalBackdrop } from './ModalBackdrop';
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Building2, Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ModalFrame } from './ModalFrame';
+import { MODAL_CANCEL, MODAL_INPUT, MODAL_SAVE } from './modalStyle';
+import { PickNone, PickTableModal } from './PickTableModal';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 // ============================================================
-// 거래처 선택 모달 (ezTex '고객사 선택' 스타일)
-//  - 검색 + 목록(회사명·주소·전화·담당자·휴대폰) + 행 클릭 선택
-//  - 모달 안에서 바로 신규 등록 / 수정 / 삭제
-//  - onSelect(partner) 로 선택 결과 전달
-//  - 등록 · 수정 칸에 적다가 X · 바깥 · [목록]을 누르면 '저장할까요?' (2026-12-30 — 예전엔 적은 값이 그냥 사라졌음)
-//  견적/PI/개발/오더 등 모든 거래처 선택에서 공통 사용
+// 거래처 고르기 창 — 견적서 · PI · 개발 의뢰 · 생산 오더 · L/D · 고객 상담이 같이 씀
+//  - 목록(회사명 · 담당자 · 전화 · 휴대폰 · 주소)에서 줄을 누르면 고름 (common/PickTableModal — 다른 고르는 창과 같은 표, 2026-12-30)
+//  - 창 안에서 바로 새 거래처 등록 · 수정 · 삭제 — 줄 끝 연필 · 휴지통은 늘 보임 (예전엔 마우스를 올려야만 보여서 휴대폰에서는 못 고쳤음)
+//  - onSelect(partner) 로 고른 거래처 전달
+//  - 등록 · 수정 칸에 적다가 X · 바깥 · Esc · [목록]을 누르면 '저장할까요?' (2026-12-30 — 예전엔 적은 값이 그냥 사라졌음)
 // ============================================================
+
+const ICON_BTN = 'p-1 rounded text-slate-400';
+const COLUMNS = [
+  {
+    label: '회사명',
+    cell: p => (
+      <>
+        <div className="font-bold text-slate-800 truncate" title={p.name}>{p.name}</div>
+        <div className="sm:hidden text-[11px] text-slate-500 truncate">{[p.contact, p.mobile || p.tel].filter(Boolean).join(' · ')}</div>
+      </>
+    ),
+  },
+  { label: '담당자', width: 'w-[92px]', phone: false, className: 'truncate', cell: p => p.contact || <PickNone /> },
+  { label: '전화', width: 'w-[112px]', phone: false, className: 'whitespace-nowrap', cell: p => p.tel || <PickNone /> },
+  { label: '휴대폰', width: 'w-[112px]', phone: false, className: 'whitespace-nowrap', cell: p => p.mobile || <PickNone /> },
+  { label: '주소', phone: false, cell: p => (p.address ? <div className="truncate" title={p.address}>{p.address}</div> : <PickNone />) },
+];
+const textOf = p => [p.name, p.address, p.tel, p.contact, p.mobile, p.bizNo, p.email].filter(Boolean).join(' ');
+
 // 항상 "열린 상태"로만 마운트됨(PartnerSelectField가 open일 때만 조건부 렌더).
 // → 열 때마다 새로 마운트되어 view/draft/search가 자동 초기화되므로 별도 리셋 effect가 필요 없음.
 export const PartnerPickerModal = ({
   onClose, partners = [], onSelect,
   savePartner, deletePartner, makeEmptyPartner,
-  initialDraft = null,   // 주면 그 값이 채워진 신규 등록 칸으로 바로 열림 (고객 상담 [거래처로 등록])
+  initialDraft = null,   // 주면 그 값이 채워진 새 거래처 칸으로 바로 열림 (고객 상담 [거래처로 등록])
 }) => {
-  const [search, setSearch] = useState('');
+  const [term, setTerm] = useState('');   // 찾던 글자 — 고치고 돌아와도 그대로
   const [view, setView] = useState(initialDraft ? 'form' : 'list');   // 'list' | 'form'
   const [draft, setDraft] = useState(() => (initialDraft ? { ...makeEmptyPartner(), ...initialDraft } : null));
 
-  const filtered = useMemo(() => {
-    const t = search.trim().toLowerCase();
-    const list = [...(partners || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-    if (!t) return list;
-    return list.filter(p =>
-      [p.name, p.address, p.tel, p.contact, p.mobile, p.bizNo, p.email]
-        .some(v => String(v || '').toLowerCase().includes(t))
-    );
-  }, [partners, search]);
+  const rows = useMemo(() => [...(partners || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))), [partners]);
 
   const openCreate = () => { setDraft(makeEmptyPartner()); setView('form'); };
   const openEdit = (p) => { setDraft({ ...p }); setView('form'); };
@@ -70,118 +82,52 @@ export const PartnerPickerModal = ({
 
   // 입력 필드 렌더 (컴포넌트가 아닌 함수 호출 → 매 렌더 remount/포커스 손실 방지)
   const field = (label, name, { placeholder = '', required = false, className = '' } = {}) => (
-    <div className={className}>
-      <label className="block text-[11px] font-bold text-slate-500 mb-1">{label}{required && ' *'}</label>
-      <input
-        name={name}
-        value={draft?.[name] ?? ''}
-        onChange={handleField}
-        placeholder={placeholder}
-        className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-      />
-    </div>
+    <label className={`block min-w-0 ${className}`}>
+      <span className="block mb-1 text-[11px] font-bold text-slate-600">{label}{required && <span className="text-red-500 ml-0.5" title="꼭 적어요">*</span>}</span>
+      <input name={name} value={draft?.[name] ?? ''} onChange={handleField} placeholder={placeholder} autoFocus={required} className={MODAL_INPUT} />
+    </label>
   );
 
-  return (
-    <ModalBackdrop className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 md:p-6 overflow-y-auto" onClose={requestClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl my-2 md:my-6" onClick={e => e.stopPropagation()}>
-        {/* 헤더 */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200">
-          <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-indigo-600" />
-            {view === 'list' ? '거래처 선택' : (draft?.id ? '거래처 수정' : '신규 거래처 등록')}
-          </h3>
-          <button type="button" onClick={requestClose} aria-label="닫기" title="닫기" className="text-slate-400 hover:text-slate-600 p-1"><X className="w-5 h-5" /></button>
-        </div>
-
-        {view === 'list' ? (
-          <div className="p-4">
-            {/* 검색 + 신규 */}
-            <div className="flex items-center gap-2 mb-3">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  autoFocus
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="회사명·담당자·주소·전화 검색"
-                  className="w-full border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
-                />
-              </div>
-              <button onClick={openCreate} className="shrink-0 bg-indigo-600 text-white px-3 py-2 rounded-lg text-sm font-bold hover:bg-indigo-700 flex items-center gap-1.5">
-                <Plus className="w-4 h-4" /> 신규 등록
-              </button>
-            </div>
-
-            {/* 목록 */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <div className="max-h-[52vh] overflow-y-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-400 text-[10px] uppercase tracking-wide sticky top-0">
-                    <tr>
-                      <th className="py-2 px-3 font-bold">회사명</th>
-                      <th className="py-2 px-3 font-bold">주소</th>
-                      <th className="py-2 px-3 font-bold w-28">전화</th>
-                      <th className="py-2 px-3 font-bold w-24">담당자</th>
-                      <th className="py-2 px-3 font-bold w-28">휴대폰</th>
-                      <th className="py-2 px-2 w-16"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filtered.length === 0 ? (
-                      <tr><td colSpan={6} className="py-10 text-center text-slate-400">
-                        {search ? '검색 결과가 없습니다.' : '등록된 거래처가 없습니다. [신규 등록]으로 추가하세요.'}
-                      </td></tr>
-                    ) : filtered.map(p => (
-                      <tr key={p.id} onClick={() => handlePick(p)} className="hover:bg-indigo-50/60 cursor-pointer group">
-                        <td className="py-2 px-3 font-bold text-slate-800">{p.name}</td>
-                        <td className="py-2 px-3 text-slate-500 truncate max-w-[200px]" title={p.address}>{p.address || '-'}</td>
-                        <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{p.tel || '-'}</td>
-                        <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{p.contact || '-'}</td>
-                        <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{p.mobile || '-'}</td>
-                        <td className="py-2 px-2" onClick={e => e.stopPropagation()}>
-                          <div className="flex items-center gap-0.5 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button onClick={() => openEdit(p)} title="수정" className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"><Pencil className="w-3.5 h-3.5" /></button>
-                            <button onClick={() => deletePartner(p.id)} title="삭제" className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-2">행을 클릭하면 선택됩니다. 총 {filtered.length}개</p>
-          </div>
-        ) : (
-          /* 등록/수정 폼 */
-          <div className="p-5">
-            <div className="grid grid-cols-2 gap-3">
-              {field('회사명(상호)', 'name', { required: true, placeholder: '예: (주)그루빅통상', className: 'col-span-2' })}
-              {field('사업자등록번호', 'bizNo', { placeholder: '000-00-00000' })}
-              {field('담당자', 'contact', { placeholder: '예: 홍길동 대표님' })}
-              {field('전화', 'tel', { placeholder: '02-000-0000' })}
-              {field('휴대폰', 'mobile', { placeholder: '010-0000-0000' })}
-              {field('이메일', 'email', { placeholder: 'name@company.com' })}
-              {field('주소', 'address', { placeholder: '주소', className: 'col-span-2' })}
-              {field('메모', 'memo', { placeholder: '비고', className: 'col-span-2' })}
-            </div>
-            <div className="flex items-center justify-between mt-5">
-              <button type="button" onClick={() => leaveForm(backToList)} className="text-slate-500 hover:text-slate-700 text-sm font-bold flex items-center gap-1.5">
-                <ArrowLeft className="w-4 h-4" /> 목록
-              </button>
-              <div className="flex gap-2">
-                <button onClick={() => handleSave(false)} className="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-bold hover:bg-slate-50">
-                  저장
-                </button>
-                <button onClick={() => handleSave(true)} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-indigo-700 flex items-center gap-1.5">
-                  <Check className="w-4 h-4" /> 저장하고 선택
-                </button>
-              </div>
-            </div>
-          </div>
+  if (view === 'list') {
+    return (
+      <PickTableModal title="거래처 고르기" icon={Building2} onClose={onClose} rows={rows} textOf={textOf} columns={COLUMNS} onPick={handlePick}
+        unit="거래처" searchHint="회사명 · 담당자 · 전화" defaultTerm={term} onTerm={setTerm} lastWidth="w-[132px]"
+        emptyText="등록한 거래처가 없어요 — [새 거래처]로 등록해 주세요."
+        headExtra={(
+          <button type="button" onClick={openCreate} className="h-8 px-3 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100 flex items-center gap-1 whitespace-nowrap">
+            <Plus className="w-3.5 h-3.5" /> 새 거래처
+          </button>
         )}
-      </div>
+        actions={p => (
+          <>
+            <button type="button" onClick={() => openEdit(p)} aria-label={`${p.name} 고치기`} title="고치기" className={`${ICON_BTN} hover:text-indigo-600 hover:bg-indigo-50`}><Pencil className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => deletePartner(p.id)} aria-label={`${p.name} 지우기`} title="지우기" className={`${ICON_BTN} hover:text-red-600 hover:bg-red-50`}><Trash2 className="w-3.5 h-3.5" /></button>
+          </>
+        )} />
+    );
+  }
+
+  return (
+    <>
+      <ModalFrame title={draft?.id ? '거래처 고치기' : '새 거래처'} icon={Building2} width="max-w-2xl" onClose={requestClose}
+        footer={(
+          <>
+            <button type="button" onClick={() => leaveForm(backToList)} className={`${MODAL_CANCEL} mr-auto`}><ArrowLeft className="w-4 h-4" /> 목록</button>
+            <button type="button" onClick={() => handleSave(false)} className={MODAL_CANCEL}>저장만</button>
+            <button type="button" onClick={() => handleSave(true)} className={MODAL_SAVE}><Check className="w-4 h-4" /> 저장하고 고르기</button>
+          </>
+        )}>
+        <div className="grid grid-cols-2 gap-3">
+          {field('회사명(상호)', 'name', { required: true, placeholder: '예: (주)그루빅통상', className: 'col-span-2' })}
+          {field('담당자', 'contact', { placeholder: '예: 홍길동 대표님' })}
+          {field('휴대폰', 'mobile', { placeholder: '010-0000-0000' })}
+          {field('전화', 'tel', { placeholder: '02-000-0000' })}
+          {field('이메일', 'email', { placeholder: 'name@company.com' })}
+          {field('주소', 'address', { placeholder: '주소', className: 'col-span-2' })}
+          {field('사업자등록번호', 'bizNo', { placeholder: '000-00-00000' })}
+          {field('메모', 'memo', { placeholder: '비고' })}
+        </div>
+      </ModalFrame>
       <UnsavedChangesDialog
         open={!!asking}
         message="거래처에 저장하지 않은 내용이 있어요. 저장할까요?"
@@ -189,6 +135,6 @@ export const PartnerPickerModal = ({
         onDiscard={() => { const { go } = asking; setAsking(null); go(); }}
         onKeepEditing={() => setAsking(null)}
       />
-    </ModalBackdrop>
+    </>
   );
 };

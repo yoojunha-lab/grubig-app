@@ -72,7 +72,7 @@ export const StockYarnEditModal = ({
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">오더 없이 미리 발주한 원사 — 오더 원사 창 [비축사에서 가져오기]로 오더에 연결하면 상태 · 입고 예정일이 따라가요</p>
             </div>
-            <button type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg shrink-0"><X className="w-5 h-5 text-slate-400" /></button>
+            <button aria-label="닫기" title="닫기" type="button" onClick={requestClose} className="p-1.5 hover:bg-slate-100 rounded-lg shrink-0"><X className="w-5 h-5 text-slate-400" /></button>
           </div>
 
           <div className="p-4 space-y-4 overflow-y-auto">

@@ -15,7 +15,7 @@ import { PartnerPickerModal } from './PartnerPickerModal';
 export const PartnerSelectField = ({
   value, onSelect,
   partners = [], savePartner, deletePartner, makeEmptyPartner,
-  placeholder = '거래처 선택', className = '', disabled = false,
+  placeholder = '거래처 고르기', className = '', disabled = false,
   onTyped, onTypedDone, suggestions = [], ariaLabel, registerDraft,
 }) => {
   const [open, setOpen] = useState(false);   // false | 'list' | 'register'

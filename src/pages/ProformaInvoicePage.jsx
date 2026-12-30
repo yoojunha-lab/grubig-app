@@ -196,7 +196,7 @@ export const ProformaInvoicePage = ({
         <section>
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xs font-extrabold text-slate-400 uppercase tracking-wider">매수인 (공급받는 자)</h3>
-            <span className="text-[11px] text-slate-400">거래처 선택 시 주소·연락처 자동 입력</span>
+            <span className="text-[11px] text-slate-400">거래처를 고르면 주소 · 연락처가 같이 들어와요</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div>
@@ -216,7 +216,7 @@ export const ProformaInvoicePage = ({
                 savePartner={savePartner}
                 deletePartner={deletePartner}
                 makeEmptyPartner={makeEmptyPartner}
-                placeholder="거래처 선택 / 등록"
+                placeholder="거래처 고르기 · 등록"
               />
             </div>
             {!isExport && <Field label="사업자등록번호" name="buyerBizNo" value={piInput.buyerBizNo} onChange={handlePIChange} />}

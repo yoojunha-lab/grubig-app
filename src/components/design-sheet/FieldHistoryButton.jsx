@@ -93,7 +93,7 @@ export const FieldHistoryButton = ({ items = [], pending = [], keys = [], title 
           style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999 }}>
           <div className="sticky top-0 bg-white px-3 py-2 border-b border-slate-100 flex items-center justify-between">
             <span className="text-[11px] font-extrabold text-slate-700 flex items-center gap-1"><History className="w-3.5 h-3.5 text-slate-400" /> {label} 이력</span>
-            <button type="button" onClick={() => setOpen(false)} className="p-0.5 text-slate-400 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
+            <button aria-label="닫기" title="닫기" type="button" onClick={() => setOpen(false)} className="p-0.5 text-slate-400 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
           </div>
           <ol className="px-3 py-2 space-y-2">
             {empty && <li className="text-[11px] text-slate-500">아직 기록 없음 — 이 칸에 값을 써서 저장하면 누가 · 언제 썼는지 남아요</li>}

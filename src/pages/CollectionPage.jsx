@@ -3,7 +3,7 @@ import {
   Boxes, Plus, Edit2, Trash2, X, Calendar, Tag, Package, Users, FolderPlus, ChevronRight, AlertTriangle,
   FileSpreadsheet, Printer, ChevronUp, ChevronDown, StickyNote, ArrowDownAZ,
 } from 'lucide-react';
-import { AddArticleModal } from '../components/collection/AddArticleModal';
+import { FabricPickerModal } from '../components/quote/FabricPickerModal';
 import { CollectionPrintSheet } from '../components/collection/CollectionPrintSheet';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
@@ -122,11 +122,6 @@ export const CollectionPage = ({
     } finally {
       savingRef.current = false;
     }
-  };
-
-  const onConfirmAddArticles = (selectedFabrics) => {
-    if (selectedCol) addArticlesToCollection(selectedCol.id, selectedFabrics);
-    setIsAddOpen(false);
   };
 
   // 선택 컬렉션을 엑셀(.xlsx)로 내보내기 (바이어 제시용 라인시트 — 단가 제외, 스펙만)
@@ -440,16 +435,14 @@ export const CollectionPage = ({
         </div>
       </div>
 
-      {/* 아티클 추가 모달 */}
-      <AddArticleModal
-        isOpen={isAddOpen}
-        onClose={() => setIsAddOpen(false)}
-        fabrics={savedFabrics}
-        existingFabricIds={existingFabricIds}
-        yarnLibrary={yarnLibrary}
-        collectionName={selectedCol?.name || ''}
-        onConfirm={onConfirmAddArticles}
-      />
+      {/* 아티클 추가 — 견적서 · 고객 상담과 같은 원단 추가 창 (누르면 바로 담김 · 다시 누르면 빠짐, 2026-12-30) */}
+      {isAddOpen && selectedCol && (
+        <FabricPickerModal isOpen onClose={() => setIsAddOpen(false)} fabrics={savedFabrics} existingFabricIds={existingFabricIds}
+          title="아티클 추가" hint={`'${selectedCol.name}'에 담아요. [추가]를 누르면 바로 담기고, '추가됨'을 다시 누르면 빠져요.`}
+          onPick={(id) => addArticlesToCollection(selectedCol.id, [fabricById.get(String(id))], { quiet: true })}
+          onUnpick={(id) => removeArticleFromCollection(selectedCol.id, id, { quiet: true })}
+          onPickAll={(fabrics) => addArticlesToCollection(selectedCol.id, fabrics)} />
+      )}
 
       {/* PDF 인쇄용 라인시트 (화면 밖, 인쇄 시에만 노출) */}
       <CollectionPrintSheet

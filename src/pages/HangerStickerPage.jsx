@@ -108,7 +108,7 @@ export const HangerStickerPage = ({
           <p className="text-[11px] text-slate-500 mt-0.5">아이템을 고르면 ART · WIDTH · WEIGHT · TAG 정보(CATEGORY · CONTENT · TYPE · CARE · QR)가 채워져요 (아이템 값 그대로 — 원단 관리에서 고쳐요). 체크한 스티커를 TAG 엑셀 양식 그대로 받아요 (스티커 1장 = 시트 1장).</p>
         </div>
         <div className="flex gap-2 w-full sm:w-auto">
-          <button type="button" onClick={() => setSettingsOpen(true)} title="TAG 목록 — CATEGORY · WEIGHT 구분 · CARE · FUNCTION"
+          <button type="button" onClick={() => setSettingsOpen(true)} aria-label="TAG 목록 설정" title="TAG 목록 설정 — CATEGORY · WEIGHT 구분 · CARE · FUNCTION"
             className="bg-white border border-slate-300 text-slate-600 px-3 py-2 rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5 text-sm font-bold">
             <Settings2 className="w-4 h-4" /> <span className="hidden sm:inline">설정</span>
           </button>

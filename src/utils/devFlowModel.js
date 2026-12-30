@@ -73,6 +73,17 @@ export const qcActualOf = (d) => {
   };
 };
 
+/** 설계서의 목표 값 — 메인/QC 실측과 비교 (GSM · 외폭 · 생지 목표는 적었을 때만) — '실측 vs 설계' 칸 · 연동 현황 창 공용 */
+export const qcTargetsOf = (sheet) => {
+  const width = numOf(sheet?.knitting?.greigeWidth);
+  const weight = numOf(sheet?.knitting?.greigeWeight);
+  return {
+    gsm: numOf(sheet?.costInput?.gsm),
+    width: numOf(sheet?.costInput?.widthFull),
+    greige: width != null || weight != null ? { width, weight } : null,
+  };
+};
+
 /** 샘플 오더가 끝났는지 (완료 — 아이템화 대기 · Drop) → 납기 지연·임박으로 안 셈 */
 export const isSampleOrderDone = (order) => order?.status === 'completed';
 
