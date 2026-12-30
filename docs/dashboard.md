@@ -91,14 +91,14 @@
 | `utils/dashboardModel.js` | 홈 줄 만들기 (오더 · L/D · 비축사 → 칸 · 줄 — 컬러 줄은 `colorId` · `lotId`, 지난 날짜 줄(보낸 날 · 전달한 날 · 도착한 날 · 리젝한 날)은 `pastDate`) · 정렬 · 거르기 `filterDashRows` · 카드 숫자 `countDashFlags` · 공정 현황 숫자 `laneMatrix` · 업체별 묶기 · 날짜 배지 · LOT 상태 바꾸기 `applyLotStatus` |
 | `utils/dueExtension.js` | 연장 — 날짜 규칙 · 오더 날짜 읽기/바꾸기 · 오더/L/D 연장 기록 · 빠른 사유 |
 | `utils/stockYarnModel.js` | 비축사 — 문서 모양 · 상태 · 부분 입고 · 저장 정리 · 오더 연결(줄 만들기 · 따라오기 · 풀기 · 나눔/남음) |
-| `hooks/domains/useStockYarn.js` | 비축사 저장 · 상태 · 연장 · 연결 풀기 · 삭제 (저장하면 연결된 오더도 따라 저장) |
+| `hooks/domains/useStockYarn.js` | 비축사 저장 · 상태 · 연장 · 연결 풀기 · 삭제 (저장하면 연결된 오더도 따라 저장). 창에서 고친 칸만 저장 — 창을 열어 둔 사이 홈에서 바꾼 상태 · 입고일이 옛 값으로 돌아가지 않음 (`stockYarnModel.mergeStock`, 2026-12-30) |
 | `pages/DashboardPage.jsx` | 홈 화면 (머리판 · 위 두 칸 · 거르기 줄 · 아래 두 칸 공정 묶음 `PANEL_COLUMNS` · 연장 창 · 줄 입력 창 · 비축사 창) |
 | `components/home/DashSummary.jsx` | 위 두 칸 — [공정 현황] 숫자 표 `DashMatrix` · [확인할 것] 카드 `DashAlertCards`(휴대폰 `compact` 두 칸) · 거르기 중 표시 '○○만 — N줄 [풀기]' `DashFilterBadge`(PC · 휴대폰 공용) |
 | `components/home/DashboardParts.jsx` · `dashTableStyle.js` | 공정 묶음 작은 표 `DashLanePanel`(줄 `DashRow` · 접기 · 이 칸만 크게) · 휴대폰 카드 `DashLaneCards` · order# → 생산 현황 · article 칸 `ArticleText`(없으면 원단명) / 칸 폭 `DASH_COLS` · 공정마다 `dashColsOf`(편직만 article 넓게) · 칸 모양 `DASH_T` · 두 칸 폭 `DASH_TWO_COL` · 묶음 높이 `DASH_PANEL_MAX_H` · 묶음 상자 `DASH_BOX_CLS` |
 | `components/home/DashEditPopover.jsx` · `utils/dashboardEdit.js` | 줄을 누르면 뜨는 생산 현황 입력 창 (현황표와 같은 부품 · 같은 저장) · 어느 줄 → 어느 창 `dashEditTargetOf` (컬러는 줄의 `colorId` — 예전처럼 줄 id 글자를 자르지 않음) |
 | `hooks/useOrderEditHelpers.js` | 입력 창 보조 값 — 원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙 (생산 현황 OrderListPage 에서 옮김 — 두 화면 같은 값) |
 | `utils/stockYarnModel.stockEditOptions` | 비축사 창 제안 목록 (원사 이름 · 원사처 — 비축사 화면 · 홈 같은 값) |
-| `pages/StockYarnPage.jsx` · `components/stockYarn/StockYarnEditModal.jsx` | 비축사 목록 · 입력 창 |
+| `pages/StockYarnPage.jsx` · `components/stockYarn/StockYarnEditModal.jsx` | 비축사 목록 · 입력 창 (창은 비축사 화면 · 홈이 같은 부품 — `stockId`만 넘김. order#를 누르면 PC는 창을 둔 채 이동, 휴대폰은 저장 안 한 변경을 먼저 물음) |
 | `components/common/ExtendDateDialog.jsx` | 연장 창 (홈 · 비축사 공용) |
 | `components/order/sheet/YarnPopover.jsx` | 원사 창 [비축사에서 가져오기] · 연결 줄 잠금 · [풀기] |
 | `hooks/domains/useLabdip.js` | `extendLabdipDue` (L/D 작성 화면을 건드리지 않고 저장 — 그 L/D 를 고치는 중이면 막음) |

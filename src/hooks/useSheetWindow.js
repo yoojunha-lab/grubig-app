@@ -90,12 +90,10 @@ export const useSheetWindow = ({ sheetHook, user, linkAndConfirm, openProduction
     if (ok && win.docked && String(id) === String(editingSheetId)) closeAndReset();
     return ok;
   };
-  /** 설계서 창의 [생산 현황 열기] — PC 는 창을 내려두고 감. 휴대폰은 탭 줄이 없어서 저장 안 한 변경을 한 번 묻고 닫음 */
+  /** 설계서 창의 [생산 현황 열기] — PC 는 창을 내려두고 감. 휴대폰은 탭 줄이 없어서 닫고 감 (저장 안 한 변경이 있으면 같은 '저장할까요?') */
   const openOrder = (orderNumber) => {
     if (isWide) { dock(); openProductionOrder(orderNumber); return; }
-    if (guard.isDirty() && !window.confirm('설계서에 저장하지 않은 변경이 있어요.\n저장하지 않고 생산 현황으로 갈까요? (먼저 저장하려면 [취소] 뒤 저장)')) return;
-    closeAndReset();
-    openProductionOrder(orderNumber);
+    requestClose(() => openProductionOrder(orderNumber));
   };
   /** 창을 연 채로 저장했을 때 — 폼 · '저장할까요?' 기준을 저장본으로 (단계 이동 · 인쇄 전 저장 · 원단 등록이 안 된 새 아이템) */
   const keepOpen = (saved) => { handleEditSheet(saved); guard.rebase(); };

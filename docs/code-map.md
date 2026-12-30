@@ -45,8 +45,9 @@ GRUBIG-APP/
 │   │   ├── useUnsavedGuard.js          # 팝업 '저장 안 한 변경' 확인 (UnsavedChangesDialog와 같이)
 │   │   ├── useGuardedModal.js          # 입력 팝업 공통 — 저장 중 잠금 + 닫을 때 '저장할까요?' (useUnsavedGuard 위에 — 새 의뢰 · 메인 디테일 · 원사 · 분석표 · 시험성적서 창들 · 원단기타견적 줄 창 · 원가 설정 · PI 설정 · 조직 고치기)
 │   │   ├── useFloatingList.js          # 고르는 목록을 화면 기준으로 띄우기 (스크롤되는 창 안에서도 안 잘림 — SearchableSelect)
-│   │   ├── useLiveDocs.js              # 저장소 목록에서 문서 찾기 — 늘 지금 것 · 방금 저장한 것까지 (고객 상담 · LAB-DIP · 설계서 · 견적서 · 원사 · 컬렉션)
-│   │   ├── useLeaveGuard.js            # 작성 화면을 떠날 때 '저장할까요?' (다른 문서 · 목록 · 다른 메뉴) — 저장되는 동안 [계속 편집]을 누르면 안 나감 (고객 상담 · LAB-DIP)
+│   │   ├── useLiveDocs.js              # 저장소 목록에서 문서 찾기 — 늘 지금 것 · 방금 저장한 것까지 (고객 상담 · LAB-DIP · 설계서 · 견적서 · 원사 · 컬렉션 · 비축사 · PI · 계산기)
+│   │   ├── useLeaveGuard.js            # 작성 화면을 떠날 때 '저장할까요?' (다른 문서 · 목록 · 화면 탭 닫기) — 저장되는 동안 [계속 편집]을 누르면 안 나감 (고객 상담 · LAB-DIP · 견적서 · PI · 계산기 · 편직처 기계 수정)
+│   │   ├── useSheetWindow.js           # 설계서 창 — 열기 · [내려두기] · 갈아타기 · 닫을 때 '저장할까요?' · [생산 현황 열기] (App 에서 뺌 2026-12-30, 내용 저장은 useDesignSheet)
 │   │   ├── useDialogForm.js            # 작은 입력 창 공통 값·저장 안 한 변경·저장 중 잠금 (LAB-DIP 진행 창·시료 창 — 틀은 labdip/LabdipDialogShell)
 │   │   ├── useMarketRate.js            # 실시간 환율 (참고용 — 화면 위 내수·수출 환율 칸 옆)
 │   │   ├── useFitToViewport.js         # 스크롤 상자 높이를 화면에 남은 높이로 (생산 현황 현황표·간트 — 가로 스크롤바 늘 화면 맨 아래)
@@ -90,7 +91,7 @@ GRUBIG-APP/
 │   │   ├── common/              # 공통 UI (Toast, SearchableSelect(찾아서 고르는 칸 — 목록은 화면 기준 · 화살표 · Enter), **ModalFrame(새 팝업 창 틀 — 제목 줄 · 버튼 줄)** · modalStyle.js(창 버튼 · 입력 칸 모양) · ModalBackdrop(팝업 배경 — 늘 화면 기준) · modalStack.js(겹친 창 순서 — Esc는 맨 위 창만), **PickTableModal(하나 고르면 끝나는 창 — 찾기 + 표)** · PickSearch(그 찾기 줄), MasterDataModal(목록 고치기 — 편직처 · 염가공처 · 조직 …), ExcelUploadModal(엑셀로 한꺼번에 등록 — 양식 받기 · 올리기 · 결과), TitleCount(제목 옆 '10건 중 3건'), ListHead(목록 제목 줄 [지우기] · 찾기 칸 · 빈 목록 안내), UnsavedChangesDialog(저장할까요?), AttachField(작은 첨부파일 칸 — 고객 상담), ZoomToggle([글자 크기] '가 가 가'), Pager(페이지 버튼 '‹ 1 2 3 ›'), DropMenu(버튼 여러 개 → 드롭다운 '[+ 담기 ▾]' · 줄 끝 [⋯] · 제목 줄 [더보기 ▾]), FilterSelect(목록 위 거르기 칸 — 고르면 남색), ExpandButton(줄 앞 ▸) · ExpandRow(펼친 칸 '이름 | 내용' 한 줄), CheckAllBox(표 머리 '모두 고르기'), SearchPickField(등록해 둔 이름 고르는 칸 — 찾기 + 목록, 창 안에서도 안 잘림), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ColResizeHandle(표 머리글 경계선 — 끌어서 칸 폭), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사), autoCellStyle.js(자동 계산 칸 파랑 — ERP 전체) 등) + CategoryModal(원사 분류 관리 — 추가·이름 바꾸기·합치기·삭제), PartnerSelectField(거래처 고르는 칸 — 직접 적기·[거래처로 등록])·PartnerPickerModal(거래처 고르는 창 — 찾기·새 거래처·고치기·삭제)
 │   │   ├── home/                # 홈 대시보드 (두 칸 화면) — DashSummary(위 두 칸: [공정 현황] 숫자 표 DashMatrix · [확인할 것] 카드 DashAlertCards · 거르기 중 표시 DashFilterBadge) · DashboardParts(줄 DashRow · 공정 묶음 작은 표 DashLanePanel(접기 · 이 칸만 크게) · 휴대폰 DashLaneCards · order# → 생산 현황) · dashTableStyle.js(칸 폭 DASH_COLS · 칸 모양 DASH_T · 두 칸 폭 DASH_TWO_COL) · DashEditPopover(줄 누르면 뜨는 생산 현황 입력 창 — 현황표와 같은 부품·저장)
 │   │   ├── stockYarn/           # 비축사 — StockYarnEditModal(입력 창 — 입고 기록(부분 입고)·연결된 오더·연장 기록)
-│   │   ├── layout/              # Sidebar(위 메뉴), ScreenTabs(화면 탭 줄), ScreenPane(화면 하나 — 안 보일 때 숨기기만 하고 살려 둠), LoginScreen
+│   │   ├── layout/              # Sidebar(위 메뉴), ScreenTabs(화면 탭 줄), ScreenPane(화면 하나 — 안 보일 때 숨기기만 하고 살려 둠 · App 의 화면들은 모두 TabScreen), LoginScreen
 │   │   ├── dashboard/           # 개발/설계 현황 — DevList(목록 — PC 한 줄 표 · 휴대폰 카드 · 단계 이름 줄 · ▸ 펼치기), DevRowParts(한 줄의 부품, PC · 휴대폰 같이 — 바이어 RowBuyer · 표시 RowChips(아이템 1/2 · L/D · ⚠ 기계 현황 · '← ○○에서' …) · 단계 칸 StageCell(고르기 · 며칠째 · 회신 대기) · 납기 DueDate · [연장] DueExtend · 다음 할 일 NextStep · 줄 끝 [⋯] RowMore), devTableStyle.js(칸 폭 devListCols · 줄 안 모양 DEV_ROW · 비축사/시료 관리 표가 쓰는 DEV_T), DevStageBar(단계 줄 — 바로 가기 · 지연 · 임박 · 오늘 신규), DevGuidePanel(단계 안내), DevStatsPanel(개발 통계), DevRequestFormModal(의뢰 창 — 폭/중량·바이어 특이사항 칸), DevLinkModal(설계서 · 분석표를 의뢰에 연결 — 고르는 창), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요) · DevRequestPrintSheet(개발 의뢰서 인쇄 — 편직처 전달용/내부 전달용, 한 장에 맞추기)
 │   │   ├── order/               # 생산 현황 — sheet/(현황표·⋯ 메뉴·입력 창: Process·ProvisionalDue·GreigeOut(선염/후염·kg)·LotEditor(염색소·배색량·예상 YD)·ColorPopovers(컨펌·성적서)·Inspection(LOT별 1차·2차)·Ship·Closing(마무리)·StepManager(공정 추가)·Yarn(원사 — 사종 줄·재고 사용·원사염색)), gantt/(간트·GanttAddMenu [+]·GanttDateMenu 날짜 → 그 날에 넣기), common/(SheetLinkChips '설계서' 표시·SampleCloseDialog 샘플 끝내기·OrderKindChip 구분 표시·AddOrderMenu [+ 오더 추가 ▾]·OrderKindDialog 구분 바꾸기·LinkSheetDialog 작성 중인 설계서 연결·SkipBar 컨펌/외관검사 '안 함'(SkippedPopover 창)·SkipChip 회색 '안 함·재고 사용·생지 재고'·PopoverShell(저장할까요?)·StatusSelect 상태 드롭다운·TrackEditor 상태 기록·StepChip(YarnDyeChip)·QcResultSection 상세창 '메인/QC 결과'), OrderDetailModal · MobileOrderList(휴대폰 오더 카드)
 │   │   │   ├── sheet/           # ProductionSheet(현황표) · SheetCells(현황표 바로 고치는 칸) · OrderMenuPopover(⋯ 메뉴) · 입력 창: YarnPopover(원사)·ProcessPopover(공정)·ProvisionalDuePopover(가납기)·GreigeOutPopover(생지 출고)·LotEditor(LOT)·ColorPopovers(컨펌·성적서)·InspectionPopover(외관검사)·PpSwatchPopover(pp · 스와치)·ShipPopover(출고)·ClosingPopover(마무리)·StepManagerPopover(공정 추가) · popoverForm(입력 창 공용 — Enter 저장·수량 칸·출고 줄)
@@ -146,12 +147,13 @@ GRUBIG-APP/
 │   │   ├── swatchAnalysisModel.js # 분석표 계산 (빈 양식·정리·분석 번호·원사 표 yarnTable(사중량 → 사비률)·시료 GSM·루프장 51코·예상 침수·설계안 planResult·목표 중량 solveTargetCount·설계서 채우기 sheetFillItems·목록)
 │   │   ├── fiberContent.js      # 섬유 혼용률 (원사 섬유 조성 정리·확인·엑셀 글자 · 이름에서 추측 · 원단 섬유 혼용률 fabricFiberBlend '59%Merino Wool 37%Nylon 4%PU' · 스판 원사 알아보기 베어/커버링)
 │   │   ├── devFlowModel.js      # 개발 흐름 (+ 한 의뢰 → 아이템 여럿 liveSheetsOfDev·devItemNo·devDocAfterItems(의뢰 상태 한 곳) + 단계별 칸 DEV_STAGE_SECTIONS·devStageOf·devStageCounts·isSheetWithoutOrder · 납기 연장 extendTargetsOf·extendDueError·extensionsOfRow · QC 실측 qcActualOf·QC 찾기 qcDetailsFor·의뢰 아이템화/되돌리기 devArticledPatch·devReopenDoc·줄 글자 rowOdNo·rowTitle·rowBuyerName) (샘플 진행 줄 생산 상황·납기 / 회신 대기 N일 / 의뢰 결과·의뢰→아이템화 일수 / 개발 통계 / 의뢰 수정 → 설계서·샘플 오더 변경 계획)
-│   │   ├── yarnDyeCalc.js       # 선염 계산 (스트라이프 원사 컬러 배분·같은 컬러 합치기 / 멜란지 수량 비율 / O/D·ARTICLE(원사) 불러오기 / 결과 복사)
+│   │   ├── yarnDyeCalc.js       # 선염 계산 (스트라이프 원사 컬러 배분·같은 컬러 합치기 / 멜란지 수량 비율 / O/D·ARTICLE(원사) 불러오기 / 결과 복사 / 두 PC 합치기 mergeCalc)
 │   │   ├── knitFactoryModel.js  # 편직처 기계 현황 (문서 모양·종류/계열 설정·종류+인치 묶음·침수 계산·기계로 찾기·설계서에 넣을 값·카카오 링크·정리본 읽기)
 │   │   ├── kakaoMap.js          # 카카오맵 SDK 불러오기 · 편직처 주소 → 좌표 (브라우저 전용)
 │   │   ├── counselModel.js      # 고객 상담 계산 (빈 상담·저장 모양·비교 모양·상담 번호·원단 줄 담기/빼기/지금 값·스와치 보낸 날 → 완료·상태·찾기·거르기·정렬·복제)
 │   │   ├── devRowModel.js       # 개발/설계 현황 한 줄 계산 (납기 · 급한 정도 rowUrgency · 며칠째 · 정렬 sortDevRows · 찾기 · 담당자/지연 거르기 · 다음 단계 nextDevStep · 줄에서 할 수 있는 일 canAddItem·canLinkSheet) — 단계 · 연장 규칙은 devFlowModel
-│   │   ├── mergeDocs.js         # 두 PC가 같은 문서를 고칠 때 합치기 — 안 고친 칸은 저장소 값 takeUntouched · 줄이 여럿인 칸은 한 줄씩 mergeRows (고객 상담 · LAB-DIP · 설계서 sheetForm · 견적서 quoteDocModel · 원사 yarnDocModel)
+│   │   ├── mergeDocs.js         # 두 PC가 같은 문서를 고칠 때 합치기 — 안 고친 칸은 저장소 값 takeUntouched · 줄이 여럿인 칸은 한 줄씩 mergeRows · 둘 다 고쳤을 때 묻는 글 clashQuestion (고객 상담 · LAB-DIP · 설계서 sheetForm · 견적서 quoteDocModel · 원사 yarnDocModel · 비축사 stockYarnModel · PI piDocModel · 계산기 yarnDyeCalc)
+│   │   ├── piDocModel.js        # PI / 거래확인서 문서 규칙 — 비교 모양 · 두 PC 합치기 mergePI (금액 계산은 constants/proformaInvoice)
 │   │   ├── yarnDocModel.js      # 원사 문서 규칙 — 창 모양 yarnFormOf · 두 PC 합치기 mergeYarn(한 칸 · 한 공급처씩) · 단가 기록 withPriceHistory (2026-12-30)
 │   │   ├── sheetForm.js         # 설계서 창 값 — 저장된 설계서 → 창 모양 sheetFormOf · 두 PC가 고칠 때 합치기 mergeSheetForm (2026-12-30)
 │   │   ├── paging.js            # 긴 목록 페이지 나누기 (페이지 수·자르기·'1 … 8 9 10 … 20' — 버튼은 common/Pager)
@@ -159,7 +161,7 @@ GRUBIG-APP/
 │   │   ├── dashboardEdit.js     # 홈 줄 → 생산 현황 입력 창 (dashEditTargetOf — 원사·공정·생지 출고·LOT·외관검사·컨펌·pp/스와치·출고, 없으면 생산 현황으로)
 │   │   ├── dashboardModel.js    # 홈 대시보드 줄 (오더·L/D·비축사 → 공정 칸 줄 · 정렬 · 거르기 칩 · 멈춤 기준 STALL_DAYS · 업체별 묶기 · 날짜 배지 · LOT 상태 applyLotStatus)
 │   │   ├── dueExtension.js      # 연장 (날짜 규칙 extendDateError · 오더 날짜 읽기/바꾸기 · 오더 extensions · L/D dueExtensions · 빠른 사유)
-│   │   ├── stockYarnModel.js    # 비축사 (문서 모양 · 상태 · 부분 입고 · 저장 정리 · 오더 연결 yarnRowFromStock·applyStockToOrder·stockAllocation · 풀기)
+│   │   ├── stockYarnModel.js    # 비축사 (문서 모양 · 상태 · 부분 입고 · 저장 정리 · 오더 연결 yarnRowFromStock·applyStockToOrder·stockAllocation · 풀기 · 두 PC 합치기 mergeStock)
 │   │   ├── labdipModel.js       # LAB-DIP 계산 (L/D NO.·컬러 단계·탭·납기·울 종류(SW)·차수·예전 기록 읽기·공장 의뢰서/바이어 시트 인쇄 모양·개발 건 연결(labdipDevOptions·fieldsFromDev·labdipDevLink·labdipsOfDev·labdipDevSummary)·시료 투입 sampleUses·두 PC 합치기 mergeLabdip)
 │   │   ├── labdipSampleModel.js # LAB-DIP 시료 재고 계산 (어느 아이템인지 sampleItemOf·기록 순서 sampleTimeline·상태 0.3 YD·목록·찾기·L/D 화면 '저장하면 N YD' labdipSampleStatus)
 │   │   ├── hangerSticker.js     # 헹거 스티커 칸 계산 (WIDTH 내폭/외폭 · WEIGHT 실제 G/YD — 늘 아이템 값 · CATEGORY·CONTENT·TYPE·CARE·QR = 아이템 TAG 정보 stickerTagOf · TAG 목록 설정(CATEGORY·WEIGHT 구분·CARE·FUNCTION) · QR 번호 → EZ-TEX 주소 · 저장 모양)
@@ -226,7 +228,7 @@ GRUBIG-APP/
 
 - 컴팩트 목록 표 모양(줄 · 글자 `CT` · 격자 `COUNSEL_GRID` · 작은 버튼 `MINI_BTN`) `counsel/counselTableStyle.js` — 목록마다 칸 폭만 `quote/quoteTableStyle` · `dashboard/devTableStyle` · `fabric/fabricTableStyle` · `yarn/yarnTableStyle`
 - 글자 크기 `components/common/ZoomToggle` + `hooks/useZoomPref`
-- 화면 탭 · 화면 유지 `constants/screens` + `layout/ScreenPane` + `hooks/useScreenTabs`(App — 여는 것은 모두 `openScreen`) · 이 화면이 보이는지 `useScreen.useScreenActive` · 저장 안 한 내용 모음 `utils/unsavedStore`(탭 ● · 새로고침 경고 · 로그아웃 확인) — 규칙은 `docs/ui-guide.md` §6
+- 화면 탭 · 화면 유지 `constants/screens` + `layout/ScreenPane.TabScreen` + `hooks/useScreenTabs`(App — 여는 것은 모두 `openScreen`) · 이 화면이 보이는지 `useScreen.useScreenActive` · 저장 안 한 내용 모음 `utils/unsavedStore`(탭 ● · 새로고침 경고 · 로그아웃 확인) — 규칙은 `docs/ui-guide.md` §6
 - 화면마다 따로 기억하는 설정(칸 숨김 · 정렬 · 보기)을 예전 공용 값에서 이어받기 `utils/screenPref.readPref(새 이름, 예전 이름)`
 - 설계서 창 열기 App `openSheetWindow(값 채우기, 설계서 id?)` 한 곳 — 내려둔 설계서가 있으면 먼저 확인 (원단 관리 · 개발/설계 현황 · 생산 현황 · 편직처 공통)
 - Article 순서 `helpers.compareArticle`
@@ -255,7 +257,7 @@ GRUBIG-APP/
 - 하나를 고르면 끝나는 창 `common/PickTableModal`(찾기 줄 `PickSearch` · 빈 값 `PickNone`) — 거래처 · 설계서 불러오기 · 의뢰 연결 `dashboard/DevLinkModal` · 가설계서
 - 엑셀로 한꺼번에 등록하는 창 `common/ExcelUploadModal` + 칸 이름 `utils/excelColumns`(`FABRIC_EXCEL` · `YARN_EXCEL` · `columnKeyFinder`)
 - 편직처 · 염가공처 · 조직 같은 목록 고치기 `common/MasterDataModal` · 조직 고르기 `design-sheet/StructurePickerModal`
-- 목록과 작성이 한 화면일 때 떠나기 전 '저장할까요?' `useLeaveGuard`(`guard` · `dialog` — 고객 상담 · LAB-DIP · 견적서)
+- 목록과 작성이 한 화면일 때 떠나기 전 '저장할까요?' `useLeaveGuard`(`guard` · `dialog` — 고객 상담 · LAB-DIP · 견적서 · PI · 계산기 · 편직처 기계 수정) · 설계서 창은 `useSheetWindow`(여는 것은 모두 `openSheetWindow` · 저장된 설계서는 `openSavedSheet`)
 - 목록 ↔ 작성 화면을 새로 만들 때는 `hooks/useListWorkspace` 하나로 (위 '저장할까요?' · 이전/다음 · 페이지 · 두 칸 높이까지 — 고객 상담 · 견적서)
 - 작은 입력 창 틀(제목 · '저장할까요?' · ESC · 저장 중 잠금) `labdip/LabdipDialogShell` + `hooks/useDialogForm` · 창 안 버튼으로 다른 창에 갈 때 `leave(go)`
 - 저장소의 지금 문서에 한 줄 붙이기(두 사람이 같이 적어도 안 사라짐) `services/db.mutateDocument`
@@ -406,8 +408,8 @@ GRUBIG-APP/
 - 원단 표 줄 체크 `CounselParts.FabricRowsTable check`
 - 고객 상담 원단기타견적 계산 `utils/etcQuoteModel`(견적서와 같은 엔진 · 판매가 — 원가 엔진은 안 고치고 설정만 바꿔 넘김 `applyEtcAdjust`)
 - 견적 줄을 대표하는 단가 하나(견적서에 나가는 첫 구간) `etcQuoteModel.etcHeadPrice` · 견적에 쓸 환율 `etcQuoteRate` · 아직 견적에 없는 원단 `fabricsNotInQuote`
-- 두 PC가 같은 문서를 고칠 때 안 고친 칸은 저장소 값으로 `utils/mergeDocs.takeUntouched` — 상담 `counselModel.mergeCounsel` · LAB-DIP `labdipModel.mergeLabdip` · 설계서 `sheetForm.mergeSheetForm` · 견적서 `quoteDocModel.mergeQuote` · 원사 `yarnDocModel.mergeYarn`(쓰는 법은 `useCounsel.saveCounsel` · `useLabdip.saveLabdip` · `useDesignSheet.saveSheetNow` · `useYarn.handleSaveYarn`)
-- 줄이 여럿인 칸(견적 품목 · 원사 공급처)을 한 줄씩 합치기 `mergeDocs.mergeRows` — 둘 다 고친 줄은 `clashRows`로 돌려줘서 부르는 쪽이 물어봄
+- 두 PC가 같은 문서를 고칠 때 안 고친 칸은 저장소 값으로 `utils/mergeDocs.takeUntouched` — 상담 `counselModel.mergeCounsel` · LAB-DIP `labdipModel.mergeLabdip` · 설계서 `sheetForm.mergeSheetForm` · 견적서 `quoteDocModel.mergeQuote` · 원사 `yarnDocModel.mergeYarn` · 비축사 `stockYarnModel.mergeStock` · PI `piDocModel.mergePI` · 계산기 `yarnDyeCalc.mergeCalc`(쓰는 법은 `useCounsel.saveCounsel` · `useLabdip.saveLabdip` · `useDesignSheet.saveSheetNow` · `useYarn.handleSaveYarn`)
+- 줄이 여럿인 칸(견적 · PI 품목 · 원사 공급처 · 비축사 입고 기록 · 계산 줄)을 한 줄씩 합치기 `mergeDocs.mergeRows` — 둘 다 고친 줄은 `clashRows`로 돌려줘서 부르는 쪽이 물어봄 (묻는 글 `mergeDocs.clashQuestion` · 같이 남겼다는 알림 `TOOK_NOTE`)
 - 저장소 문서를 늘 지금 것으로 찾기(방금 저장한 것 포함) `hooks/useLiveDocs`(`findDoc` · `listDocs` · `remember` · `forget`)
 - 견적 줄 고치기 창 `counsel/EtcLineModal`
 - 견적 줄 여러 개 넣기(앞 품목 조건 이어받기) `etcQuoteModel.appendEtcLines`

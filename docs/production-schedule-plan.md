@@ -69,6 +69,22 @@
 - 같이 고친 것: PI / 거래확인서도 닫을 때 '저장할까요?' (예전엔 묻지 않고 지워짐) · 비축사 창에서 order#를 누르면 고친 내용이 버려지던 것.
 - 확인 (DEV 미리보기 1440 · 375): 17개 화면을 다 열어도 하나씩만 보임 · 현황표 안쪽 스크롤 · 검색어 · 적던 견적 유지 · 견적서 · PI · L/D · 계산기 닫을 때 묻기 · 새로고침 뒤 탭 되살리기 · 설계서 내려두기(같은 것 다시 열기 · 갈아타기 저장/버리기 · 목록에서 지우기).
 
+### 디버깅 · 리팩토링 (2026-12-30 "디버깅 및 리팩토링 해줘" — 화면 탭을 만든 뒤 다시 읽고)
+
+| 무엇 | 예전 | 지금 |
+|---|---|---|
+| 비축사 창 | 창을 열어 둔 채 홈에서 상태를 바꾸고 창을 저장하면 상태가 옛 값으로 돌아감 | 창에도 바로 바뀌고, 창에서 고친 칸만 저장 |
+| 비축사 창 order# | 홈 · 휴대폰에서 누르면 고친 내용이 사라짐 | PC는 창 그대로 · 휴대폰은 먼저 물음 |
+| 새 설계서 | 내려둔 채 같은 의뢰에서 또 시작하면 설계서가 하나 더 생김 | 쓰던 설계서를 다시 보여 줌 (의뢰 · 오더 · 원단) |
+| 설계서 노란 점 | EZ-TEX 등록 · 납기 연장 · Drop만 해도 붙고, 분석표만 고치면 안 붙음 | 직접 고쳤을 때만 · 분석표도 붙음 |
+| PI · 계산기 | 두 창 · 두 PC에서 고치면 나중 저장이 앞 저장을 지움 | 고친 칸만 합침 · 같은 곳이면 물어봄 |
+| 편직처 [기계 수정] | 나갈 때 '버릴까요?'만 | [저장하고 나가기]도 고를 수 있음 |
+| 겹친 작은 창 | 다른 화면에 다녀오면 ESC가 아래 창을 닫음 | 늘 맨 위 창 |
+
+- **한곳으로**: 설계서 창 → `hooks/useSheetWindow` · 화면 틀 → `TabScreen` · 나갈 때 묻기 → `useLeaveGuard` · 비축사 창 연결(홈 · 비축사 화면) · 둘 다 고쳤을 때 묻는 글 → `mergeDocs.clashQuestion`.
+- **지운 것**: 안 쓰는 상수 · 함수 11개. 코드 설명글이 화면 글자로 찍히는 실수는 `eslint`가 잡음 (`eslint.config.js`).
+- **확인**: 합치기 규칙 node 23가지 · 겹친 창은 예전 코드와 비교 · 위 표를 DEV 미리보기에서 하나씩(PC 1440 · 휴대폰 375) · 화면 18개 오류 없음 · `eslint` · `vite build`. 실제 저장소(Firestore)에서 두 PC로는 아직 안 해 봄.
+
 ---
 
 ## 현황표 수정 — 12가지 (대표님 요청 2026-12-29)
@@ -1032,7 +1048,7 @@ order { id, schemaVersion:8, orderNumber, articleNo, detail, customer, type, fin
   - 목록은 최근 저장 순(둘째 줄 = 줄 수 · 메모), O/D·Article·메모로 검색, 누르면 불러오기. [삭제]는 복구 불가 확인.
   - [저장]을 눌러도 화면 입력은 그대로 둠 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (그 값은 '저장 안 한 변경'으로 남음).
 - **저장 안 한 변경**: 저장될 모양(`cleanCalcForSave`)으로 비교 → 다른 계산 열기·[새로 계산]·계산 종류 전환·**다른 메뉴로 이동**(App `navGuardRef`) 때 '저장할까요?'
-  (저장하고 나가기 / 저장 안 함 / 계속 편집). 작성 중인 계산은 훅(App)에 있어서 다른 메뉴에 다녀와도 남아 있음.
+  (저장하고 나가기 / 저장 안 함 / 계속 편집 — 2026-12-30부터 견적서 · 고객 상담과 같은 `useLeaveGuard`). 작성 중인 계산은 훅(App)에 있어서 다른 메뉴에 다녀와도 남아 있음.
   - **[저장 안 함] = 변경을 버림** (`discardDyeCalc` — 불러온 계산은 저장된 모양으로, 새 계산은 빈 양식으로). 안 버리면 다음에 나갈 때마다 또 물어봄.
   - 지금 보고 있는 메뉴를 다시 누르면 아무것도 안 함 (App `requestSetActiveTab` — 괜히 '저장할까요?'가 뜨지 않게, 모든 화면 공통).
 - DEV 미리보기: `DEV_LOCAL_SETTERS.yarnDyeCalcs` (저장은 화면 안에서만), 샘플 오더 `F-26M030`(대표님 캡처 컬러·kg) + 샘플 원단 `PW1050`
@@ -1042,7 +1058,7 @@ order { id, schemaVersion:8, orderNumber, articleNo, detail, customer, type, fin
 | 역할 | 파일 |
 |-----|-----|
 | 계산 (순수 함수) | `src/utils/yarnDyeCalc.js` — `computeStripe`·`computeMelange`·`calcFromOrder`·`findFabricForOrder`·`fabricYarnOptions`·`isFabricYarn`·`nextBaseYarnName`·`calcAutoTitle`·`normalizeCalc`·`cleanCalcForSave`·`buildCalcCopyText`·`splitColorName`·`matchKey` |
-| 저장·불러오기·삭제 | `src/hooks/domains/useYarnDyeCalc.js` (Firestore `yarnDyeCalcs`, '저장 안 함' 때 변경 버리기 `discardDyeCalc` · 저장을 기다리는 동안 다른 계산을 열면 그 화면은 안 건드림 `screenRef` 2026-12-30) |
+| 저장·불러오기·삭제 | `src/hooks/domains/useYarnDyeCalc.js` (Firestore `yarnDyeCalcs`, '저장 안 함' 때 변경 버리기 `discardDyeCalc` · 저장을 기다리는 동안 다른 계산을 열면 그 화면은 안 건드림 `screenRef` · 두 창에서 고치면 고친 칸만 합침 `mergeCalc` 2026-12-30) |
 | 화면 | `src/pages/ProductionCalcPage.jsx` (저장 목록 + 스트라이프/멜란지) |
 | 메뉴·연결 | `src/components/layout/Sidebar.jsx` (생산 ▾ 계산기), `src/apps/App.jsx` (구독·DEV 저장·탭) |
 
