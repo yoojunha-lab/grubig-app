@@ -202,7 +202,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 원단 목록 | 가공 칸 아래 '외관검사 ○○ ₩190/yd' (PC 표 · 모바일 카드 '외관 ○○') — 머리 '가공 (유형·염가공료·외관검사)' |
 | 원단 ↔ 설계서 | `visualInspector`(원단) ↔ `costInput.visualInspector`(설계서·가설계서) — 저장 동기화 · 아이템화 자동 등록 · 원단 불러오기 · 가설계서 불러오기 모두 같이 옮김 |
 | 설계서 변경 이력 | '외관검사 검사소' 칸 — id 대신 **검사소 이름**으로 비교·기록 (`sheetHistory.inspectorHistoryText` — 설계서 저장 · 원단 관리 동기화 같이 씀) |
-| 원단 엑셀 | 백업 · 등록 양식 · 일괄 등록에 `VisualInspector` 열(검사소 이름, `DyeingFee` 다음). 비우거나 없는 열이면 기본 검사소, 모르는 이름은 기본 + 끝에 안내 |
+| 원단 엑셀 | 백업 · 양식 · 한꺼번에 등록에 **'외관검사 검사소'** 칸(예전 이름 `VisualInspector`, 염가공료 다음). 비우거나 칸이 없으면 기본 검사소, 모르는 이름은 기본 검사소로 넣고 결과에 알려 줌 |
 | 안 한 것 | 생산 현황 오더 '검사처' 칸 목록에 원가 설정 검사소 넣기 — 이번엔 원가만 (대표님 결정). 견적마다 검사소 따로 고르기 — 없음 (원단의 검사소를 따라감) |
 
 - 예전 설정 저장 칸 `visualInspectionPerYd`도 저장할 때 기본 검사소 금액으로 같이 적음 → 새로고침 안 한 예전 화면도 기본 검사소 금액으로 계산.
@@ -273,18 +273,23 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
   - 찾는 것: [수입] 체크가 없는데 관세 > 0% · 달러 단가인데 [수입] 체크 없음 · 원화 단가 ₩1,000/kg 미만(0원은 아래 '원가 확인'이 이미 알림) · 달러 단가 $100/kg 초과
   - 원사 저장: 모든 공급처를 보고 '확인해 주세요 … 그래도 저장할까요?' (취소하면 창 그대로)
   - 원사 목록: **대표 공급처**만 보고 이름 옆 '원가 확인' 배지(원단 관리 · 견적서와 같은 배지, 마우스를 올리면 사유), 휴대폰은 사유 칸
-  - 원사 엑셀 등록: 끝난 뒤 안내에 원사마다 사유. **새로 수입이 된 줄인데 관세 칸이 비었으면** '관세가 맞는지 확인'에 원사 이름 · 지금 관세 (2026-12-30 — 0%로 조용히 들어가 원가가 덜 잡힐 수 있어서)
-  - **새 공급처 관세는 0%에서 시작** (예전 8% — 국내 원사에 그대로 남아 내수 단가가 비싸졌음). 엑셀 Tariff 빈칸도 새 공급처는 0%.
+  - 원사 엑셀 등록: 등록 창 결과('단가를 확인해 주세요')에 원사마다 사유. **새로 수입이 된 줄인데 관세 칸이 비었으면** '수입 원사인데 관세 칸이 비어 있어요'에 원사 이름 · 지금 관세 (2026-12-30 — 0%로 조용히 들어가 원가가 덜 잡힐 수 있어서)
+  - **새 공급처 관세는 0%에서 시작** (예전 8% — 국내 원사에 그대로 남아 내수 단가가 비싸졌음). 엑셀 '관세(%)' 빈칸도 새 공급처는 0%.
     [수입]을 체크하거나 이미 수입사인 업체를 고르면 '관세 N%가 맞는지 확인' 알림, 관세 0%면 수입 칸에 노란 글자. 업체별 일괄 수입 지정도 관세 확인 안내 (관세 값은 안 바꿈)
     업체별 일괄 **수입 해제**도 '관세는 안 바뀌었어요 — 남은 관세는 0으로' 안내 (2026-12-30)
 - 원사 등록에서 업체를 고르면 라이브러리에 이미 있는 **같은 업체의 수입 지정을 따라감** (새 업체면 그대로).
 - 기존 원사 일괄 지정: 원사 라이브러리 **[더보기 ▾] 업체별 일괄변경** → '수입사로 지정'(국가 선택) / '수입 해제' / '운반비 금액 변경'.
-- 원사 엑셀 백업·등록 양식: `Import`(수입사면 Y) · `ImportCountry`(국가 이름, 비우면 중국) · `IsDefault`(기본 공급처면 Y) 열.
-  예전 양식(두 열 없음)은 모두 국내로 등록.
+- **엑셀로 한꺼번에 등록 — 칸 이름은 화면과 같은 한국어** (2026-12-30, 원단 · 원사 같이 — `utils/excelColumns` · 창 `common/ExcelUploadModal`):
+  - 양식 · 백업 파일의 첫 줄이 한국어('외폭(")' · '염가공료(원/kg)' · '대표 공급처(Y)' …). **예전에 받은 영어 양식 · 백업(`WidthFull` · `DyeingFee` · `IsDefault` …)도 그대로 올려짐** — 읽을 때 한국어 · 영어 이름을 모두 봄 (띄어쓰기 · 괄호 안 단위 · 대소문자는 안 봄).
+  - 양식 파일에 **'적는 법' 시트**(칸마다 꼭 적는지 · 어떻게 적는지). `(예시)`로 시작하는 줄은 안 지우고 올려도 등록 안 함.
+  - 결과는 알림 대신 **창 안에**: 등록하지 않은 줄(빨강) · 확인할 것(노랑) · 건너뛴 줄(회색) + 고치는 방법. 다른 파일이면 '이 파일에는 ○○ 칸이 없어요'.
+  - **라이브러리에 없는 원사**가 든 원단은 등록은 되지만 그 원사는 0원 — 나중에 원사를 등록해도 저절로 안 이어지니 그 원단 설계서에서 원사를 다시 골라야 함 (예전 안내는 저절로 이어진다고 되어 있었음).
+- 원사 엑셀 백업 · 양식: '수입(Y)' · '수입 국가'(비우면 중국) · '대표 공급처(Y)' 칸 (예전 이름 `Import` · `ImportCountry` · `IsDefault`).
+  이 칸들이 없는 더 예전 양식은 모두 국내로 등록.
 - **원사 엑셀 업로드 = 등록 + 고치기** (2026-10-06): 같은 이름 원사가 라이브러리에 있으면 새로 만들지 않고 그 원사에
   공급처를 더하거나(새 업체) 값을 고침(같은 업체). 빈 칸은 그대로, 단가가 바뀌면 단가 이력 맨 앞에 오늘 날짜로 기록.
-  기존 수입 공급처는 `Import` 칸이 비면 그대로, `N`이면 국내로. 나라만 적어도 수입사. → 원사 백업 파일을 고쳐 다시 올려도 중복이 생기지 않음.
-  칸 읽기: 통화 ' usd'·'$' → USD, 관세 '8%'·% 서식, `Import` TRUE·O·예 (`utils/excelIO.js`). 모르는 통화·나라는 KRW·중국 + 안내.
+  기존 수입 공급처는 '수입(Y)' 칸이 비면 그대로, `N`이면 국내로. 나라만 적어도 수입사. → 원사 백업 파일을 고쳐 다시 올려도 중복이 생기지 않음.
+  칸 읽기: 통화 ' usd'·'$' → USD, 관세 '8%'·% 서식, 수입 칸 Y·TRUE·O·예 (`utils/excelIO.js`). 모르는 통화·나라는 KRW·중국 + 안내.
 - **원사 이름 중복 막기** (대표님 결정 2026-11-16): 같은 이름 = **대소문자·띄어쓰기(앞뒤·중간 전부) 무시** — '2/48 WOOL' = '2/48WOOL' = '2/48  wool'
   (`helpers.yarnNameKey`). 저장되는 이름은 앞뒤 띄어쓰기 빼고 여러 칸은 한 칸, 대문자 (`cleanYarnName`).
   - 원사 등록·수정 창: 원사명 칸 아래에 바로 빨간 안내('이미 있는 원사예요: 이름 (분류 · 대표 공급처)') + [정보 등록]/[수정 완료]에서 막음.
@@ -292,7 +297,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
   - **이미 겹쳐 있던 원사**(예전에 저장된 중복)는 지우거나 합치지 않고 표시만: 목록 이름 옆 '같은 이름 N개', 제목 옆 [같은 이름 원사 N개 · 모아 보기].
     그 원사를 **이름 그대로** 고치면 저장됨(노란 안내) — 단가 등은 고칠 수 있게. 다른 원사를 그 이름으로 바꾸거나 새로 만드는 건 막음.
   - 원사 엑셀 일괄 등록: 위 '등록 + 고치기' 그대로 (같은 이름 줄은 기존 원사에 합침 — 건너뛰거나 멈추지 않음), 같은 기준으로 비교.
-    띄어쓰기만 달라 합친 이름(예: 2/48WOOL → 2/48 WOOL), 라이브러리에 같은 이름이 여러 개라 첫 번째 원사에 넣은 이름은 끝에 안내.
+    띄어쓰기만 달라 합친 이름(예: 2/48WOOL → 2/48 WOOL), 라이브러리에 같은 이름이 여러 개라 첫 번째 원사에 넣은 이름은 등록 창 결과에.
   - 원단 엑셀 일괄 등록의 원사 찾기도 같은 기준 ('2/48WOOL'도 '2/48 WOOL'을 찾음).
 - 원단 엑셀 업로드 (2026-10-06): 염가공료 0은 0 그대로, '320g'·'2,000'·% 서식 혼용률도 읽음,
   0~100% 밖 혼용률이 있는 행은 등록하지 않음, 예전 백업의 '원사명 [업체]'도 원사를 찾음. 원단 백업은 원사 이름만 씀.
@@ -300,7 +305,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
     (설계서 아이템화와 같은 규칙 `sheetSpec.finalSpecError` — 예전엔 58"/56"/300g). 염가공료 · 편직 단가 빈칸은 **빈칸 그대로** 등록 + '원가 확인' (예전엔 8,800원 / 2,000원)
   - 편직 단가 **0은 0 그대로**(빈칸과 다름 — 0원 원단을 백업했다 되살려도 원가가 같음), 혼용률과 폭 · GSM이 둘 다 틀린 행은 **사유를 한 번에 둘 다** 알려 줌 (디버깅 2026-12-30)
 - 단가를 직접 적은 원사(`priceOverride` — 원단기타견적의 이름만 적은 원사)는 관세·운반비 없이 그 단가 그대로 (예전과 같음).
-- 화면 표시: 원사 목록은 운반비·내수 단가를 **범위**(예: ₩20,940~21,940)로, 원가 표 ①은 '+ 중국 운반비 (kg 구간)',
+- 화면 표시: 원사 목록은 운반비·내수 단가를 **범위**(예: ₩20,940~21,940)로, 원가 표 ② 재료비는 '+ 중국 운반비 (kg 구간)',
   ③ 구간별 표는 '└ 수입 원사 운반비' 줄에 수량마다 적용된 원/kg와 원사 kg.
 
 ### 4-B. 혼용률 100% 확인 + '원가 확인 필요' 경고 (대표님 결정, 2026-10-03)
@@ -312,7 +317,7 @@ LOSS·검사·운임 기준을 한 곳(원가 설정)에서 관리해 전 품목
 | 원단 등록·수정 | 저장 버튼, 변경사항 확인 창의 '저장하고 나가기' (`CalculatorPage`, `FabricWorkspacePage`) |
 | 설계서 | 설계서 저장, 아이템화 단계 전환, '설계서 내용으로 새 원단 등록' (`useDesignSheet`) |
 | 고객 상담 원단기타견적 | [견적에 넣기] (`etcQuoteModel.validateEtcLine`) |
-| 원단 엑셀 일괄 등록 | 그 행만 등록하지 않고, 끝나면 Article(합계%) 목록으로 알림 (`hooks/domains/useExcelIO.js` 업로드) |
+| 원단 엑셀 일괄 등록 | 그 행만 등록하지 않고, 등록 창 결과에 Article(합계%)로 보여 줌 (`hooks/domains/useExcelIO.js` 업로드) |
 
 - 합계는 소수 둘째 자리에서 반올림해서 본다 (`sumYarnRatio`) — 33.33 + 33.33 + 33.34 = 100 → 통과.
 - 새 원단·설계서·원단기타견적 줄은 첫 칸이 100%로 시작 → **원사를 아직 안 고른 초안도 저장은 됨** (아래 경고만 뜸).
@@ -816,7 +821,7 @@ PDF 표 머리 기본 단가는 두 줄 'BASE (MOQ–' / '1,999 YD)' (→ **2026
 | 소량 견적 | 단가 구간 2,000YD부터 (`priceTierForQty(qty, true)` · `smallOrderTierKey(…, true)`) · MOQ 서차지 없음 · MCQ 서차지만 · 시험성적서는 단가 구간 값 그대로 (실제 컬러수로 다시 계산 안 함). 창에 '생지 러닝' 칩 · 'MOQ 없음 · MCQ …/컬러 · 수량 상관없이 2,000YD 단가' · 1,000YD 이하면 '견적서에 시험성적서 비용 별도' |
 | 별도 견적 일반 줄 | 2,000YD보다 적어도 원사 · 편직 · 운임 · 이화학은 2,000YD 기준 (`costAtQty` 새 옵션 `runningFromQty: 2000` — 생지는 2,000YD로 짠 원가, 운임 · 이화학은 2,000YD 몫 YD당), **염색만 그 수량 · 컬러대로** (컬러마다 최소 청구). [러닝 생지 견적] 줄은 넣은 생지 짠 수량 그대로 (생지 러닝 원단을 고르면 생지 짠 수량 기본값 2,000) |
 | 원단 관리 | Article 옆 '생지 러닝' 칩 · MOQ 칸 '없음' · 거르기 [생지 러닝 N] (생지 러닝 원단이 있을 때만) · 원가 표 소량 견적 칸 'MOQ 없음 (생지 러닝)' · FDS MOQ 'NO MOQ (RUNNING ITEM)' |
-| 원단 엑셀 | 백업 · 일괄 등록 양식에 `GreigeRunning` 열 ('Y' = 생지 러닝, 비우면 아님) — McqYd 다음 |
+| 원단 엑셀 | 백업 · 양식에 '생지 러닝(Y)' 칸 (예전 이름 `GreigeRunning` — 'Y' = 생지 러닝, 비우면 아님) — MCQ 다음 |
 | 예전 견적 | 저장된 견적은 [현재 원가로 다시 계산]을 눌러야 바뀜 (품목에 `greigeRunning`을 넣을 때 적어 둠 — 다시 계산하면 지금 원단 값). 예전 6구간 견적 · 가설계서는 해당 없음 (소량 견적 방식만) |
 
 > 숫자 감 (GB-2401 내수 · MCQ 충족): 2,000YD 원가 ₩15,231/YD ↔ 300YD 원가 ₩18,464 · 1,000YD ₩15,381. 차이는 대부분 운임(300YD ₩1,000 · 2,000YD ₩350)과 시험성적서(300YD 1컬러 ₩1,333 · 2,000YD ₩400) —
@@ -876,7 +881,7 @@ MCQ 300·MOQ 500 직접 → 원가 표 '직접 (자동 400)'·구간 250–299·
 | 훅 연결 | `src/hooks/domains/useFabric.js` — `calculateCost`(3구간), `calculateCostAtQty`(임의 수량) |
 | 원단 리스트 | `src/components/fabric/FabricList.jsx`(한 줄 · 휴대폰 카드), `FabricExpand.jsx`(▸ 펼친 원가 · 생산 조건 표) — 원가는 `fabricRowModel.fabricCostOf`가 원단마다 한 번만 계산 (원가 설정 · 환율이 바뀌면 다시) |
 | 견적 MCQ | `src/hooks/domains/useQuotation.js` — 100kg ÷ (G/YD × (1 + 가공 LOSS%)), 100YD 단위 올림, 자동값은 최소 300YD (원가 계산기 화면도 같은 값) |
-| 엑셀 업로드 칸 읽기 | `src/utils/excelIO.js` — `readFirstSheetRows`, `parseNumCell`, `parsePercentCell`, `parseYesCell`·`parseNoCell`, `parseCurrencyCell` |
+| 엑셀 업로드 칸 읽기 | `src/utils/excelIO.js` — `readFileBinary`, `readFirstSheetRows`, `parseNumCell`, `parsePercentCell`, `parseYesCell`·`parseNoCell`, `parseCurrencyCell` |
 | 견적 구간·기본 마진 | `src/constants/quote.js` — `QUOTE_TIERS`(key·costKey·수량·묶음·기본 이익율/정액), `DEFAULT_SHOWN_TIERS`, `RETIRED_QUOTE_TIERS`(예전 구간 — 800YD, `replacedBy: '700'`) |
 | 견적 계산 (순수 함수) | `src/utils/quoteModel.js` — `calcQuotePrice`, `calcCustomQuotePrice`, `computeBaseFromParts`, `normalizeQuote`, `getShownTiers`, `tierForQty`, `validateQuoteForExport`(출력 전 확인), `buildQuoteTerms`·`quotePriceBasis`·`quoteValidUntilLine`·`quoteTermsLang`(견적서 문구 — 내수는 약관만 한글) 등 |
 | 견적마다 구간 (예전 800YD 견적 보존) | `quoteModel.js` 1-A — `ALL_QUOTE_TIERS`(지금 + 예전 구간, 수량 순), `getQuoteTiers`·`getQuoteTierKeys`(그 견적의 구간), `usesRetiredTiers`·`getRetiredTiersInUse`(예전 견적 판단 — 견적서 표시·구간 이익율·YD당 정액에 800 값이 있고 700 값이 없음), `upgradeQuoteTiers`(다시 계산 전에 800 → 700 옮기기), `describeTierUpgrade`(안내 문구), `customRateChangesOnUpgrade`·`describeCustomRateChanges`(이익율 빈칸 별도 견적 줄의 이익율 변화 안내), `moveRetiredTierKeys`(upgrade 안에서 씀) / `useQuotation.js` — 다시 계산·시장 전환·복제에서 upgrade(안내 말 `tierUpgradeAsk`·`tierUpgradeDone`·`tierUpgradeMissing`), 구간 칸·버튼·원단 추가는 그 견적의 구간 / `quote/QuoteStdSection.jsx` 안내 한 줄 |
@@ -885,10 +890,11 @@ MCQ 300·MOQ 500 직접 → 원가 표 '직접 (자동 400)'·구간 250–299·
 | 러닝 생지 견적 (계산) | `costModel.js` — `computeCostAtQty` 옵션 `greigeQty`(생지 짠 수량)·`colorQtys`(컬러별 수량), 결과 `running`(생지 짤 때 kg·편직비)·`dye.perColor`, `normalizeColorQtys` / `quoteModel.js` 4-A — `normalizeRunning`·`isRunningRow`·`customRowCostOpts`·`sumColorQtys`·`formatColorSplit`·`validateRunning`, 약관 `specialStated` |
 | 러닝 생지 견적 (창·줄) | `src/components/quote/RunningGreigeModal.jsx`(창), `QuoteParts.RunningGreigeBadge`(배지) / `useQuotation.js` — `previewRunningRow`(창 미리보기·비교·소량 추가분)·`handleSaveRunningRow`(넣기·고치기)·`handleReleaseRunningRow`(해제), `createCustomItem`(러닝 생지 조건 반영) / `quote/QuoteCustomSection.jsx` [+ 견적 넣기 ▾]·줄 표시 / `quote/QuoteList.jsx` 목록 펼침 |
 | 설계서 소요 중량 | `src/pages/DesignSheetPage.jsx` — 입력 YD → 원사 kg (같은 kg 흐름) |
-| 원단 엑셀 양식 | `src/hooks/domains/useExcelIO.js` — `KnitGrade`·`KnitKgRate`·`ProcessType` 열 (이름으로 입력, 예전 양식도 등록됨) |
+| 원단 · 원사 엑셀 칸 이름 | `src/utils/excelColumns.js` — `FABRIC_EXCEL`·`YARN_EXCEL` (한국어 이름 ↔ 저장 칸 · 꼭 적는 칸 · 적는 법), `columnKeyFinder`(예전 영어 이름도) · 창 `src/components/common/ExcelUploadModal.jsx` |
+| 원단 엑셀 | `src/hooks/domains/useExcelIO.js` — 편직 난이도 · 편직 kg단가 · 가공 유형 칸 (원가 설정의 이름으로 적음, 예전 양식도 등록됨) |
 | 원사 수입 지정 (공급처 줄·일괄변경) | `src/components/yarn/YarnEditModal.jsx`·`YarnBulkModal.jsx`, `src/hooks/domains/useYarn.js` |
 | 원사 목록 표시 (운반비·내수 단가 범위) | `src/components/yarn/YarnList.jsx`, `YarnExpand.jsx`(공급처 모두), 계산 `yarnRowModel.supplierPriceInfo` |
-| 원사 엑셀 양식 | `src/hooks/domains/useExcelIO.js` — `Import`·`ImportCountry`·`IsDefault` 열 (`handleBackupYarns`, `handleYarnFileUpload` — 같은 이름 원사는 고치기) |
+| 원사 엑셀 | `src/hooks/domains/useExcelIO.js` — 수입 · 수입 국가 · 대표 공급처 칸 (`handleBackupYarns`, `handleYarnFileUpload` — 같은 이름 원사는 고치기) |
 | 혼용률 확인 · 원가 확인 필요 | `costModel.js` — `sumYarnRatio`, `isYarnRatioComplete`, `buildCostWarnings`(→ `costWarnings`) |
 | 원사 단가 확인 (수입 체크 · 관세 · 화폐) | `utils/yarnPriceCheck.js` — `supplierPriceWarnings`, `yarnSaveWarnings`, `DEFAULT_SUPPLIER_TARIFF` |
 | 경고 표시 (배지·사유 목록) | `src/components/cost/CostWarnings.jsx` — `CostWarningBadge`, `CostWarningBox`, `COST_WARNING_TITLE` |

@@ -139,8 +139,8 @@
 | `src/components/counsel/EtcQuoteSection.jsx` · `EtcLineModal.jsx` · `EtcQuoteParts.jsx` | 원단기타견적 칸 · 견적 줄 고치기 창(판매가 조건도) · 판매가 표 · 이익율/정액/구간 줄 / 바꾼 것 칩 |
 | `src/components/counsel/CounselParts.jsx` | 접는 칸 `CounselSection` · 내수/수출 배지 · 개수 · ★ · 스와치 칸 · 견적 칸 · 원단 표 |
 | `src/components/counsel/CounselKindSettingsModal.jsx` | [구분 설정] 창 (회사 공통 구분 목록) |
-| `src/components/counsel/CounselPickers.jsx` | [컬렉션에서 담기] 창 · [예전 가설계서에서] 창 |
-| `src/components/quote/FabricPickerModal.jsx` | (공용 — 견적서 · 고객 상담) 원단 추가 창 — 줄마다 [추가] · '추가됨' 다시 눌러 빼기(`onUnpick`) · [찾은 것 모두 추가](`onPickAll`) · 같은 것 여러 번(`repeat` · `counts`). 컬렉션 관리는 예전 체크 창 `AddArticleModal` 그대로 |
+| `src/components/counsel/CounselPickers.jsx` | [컬렉션에서 담기] 창 · [예전 가설계서에서] 창 (고르는 창 공용 모양 `common/PickTableModal`) |
+| `src/components/quote/FabricPickerModal.jsx` | (공용 — 견적서 · 고객 상담) 원단 추가 창 — 줄마다 [추가] · '추가됨' 다시 눌러 빼기(`onUnpick`) · [찾은 것 모두 추가](`onPickAll`) · 같은 것 여러 번(`repeat` · `counts`). 컬렉션 [아티클 추가]도 이 창 (2026-12-30) |
 | `src/constants/devSamples.js` | `DEV_SAMPLE_COUNSELS` (미리보기 확인용 3건 — 스와치 미발송 · 보냄 + 지운 원단 · 상담만) |
 
 ## 6. 확인한 것 (2026-12-13, DEV 미리보기)

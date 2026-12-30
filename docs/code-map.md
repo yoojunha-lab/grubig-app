@@ -43,7 +43,8 @@ GRUBIG-APP/
 │   ├── hooks/
 │   │   ├── useExternalScripts.js       # SheetJS 외부 스크립트 로더
 │   │   ├── useUnsavedGuard.js          # 팝업 '저장 안 한 변경' 확인 (UnsavedChangesDialog와 같이)
-│   │   ├── useGuardedModal.js          # 입력 팝업 공통 — 저장 중 잠금 + 닫을 때 '저장할까요?' (useUnsavedGuard 위에 — 시험성적서 창들 · 분석표 창 · 원단기타견적 줄 창 · 원사 창)
+│   │   ├── useGuardedModal.js          # 입력 팝업 공통 — 저장 중 잠금 + 닫을 때 '저장할까요?' (useUnsavedGuard 위에 — 새 의뢰 · 메인 디테일 · 원사 · 분석표 · 시험성적서 창들 · 원단기타견적 줄 창 · 원가 설정 · PI 설정 · 조직 고치기)
+│   │   ├── useFloatingList.js          # 고르는 목록을 화면 기준으로 띄우기 (스크롤되는 창 안에서도 안 잘림 — SearchableSelect)
 │   │   ├── useLiveDocs.js              # 저장소 목록에서 문서 찾기 — 늘 지금 것 · 방금 저장한 것까지 (고객 상담 · LAB-DIP · 설계서 · 견적서 · 원사)
 │   │   ├── useLeaveGuard.js            # 작성 화면을 떠날 때 '저장할까요?' (다른 문서 · 목록 · 다른 메뉴) — 저장되는 동안 [계속 편집]을 누르면 안 나감 (고객 상담 · LAB-DIP)
 │   │   ├── useDialogForm.js            # 작은 입력 창 공통 값·저장 안 한 변경·저장 중 잠금 (LAB-DIP 진행 창·시료 창 — 틀은 labdip/LabdipDialogShell)
@@ -65,7 +66,7 @@ GRUBIG-APP/
 │   │       ├── useMainDetail.js        # 메인/QC 디테일
 │   │       ├── useFabric.js            # 원단 관리 — 원단 삭제 · 원가 계산 (원단 고치기 · [생지 러닝] 체크는 설계서 저장 — 2026-12-18 원가 계산기 폼 없앰)
 │   │       ├── useYarn.js              # 원사 라이브러리 — 저장(단가 기록 · 다른 PC가 고친 칸은 그대로 — yarnDocModel.mergeYarn)·삭제(원단 · 설계서 · 안 끝난 고객 상담 견적이 쓰면 막음)·공급처 줄 (Firestore yarns)
-│   │       ├── useExcelIO.js           # 원단·원사 엑셀 (백업·양식·일괄 등록)
+│   │       ├── useExcelIO.js           # 원단·원사 엑셀 (백업·양식·한꺼번에 등록 — 결과를 돌려주고 창(common/ExcelUploadModal)이 보여 줌, 칸 이름은 utils/excelColumns)
 │   │       ├── useQuoteExport.js       # 견적서 PDF 인쇄·엑셀 내보내기
 │   │       ├── useYarnDyeCalc.js       # 생산 ▾ 계산기 — 선염 계산 저장·불러오기·삭제 (Firestore yarnDyeCalcs)
 │   │       ├── useKnitFactory.js       # 개발 ▾ 편직처 기계 현황 — 저장·삭제·메모·확인일·지금 가마 바꾸기·지도 위치·종류 이름 바꾸기·정리본 가져오기 (Firestore knitFactories) + 설계서 편직처 목록 이름 넣기/빼기
@@ -83,11 +84,11 @@ GRUBIG-APP/
 │   │       └── useQuotation.js         # 견적
 │   │
 │   ├── components/
-│   │   ├── common/              # 공통 UI (Toast, SearchableSelect, MasterDataModal, ModalBackdrop(팝업 배경), UnsavedChangesDialog(저장할까요?), AttachField(작은 첨부파일 칸 — 고객 상담), ZoomToggle([글자 크기] '가 가 가'), Pager(페이지 버튼 '‹ 1 2 3 ›'), DropMenu(버튼 여러 개 → 드롭다운 '[+ 담기 ▾]' · 줄 끝 [⋯] · 제목 줄 [더보기 ▾]), FilterSelect(목록 위 거르기 칸 — 고르면 남색), ExpandButton(줄 앞 ▸) · ExpandRow(펼친 칸 '이름 | 내용' 한 줄), CheckAllBox(표 머리 '모두 고르기'), SearchPickField(등록해 둔 이름 고르는 칸 — 찾기 + 목록, 창 안에서도 안 잘림), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ColResizeHandle(표 머리글 경계선 — 끌어서 칸 폭), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사), autoCellStyle.js(자동 계산 칸 파랑 — ERP 전체) 등) + CategoryModal(원사 분류 관리 — 추가·이름 바꾸기·합치기·삭제), PartnerSelectField(거래처 고르는 칸 — 직접 적기·[거래처로 등록])·PartnerPickerModal(거래처 고르는 창 — 찾기·등록·수정·삭제)
+│   │   ├── common/              # 공통 UI (Toast, SearchableSelect(찾아서 고르는 칸 — 목록은 화면 기준 · 화살표 · Enter), **ModalFrame(새 팝업 창 틀 — 제목 줄 · 버튼 줄)** · modalStyle.js(창 버튼 · 입력 칸 모양) · ModalBackdrop(팝업 배경 — 늘 화면 기준) · modalStack.js(겹친 창 순서 — Esc는 맨 위 창만), **PickTableModal(하나 고르면 끝나는 창 — 찾기 + 표)** · PickSearch(그 찾기 줄), MasterDataModal(목록 고치기 — 편직처 · 염가공처 · 조직 …), ExcelUploadModal(엑셀로 한꺼번에 등록 — 양식 받기 · 올리기 · 결과), TitleCount(제목 옆 '10건 중 3건'), UnsavedChangesDialog(저장할까요?), AttachField(작은 첨부파일 칸 — 고객 상담), ZoomToggle([글자 크기] '가 가 가'), Pager(페이지 버튼 '‹ 1 2 3 ›'), DropMenu(버튼 여러 개 → 드롭다운 '[+ 담기 ▾]' · 줄 끝 [⋯] · 제목 줄 [더보기 ▾]), FilterSelect(목록 위 거르기 칸 — 고르면 남색), ExpandButton(줄 앞 ▸) · ExpandRow(펼친 칸 '이름 | 내용' 한 줄), CheckAllBox(표 머리 '모두 고르기'), SearchPickField(등록해 둔 이름 고르는 칸 — 찾기 + 목록, 창 안에서도 안 잘림), FoldHead(접는 칸 머리 ▸/▾ · 접히면 요약), ColResizeHandle(표 머리글 경계선 — 끌어서 칸 폭), ExtendDateDialog(연장 창 — 사유·같이 미뤄요, 홈·비축사), autoCellStyle.js(자동 계산 칸 파랑 — ERP 전체) 등) + CategoryModal(원사 분류 관리 — 추가·이름 바꾸기·합치기·삭제), PartnerSelectField(거래처 고르는 칸 — 직접 적기·[거래처로 등록])·PartnerPickerModal(거래처 고르는 창 — 찾기·새 거래처·고치기·삭제)
 │   │   ├── home/                # 홈 대시보드 (두 칸 화면) — DashSummary(위 두 칸: [공정 현황] 숫자 표 DashMatrix · [확인할 것] 카드 DashAlertCards · 거르기 중 표시 DashFilterBadge) · DashboardParts(줄 DashRow · 공정 묶음 작은 표 DashLanePanel(접기 · 이 칸만 크게) · 휴대폰 DashLaneCards · order# → 생산 현황) · dashTableStyle.js(칸 폭 DASH_COLS · 칸 모양 DASH_T · 두 칸 폭 DASH_TWO_COL) · DashEditPopover(줄 누르면 뜨는 생산 현황 입력 창 — 현황표와 같은 부품·저장)
 │   │   ├── stockYarn/           # 비축사 — StockYarnEditModal(입력 창 — 입고 기록(부분 입고)·연결된 오더·연장 기록)
 │   │   ├── layout/              # Sidebar, LoginScreen
-│   │   ├── dashboard/           # 개발/설계 현황 — DevList(목록 — PC 한 줄 표 · 휴대폰 카드 · 단계 이름 줄 · ▸ 펼치기), DevRowParts(한 줄의 부품, PC · 휴대폰 같이 — 바이어 RowBuyer · 표시 RowChips(아이템 1/2 · L/D · ⚠ 기계 현황 · '← ○○에서' …) · 단계 칸 StageCell(고르기 · 며칠째 · 회신 대기) · 납기 DueDate · [연장] DueExtend · 다음 할 일 NextStep · 줄 끝 [⋯] RowMore), devTableStyle.js(칸 폭 devListCols · 줄 안 모양 DEV_ROW · 비축사/시료 관리 표가 쓰는 DEV_T), DevStageBar(단계 줄 — 바로 가기 · 지연 · 임박 · 오늘 신규), DevGuidePanel(단계 안내), DevStatsPanel(개발 통계), DevRequestFormModal(의뢰 창 — 폭/중량·바이어 특이사항 칸), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요) · DevRequestPrintSheet(개발 의뢰서 인쇄 — 편직처 전달용/내부 전달용, 한 장에 맞추기)
+│   │   ├── dashboard/           # 개발/설계 현황 — DevList(목록 — PC 한 줄 표 · 휴대폰 카드 · 단계 이름 줄 · ▸ 펼치기), DevRowParts(한 줄의 부품, PC · 휴대폰 같이 — 바이어 RowBuyer · 표시 RowChips(아이템 1/2 · L/D · ⚠ 기계 현황 · '← ○○에서' …) · 단계 칸 StageCell(고르기 · 며칠째 · 회신 대기) · 납기 DueDate · [연장] DueExtend · 다음 할 일 NextStep · 줄 끝 [⋯] RowMore), devTableStyle.js(칸 폭 devListCols · 줄 안 모양 DEV_ROW · 비축사/시료 관리 표가 쓰는 DEV_T), DevStageBar(단계 줄 — 바로 가기 · 지연 · 임박 · 오늘 신규), DevGuidePanel(단계 안내), DevStatsPanel(개발 통계), DevRequestFormModal(의뢰 창 — 폭/중량·바이어 특이사항 칸), DevLinkModal(설계서 · 분석표를 의뢰에 연결 — 고르는 창), DevArchiveModal(보관함·Drop 사유별 보기·아이템화 카드 걸린 날), DevDropModal(Drop 사유 — 타겟 단가), DevExtendDueModal(납기 연장 창 — 새 납기·사유·같이 미뤄요) · DevRequestPrintSheet(개발 의뢰서 인쇄 — 편직처 전달용/내부 전달용, 한 장에 맞추기)
 │   │   ├── order/               # 생산 현황 — sheet/(현황표·⋯ 메뉴·입력 창: Process·ProvisionalDue·GreigeOut(선염/후염·kg)·LotEditor(염색소·배색량·예상 YD)·ColorPopovers(컨펌·성적서)·Inspection(LOT별 1차·2차)·Ship·Closing(마무리)·StepManager(공정 추가)·Yarn(원사 — 사종 줄·재고 사용·원사염색)), gantt/(간트·GanttAddMenu [+]·GanttDateMenu 날짜 → 그 날에 넣기), common/(SheetLinkChips '설계서' 표시·SampleCloseDialog 샘플 끝내기·OrderKindChip 구분 표시·AddOrderMenu [+ 오더 추가 ▾]·OrderKindDialog 구분 바꾸기·LinkSheetDialog 작성 중인 설계서 연결·SkipBar 컨펌/외관검사 '안 함'(SkippedPopover 창)·SkipChip 회색 '안 함·재고 사용·생지 재고'·PopoverShell(저장할까요?)·StatusSelect 상태 드롭다운·TrackEditor 상태 기록·StepChip(YarnDyeChip)·QcResultSection 상세창 '메인/QC 결과'), OrderDetailModal · MobileOrderList(휴대폰 오더 카드)
 │   │   │   ├── sheet/           # ProductionSheet(현황표) · SheetCells(현황표 바로 고치는 칸) · OrderMenuPopover(⋯ 메뉴) · 입력 창: YarnPopover(원사)·ProcessPopover(공정)·ProvisionalDuePopover(가납기)·GreigeOutPopover(생지 출고)·LotEditor(LOT)·ColorPopovers(컨펌·성적서)·InspectionPopover(외관검사)·PpSwatchPopover(pp · 스와치)·ShipPopover(출고)·ClosingPopover(마무리)·StepManagerPopover(공정 추가) · popoverForm(입력 창 공용 — Enter 저장·수량 칸·출고 줄)
 │   │   │   ├── gantt/           # OrderGantt(간트) · ganttLayout(막대 자리 계산) · GanttAddMenu([+]) · GanttDateMenu(날짜 → 그 날에 넣기) · DayNotePopover(날짜 메모)
@@ -95,7 +96,7 @@ GRUBIG-APP/
 │   │   ├── design/              # DesignStepper (진행 단계 바)
 │   │   ├── analysis/            # 분석표 — AnalysisEditorModal(작성 창 — 원단·시료·루프장 51코·원사 표·특기사항·번수 바꿔보기), AnalysisPlanPanel(번수 바꿔보기 설계안 — 작성 창·설계서 옆 칸 공용), AnalysisPrintSheet('GRUBIG 분석표' A4 인쇄), AnalysisHub(보관함 + 작성 창 — body 포털), SheetAnalysisPanel(설계서 옆 분석표 칸 · [분석표 값으로 채우기] 창), AnalysisParts(번수 칸·뜻 줄·인쇄 고르기·의뢰 칩)
 │   │   ├── main-detail/         # 메인/QC — MainDetailFormModal(작성 창·비고·저장 중 잠금), OrderLotPicker(생산 현황에서 고르기 — 오더·컬러·LOT, 폼 값 그대로), QcResultTable(QC 결과 표 — 설계서 칸·생산 현황 상세창 공용)
-│   │   ├── design-sheet/        # 설계서 전용 (SheetCells(설계서 서식 칸 Th·Td·GroupRow·NoteCell·TInput·TTextarea·TSelect·SectionBar·SectionEn — 분석표도 같이) + sheetCellStyle.js(cellSpan·valueText·SECTION_TITLE·HEAD_BTN), SheetTabs(설계서 창 탭 — 설계서 · 단가 · 정보), DropSheetModal(원단 관리 [더보기 ▾] → DROP 보관함) · MobileSheetCard(그 창의 카드), SheetTemplatePickerModal(설계서 불러오기 — 고르는 창), DesignSheetPrintSheet(편직처용·염색소용 인쇄), SheetSampleOrderPanel(샘플 오더 칸·실측 vs 설계), SheetTestFdsPanel(아이템화된 설계서 '성적서 · FDS' 칸 — 성적서 목록·올리기·FDS 상태·'다름'·바이어 전달 기록), HistoryFieldLine(변경 이력 옛 값→새 값·칸 사유), SpecReasonDialog(저장할 때 바꾼 칸 사유 창), FieldHistoryButton(칸 오른쪽 위 🕘 칸 이력))
+│   │   ├── design-sheet/        # 설계서 전용 (SheetCells(설계서 서식 칸 Th·Td·GroupRow·NoteCell·TInput·TTextarea·TSelect·SectionBar·SectionEn — 분석표도 같이) + sheetCellStyle.js(cellSpan·valueText·SHEET_CELL_GRID·SECTION_TITLE·CELL_ADD_BTN·HEAD_BTN · _MAIN · _PLAIN · _DANGER), SheetTabs(설계서 창 탭 — 설계서 · 단가 · 정보), DropSheetModal(원단 관리 [더보기 ▾] → DROP 보관함) · MobileSheetCard(그 창의 카드), SheetTemplatePickerModal(설계서 불러오기 — 고르는 창), StructurePickerModal(조직 고르기 · 직접 적기), SheetQcModal(메인 디테일 시트 연동 현황), DesignSheetPrintSheet(편직처용·염색소용 인쇄), SheetSampleOrderPanel(샘플 오더 칸·실측 vs 설계), SheetTestFdsPanel(아이템화된 설계서 '성적서 · FDS' 칸 — 성적서 목록·올리기·FDS 상태·'다름'·바이어 전달 기록), HistoryFieldLine(변경 이력 옛 값→새 값·칸 사유), SpecReasonDialog(저장할 때 바꾼 칸 사유 창), FieldHistoryButton(칸 오른쪽 위 🕘 칸 이력))
 │   │   ├── fabric/              # 원단 관리 — FabricList(목록 — PC 한 줄 표 · 휴대폰 카드) · FabricExpand(▸ 펼친 칸 — 설계서 띠 · 스펙 · 편직 · 가공 · 구간별 원가 · 생산 조건, 보기만) · fabricTableStyle.js(칸 폭 fabricListCols · 한 쪽 30개) · fabricRowModel.js(목록 줄 buildFabricRows · 찾기 · 원가 한 번만 fabricCostOf · 원단 ↔ 설계서 findLinkedSheet) · FabricLotQty(목록 MOQ · MCQ 값 — PC · 휴대폰) · FabricLotQtyInputs(MOQ·MCQ 직접 넣는 칸 — 설계서 단가 탭·원단기타견적 창 + [생지 러닝 아이템] 체크(설계서만 — 2026-12-18))
 │   │   ├── yarn/                # 원사 라이브러리 — YarnList(목록 — PC 한 줄 표 · 휴대폰 카드) · YarnExpand(▸ 펼친 칸 — 공급처 모두 · 단가 기록, 보기만) · YarnParts(분류 칩 · 수입 표시 · 운반비 · 확인 배지) · yarnTableStyle.js(칸 폭 yarnListCols · 한 쪽 30개) · yarnRowModel.js(한 줄 계산 getYarnRowInfo · 찾기 · 거르기 · 정렬 filterYarnList · 거르기 목록 yarnFilterOptions · 섬유 조성 한 줄 YarnFiberLine) · YarnEditModal(원사 창 — 공급처마다 내수 단가 바로 보임 · '저장할까요?') · YarnFiberEditor(원사 창 '섬유 조성' 칸 · [이름에서 채우기]) · YarnBulkModal(업체별 일괄변경) · YarnPickerModal(원사 고르는 창 + 칸 YarnPickField — 분석표 · 설계서)
 │   │   ├── quote/               # PDFRenderer (견적서 PDF — 소량 견적 방식 MOQ 칸·서차지 표·소량 견적 컬러별 표), QuoteList(견적 목록 — 표 · 왼쪽 목록 · 휴대폰 카드), QuoteForm(견적서 작성 화면 — 머리 줄 · 기본 정보 · 창들), QuoteStdSection('기준 견적' 칸 — 단가 조건 한 줄 · 품목 한 줄 표), QuoteCustomSection('별도 견적' 칸), QuoteExportMenu([PDF · 엑셀 ▾]), quoteTableStyle.js(칸 폭 · 접는 칸 키), QuoteParts (견적서 화면 공용 부품 — 서차지 줄 SurchargeLine · Article 붙여넣기 칸 ArticlePaste · 켜고 끄는 버튼 ToggleButton · 견적 표시 QuoteBadges · 배지들, 고객 상담 원단기타견적도 같이), FabricPickerModal(원단 추가 창 — 줄마다 [추가] · 20개씩 페이지 · Enter/[찾기] · 고객 상담도 같이), RunningGreigeModal (러닝 생지 견적 창), SmallLotModal (소량 견적 창 — 컬러별 수량 → 컬러마다 기본 단가 + MOQ·MCQ 서차지)
@@ -103,10 +104,10 @@ GRUBIG-APP/
 │   │   ├── sticker/             # 헹거 스티커 — StickerEditModal(입력 창: 아이템·ART·아래 설명 — CATEGORY·CONTENT·TYPE·WIDTH/WEIGHT·CARE·QR은 아이템 값 잠금), StickerPreview(엑셀 칸 크기 그대로 미리보기), StickerSettingsModal(TAG 목록 설정 — CATEGORY·WEIGHT 구분·CARE·FUNCTION)
 │   │   ├── tag/                 # TAG · 부가 정보 — TagInfoFields('TAG · 부가 정보' 칸 — 설계서 정보 탭, QR 그림 올리기), TagImportModal(원단 관리 [EZ-TEX TAG 가져오기] — 정리본 .json + EZ-TEX TAG 엑셀 QR · 채움/다름 미리보기)
 │   │   ├── knitFactory/         # 편직처 기계 현황 — KnitFactoryList(전체 목록 — 편직처·기계 종류별·우리 작업/메모 줄), KnitFactoryDetail(상세·메모·작업 이력), KnitMachineSearch(기계로 찾기 — 보기·고르기 공용), KnitMapView(카카오 지도·방문 순서·키 안내), KnitFactoryEditModal(입력 창 — 기계·보유 가마), KnitTypeSettingsModal(기계 종류·계열), KnitImportModal(정리본 가져오기), KnitMachinePickerModal(설계서 [기계 현황에서 고르기] — body 포털), KnitParts(종류 칩·게이지 칩·침수·확인일·목록 요약·KnitBlocks 기계 현황·지금 가마 바꾸기) · KnitEquipmentEditor(상세 [기계 수정] — 그 자리에서 기계·보유 가마 고치기) · KnitSheetAlignModal([설계서 맞추기] — 예전 설계서 편직 사양을 기계 현황에 맞춤)
-│   │   ├── testReport/          # 시험성적서 — useReportFdsActions(성적서 올리기·성적서 창·FDS 창·FDS 인쇄·FDS 설정 — 시험성적서 화면·설계서 성적서 칸 공용), FdsSettingsModal([⚙ FDS 설정] 주의사항 목록·LEAD TIME), TestRequestModal(의뢰서 작성 창 — 맨 위 투입 양식 고르기), BuyerFormSections(등록된 바이어 양식 칸 — 칸 지도대로), RequestParts(의뢰서 창 공용 부품), KotitiRequestPrint(KOTITI 양식 A4 인쇄), ReportReviewModal(성적서 확인·고치기·직접 입력), FdsEditorModal(FDS 만들기·고치기), FdsPrintSheet(DATASHEET 인쇄), TestSettingsModal(의뢰자 정보)
+│   │   ├── testReport/          # 시험성적서 — useReportFdsActions(성적서 올리기·성적서 창·FDS 창·FDS 인쇄·FDS 설정 — 시험성적서 화면·설계서 성적서 칸 공용), FdsSettingsModal([⚙ FDS 설정] 주의사항 목록·LEAD TIME), TestRequestModal(의뢰서 작성 창 — 맨 위 투입 양식 고르기), BuyerFormSections(등록된 바이어 양식 칸 — 칸 지도대로), RequestParts(의뢰서 창 공용 부품 — 칸 묶음 Section · 단추 Chip · 조건 한 줄 ChoiceRow), KotitiRequestPrint(KOTITI 양식 A4 인쇄), ReportReviewModal(성적서 확인·고치기·직접 입력), FdsEditorModal(FDS 만들기·고치기), FdsPrintSheet(DATASHEET 인쇄), TestSettingsModal(의뢰자 정보)
 │   │   ├── counsel/             # 고객 상담 관리 — CounselList(목록 표 · ▸ 펼치기 · 상세 왼쪽 목록 CounselSideList · 휴대폰 카드), counselTableStyle.js(칸 폭 · 작은 버튼 · 접는 칸 키), CounselForm(작성 화면 — 기본 정보·상담 원단·스와치 발송·원단기타견적·예전 견적 보기), CounselParts(접는 칸 CounselSection·내수/수출 배지·★·스와치 칸·견적 칸·원단 표), CounselKindSettingsModal([구분 설정] 창), CounselPickers([컬렉션에서 담기] 창·[예전 가설계서에서] 창), EtcQuoteSection(원단기타견적 칸 — 줄 넣기·판매가·견적서 PDF/엑셀), EtcLineModal(견적 줄 고치기 창 — 스펙·원사·원가 조건 | 결과), EtcQuoteParts(판매가 표·이익율/정액/구간 줄·바꾼 것 칩)
 │   │   ├── labdip/              # LAB-DIP — LabdipForm(작성 화면·진행 상황), LabdipColorCard(컬러 칸·[기록]·되돌리기·Drop), LabdipDialogs(L/D 도착·바이어 발송·결과·2차 의뢰 창), LabdipParts(단계 칩·[+ 새 L/D ▾]), LabdipRequestSheet(공장 의뢰서 인쇄), LabdipPrintSheet(바이어 시트 인쇄), LabdipSamplePanel(시료 관리 목록), LabdipSampleDialogs(시료 넣기·쓰기·맞추기 / 기록 창), LabdipSampleParts(시료 재고 칩·L/D '시료 투입 YD' 칸), LabdipDialogShell(창 공용 틀)
-│   │   ├── collection/          # 컬렉션 관리 — AddArticleModal(원단 체크해서 담는 창), CollectionPrintSheet(바이어용 인쇄 — 단가 없이)
+│   │   ├── collection/          # 컬렉션 관리 — CollectionPrintSheet(바이어용 인쇄 — 단가 없이) · 원단 담기는 quote/FabricPickerModal
 │   │   ├── pi/                  # PI · 거래확인서 — PIPrintSheet(A4 인쇄), PISettingsModal(은행 정보·약관 설정)
 │   │   └── domain/              # (도메인 컴포넌트 - 현재 비어있음)
 │   │
@@ -124,7 +125,8 @@ GRUBIG-APP/
 │   │   ├── quoteDocModel.js     # 견적서 목록 · 저장 규칙 (찾기 · 거르기 · 정렬 · 비교 모양 · 두 PC 합치기 mergeQuote · 바이어 → 담당자 자동 quoteBuyerPatch) — 단가 계산은 quoteModel
 │   │   ├── surchargeModel.js    # 소량 견적 서차지 (원단 MOQ 자동(생지 로트) · MCQ 100kg 기준 autoMcqYd · 직접 넣은 값 fabricMcqInfo · MOQ·MCQ 서차지 원가 · 견적서 서차지 올림 · 정확한 수량 smallLotExact) — 원가 엔진 결과만 읽음
 │   │   ├── etcQuoteModel.js     # 고객 상담 원단기타견적 (견적 줄 — 아티클·새 스펙·예전 가설계서 · 직접 넣는 조건 applyEtcAdjust · 스펙 바꾸면 자동 되돌리기 settleEtcLine · 단가 고정 priceEtcLine·repriceEtcQuote · 단일단가 etcSingleSpec → 견적서 모양 buildEtcQuote — 견적서 계산·PDF·엑셀 그대로 · 바꾼 것 etcChanges · 쓰는 곳 etcLinesOfCounsels)
-│   │   ├── excelIO.js           # 엑셀 업로드 칸 읽기 (숫자·%·예/아니오·통화)
+│   │   ├── excelIO.js           # 엑셀 업로드 칸 읽기 (파일 → 줄 · 숫자·%·예/아니오·통화)
+│   │   ├── excelColumns.js      # 원단 · 원사 엑셀 칸 이름 — 한국어 이름 ↔ 저장 칸 · 폭 · 꼭 적는 칸 · 적는 법 (예전 영어 이름 파일도 읽음, '(예시)' 줄은 건너뜀)
 │   │   ├── costFields.js        # 원가 칸 초기값 (원단·설계서·원단기타견적 공통) + 원가 칸 옮기기 pickItemCostFields · 저장 동기화 syncItemCostFields (새 원가 칸은 여기 세 곳에만)
 │   │   ├── sheetHistory.js      # 설계서 변경 이력 (피더 줄 요약·값 글자·숫자 비교·예전 원가 기본값·원가 목록 요약·원단 관리 수정 → 설계서 이력)
 │   │   ├── sheetFieldLog.js     # 설계서 칸 사유·칸 이력 (사유 받는 칸 목록·바뀐 칸 찾기 specFieldChanges·칸 이력 fieldTimeline·빠른 사유·원가 · 번호 칸 바뀐 것 otherFieldChanges·사유 물을 원가 칸 costReasonChanges(사유 창 '원가 칸' 줄 — 2026-12-18) — 확인칸 대신 2026-11-30)
@@ -224,12 +226,13 @@ GRUBIG-APP/
 - 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침)
 - 제목 줄로 접는 칸 여러 개(개수 · 상태 · 요약 · 버튼) `counsel/CounselParts.CounselSection`
 - 목록 줄 ▸ 버튼 `common/ExpandButton` + 펼친 줄 `hooks/useOpenRows`(`openIds` · `toggle` · `setAll`) · 펼친 칸 한 줄('이름 | 내용') `common/ExpandRow` · 왼쪽 목록이 연 줄 따라가기 `hooks/useCurrentRowInView`
+- 제목 옆 개수('10건 중 3건' · '7개') `common/TitleCount`
 - 목록 위 거르기 칸(고르면 남색 · 사라진 이름도 풀 수 있게) `common/FilterSelect` · 모양만 `counselTableStyle.filterCls`
 - 좁으면 칸 줄이기(화면이 아니라 목록 상자 폭) `hooks/useWideBox`
 - 표 머리 '모두 고르기' 체크칸(일부만 고르면 –) `common/CheckAllBox`
 - 버튼 여러 개 → 드롭다운 하나 `common/DropMenu` (줄 끝 [⋯]는 `label` + `caret={false}`)
 - 긴 목록을 페이지로 `common/Pager` + 계산 `utils/paging`(`pageSlice` · `clampPage` · `pageOfIndex` — 찾기 · 거르기는 전체에서, 바꾸면 1페이지로)
-- 창 머리판 · 머리 버튼 · 칸 묶음 제목 모양(`docs/ui-guide.md` §5-C — 설계서 창 `HEAD_BTN` · `SECTION_TITLE`)
+- 창 머리판 · 머리 버튼 · 칸 묶음 제목 모양(`docs/ui-guide.md` §5-C — 설계서 창 `HEAD_BTN` · 주 버튼 `HEAD_BTN_MAIN` · 삭제 `HEAD_BTN_DANGER` · `SECTION_TITLE`)
 - **자동 계산 칸 = 파랑**(비면 하늘색 '= 240' · 적으면 흰 칸 · 3% 넘게 다르면 구석 '자동 240') `common/autoCellStyle`(`AUTO_FILL` · `autoGapText`) · `SheetCells.TInput auto · autoGap` · `AnalysisParts.NumCell auto`
 - 계산만 보여 주는 칸 하늘색 `autoCellStyle.AUTO_CALC_BG`
 - 자동 칸 이름 칸 파랑 `SheetCells.Th auto` · 표 머리 `AUTO_LABEL` · 칸 위 이름 `AUTO_LABEL_PILL` · 안내 줄 `SheetCells.AutoLegend`
@@ -237,7 +240,11 @@ GRUBIG-APP/
 
 ### 팝업 · 입력 · 고르기
 
-- 팝업 `ModalBackdrop` · `useUnsavedGuard` · `useGuardedModal`
+- **새 팝업 창 `common/ModalFrame`** + 버튼 · 칸 모양 `common/modalStyle`(`MODAL_CANCEL · SAVE · DELETE` · `MODAL_INPUT` · `MODAL_GRID_2 · 3`) · 고친 채 닫으면 묻기 `useGuardedModal`(값 비교만이면 `useUnsavedGuard`) · 배경만 `ModalBackdrop`
+- 창 겹침 순서 · Esc는 맨 위 창만 `common/modalStack`(`isUnderModal` — 떠 있는 메뉴가 가려진 창의 것인지)
+- 하나를 고르면 끝나는 창 `common/PickTableModal`(찾기 줄 `PickSearch` · 빈 값 `PickNone`) — 거래처 · 설계서 불러오기 · 의뢰 연결 `dashboard/DevLinkModal` · 가설계서
+- 엑셀로 한꺼번에 등록하는 창 `common/ExcelUploadModal` + 칸 이름 `utils/excelColumns`(`FABRIC_EXCEL` · `YARN_EXCEL` · `columnKeyFinder`)
+- 편직처 · 염가공처 · 조직 같은 목록 고치기 `common/MasterDataModal` · 조직 고르기 `design-sheet/StructurePickerModal`
 - 목록과 작성이 한 화면일 때 떠나기 전 '저장할까요?' `useLeaveGuard`(`guard` · `dialog` — 고객 상담 · LAB-DIP · 견적서)
 - 목록 ↔ 작성 화면을 새로 만들 때는 `hooks/useListWorkspace` 하나로 (위 '저장할까요?' · 이전/다음 · 페이지 · 두 칸 높이까지 — 고객 상담 · 견적서)
 - 작은 입력 창 틀(제목 · '저장할까요?' · ESC · 저장 중 잠금) `labdip/LabdipDialogShell` + `hooks/useDialogForm` · 창 안 버튼으로 다른 창에 갈 때 `leave(go)`
@@ -247,8 +254,7 @@ GRUBIG-APP/
 - 파일 내려받기 `templateFile.saveBlobFile`
 - 거래처 칸에 직접 적기(일회성) `common/PartnerSelectField onTyped`
 - 복사한 Article 여러 개 → 원단 `counselModel.fabricsFromPastedText` + 붙여넣기 칸 `QuoteParts.ArticlePaste`(못 찾은 Article을 칸 아래에 — `onAdd`가 돌려준 목록)
-- 원단 추가 창(줄마다 [추가] · 추가됨 · [찾은 것 모두 추가]) `quote/FabricPickerModal` (견적서 · 고객 상담)
-- 체크해서 담는 창 `collection/AddArticleModal` (컬렉션 관리만)
+- 원단 추가 창(줄마다 [추가] · 추가됨 · [찾은 것 모두 추가]) `quote/FabricPickerModal` (견적서 · 고객 상담 · 컬렉션 · 설계서 [이미 있는 원단에 연결] — 창 이름 `title` · 버튼 글자 `pickLabel` · `doneLabel`)
 - 원사 고르는 창 `yarn/YarnPickerModal`(`YarnPickerModal` · 칸 `YarnPickField` — 번수 바꿔보기 · 설계서 원사 칸)
 - 등록해 둔 이름 고르는 칸(찾기 + 목록 · 스크롤되는 창에서도 안 잘림) `common/SearchPickField` (원사 창 공급처)
 - 켜고 끄는 버튼(빼기 빨강 · 넣기 청록) `QuoteParts.ToggleButton tone`
@@ -267,7 +273,8 @@ GRUBIG-APP/
 - 원단 폭 · 중량 글자 `hangerSticker.stickerFieldsFromFabric` (헹거 스티커 · 고객 상담 원단 표 · SWATCH TAG)
 - 설계서 창 탭 `design-sheet/SheetTabs`
 - 새 아이템 저장 규칙 `sheetSpec.isNewItemSheet`
-- 설계서 서식 칸(분석표 창도) `design-sheet/SheetCells` · `sheetCellStyle`
+- 설계서 서식 칸(분석표 · 새 의뢰 · 메인 디테일 창도) `design-sheet/SheetCells` · `sheetCellStyle`
+- 메인 디테일 시트 연동 현황 창 `design-sheet/SheetQcModal` · 결과 표 `main-detail/QcResultTable`
 
 ### 견적서 · 원가
 
@@ -296,6 +303,7 @@ GRUBIG-APP/
 - '원가 확인' 배지/칸 `cost/CostWarnings`
 - 견적서 만들기 전 확인(이익율 10% 미만 · 60% 초과 등) `quoteModel.validateQuoteForExport`
 - 원가 표(설계서 단가 탭 · 원단기타견적 창) `cost/CostBreakdownTable`(`showResult`)
+- 아직 원가를 못 낼 때 '무엇을 채워야 하는지' `costModel.costMissingText`
 - 품목마다 정액 · 견적서에 넣을 구간 `quoteModel.getTierAdd(quote, tier, item)` · `itemShowsTier`(안 고른 칸 '—')
 - 단일단가(MOQ · MCQ · 컬러 수 → 단가 하나) `quoteModel.isSinglePriceQuote` · `calcSinglePrice`
 - 단가가 하나인 견적서 표(kg · 단일단가) `PDFRenderer.OnePriceTable`
@@ -472,6 +480,7 @@ GRUBIG-APP/
 - "개발 고도화·개발 메뉴 점검" / "메인/QC 저장·비고·중복" / "설계서 확인칸·폭/GSM 기본값·내폭 외폭" / "의뢰서 폭/중량·바이어 특이사항" / "원사 삭제 막기" / "샘플 진행 표·EZ-TEX 뒤에도 보기" / "의뢰 아이템화 완료·의뢰 닫기" / "개발 통계·Drop 비율·바이어별" / "의뢰 고치면 설계서·샘플 오더 납기" / "회신 대기('대기 중' 들어간 날부터)·담당자" / "설계서 인쇄·변경 이력(3단계)" → `docs/dev-flow.md` 먼저 읽고 작업 시작
 - "섬유 혼용률·섬유 조성·생지 폭/중량·스판 투입·드래프트·침 배열·리피트·염색 방식·프리세팅(설계서)·가공 후 밀도·스와치 칸" → `docs/dev-flow.md` '설계서 보강' 절 먼저 (용어는 `docs/terminology.md` §2-N)
 - "개발/설계 현황 한 줄 표·다음 할 일·⋯ 메뉴·단계 줄·더보기·원단 관리 한 줄 표·원사 라이브러리 한 줄 표·세 화면 컴팩트·좁은 화면 칸 줄이기·휴대폰 카드 크기·보관함 글자" → `docs/dev-flow.md` '세 화면을 고객 상담처럼 한눈에' 절 먼저 (화면 규칙은 `docs/ui-guide.md` §5-F)
+- "설계서 창 머리판·휴대폰 설계서·저장 버튼 안 보임·원사 1(예전 Yarn #1)·단가 탭 번호·원가가 아직 안 나와요·원단 관리 연결·새 의뢰 창·분석 마감/샘플 납기·메인 디테일 작성·연동 현황·조직 고르기·의뢰 연결 창" → `docs/dev-flow.md` '설계서 창 · 팝업 창도 한눈에' 절 먼저 (용어 `docs/terminology.md` §2-X)
 - "개발/설계 현황 ARTICLE 칸·[글자 크기] 버튼·예전 두 표" → `docs/dev-flow.md` '두 표 모양 맞추기 · [글자 크기]' 절 (표는 2026-12-30 하나로 합침)
 - "원사 라이브러리·원사 창·공급처·수입 체크·대표 공급처·원사 단가 기록·업체별 일괄변경·원사 분류 관리·두 PC가 같은 원사" → `docs/dev-flow.md` '세 화면을 고객 상담처럼 한눈에' 절 '원사 라이브러리' 먼저 (단가 계산은 `docs/costing-model.md` · 용어 `docs/terminology.md` §2-W · 저장 규칙은 같은 문서 §3)
 - "원단 관리·설계서 보관함 합침·설계서 없음·설계서 만들기·설계 없이 등록·새 원단 ▾·원단 비고·설계서 MOQ/MCQ·원가 표 접기(③ 구간별 산출·소량 견적)·원단 메뉴" → `docs/dev-flow.md` '원단 관리 · 설계서 보관함 합침' 절 먼저 (목록 모양은 '세 화면을 고객 상담처럼 한눈에' 절 · 용어 `docs/terminology.md` §2-P · 접기 `docs/ui-guide.md` §5-C)
@@ -519,4 +528,6 @@ GRUBIG-APP/
 
 - **문서**: 화면 모양 · 팝업 규칙은 `docs/ui-guide.md`, 낱말 · 저장 규약 · 목록 정렬(§3-A)은 `docs/terminology.md` (용어 사전)
 - "글자 크기 · 가독성 · UI 통일 · 싱크로나이즈" → `docs/ui-guide.md` 먼저
+- "새 팝업 창 · 창 틀 · 고르는 창 · 거래처 고르기 · Esc · 창이 화면 밖에 뜸 · 저장할까요 · 창 버튼 자리" → `docs/ui-guide.md` §4 먼저 (부품은 이 문서 §3 '팝업 · 입력 · 고르기')
+- "원단 · 원사 엑셀 등록 · 양식 칸 이름 · 백업 파일 다시 올리기 · (예시) 줄" → `docs/costing-model.md` §4-A 먼저 (칸 이름 `utils/excelColumns`)
 - "자동 계산 칸 · 파랑 칸 · 비우면 자동 · 계산한 값 색" → `docs/ui-guide.md` §5-B '자동 계산 칸은 파랑' 먼저 (`components/common/autoCellStyle`)
