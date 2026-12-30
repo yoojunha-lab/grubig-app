@@ -12,6 +12,7 @@ import { DevStatsPanel } from '../components/dashboard/DevStatsPanel';
 import { DevGuidePanel } from '../components/dashboard/DevGuidePanel';
 import { AnalysisHub } from '../components/analysis/AnalysisHub';
 import { DropMenu } from '../components/common/DropMenu';
+import { FilterSelect } from '../components/common/FilterSelect';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
@@ -435,13 +436,10 @@ export const DevStatusPage = ({
             </button>
           )}
           {(assigneeOptions.names.length > 0 || assigneeFilter) && (
-            <select value={assigneeFilter} onChange={e => setAssigneeFilter(e.target.value)} className={filterCls(!!assigneeFilter)} aria-label="담당자로 거르기" title="영업 담당자로 거르기">
-              <option value="">모든 담당자</option>
-              {assigneeOptions.names.map(n => <option key={n} value={n}>{n}</option>)}
-              {(assigneeOptions.none > 0 || assigneeFilter === NO_ASSIGNEE) && <option value={NO_ASSIGNEE}>(담당자 없음){assigneeOptions.none > 0 ? '' : ' (0건)'}</option>}
-              {/* 고른 담당자의 줄이 다 빠져도(이름을 고침 · 아이템화 · Drop) 칸에 그대로 보이게 — 예전엔 '전체'로 보이는데 표는 걸린 채라 못 풀었음 (디버깅 2026-11-24) */}
-              {assigneeFilter && assigneeFilter !== NO_ASSIGNEE && !assigneeOptions.names.includes(assigneeFilter) && <option value={assigneeFilter}>{assigneeFilter} (0건)</option>}
-            </select>
+            <FilterSelect value={assigneeFilter} onChange={setAssigneeFilter} all="모든 담당자" label="담당자" title="영업 담당자로 거르기" options={[
+              ...assigneeOptions.names,
+              ...(assigneeOptions.none > 0 || assigneeFilter === NO_ASSIGNEE ? [{ value: NO_ASSIGNEE, label: `(담당자 없음)${assigneeOptions.none > 0 ? '' : ' (0)'}` }] : []),
+            ]} />
           )}
           <select value={devSortBy} onChange={e => setDevSortBy(e.target.value)} className={`${filterCls(false)} max-w-[132px] xl:max-w-none`} aria-label="정렬" title="정렬 — 단계 칸마다 이 순서">
             {DEV_SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}

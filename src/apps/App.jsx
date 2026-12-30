@@ -625,7 +625,6 @@ const App = () => {
   // ⚓️ 커스텀 도메인 훅 사용
   //  (원단 고치기는 설계서 창 하나 — 2026-12-18 원가 계산기 · 원단 → 설계서 역동기화 없앰. 설계서 저장이 원단 · 샘플 오더로 넘김)
   const {
-    expandedFabricId, setExpandedFabricId,
     handleDeleteFabric, calculateCost, calculateCostAtQty
   } = useFabric(
     yarnLibrary, savedFabrics, designSheets, saveDocToCloud, deleteDocFromCloud, setSyncStatus, showToast, exchangeRates, savedQuotes, costSettings
@@ -1617,8 +1616,6 @@ const App = () => {
             setFabricSearchTerm={setFabricSearchTerm}
             handleBackupFabrics={handleBackupFabrics}
             setIsBulkModalOpen={setIsBulkModalOpen}
-            expandedFabricId={expandedFabricId}
-            setExpandedFabricId={setExpandedFabricId}
             calculateCost={calculateCost}
             handleDeleteFabric={handleDeleteFabric}
             designSheets={designSheets}
@@ -1632,9 +1629,7 @@ const App = () => {
             startItemSheet={startItemSheet}
             restoreFromDrop={restoreFromDrop}
             handleDeleteSheet={handleDeleteSheet}
-            exchangeRates={exchangeRates}
             yarnLibrary={yarnLibrary}
-            costSettings={costSettings}
             onOpenCostSettings={openCostSettings}
             onOpenTagImport={() => setTagImportOpen(true)}
           />

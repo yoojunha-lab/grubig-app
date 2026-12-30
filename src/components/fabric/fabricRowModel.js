@@ -1,5 +1,5 @@
 // ============================================================
-// 원단 목록 — PC 행(DesktopFabricRow)·모바일 카드(MobileFabricCard) 공통 계산 (2026-10-06 모음)
+// 원단 관리 목록 — PC 표 · 휴대폰 카드 · 펼친 칸이 같이 쓰는 계산 (2026-10-06 모음)
 // ============================================================
 import { fabricYarnEntries, num, todayLocalISO } from '../../utils/helpers';
 import { fabricFiberBlend } from '../../utils/fiberContent';
@@ -11,7 +11,7 @@ export const fabricYarnMix = (f, yarnLibrary) => fabricYarnEntries(f, yarnLibrar
 /** 원단 섬유 혼용률 글자 — '59%Merino Wool 37%Nylon 4%PU' (원사 섬유 조성을 다 알 때만, 아니면 '' — 2026-11-29) */
 export const fabricFiberLabel = (f, yarnLibrary) => fabricFiberBlend(f?.yarns, yarnLibrary).label;
 
-/** 염가공료 글자 — 빈칸은 '-' ('원가 확인' 배지와 같이 보임), 0은 '￦0' (염색 없음). unit: 뒤에 붙일 단위 (모바일 '/kg') */
+/** 염가공료 글자 — 빈칸은 '-' ('원가 확인' 배지와 같이 보임), 0은 '￦0' (염색 없음). unit: 뒤에 붙일 단위 ('/kg') */
 export const dyeingFeeText = (f, unit = '') => (String(f?.dyeingFee ?? '').trim() === '' ? '-' : `￦${num(f.dyeingFee)}${unit}`);
 
 const hasId = (v) => v != null && String(v) !== '';
@@ -104,21 +104,20 @@ export const fabricRowMatches = (row, term, yarnNameOf = () => '') => {
   ].some(v => String(v || '').toLowerCase().includes(q));
 };
 
+// 원가 계산 결과를 원단마다 하나씩 기억 — (원가 계산 함수 → (원단 → 결과)). 원단이나 함수가 바뀌면 옛것은 저절로 사라짐
+const COSTS = new WeakMap();
 /**
- * 원단 관리 PC 한 줄 · 모바일 카드 다시 그릴지 (React.memo 비교 — 두 곳 같은 규칙, 리팩토링 2026-12-13)
- *  row 는 원단 · 설계서 · 의뢰가 바뀔 때만 새로 만들어짐 (FabricListPage useMemo) — 고치기 · 설계서 버튼도 그때 최신 함수로
- *  환율 · 원가 설정이 바뀌면 원가가 달라지므로 다시 그림 (calculateCost 가 둘을 안에 품음)
+ * 원단 원가 — 같은 원단이면 한 번만 계산해서 늘 같은 결과 객체로 (PC 표 · 휴대폰 카드 · 펼친 칸이 같은 값, 줄 memo 비교 기준 — 2026-12-30)
+ *  calculateCost 는 원사 · 환율 · 원가 설정이 바뀌면 새로 만들어지므로(useFabric) 그때는 다시 계산됨
  */
-export const sameFabricRowProps = (prev, next) =>
-  prev.row === next.row
-  && prev.knitAlarm === next.knitAlarm
-  && prev.viewMode === next.viewMode
-  && prev.isExpanded === next.isExpanded
-  && prev.yarnLibrary === next.yarnLibrary
-  && prev.exchangeRates === next.exchangeRates
-  && prev.costSettings === next.costSettings;
+export const fabricCostOf = (calculateCost, f) => {
+  let costs = COSTS.get(calculateCost);
+  if (!costs) COSTS.set(calculateCost, costs = new WeakMap());
+  if (!costs.has(f)) costs.set(f, calculateCost(f));
+  return costs.get(f);
+};
 
-/** 설계서 편직 기종 · 게이지 · 인치 한 줄 — 'SJ · 28G · 30″' (PC 편직 칸 · 펼친 줄 설계서 띠) */
+/** 설계서 편직 기종 · 게이지 · 인치 한 줄 — 'SJ · 28G · 30″' (원단 관리 · 개발/설계 현황 펼친 칸) */
 export const sheetKnitText = (sheet) => {
   const k = sheet?.knitting || {};
   return [k.machineType, k.gauge && `${k.gauge}G`, k.machineInch && `${k.machineInch}″`].filter(Boolean).join(' · ');

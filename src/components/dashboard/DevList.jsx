@@ -53,16 +53,16 @@ const SectionHead = ({ sec, count = 0, overdue = 0, awaiting = 0, folded, onTogg
   );
 };
 
-/** 품목명 — (ARTICLE 칸이 없으면 Article) + 이름 + 설계서 원단명(다를 때) + 표시들. 이름이 길면 …, 표시는 안 잘림 (자리가 모자라면 아래로) */
+/** 품목명 — (ARTICLE 칸이 없으면 Article) + 이름 + 설계서 원단명(다를 때) + 표시들. 이름을 먼저 줄이고(…), 그래도 모자라면 표시끼리 아래로 (이름 자리는 88px 남김 — RowChips) */
 const TitleCell = ({ row, info, withArticle }) => {
   const sheetName = showSheetName(row) ? row.sheet.fabricName || '원단명 미입력' : '';
   const article = withArticle ? articleOf(row) : '';
   return (
     <div className="flex items-center gap-1.5 min-w-0">
-      <div className="min-w-[88px] shrink-[999] truncate" title={[article, rowTitle(row), sheetName && `설계서: ${sheetName}`].filter(Boolean).join('\n')}>
-        {article && <span className={`${DEV_ROW.article} mr-1.5`}>{article}</span>}
+      <div className="min-w-0 truncate" title={[article, rowTitle(row), sheetName && `설계서: ${sheetName}`].filter(Boolean).join('\n')}>
+        {article && <span className={`${DEV_ROW.article} leading-none mr-1.5`}>{article}</span>}
         <span className={DEV_ROW.title}>{rowTitle(row)}</span>
-        {sheetName && <span className={`${DEV_ROW.sheetName} ml-1.5`}><FileText className="w-3 h-3 inline -mt-0.5" /> {sheetName}</span>}
+        {sheetName && <span className={`${DEV_ROW.sheetName} leading-none ml-1.5`}><FileText className="w-3 h-3 inline -mt-0.5" /> {sheetName}</span>}
       </div>
       <RowChips row={row} info={info} />
     </div>

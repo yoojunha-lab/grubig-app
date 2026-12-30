@@ -77,7 +77,7 @@ export const RowChips = ({ row, info }) => {
     },
   ].filter(Boolean);
   if (!chips.length) return null;
-  return <span className="flex flex-wrap items-center gap-1 min-w-0">{chips.map(c => <Chip key={c.key} cls={c.cls} title={c.title}>{c.text}</Chip>)}</span>;
+  return <span className="shrink-0 max-w-[calc(100%-94px)] flex flex-wrap items-center gap-1">{chips.map(c => <Chip key={c.key} cls={c.cls} title={c.title}>{c.text}</Chip>)}</span>;
 };
 
 /** 단계 칸 — 의뢰 단계 · 설계서 단계를 고르고 며칠째인지 / 샘플은 생산 현황의 지금 상황(보기만) */

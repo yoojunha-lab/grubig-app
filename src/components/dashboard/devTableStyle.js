@@ -15,8 +15,8 @@ export const devListCols = (wide) => [
   { key: 'buyer', label: '바이어 · 담당', cls: wide ? 'w-[150px]' : 'w-[112px]' },
   wide && { key: 'article', label: 'ARTICLE', cls: 'w-[84px]', title: '설계서의 Article 칸' },
   { key: 'title', label: '품목명 · 설계서', cls: '' },
-  { key: 'stage', label: '단계', cls: wide ? 'w-[176px]' : 'w-[152px]', title: '지금 단계와 며칠째인지 — 샘플 진행은 생산 현황의 지금 상황' },
-  { key: 'due', label: '납기', cls: wide ? 'w-[184px]' : 'w-[150px]', title: '의뢰 접수 · 분석 중 = 분석 마감, 그 뒤 = 샘플 납기 (단계 이름 줄에 적혀 있어요)' },
+  { key: 'stage', label: '단계', cls: wide ? 'w-[176px]' : 'w-[146px]', title: '지금 단계와 며칠째인지 — 샘플 진행은 생산 현황의 지금 상황' },
+  { key: 'due', label: '납기', cls: wide ? 'w-[184px]' : 'w-[163px]', title: '의뢰 접수 · 분석 중 = 분석 마감, 그 뒤 = 샘플 납기 (단계 이름 줄에 적혀 있어요)' },
   { key: 'next', label: '다음 할 일', cls: wide ? 'w-[218px]' : 'w-[152px]' },
   { key: 'more', label: '', cls: 'w-[34px]' },
 ].filter(Boolean);
