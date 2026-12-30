@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, X, Trash2, Edit2, FileCheck, CheckCircle2, XCircle, Upload, ClipboardPaste, AlertTriangle } from 'lucide-react';
 import { MainDetailFormModal } from '../components/main-detail/MainDetailFormModal';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
+import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 
 export const MainDetailPage = ({
   mainDetails,
@@ -111,15 +112,16 @@ export const MainDetailPage = ({
   //  저장이 끝날 때까지 기다림 — 다 저장됐을 때만 칸 비우기 (실패하면 칸 그대로 두고 다시 [등록])
   const [bulkSaving, setBulkSaving] = useState(false);
   const executeBulkUpload = async () => {
-    if (bulkSaving) return;
+    if (bulkSaving) return null;
     const filledRows = gridRows.filter(row => GRID_COLS.some(col => row[col]?.trim()));
-    if (filledRows.length === 0) return;
+    if (filledRows.length === 0) return null;
     const rawText = filledRows.map(row => GRID_COLS.map(col => row[col] || '').join('\t')).join('\n');
     setBulkSaving(true);
     try {
       const result = await handleBulkPaste(rawText, bulkType);
       setBulkResult(result);
       if (result.added > 0) setGridRows(initialGrid());
+      return result;
     } finally {
       setBulkSaving(false);
     }
@@ -130,6 +132,15 @@ export const MainDetailPage = ({
     setGridRows(initialGrid());
     setBulkResult(null);
     setBulkType('main');
+  };
+  // 붙여넣은 줄이 남아 있으면 X · 바깥 · [닫기]에서 '저장할까요?' (2026-12-30 — 예전엔 바깥을 누르면 그냥 사라졌음)
+  const [bulkAsking, setBulkAsking] = useState(false);
+  const requestCloseBulk = () => { if (filledRowCount > 0) setBulkAsking(true); else closeBulkModal(); };
+  const saveBulkAndClose = async () => {
+    setBulkAsking(false);
+    const result = await executeBulkUpload();
+    // 못 넣은 줄이 있으면 닫지 않고 결과(중복 · 오류)를 보여 줌
+    if (result && result.added > 0 && result.skipped === 0 && result.duplicated === 0) closeBulkModal();
   };
 
   // 필터링 + 자동 정렬
@@ -183,7 +194,7 @@ export const MainDetailPage = ({
 
       {/* 엑셀 복붙 그리드 모달 */}
       {isBulkModalOpen && (
-        <ModalBackdrop className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4" onClose={closeBulkModal}>
+        <ModalBackdrop className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4" onClose={requestCloseBulk}>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] xl:max-w-6xl max-h-[90vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
             {/* 모달 헤더 */}
             <div className="flex justify-between items-center px-6 py-3 border-b border-slate-200 bg-emerald-50">
@@ -208,7 +219,7 @@ export const MainDetailPage = ({
                 <button onClick={addGridRows} className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors">
                   + 10행 추가
                 </button>
-                <button onClick={closeBulkModal} className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full transition-colors">
+                <button type="button" onClick={requestCloseBulk} aria-label="닫기" title="닫기" className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full transition-colors">
                   <X className="w-6 h-6" />
                 </button>
               </div>
@@ -304,7 +315,7 @@ export const MainDetailPage = ({
               <div className="flex justify-between items-center">
                 <p className="text-[10px] text-slate-400">💡 엑셀에서 복사 → 첫 번째 칸 클릭 → Ctrl+V 하면 자동으로 칸이 채워집니다.</p>
                 <div className="flex gap-3">
-                  <button onClick={closeBulkModal} className="px-5 py-2 rounded-xl font-bold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 transition-colors text-sm">닫기</button>
+                  <button type="button" onClick={requestCloseBulk} className="px-5 py-2 rounded-xl font-bold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 transition-colors text-sm">닫기</button>
                   <button
                     onClick={executeBulkUpload}
                     disabled={filledRowCount === 0 || bulkSaving}
@@ -318,6 +329,13 @@ export const MainDetailPage = ({
           </div>
         </ModalBackdrop>
       )}
+      <UnsavedChangesDialog
+        open={bulkAsking}
+        message={`붙여넣은 ${filledRowCount}건을 아직 저장하지 않았어요. 저장할까요?`}
+        onSave={saveBulkAndClose}
+        onDiscard={() => { setBulkAsking(false); closeBulkModal(); }}
+        onKeepEditing={() => setBulkAsking(false)}
+      />
 
       <div className="gap-6">
         

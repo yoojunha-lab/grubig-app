@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   X, Save, Plus, Trash2, ChevronUp, ChevronDown, RotateCcw, Landmark, FileText, Globe, Home,
 } from 'lucide-react';
+import { ModalBackdrop } from '../common/ModalBackdrop';
+import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
 import { getEffectivePISettings, defaultPITerms, PI_BANK_FIELDS } from '../../constants/proformaInvoice';
 
 // ============================================================
@@ -11,6 +13,8 @@ import { getEffectivePISettings, defaultPITerms, PI_BANK_FIELDS } from '../../co
 //  · 저장값이 없으면 상수 기본값을 시드해 보여줌
 //  · 수출=USD 계좌 / 내수=원화 계좌 를 여기서 입력
 //  · 부모(App)에서 열릴 때만 마운트 → useState 초기화로 편집 상태 시드 (effect 불필요)
+//  · 고친 채 닫으면 '저장할까요?' · 저장이 정말 끝났을 때만 '저장했어요' + 닫기 (2026-12-30)
+//  props: onSave(설정) → 성공 true / 실패 false
 // ============================================================
 export const PISettingsModal = ({ onClose, piSettings, onSave, showToast }) => {
   const [tab, setTab] = useState('export');   // 'export' | 'domestic'
@@ -53,27 +57,30 @@ export const PISettingsModal = ({ onClose, piSettings, onSave, showToast }) => {
     setLocal(prev => ({ ...prev, [tab]: { ...prev[tab], terms: defaultPITerms(isExport) } }));
   };
 
-  const handleSave = () => {
+  const save = async () => {
     const clean = (m) => ({
       bank: local[m].bank,
       terms: local[m].terms
         .map(t => ({ title: String(t.title || '').trim(), body: String(t.body || '').trim() }))
         .filter(t => t.title || t.body),
     });
-    onSave({ export: clean('export'), domestic: clean('domestic') });
-    showToast && showToast('PI 설정이 저장되었습니다.', 'success');
-    onClose();
+    const ok = await onSave({ export: clean('export'), domestic: clean('domestic') });
+    if (ok === false) return false; // 실패 — 적은 값 그대로 (실패 알림은 App)
+    showToast && showToast('PI 설정을 저장했어요.', 'success');
+    return true;
   };
+  const { doSave, requestClose, dialogProps } = useGuardedModal(local, { onSave: save, onClose });
+  const saveAndClose = async () => { if (await doSave()) onClose(); };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[9995] bg-black/40 flex items-start justify-center p-4 overflow-y-auto print:hidden">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl my-6 flex flex-col max-h-[90vh]">
+  return (
+    <ModalBackdrop className="fixed inset-0 z-[9995] bg-black/40 flex items-start justify-center p-4 overflow-y-auto print:hidden" onClose={requestClose}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl my-6 flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 shrink-0">
           <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
             <Landmark className="w-5 h-5 text-indigo-600" /> PI / 거래확인서 설정
           </h3>
-          <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5" /></button>
+          <button type="button" onClick={requestClose} aria-label="닫기" title="닫기" className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5" /></button>
         </div>
 
         {/* 수출/내수 탭 */}
@@ -168,14 +175,14 @@ export const PISettingsModal = ({ onClose, piSettings, onSave, showToast }) => {
         <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-200 shrink-0 bg-slate-50 rounded-b-2xl">
           <span className="text-[11px] text-slate-400">수출/내수 설정은 각각 저장됩니다. (탭을 바꿔 확인하세요)</span>
           <div className="flex items-center gap-2">
-            <button onClick={onClose} className="px-4 py-2 text-sm font-bold text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-100">닫기</button>
-            <button onClick={handleSave} className="flex items-center gap-1.5 px-5 py-2 text-sm font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800">
+            <button type="button" onClick={requestClose} className="px-4 py-2 text-sm font-bold text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-100">닫기</button>
+            <button type="button" onClick={saveAndClose} className="flex items-center gap-1.5 px-5 py-2 text-sm font-bold text-white bg-slate-900 rounded-lg hover:bg-slate-800">
               <Save className="w-4 h-4" /> 저장
             </button>
           </div>
         </div>
       </div>
-    </div>,
-    document.body
+      <UnsavedChangesDialog {...dialogProps} message="PI 설정에 저장하지 않은 내용이 있어요. 저장할까요?" />
+    </ModalBackdrop>
   );
 };

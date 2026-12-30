@@ -271,24 +271,21 @@ export const PopoverShell = ({
   );
 
   // '변경사항이 있습니다' 창 (상세창·다른 팝오버보다 위 — UnsavedChangesDialog z-[10010])
-  //  data-unsaved-ask: 키보드·바깥 클릭 막기에서 이 창 안인지 알아보는 표시
-  const askDialog = asking && createPortal(
-    <div data-unsaved-ask="">
-      <UnsavedChangesDialog
-        open
-        message={dirtyMessage}
-        onSave={() => {
-          keepEditing(); // 저장이 막히면(빨간 칸) 이 창으로 돌아와 고칠 수 있게
-          saveDirtyRef.current?.();
-        }}
-        onDiscard={() => {
-          setAsk(false);
-          onCloseRef.current?.();
-        }}
-        onKeepEditing={keepEditing}
-      />
-    </div>,
-    document.body
+  //  키보드·바깥 클릭 막기에서는 그 창의 data-unsaved-ask 표시로 이 창 안인지 알아봄
+  const askDialog = asking && (
+    <UnsavedChangesDialog
+      open
+      message={dirtyMessage}
+      onSave={() => {
+        keepEditing(); // 저장이 막히면(빨간 칸) 이 창으로 돌아와 고칠 수 있게
+        saveDirtyRef.current?.();
+      }}
+      onDiscard={() => {
+        setAsk(false);
+        onCloseRef.current?.();
+      }}
+      onKeepEditing={keepEditing}
+    />
   );
 
   const panel = (

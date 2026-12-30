@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { X, Microscope, Search, Maximize2, Save, Wand2, Plus, List, Check, Loader2 } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import {
@@ -13,7 +12,7 @@ import { AnalysisDevChip, CountLabel } from './AnalysisParts';
 
 // ============================================================
 // 설계서 옆 분석표 칸 (대표님 2026-12-20 — 분석표를 토대로 설계하니 설계할 때 옆에 띄워 보기)
-//  넓은 화면(1280px~): 설계서 오른쪽에 붙어서 같이 스크롤 (sticky) / 좁은 화면: 오른쪽에서 나오는 칸 (body 포털 — 설계서 창 안 fixed 는 위치가 틀어져서)
+//  넓은 화면(1280px~): 설계서 오른쪽에 붙어서 같이 스크롤 (sticky) / 좁은 화면: 오른쪽에서 나오는 칸
 //  먼저 이 설계서의 개발 의뢰 분석표 · 다른 분석표는 찾기로
 //  번수 바꿔보기 설계안 — 여기서 고쳐서 [설계안 저장] (분석표의 다른 칸은 그대로 — useSwatchAnalysis.saveAnalysisPlans)
 //  [분석표 값으로 채우기] — 새 설계서의 빈 칸만 (GSM · 외폭 · 코스 · 웨일 · 조직 · 원사 배합). 기계 칸은 안 채움 (기계 현황에서 고르기)
@@ -238,13 +237,12 @@ export const SheetAnalysisPanel = ({ bag, sheet, canFill = false, onApply, onClo
         <aside className="w-[440px] shrink-0 sticky top-0 self-start max-h-[calc(100vh-2rem)] bg-white border border-slate-200 rounded-xl shadow-md overflow-hidden flex flex-col print:hidden">
           {body}
         </aside>
-      ) : createPortal(
+      ) : (
         <ModalBackdrop className="fixed inset-0 z-[115] bg-black/30 print:hidden" onClose={close}>
           <aside className="absolute right-0 top-0 h-full w-full sm:w-[440px] bg-white shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
             {body}
           </aside>
-        </ModalBackdrop>,
-        document.body,
+        </ModalBackdrop>
       )}
       {fillOpen && current && (
         <FillDialog sheet={sheet} analysis={current} plans={plans} defaultPick={plans[planIdx] ? planIdx : -1} yarnLibrary={yarnLibrary}
@@ -264,7 +262,7 @@ const FillDialog = ({ sheet, analysis, plans, defaultPick, yarnLibrary, onClose,
   const [off, setOff] = useState({});
   const note = sheetYarnFillNote(sheet, analysis, plan, yarnLibrary);
   const chosen = items.filter(i => !off[i.key]);
-  return createPortal(
+  return (
     <ModalBackdrop className="fixed inset-0 z-[140] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClose={onClose}>
       <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
         <div className="px-5 py-3 border-b border-slate-200 flex items-center gap-2">
@@ -307,7 +305,6 @@ const FillDialog = ({ sheet, analysis, plans, defaultPick, yarnLibrary, onClose,
           </button>
         </div>
       </div>
-    </ModalBackdrop>,
-    document.body,
+    </ModalBackdrop>
   );
 };

@@ -10,7 +10,7 @@ import { fmtDayLabel } from './ganttLayout';
 // ------------------------------------------------------------
 // - 그날 그 줄(오더 전체 또는 컬러)의 짧은 현황 메모 + 칸 색(tone)
 // - [저장] → onSave({ date, colorId, text, tone }) · 글자를 비우고 저장하면 삭제
-// - Enter = 저장, Shift+Enter = 줄바꿈, ESC / 바깥 클릭 = 닫기
+// - Enter = 저장, Shift+Enter = 줄바꿈, ESC / 바깥 클릭 = 닫기 (고친 메모가 있으면 '저장할까요?' — 2026-12-30)
 // - weekendNotes: 주말을 숨겼을 때 이 월요일 칸에 함께 보이는 토·일 메모 (읽기 전용 안내만)
 // props: order, color(null = 오더 줄), date, weekendNotes?, anchorRect, onClose, onSave(note) => Promise<boolean>
 // ============================================================
@@ -40,14 +40,17 @@ export const DayNotePopover = ({ order, color = null, date, weekendNotes = [], a
   const target = color ? (color.name || '컬러') : '오더 전체';
   const title = `${order.orderNumber || '새 오더'} · ${target} · ${fmtDayLabel(date)}`;
 
+  // 지금 값이 저장된 메모와 같은지 (새 메모는 글자가 없으면 저장할 것이 없음 — 색만 고른 것도)
+  const isSame = (nextText, nextTone) => {
+    const t = nextText.trim();
+    return existing ? t === existing.text && nextTone === (existing.tone || '') : !t;
+  };
+
   const submit = async (nextText, nextTone) => {
     if (saving) return;
     const t = nextText.trim();
     // 바뀐 게 없으면 저장하지 않고 닫기 (불필요한 변경 이력 방지)
-    const same = existing
-      ? t === existing.text && nextTone === (existing.tone || '')
-      : !t;
-    if (same) {
+    if (isSame(nextText, nextTone)) {
       onClose?.();
       return;
     }
@@ -110,6 +113,9 @@ export const DayNotePopover = ({ order, color = null, date, weekendNotes = [], a
       title={title}
       subtitle="그날 현황을 짧게 적어두세요 (엑셀 날짜 칸처럼)"
       onClose={onClose}
+      dirty={!isSame(text, tone) && !saving}
+      onSaveDirty={() => submit(text, tone)}
+      dirtyMessage="메모를 아직 저장하지 않았어요. 저장할까요?"
       footer={footer}
     >
       <div className="p-3 space-y-2.5" onKeyDown={onKeyDown}>

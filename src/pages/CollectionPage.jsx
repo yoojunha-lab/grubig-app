@@ -5,6 +5,9 @@ import {
 } from 'lucide-react';
 import { AddArticleModal } from '../components/collection/AddArticleModal';
 import { CollectionPrintSheet } from '../components/collection/CollectionPrintSheet';
+import { ModalBackdrop } from '../components/common/ModalBackdrop';
+import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { compareArticle } from '../utils/helpers';
 
 // 컬렉션 분류 태그 (필터 + 배지 색상)
@@ -101,6 +104,10 @@ export const CollectionPage = ({
     setIsFormOpen(false);
     resetCollectionForm();
   };
+  // 적던 것이 있으면 X · 바깥 · [취소]에서 '저장할까요?' (2026-12-30)
+  const formGuard = useUnsavedGuard(collectionInput, isFormOpen);
+  const [formAsking, setFormAsking] = useState(false);
+  const requestCloseForm = () => { if (formGuard.isDirty()) setFormAsking(true); else closeForm(); };
   // 저장이 끝나고 성공했을 때만 창을 닫음 (실패하면 입력값 그대로) — 처리 중 잠금은 useRef (빠른 두 번 누름에 컬렉션 두 개 방지)
   const savingRef = useRef(false);
   const submitForm = async () => {
@@ -453,14 +460,14 @@ export const CollectionPage = ({
 
       {/* 컬렉션 생성/수정 모달 */}
       {isFormOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl">
+        <ModalBackdrop className="fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4" onClose={requestCloseForm}>
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="p-5 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
                 <Boxes className="w-5 h-5 text-indigo-600" />
                 {editingCollectionId ? '컬렉션 수정' : '새 컬렉션'}
               </h3>
-              <button onClick={closeForm} className="text-slate-400 hover:text-slate-600 transition-colors"><X className="w-6 h-6" /></button>
+              <button type="button" onClick={requestCloseForm} aria-label="닫기" title="닫기" className="text-slate-400 hover:text-slate-600 transition-colors"><X className="w-6 h-6" /></button>
             </div>
 
             <div className="p-5 space-y-4">
@@ -553,7 +560,7 @@ export const CollectionPage = ({
             </div>
 
             <div className="p-4 border-t border-slate-200 flex justify-end gap-2">
-              <button onClick={closeForm} className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">취소</button>
+              <button type="button" onClick={requestCloseForm} className="px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">취소</button>
               <button
                 onClick={submitForm}
                 className="px-5 py-2 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors active:scale-95"
@@ -562,8 +569,15 @@ export const CollectionPage = ({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
+      <UnsavedChangesDialog
+        open={formAsking}
+        message="컬렉션에 저장하지 않은 내용이 있어요. 저장할까요?"
+        onSave={() => { setFormAsking(false); submitForm(); }}
+        onDiscard={() => { setFormAsking(false); closeForm(); }}
+        onKeepEditing={() => setFormAsking(false)}
+      />
     </div>
   );
 };

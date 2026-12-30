@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import { X, Factory, ArrowRight, Check, Undo2 } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { KnitMachineSearch } from './KnitMachineSearch';
@@ -13,7 +12,6 @@ import { sheetFieldsFromPick, sortFactories, feederLabel, inchLabel, buildBlocks
 //  · 게이지는 그 기계의 지금 가마 + 같은 종류 · 인치 보유 가마 중에서 (가마를 바꿔 짤 수도 있으니까)
 //  · 넣는 칸: 편직처 · 기종(종류) · 게이지 · 인치 · 침수(안 적혀 있으면 계산 값 — ≈ 표시) · 피더(그 기계 줄)
 //  · [편직 사양 비우기]
-//  · body에 바로 띄움(포털) — 설계서 창 배경 흐림(backdrop-blur) 안에서는 fixed 창이 설계서 창 기준이 되어 잘려 보였음
 // ============================================================
 
 const FIELD_LABEL = { factory: '편직처', machineType: '기종', gauge: '게이지', machineInch: '인치', needleCount: '침수', feederCount: '피더' };
@@ -40,7 +38,7 @@ export const KnitMachinePickerModal = ({
   })).filter(c => c.from || c.to) : [];
   const swapping = pick && pick.gauge && pick.machine.gauge && pick.gauge !== pick.machine.gauge;
 
-  return createPortal(
+  return (
     <ModalBackdrop className="fixed inset-0 z-[10000] bg-black/50 flex items-center justify-center p-2 sm:p-4" onClose={onClose}>
       <div className="bg-white rounded-2xl w-full max-w-6xl max-h-[94vh] shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-200 shrink-0">
@@ -123,7 +121,6 @@ export const KnitMachinePickerModal = ({
           )}
         </div>
       </div>
-    </ModalBackdrop>,
-    document.body,
+    </ModalBackdrop>
   );
 };

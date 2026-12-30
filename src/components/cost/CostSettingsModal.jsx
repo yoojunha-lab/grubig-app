@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { X, Save, Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
+import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
 import { num } from '../../utils/helpers';
 import { resolveCostSettings, resolveOrderColors, getFreightAmount, isImportSupplier, findKnitGrade, findProcessType, findVisualInspector } from '../../utils/costModel';
 import { etcLinesOfCounsels } from '../../utils/etcQuoteModel';
@@ -32,7 +33,6 @@ export const CostSettingsModal = ({
 }) => {
   // 열릴 때의 설정을 깊은 복제해 편집 상태로 시드
   const [local, setLocal] = useState(() => JSON.parse(JSON.stringify(resolveCostSettings(costSettings))));
-  const initialRef = useRef(JSON.stringify(local));
   const importSectionRef = useRef(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -183,27 +183,24 @@ export const CostSettingsModal = ({
     return null;
   };
 
-  const handleSave = async () => {
+  const save = async () => {
     const err = validate();
-    if (err) { setError(err); return; }
+    if (err) { setError(err); return false; } // 고칠 곳은 창 아래 빨간 줄에
     setSaving(true);
     const ok = await onSave(buildNext(local));
     setSaving(false);
-    if (ok === false) return; // 실패 시 입력값 보존 (App이 실패 토스트 표시)
+    if (ok === false) return false; // 실패 시 입력값 보존 (App이 실패 토스트 표시)
     showToast && showToast('원가 설정을 저장했어요. 모든 품목 원가에 바로 반영됩니다.', 'success');
-    onClose();
+    return true;
   };
-
-  const requestClose = () => {
-    if (JSON.stringify(local) !== initialRef.current && !window.confirm('저장하지 않은 변경사항이 있어요. 닫을까요?')) return;
-    onClose();
-  };
+  const { doSave, requestClose, dialogProps } = useGuardedModal(local, { onSave: save, onClose });
+  const saveAndClose = async () => { if (await doSave()) onClose(); };
 
   const updated = costSettings?.updatedAt
     ? `${new Date(costSettings.updatedAt).toLocaleString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}${costSettings.updatedBy ? ` · ${costSettings.updatedBy}` : ''}`
     : '아직 저장한 적 없음 (기본값 사용 중)';
 
-  return createPortal(
+  return (
     <ModalBackdrop className="fixed inset-0 z-[9995] bg-black/40 flex items-start justify-center p-3 md:p-4 overflow-y-auto print:hidden" onClose={requestClose}>
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl my-4 md:my-6 flex flex-col max-h-[92vh]" onClick={e => e.stopPropagation()}>
         {/* 헤더 */}
@@ -419,13 +416,13 @@ export const CostSettingsModal = ({
           )}
           <div className="flex justify-end gap-2">
             <button onClick={requestClose} className="px-4 py-2 text-sm font-bold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50">취소</button>
-            <button onClick={handleSave} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-60 flex items-center gap-1.5">
+            <button onClick={saveAndClose} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-60 flex items-center gap-1.5">
               <Save className="w-4 h-4" /> {saving ? '저장 중…' : '저장'}
             </button>
           </div>
         </div>
       </div>
-    </ModalBackdrop>,
-    document.body
+      <UnsavedChangesDialog {...dialogProps} message="원가 설정에 저장하지 않은 내용이 있어요. 저장할까요?" />
+    </ModalBackdrop>
   );
 };

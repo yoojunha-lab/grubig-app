@@ -27,8 +27,10 @@ const pickCls = (on, v) => (on ? `${verdictCls(v)} ring-2 ring-offset-1 ring-tea
 export const ReportReviewModal = ({ initial, isNew = false, orders = [], onSave, onClose }) => {
   const [rec, setRec] = useState(() => JSON.parse(JSON.stringify(initial)));
   const [openSec, setOpenSec] = useState(() => new Set());
+  // 비교 기준: PDF 에서 읽어 채운 새 성적서는 '저장 안 함'으로 봄 (그냥 닫으면 읽은 값이 사라지므로)
+  //  [직접 입력]은 빈 칸으로 열린 그때가 기준 — 아무것도 안 적고 닫으면 안 물음 (2026-12-30)
   const { doSave, requestClose, dialogProps } = useGuardedModal(rec, {
-    initial: isNew ? { ...initial, report: null, samples: [] } : null,
+    initial: isNew && initial.report?.readAt ? { ...initial, report: null, samples: [] } : null,
     onSave: () => onSave({ ...rec, status: 'received' }),
     onClose,
   });

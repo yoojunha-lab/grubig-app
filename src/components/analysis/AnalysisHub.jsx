@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { X, Search, Plus, Printer, Trash2, Microscope, FolderOpen } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { useSheetPrint, printSafeName } from '../../hooks/useSheetPrint';
@@ -12,7 +11,6 @@ import { AnalysisDevChip, AnalysisPrintMenu } from './AnalysisParts';
 
 // ============================================================
 // 분석표 보관함 + 작성 창 묶음 — 개발/설계 현황 (머리 [분석표] · 의뢰 줄 [분석표]) · 설계서 옆 칸 [크게 열기] 공용 (2026-12-20)
-//  늘 body 포털 (설계서 창 안에서 열어도 위치가 안 틀어지게)
 //  state: { list: true, dev } → 목록 (dev 가 있으면 그 의뢰 것만 먼저) / { list: false, dev, analysis } → 작성 창만 바로
 //  onSaved(saved, wasNew) — 새로 저장했을 때 화면이 할 일 (개발/설계 현황 '← 의뢰 접수에서' 표시 등)
 //  보관함에서 지울 때는 확인 창 (지우면 되돌릴 수 없음)
@@ -22,8 +20,7 @@ export const AnalysisHub = ({ state, bag, onClose, onSaved }) => {
   const [editing, setEditing] = useState(state && !state.list ? { analysis: state.analysis || null, dev: state.dev || null } : null);
   if (!state) return null;
   const closeEditor = () => { setEditing(null); if (!state.list) onClose(); };
-  // body 포털 — 설계서 창(흐린 배경 · 스크롤 상자) 안에서 열어도 화면 가운데 뜨게
-  return createPortal(
+  return (
     <>
       {state.list && (
         <AnalysisListModal bag={bag} dev={state.dev || null} onClose={onClose}
@@ -35,8 +32,7 @@ export const AnalysisHub = ({ state, bag, onClose, onSaved }) => {
           initial={editing.analysis} dev={editing.dev} bag={bag} onClose={closeEditor}
           onSaved={(saved, wasNew) => onSaved?.(saved, wasNew)} />
       )}
-    </>,
-    document.body,
+    </>
   );
 };
 

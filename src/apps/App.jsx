@@ -52,6 +52,7 @@ import { isNewItemSheet } from '../utils/sheetSpec';
 // 🧩 공통 / 레이아웃 UI 컴포넌트
 import { Toast } from '../components/common/Toast';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { Sidebar } from '../components/layout/Sidebar';
 import { LoginScreen } from '../components/layout/LoginScreen';
 import { MasterDataModal } from '../components/common/MasterDataModal';
@@ -1273,16 +1274,21 @@ const App = () => {
   };
 
   // PI 설정(은행정보/약관) 저장 — settings/general.piSettings 에 merge (DEV 우회 시 로컬만)
+  //  반환: 성공 true / 실패 false (실패하면 화면도 이전 설정으로 되돌리고, 설정 창은 적은 값 그대로 열려 있음)
   const savePISettings = async (next) => {
+    const prev = piSettings;
     setPiSettings(next); // 낙관적 반영 (DEV 우회 모드에서도 즉시 화면 반영)
-    if (DEV_BYPASS) { setSyncStatus('saved'); return; }
+    if (DEV_BYPASS) { setSyncStatus('saved'); return true; }
     setSyncStatus('syncing');
     try {
       await setDoc(doc(db, 'settings', 'general'), { piSettings: next }, { merge: true });
       setSyncStatus('saved');
+      return true;
     } catch (e) {
+      setPiSettings(prev);
       setSyncStatus('error');
       showToast(`PI 설정 저장 실패: ${e?.message || '네트워크 오류'}`, 'error');
+      return false;
     }
   };
 
@@ -1876,7 +1882,8 @@ const App = () => {
 
         {/* TAB: 설계서 작성 (팝업 모달 형태) */}
         {isDesignSheetModalOpen && (
-          <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-4 md:p-8 overflow-x-hidden">
+          // onClose 를 안 줌 — 바깥을 눌러도 안 닫힘 ([닫기]로만). 원단 관리 · 보관함에서 열면 그 창 위에
+          <ModalBackdrop className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-4 md:p-8 overflow-x-hidden">
             <div className="w-full max-w-[1800px] relative bg-transparent mx-auto" onClick={e => e.stopPropagation()}>
               <DesignSheetPage
                 mainDetails={mainDetails}
@@ -1946,7 +1953,7 @@ const App = () => {
                 analysisBag={analysisBag}
               />
             </div>
-          </div>
+          </ModalBackdrop>
         )}
         <UnsavedChangesDialog
           open={sheetLeavePending}

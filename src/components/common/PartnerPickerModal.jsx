@@ -1,12 +1,15 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { X, Search, Plus, Pencil, Trash2, Check, ArrowLeft, Building2 } from 'lucide-react';
 import { ModalBackdrop } from './ModalBackdrop';
+import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
 
 // ============================================================
 // 거래처 선택 모달 (ezTex '고객사 선택' 스타일)
 //  - 검색 + 목록(회사명·주소·전화·담당자·휴대폰) + 행 클릭 선택
 //  - 모달 안에서 바로 신규 등록 / 수정 / 삭제
 //  - onSelect(partner) 로 선택 결과 전달
+//  - 등록 · 수정 칸에 적다가 X · 바깥 · [목록]을 누르면 '저장할까요?' (2026-12-30 — 예전엔 적은 값이 그냥 사라졌음)
 //  견적/PI/개발/오더 등 모든 거래처 선택에서 공통 사용
 // ============================================================
 // 항상 "열린 상태"로만 마운트됨(PartnerSelectField가 open일 때만 조건부 렌더).
@@ -34,13 +37,30 @@ export const PartnerPickerModal = ({
   const openEdit = (p) => { setDraft({ ...p }); setView('form'); };
   const backToList = () => { setView('list'); setDraft(null); };
 
+  // 적던 것이 있으면 먼저 묻기 — asking: 묻는 중이면 { go } (저장 · 저장 안 함 뒤에 할 일 = 창 닫기 · 목록으로)
+  const guard = useUnsavedGuard(draft, view === 'form');
+  const [asking, setAsking] = useState(null);
+  const leaveForm = (go) => { if (guard.isDirty()) setAsking({ go }); else go(); };
+  const requestClose = () => leaveForm(() => onClose && onClose());
+
   const handleField = (e) => {
     const { name, value } = e.target;
     setDraft(prev => ({ ...prev, [name]: value }));
   };
 
+  // 저장하는 중에는 잠금 — 빠른 두 번 누름에 거래처가 두 개 되지 않게
+  const savingRef = useRef(false);
+  const saveDraft = async () => {
+    if (savingRef.current) return null;
+    savingRef.current = true;
+    try {
+      return await savePartner(draft);
+    } finally {
+      savingRef.current = false;
+    }
+  };
   const handleSave = async (selectAfter) => {
-    const saved = await savePartner(draft);
+    const saved = await saveDraft();
     if (!saved) return;               // 실패(중복/빈 상호) → 폼 유지
     if (selectAfter) { onSelect && onSelect(saved); onClose && onClose(); }
     else backToList();
@@ -63,7 +83,7 @@ export const PartnerPickerModal = ({
   );
 
   return (
-    <ModalBackdrop className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 md:p-6 overflow-y-auto" onClose={onClose}>
+    <ModalBackdrop className="fixed inset-0 z-[9999] bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 md:p-6 overflow-y-auto" onClose={requestClose}>
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl my-2 md:my-6" onClick={e => e.stopPropagation()}>
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200">
@@ -71,7 +91,7 @@ export const PartnerPickerModal = ({
             <Building2 className="w-5 h-5 text-indigo-600" />
             {view === 'list' ? '거래처 선택' : (draft?.id ? '거래처 수정' : '신규 거래처 등록')}
           </h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1"><X className="w-5 h-5" /></button>
+          <button type="button" onClick={requestClose} aria-label="닫기" title="닫기" className="text-slate-400 hover:text-slate-600 p-1"><X className="w-5 h-5" /></button>
         </div>
 
         {view === 'list' ? (
@@ -147,7 +167,7 @@ export const PartnerPickerModal = ({
               {field('메모', 'memo', { placeholder: '비고', className: 'col-span-2' })}
             </div>
             <div className="flex items-center justify-between mt-5">
-              <button onClick={backToList} className="text-slate-500 hover:text-slate-700 text-sm font-bold flex items-center gap-1.5">
+              <button type="button" onClick={() => leaveForm(backToList)} className="text-slate-500 hover:text-slate-700 text-sm font-bold flex items-center gap-1.5">
                 <ArrowLeft className="w-4 h-4" /> 목록
               </button>
               <div className="flex gap-2">
@@ -162,6 +182,13 @@ export const PartnerPickerModal = ({
           </div>
         )}
       </div>
+      <UnsavedChangesDialog
+        open={!!asking}
+        message="거래처에 저장하지 않은 내용이 있어요. 저장할까요?"
+        onSave={async () => { const { go } = asking; setAsking(null); if (await saveDraft()) go(); }}
+        onDiscard={() => { const { go } = asking; setAsking(null); go(); }}
+        onKeepEditing={() => setAsking(null)}
+      />
     </ModalBackdrop>
   );
 };

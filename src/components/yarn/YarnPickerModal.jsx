@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { X, Search, Check, List, PenLine } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { getCategoryColor, YarnFiberLine, yarnPickInfo, filterYarnPicks, thicknessVs, fiberKeysOfType } from './yarnRowModel';
@@ -11,7 +10,6 @@ import { defaultSupplierOf } from '../../utils/costModel';
 //  번수 바꿔보기 설계 원사 · 설계서 원사 칸 공용. 거래처 고르는 창(PartnerPickerModal)과 같은 모양 — 맨 위 찾기 · 줄 누르면 고르기
 //  찾기: 이름 · 분류 · 공급처 · 섬유 · 번수(D · Nm · Ne) — 띄어쓰기로 여러 말 · 분류 칩 · [같은 섬유만] · 번수 가까운 순
 //  basis: 비교할 분석 원사 { label, denier, type } (번수 바꿔보기 — 굵기 비교 · 같은 섬유) · onTyped: 주면 '직접 적기'도 (목록에 없는 원사)
-//  body 포털 (분석표 창 · 설계서 옆 칸 · 설계서 창 위에 늘 보이게)
 // ============================================================
 
 const THICK_TONE = { same: 'text-emerald-700 bg-emerald-50 border-emerald-200', thick: 'text-rose-700 bg-rose-50 border-rose-200', thin: 'text-blue-700 bg-blue-50 border-blue-200' };
@@ -42,7 +40,7 @@ export const YarnPickerModal = ({ yarns = [], value = '', onPick, onClose, onTyp
   const pick = (r) => { onPick?.(r ? r.yarn : null); onClose(); };
   const applyTyped = (name) => { const t = String(name || '').trim(); if (!t) return; onTyped?.(t); onClose(); };
 
-  return createPortal(
+  return (
     <ModalBackdrop className="fixed inset-0 z-[210] bg-black/40 backdrop-blur-sm flex items-start md:items-center justify-center p-2 md:p-6" onClose={onClose}>
       <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}
         onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
@@ -151,8 +149,7 @@ export const YarnPickerModal = ({ yarns = [], value = '', onPick, onClose, onTyp
           </span>
         </div>
       </div>
-    </ModalBackdrop>,
-    document.body,
+    </ModalBackdrop>
   );
 };
 
