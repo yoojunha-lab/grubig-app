@@ -91,6 +91,8 @@ export const DesignSheetPage = ({
   handleSaveSheet,
   handleDeleteSheet,
   resetSheetForm,
+  markSheetScreen,   // () => 아직 이 설계서 창인지 보는 함수 — 저장이 끝난 뒤 창을 닫기 전에 (useDesignSheet)
+  mergeOpenSheet,    // (창 값, 저장소 설계서) => { sheet } 저장하면 들어갈 값 — '바꾼 칸' 표시 (다른 PC가 고친 칸은 빼고)
   setStage,
   restoreFromDrop,   // (sheetId) => Drop된 설계서 복원 (맨 위 'Drop됨' 안내의 [복원])
   isSheetDirty,      // () => 저장 안 한 변경이 있는지 — 단계 바를 누를 때 저장부터 (App 의 sheetGuard)
@@ -181,9 +183,10 @@ export const DesignSheetPage = ({
   const saveIfDirty = async (question) => {
     if (!isSheetDirty?.()) return null;
     if (!window.confirm(question)) return false;
+    const stillHere = markSheetScreen();
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
     const saved = await handleSaveSheet(user, onLink, { keepForm: true });
-    if (!saved) return false;
+    if (!saved || !stillHere()) return false; // 저장되는 사이 다른 설계서를 열었으면 그 창은 그대로
     onSavedKeepOpen?.(saved);
     return saved;
   };
@@ -437,7 +440,10 @@ export const DesignSheetPage = ({
   const yarnNameForLog = React.useCallback((yarnId) => yarnNameById(yarnLibrary, yarnId, (id) => `(지운 원사 ${id})`), [yarnLibrary]);
   const pendingByKey = React.useMemo(() => {
     if (!storedSheet) return {};
-    return Object.fromEntries(specFieldChanges(storedSheet, sheetInput, { yarnName: yarnNameForLog }).map(c => [c.key, c]));
+    //  이 창에서 바꾼 칸만 — 다른 PC가 그 사이 고친 칸은 저장할 때 그대로 남으므로 표시 · 사유 물음에서 빠짐 (2026-12-30)
+    const next = mergeOpenSheet(sheetInput, storedSheet).sheet;
+    return Object.fromEntries(specFieldChanges(storedSheet, next, { yarnName: yarnNameForLog }).map(c => [c.key, c]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mergeOpenSheet 는 그릴 때마다 새로 만들어짐 (비교 값은 창을 열 때만 바뀜)
   }, [storedSheet, sheetInput, yarnNameForLog]);
   //  칸 이력은 저장돼 있는 설계서가 바뀔 때만 다시 만듦 (글자를 칠 때마다 칸 70여 개 × 이력을 다시 훑지 않게)
   const timelineOf = React.useMemo(() => {
@@ -487,12 +493,13 @@ export const DesignSheetPage = ({
   const handleSaveAndGo = async () => {
     if (!analysisLeaveOk()) return; // 분석표 칸 설계안을 저장 안 했으면 먼저 물음
     // 저장이 실제로 성공(truthy id 반환)했을 때만 모달을 닫는다. (실패 시 입력값 유지)
+    const stillHere = markSheetScreen();
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
     //  '아이템으로 바로 등록' 새 설계서는 저장 + 원단 등록 (App '저장하고 나가기'와 같은 규칙)
     const savedId = isNewItem && saveSheetAndRegisterFabric
       ? await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen })
       : await handleSaveSheet(user, onLink);
-    if (!savedId) return; // 저장 실패(유효성 검사 등) 시 모달 닫지 않음
+    if (!savedId || !stillHere()) return; // 저장 실패(유효성 검사 등) · 저장되는 사이 다른 설계서를 열었으면 모달 닫지 않음
     if (closeModal) closeModal();
     else if (setActiveTab) setActiveTab('devStatus');
   };
@@ -1222,7 +1229,8 @@ export const DesignSheetPage = ({
                   // 설계서 저장(검증·변경 이력) → 성공했을 때만 그 저장본으로 원단 등록. 실패하면 폼 그대로
                   if (saveSheetAndRegisterFabric) {
                     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
-                    if (await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen })) closeModal?.();
+                    const stillHere = markSheetScreen();
+                    if (await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen }) && stillHere()) closeModal?.();
                   }
                 }} className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 rounded-lg shadow-sm hover:bg-blue-700 active:scale-95 transition-all flex items-center gap-1">
                   <Plus className="w-3.5 h-3.5" /> 원단 리스트에 등록

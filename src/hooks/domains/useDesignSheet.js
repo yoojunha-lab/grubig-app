@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
+import { useLiveDocs } from '../useLiveDocs';
 import { DESIGN_STAGES, DEV_DROP_REASONS } from '../../constants/common';
-import { makeInitialCostFields, pickItemCostFields, syncItemCostFields, pickItemLotFields, sheetPatchFromFabric, ITEM_LOT_KEYS, greigeRunningOf } from '../../utils/costFields';
-import { knitKgRateInput, normalizeExtraCosts, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
+import { makeInitialCostFields, pickItemCostFields, syncItemCostFields, pickItemLotFields, sheetPatchFromFabric, greigeRunningOf } from '../../utils/costFields';
+import { sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, clampYarnRatio } from '../../utils/costModel';
 import { todayLocalISO, yarnNameById, editorNameOf } from '../../utils/helpers';
 import { finalSpecError, widthOrderError, makeSheetKnitExtras, makeSheetDyeExtras, makeSheetFinishExtras } from '../../utils/sheetSpec';
-import { specFieldChanges, otherFieldChanges, costReasonChanges, COST_REASON_KEY } from '../../utils/sheetFieldLog';
+import { normalizeSheetSpec, hasFabricLink, sheetFormOf, sheetLinksOf, pickSheetLinks, mergeSheetForm } from '../../utils/sheetForm';
+import { specFieldChanges, otherFieldChanges, costReasonChanges, specReasonOk, COST_REASON_KEY } from '../../utils/sheetFieldLog';
 import { findLinkedSheet, findLinkedFabric, fabricCreatedAt } from '../../components/fabric/fabricRowModel';
 import { devDocAfterItems, liveSheetsOfDev, devItemsProgressText, devItemNo, devItemLabel, devItemListText, devClosesWith, byItemOrder, sheetMadeAt, droppedSheetsOfDev, devWithoutDrop, devUnpointDoc } from '../../utils/devFlowModel';
 import { cleanTagInfo, isTagInfoEmpty } from '../../utils/tagInfo';
@@ -24,36 +26,6 @@ import { cleanTagInfo, isTagInfoEmpty } from '../../utils/tagInfo';
 //   getOrderInfo(sheetId)                 → { orderNumber, status, openWork } | null — 단계 이동·아이템화 확인 창
 //   (없으면 설계서만 저장 — 생산 현황 연동은 건너뜀)
 
-// 연결 칸 — 단계 버튼·EZ-TEX 등록·의뢰 연결/해제·원단 등록처럼 다른 곳에서 바로 저장되는 값
-//  편집 창을 연 뒤 다른 곳(다른 PC 포함)에서 바뀌었는데 이 창에서 손대지 않았으면, 저장할 때 저장소 값을 씀
-const LINK_KEYS = ['eztexOrderNo', 'devRequestId', 'devOrderNo', 'linkedFabricId'];
-const pickLinkFields = (src) => Object.fromEntries(LINK_KEYS.filter(k => k in (src || {})).map(k => [k, src[k]]));
-const sameLinkValue = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
-
-// 저장된 설계서의 스펙 칸(원사·편직·염가공·후가공·원가)을 지금 양식 모양으로 — 빠진 칸은 기본값, 예전 원가 칸은 지금 방식으로
-//  수정 모드 진입(handleEditSheet)·기존 설계서 불러오기(loadSheetAsTemplate) 공용
-//  initial = getInitialSheetInput() (빈 양식)
-const normalizeSheetSpec = (sheet, initial) => ({
-  knitting: { ...initial.knitting, ...(sheet.knitting || {}) },
-  dyeing: { ...initial.dyeing, ...(sheet.dyeing || {}) },
-  finishing: { ...initial.finishing, ...(sheet.finishing || {}) },
-  costInput: {
-    ...initial.costInput,
-    ...(sheet.costInput || {}),
-    losses: {
-      tier1k: { ...initial.costInput.losses.tier1k, ...(sheet.costInput?.losses?.tier1k || {}) },
-      tier3k: { ...initial.costInput.losses.tier3k, ...(sheet.costInput?.losses?.tier3k || {}) },
-      tier5k: { ...initial.costInput.losses.tier5k, ...(sheet.costInput?.losses?.tier5k || {}) }
-    },
-    brandExtra: { ...initial.costInput.brandExtra, ...(sheet.costInput?.brandExtra || {}) },
-    // [원가 개편] 기존 설계서: kg단가는 옛 5,000YD 편직료에서 가져오고(목록 계산과 같은 값),
-    //   추가비용은 예전 기본 3항목(외관/이화학/운임 — 이제 원가 설정)을 빼고 품목 항목만 남김
-    knitKgRate: knitKgRateInput(sheet.costInput), // 비워 둔 칸은 빈칸 그대로
-    etcCosts: normalizeExtraCosts(sheet.costInput?.etcCosts)
-  },
-  yarns: sheet.yarns || initial.yarns,
-});
-
 // 스펙 칸에 빈 양식과 다른 값이 있는지 — 기존 설계서 불러오기 전 '덮어쓸까요?' 확인용
 //  (직접 적은 값이 있으면 true — 예전엔 개발 의뢰 원가 견적에서 이어받은 값도)
 const SPEC_KEYS = ['yarns', 'knitting', 'dyeing', 'finishing', 'costInput'];
@@ -70,8 +42,17 @@ export const sheetSourceLabel = (sheet) => {
 // costSettings: 원가 설정 (resolveCostSettings 결과) — 변경 이력에 외관검사 검사소 이름을 남길 때 (2026-12-09)
 export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink = null, costSettings = null) => {
   const [editingSheetId, setEditingSheetId] = useState(null);
-  // 편집 창을 열 때의 연결 칸 값 (LINK_KEYS) — 저장 때 '이 창에서 바꿨는지' 비교용
-  const loadedLinksRef = useRef(null);
+  // 편집 창을 열 때의 값 { sheetId, form, links, fabric, initial } — 저장 때 '이 창에서 고쳤는지' 비교용 (utils/sheetForm.mergeSheetForm). 새 설계서면 null
+  const loadedRef = useRef(null);
+  // 지금 저장소 값 — 저장 · 사유 창을 기다리는 동안 다른 PC가 고친 것까지 (hooks/useLiveDocs, 2026-12-30)
+  const liveSheets = useLiveDocs(designSheets);
+  const liveFabrics = useLiveDocs(savedFabrics);
+  // 설계서 창이 바뀔 때마다 하나씩 (다른 설계서를 엶 · 새로 씀 · 닫음) — 저장이 끝났을 때 아직 그 창인지 봄
+  //  예전엔 저장되는 사이 다른 설계서를 열면, 앞 설계서 저장이 끝나면서 새로 연 창을 비우고 닫았음 (2026-12-30)
+  const screenRef = useRef(0);
+  const openScreen = (loaded = null) => { screenRef.current += 1; loadedRef.current = loaded; };
+  /** 지금 창을 기억 — 나중에 부르면 아직 같은 창인지 (저장 뒤 창을 닫거나 폼을 바꾸기 전에) */
+  const markSheetScreen = () => { const at = screenRef.current; return () => screenRef.current === at; };
   // 개발/설계 현황 [+ 아이템]으로 연 새 설계서의 의뢰 id — 저장할 때 '아이템 N으로 만들까요?'를 다시 묻지 않게 (2026-12-18)
   const addItemDevRef = useRef(null);
   // 변경 이력용 — 원사 id → 이름 (없으면 '(빈 칸)') (2026-11-24)
@@ -216,10 +197,11 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // 편집 창에 열려 있는 설계서를 저장소와 같게 맞춤 — 단계 이동·원단 등록·연결 등이 저장소만 바꾸고
   //  열린 폼은 옛 값으로 남아 있다가 [설계서 저장] 때 덮어쓰던 문제 방지
   const syncOpenSheet = (sheetId, patch) => {
-    if (String(editingSheetId) !== String(sheetId)) return;
+    const loaded = loadedRef.current;
+    if (!loaded || String(loaded.sheetId) !== String(sheetId)) return;
     setSheetInput(prev => ({ ...prev, ...patch }));
-    // 저장소와 같게 맞춘 연결 칸은 '창을 열 때 값'도 같이 (이 창에서 바꾼 것으로 보지 않게)
-    if (loadedLinksRef.current) loadedLinksRef.current = { ...loadedLinksRef.current, ...pickLinkFields(patch) };
+    // 저장소와 같게 맞춘 칸은 '창을 열 때 값'도 같이 (이 창에서 바꾼 것으로 보지 않게)
+    loadedRef.current = { ...loaded, form: { ...loaded.form, ...patch }, links: { ...loaded.links, ...pickSheetLinks(patch) } };
   };
 
   // --- 개발 의뢰 '아이템화 완료' (개발 고도화 2026-11-24 — 예전엔 아이템화돼도 의뢰가 '개발 확정'에 영원히 남았음) ---
@@ -372,12 +354,14 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   };
 
   // 폼 리셋
-  const resetSheetForm = () => {
+  const clearSheetForm = () => {
     setSheetInput(getInitialSheetInput());
     setEditingSheetId(null);
-    loadedLinksRef.current = null;
+    loadedRef.current = null;
     addItemDevRef.current = null;
   };
+  //  창을 닫거나 새로 쓸 때 (저장이 끝나 비울 때는 clearSheetForm — 부른 쪽이 '아직 그 창인지' 보고 닫을 수 있게)
+  const resetSheetForm = () => { clearSheetForm(); openScreen(); };
 
   // --- 진행 단계 관리 ---
 
@@ -706,24 +690,33 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // 반환: 저장한 설계서 문서(성공) / null(검증 실패·취소·저장 실패·저장 중 — 폼은 그대로)
   const handleSaveSheet = (user, onLinkToDevRequest, opts = {}) =>
     runSaving(() => saveSheetNow(user, onLinkToDevRequest, opts), null);
-  //  잠금 없이 바로 저장 — 저장 + 원단 등록(saveSheetAndRegisterFabric)이 자기 잠금 안에서 부름
-  const saveSheetNow = async (user, onLinkToDevRequest, opts = {}) => {
-    let finalInput = { ...sheetInput };
-    const storedSheet = editingSheetId ? designSheets.find(s => s.id === editingSheetId) || null : null;
 
-    // [두 사람이 같은 설계서를 볼 때 — 2026-10-10] 창을 연 뒤 다른 곳(다른 PC의 EZ-TEX 등록·의뢰 연결/해제·원단 등록)에서
-    //  바뀐 연결 칸은, 이 창에서 손대지 않았으면 저장소 값을 씀 → 열어 둔 창의 옛 값으로 번호·연결이 지워지지 않게
-    if (storedSheet && loadedLinksRef.current) {
-      const loaded = loadedLinksRef.current;
-      LINK_KEYS.forEach(k => {
-        if (k in loaded && sameLinkValue(finalInput[k], loaded[k])) {
-          finalInput[k] = storedSheet[k] ?? (k === 'devRequestId' || k === 'linkedFabricId' ? null : '');
-        }
-      });
+  // 다른 곳에서 지운 설계서를 다시 만들 때의 바탕 — 창을 열 때 값(만든 때 · 단계 · 이력 이어짐), 끊긴 연결은 뺌 (2026-12-30)
+  const revivedSheetBase = (loaded) => {
+    const form = loaded?.form || {};
+    const fab = hasFabricLink(form) ? liveFabrics.findDoc(form.linkedFabricId) : null;
+    const keepFabric = !!fab && (!fab.linkedSheetId || String(fab.linkedSheetId) === String(loaded.sheetId));
+    return {
+      ...form,
+      linkedFabricId: keepFabric ? form.linkedFabricId : null,
+      devRequestId: devOfSheet(form) ? form.devRequestId : null,
+      stage: form.stage === 'articled' && !keepFabric ? 'sampling' : form.stage,
+    };
+  };
+
+  // 저장 전 확인 — 다른 곳에서 고친 칸을 합치고(mergeOpenSheet), 막을 것 · 바뀐 칸을 봄
+  //  existing: 비교할 저장된 설계서 (새 설계서면 null · 다른 곳에서 지워서 다시 만들면 revivedSheetBase)
+  //  반환: 저장에 쓸 값 / 막혔으면 null (알림은 여기서)
+  const checkSheetSave = (existing, { revived = false } = {}) => {
+    const merged = revived ? { sheet: { ...sheetInput }, took: false } : mergeOpenSheet(sheetInput, existing);
+    let finalInput = merged.sheet;
+    if (revived) {
+      if (hasFabricLink(finalInput) && !hasFabricLink(existing)) finalInput.linkedFabricId = null;
+      if (finalInput.devRequestId && !existing.devRequestId) finalInput.devRequestId = null;
     }
 
     // [생산 현황 연동 보호] 샘플 오더가 있는 설계서는 EZ-TEX O/D NO.를 비울 수 없음 (번호는 새 번호로 바꾸기만)
-    if (storedSheet && String(storedSheet.eztexOrderNo || '').trim() && !String(finalInput.eztexOrderNo || '').trim()) {
+    if (existing && String(existing.eztexOrderNo || '').trim() && !String(finalInput.eztexOrderNo || '').trim()) {
       const linkedNo = sampleOrderLink?.getOrderNumber?.(editingSheetId) || '';
       if (linkedNo) {
         showToast(`생산 현황 샘플 오더(${linkedNo})와 연결된 설계서라 EZ-TEX O/D NO.를 비울 수 없어요. 번호를 바꾸려면 새 번호를 넣어 주세요.`, 'error');
@@ -775,7 +768,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       }
       // Article을 '다른' 원단과 중복되게 바꾸면 차단 (원단 Article 유일성 보호)
       const a = String(finalInput.articleNo).trim().toUpperCase();
-      const collide = (savedFabrics || []).find(
+      const collide = liveFabrics.listDocs().find(
         f => String(f.id) !== String(finalInput.linkedFabricId) &&
              String(f.article || '').trim().toUpperCase() === a
       );
@@ -786,27 +779,11 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     }
 
     // (예전 '설계 변경 사유가 비어있습니다' 확인은 아래 변경 이력에서 — 스펙 칸은 칸마다 사유, 원가·번호 칸이 바뀌었을 때만 묻기 2026-11-30)
-    const now = new Date().toISOString();
-    const isNew = !editingSheetId;
-    const existing = isNew ? null : designSheets.find(s => s.id === editingSheetId);
-
-    // 같은 의뢰에 이미 설계서(아이템)가 있는데 새로 저장하는 경우 — 아이템으로 더 붙일지 한 번 물어봄
-    //  (예전 [기획 #3]은 막았음 — 2026-12-18 '1 개발넘버로 2아이템을 개발'부터 의뢰 하나에 아이템 여럿.
-    //   개발/설계 현황 [+ 아이템]으로 시작한 설계서는 이미 고른 거라 안 물어봄 — initFromDevRequest addItem)
-    if (isNew && finalInput.devRequestId) {
-      const dev = (devRequests || []).find(d => d.id === finalInput.devRequestId);
-      const items = dev ? liveSheetsOfDev(dev, designSheets) : [];
-      const chosen = addItemDevRef.current === finalInput.devRequestId;
-      if (items.length > 0 && !chosen) {
-        //  새 설계서는 지금 만드니까 늘 맨 뒤 번호 (아이템 N+1)
-        if (!window.confirm(`개발 의뢰 ${finalInput.devOrderNo || dev?.devOrderNo || ''}에는 설계서(아이템)가 이미 ${items.length}개 있어요.\n${devItemListText(items)}\n\n이 설계서를 아이템 ${items.length + 1}로 새로 만들까요?\n(아이템마다 EZ-TEX 번호 · 샘플 오더 · Article이 따로예요. 있던 설계서를 고치려던 거면 [취소])`)) return null;
-      }
-    }
-
     // [EZ-TEX 등록 → 샘플 진행] (대표님 결정 2026-10-10) 이번 저장으로 EZ-TEX O/D NO.가 새로 들어오거나 바뀌면
     //  번호는 대문자로 맞추고, 설계서 작성·EZ-TEX 단계면 '샘플 진행'으로 넘긴 뒤 생산 현황에 샘플 오더 (아래 저장 끝에서)
     const typedEztex = String(finalInput.eztexOrderNo || '').trim();
-    const prevEztex = String(existing?.eztexOrderNo || '').trim();
+    //  (다른 곳에서 지운 설계서를 다시 만들면 샘플 오더 연결이 끊겨 있어서 새로 등록하는 것과 같게)
+    const prevEztex = revived ? '' : String(existing?.eztexOrderNo || '').trim();
     const eztexRegistered = !!typedEztex && typedEztex.toUpperCase() !== prevEztex.toUpperCase();
     if (eztexRegistered) {
       finalInput = { ...finalInput, eztexOrderNo: typedEztex.toUpperCase() };
@@ -821,23 +798,61 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     }
 
     // [칸 사유 — 대표님 요청 2026-11-30] 저장돼 있던 스펙 칸을 바꿨으면 칸마다 사유를 받아야 저장 (빈 칸에 처음 쓴 건 사유 없이)
-    //  [취소]면 저장하지 않고 설계서 창 그대로 (적던 사유는 다음 저장 때 다시 채워 둠)
-    const editorName = editorNameOf(user);
-    const specChanges = (!isNew && existing) ? specFieldChanges(existing, finalInput, { yarnName: yarnNameOfId }) : [];
-    const reasonChanges = specChanges.filter(c => !c.first);
+    //  [취소]면 저장하지 않고 설계서 창 그대로 (적던 사유는 다음 저장 때 다시 채워 둠) — 사유 창은 saveSheetNow 에서
+    //  다른 PC가 고친 칸은 위에서 합쳤으므로 여기 안 나옴 — 이 창에서 바꾼 칸만 물음 (2026-12-30)
+    const specChanges = existing ? specFieldChanges(existing, finalInput, { yarnName: yarnNameOfId }) : [];
     //  그 밖의 칸 (번호 · 납기 · 원가 · 원단 비고) — 원가 칸은 같은 창에서 한 줄 사유 (2026-12-18 — 예전엔 '단가' 탭 맨 아래 사유 칸 + 비었으면 확인 창)
     //  바뀌기 전 값에 쓰는 원단 — 원단 쪽만 이어진 예전 설계서도 그 원단 (fabricRowModel.findLinkedFabric — 설계서 열기와 같은 규칙,
     //   디버깅 2026-12-18: 예전엔 안 찾아져서 생지 러닝 켜진 원단은 안 바꿨는데 '원가 칸' 사유를 묻고, MOQ · MCQ · 원단 비고 가짜 이력이 남았음)
-    const existingFabric = (!isNew && existing) ? findLinkedFabric(existing, savedFabrics) : null;
-    const otherChanges = (!isNew && existing)
+    const existingFabric = existing ? findLinkedFabric(existing, liveFabrics.listDocs()) : null;
+    const otherChanges = existing
       ? otherFieldChanges(existing, finalInput, { costSettings, linkedFabric: existingFabric })
       : { fields: {}, to: {} };
-    const costChanges = costReasonChanges(otherChanges);
-    let specReasons = {};
-    if (reasonChanges.length || costChanges.length) {
-      const answer = await askSpecReasons(editingSheetId, reasonChanges, specChanges.filter(c => c.first), costChanges);
+    return { finalInput, took: merged.took, prevEztex, eztexRegistered, specChanges, otherChanges, costChanges: costReasonChanges(otherChanges) };
+  };
+
+  //  잠금 없이 바로 저장 — 저장 + 원단 등록(saveSheetAndRegisterFabric)이 자기 잠금 안에서 부름
+  const saveSheetNow = async (user, onLinkToDevRequest, opts = {}) => {
+    const stillHere = markSheetScreen();
+    const editorName = editorNameOf(user);
+    const isNew = !editingSheetId;
+    let revivedBase = null;   // 다른 곳에서 지운 설계서를 다시 만들기로 했으면 그 바탕
+    let specReasons = {};     // 사유 창에서 받은 답 (적은 사유는 answerSpecReasons 가 저장될 때까지 남겨 둠 — 아래 확인에서 멈춰도 다시 채움)
+    let existing = null;
+    let checked = null;
+    // 사유 창을 기다리는 동안 다른 PC가 같은 설계서를 고칠 수 있어서, 답을 받은 뒤 저장소 값으로 한 번 더 봄
+    //  (그 사이 물어볼 칸이 새로 생겼으면 적은 사유를 채워서 다시 물음)
+    for (;;) {
+      const stored = isNew ? null : liveSheets.findDoc(editingSheetId);
+      if (!isNew && !stored && !revivedBase) {
+        const name = sheetSourceLabel(sheetInput);
+        if (!window.confirm(`'${name}' 설계서는 다른 곳에서 지워졌어요.\n지금 화면 내용으로 다시 만들까요?\n([취소]하면 저장하지 않고 이 창은 그대로 있어요)`)) return null;
+        revivedBase = revivedSheetBase(loadedRef.current);
+      }
+      existing = stored || revivedBase;
+      checked = checkSheetSave(existing, { revived: !stored && !!revivedBase });
+      if (!checked) return null;
+      const reasonChanges = checked.specChanges.filter(c => !c.first);
+      const needed = [...reasonChanges.map(c => c.key), ...(checked.costChanges.length ? [COST_REASON_KEY] : [])];
+      if (needed.every(k => specReasonOk(specReasons[k]))) break;
+      const answer = await askSpecReasons(editingSheetId, reasonChanges, checked.specChanges.filter(c => c.first), checked.costChanges);
       if (!answer) return null;
-      specReasons = answer; // (적은 사유는 answerSpecReasons 가 저장될 때까지 남겨 둠 — 아래 확인에서 멈춰도 다시 채움)
+      specReasons = answer;
+    }
+    const { finalInput, took, prevEztex, eztexRegistered, specChanges, otherChanges, costChanges } = checked;
+    const now = new Date().toISOString();
+
+    // 같은 의뢰에 이미 설계서(아이템)가 있는데 새로 저장하는 경우 — 아이템으로 더 붙일지 한 번 물어봄
+    //  (예전 [기획 #3]은 막았음 — 2026-12-18 '1 개발넘버로 2아이템을 개발'부터 의뢰 하나에 아이템 여럿.
+    //   개발/설계 현황 [+ 아이템]으로 시작한 설계서는 이미 고른 거라 안 물어봄 — initFromDevRequest addItem)
+    if (isNew && finalInput.devRequestId) {
+      const dev = (devRequests || []).find(d => d.id === finalInput.devRequestId);
+      const items = dev ? liveSheetsOfDev(dev, designSheets) : [];
+      const chosen = addItemDevRef.current === finalInput.devRequestId;
+      if (items.length > 0 && !chosen) {
+        //  새 설계서는 지금 만드니까 늘 맨 뒤 번호 (아이템 N+1)
+        if (!window.confirm(`개발 의뢰 ${finalInput.devOrderNo || dev?.devOrderNo || ''}에는 설계서(아이템)가 이미 ${items.length}개 있어요.\n${devItemListText(items)}\n\n이 설계서를 아이템 ${items.length + 1}로 새로 만들까요?\n(아이템마다 EZ-TEX 번호 · 샘플 오더 · Article이 따로예요. 있던 설계서를 고치려던 거면 [취소])`)) return null;
+      }
     }
 
     // [신규] stageEnteredAt: 신규는 현재 stage로 초기화, 기존은 보존
@@ -887,7 +902,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     //  ① 스펙 칸 (원단명 · 폭 · GSM · 원사 · 편직 · 조직도 · 염가공 · 후가공) — 위 specChanges, 칸마다 사유 (reasons)
     //  ② 그 밖의 칸 (번호 · 납기 · 원가 · 원단 비고 · 예전 실측) — 위 otherChanges (utils/sheetFieldLog.otherFieldChanges)
     //     원가 칸 사유는 저장할 때 사유 창의 '원가 칸' 한 줄 → reason (2026-12-18 — 예전엔 '단가' 탭 맨 아래 사유 칸)
-    if (!isNew && existing) {
+    if (existing) {
       // ① 스펙 칸 — 처음 쓴 칸은 사유 없이 (칸 이력 '처음 씀')
       const specFields = {};
       const specTo = {};
@@ -905,7 +920,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
           fields: { ...specFields, ...otherChanges.fields },
           to: { ...specTo, ...otherChanges.to },
           by: editorName,
-          reason: String(specReasons[COST_REASON_KEY] || '').trim(),
+          reason: costChanges.length ? String(specReasons[COST_REASON_KEY] || '').trim() : '',
           reasons,
         };
         itemToSave.changeHistory = [
@@ -919,11 +934,12 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
 
     const saved = await saveDocToCloud('designSheets', itemToSave);
     if (saved === false) return null; // 저장 실패 → 폼 그대로 (saveDocToCloud가 실패 알림)
+    liveSheets.remember(itemToSave);
     reasonDraftRef.current = { sheetId: null, reasons: {} }; // 저장됐으니 적어 둔 칸 사유는 버림
     // [양방향 동기화] 연결된 원단이 있다면 해당 원단 DB도 같은 값으로 덮어씀
     // [B4 수정] ?? 연산자로 사용자가 의도한 0값을 보존
     if (itemToSave.linkedFabricId) {
-      const linkedFabric = savedFabrics?.find(f => String(f.id) === String(itemToSave.linkedFabricId));
+      const linkedFabric = liveFabrics.findDoc(itemToSave.linkedFabricId); // 지금 원단 — 사유를 적는 동안 바뀐 원단 칸이 되돌아가지 않게
       if (linkedFabric) {
         const ci = itemToSave.costInput || {};
         const running = greigeRunningOf(ci, linkedFabric); // 생지 러닝 — 설계서 '단가' 탭 체크 (칸이 없던 예전 설계서는 원단 값)
@@ -988,8 +1004,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     // 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (대표님 결정 2026-12-03 — 설계서가 기준). 연결된 오더가 없거나 같으면 그대로
     const articleRes = await notifyOrder('onSheetFields', itemToSave);
 
-    if (!opts.keepForm) resetSheetForm();
-    const savedMsg = isNew ? '설계서가 저장되었습니다.' : '설계서가 수정되었습니다.';
+    if (!opts.keepForm && stillHere()) clearSheetForm();
+    const savedMsg = `${isNew ? '설계서가 저장되었습니다.' : revivedBase ? '설계서를 다시 만들었어요.' : '설계서가 수정되었습니다.'}${took ? ' (그 사이 다른 곳에서 고친 칸도 그대로 남겼어요)' : ''}`;
     const stageMsg = autoSampling ? ` EZ-TEX O/D NO. 등록 — '샘플 진행'으로 넘겼어요.` : '';
     showToast(
       `${savedMsg}${stageMsg}${eztexOrderNote(orderRes)}${sheetFieldsNote(articleRes)}`,
@@ -1001,38 +1017,32 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   // 수정 모드 진입
   //  원단 쪽만 이어진 예전 설계서(linkedFabricId 없음)면 이 창에서 원단을 이어 줌
   //   (디버깅 2026-12-13 — 예전엔 목록엔 설계서 칩이 보이는데, 설계서를 고쳐 저장해도 원단으로 안 넘어갔음.
-  //    연결 칸은 '저장할까요?' 비교에서 빠지는 칸이라 열자마자 묻지 않음. 아래 loadedLinksRef 는 저장된 그대로 → 저장하면 이 연결이 남음)
+  //    연결 칸은 '저장할까요?' 비교에서 빠지는 칸이라 열자마자 묻지 않음. 열 때 연결 칸(loadedRef.links)은 저장된 그대로 → 저장하면 이 연결이 남음)
   //   2026-12-18: 어디서 열든 (예전엔 원단 관리 목록에서 열 때만 — 개발/설계 현황에서 열면 생지 러닝 체크가 원단으로 안 넘어갔음)
   //  opts.fabric: 원단 관리 목록에서 열 때 그 줄의 원단 (없으면 fabricRowModel.findLinkedFabric — 원단 관리 목록과 같은 규칙)
   const handleEditSheet = (sheet, opts) => {
     const initial = getInitialSheetInput();
-    const spec = normalizeSheetSpec(sheet, initial);
-    const noFabricLink = sheet.linkedFabricId == null || String(sheet.linkedFabricId) === '';
-    const fab = (noFabricLink && opts?.fabric) || findLinkedFabric(sheet, savedFabrics);
-    const linkFix = fab && noFabricLink ? { linkedFabricId: String(fab.id) } : {};
-    // 원단이 연결된 설계서 — '원단 비고' · 원단 MOQ · MCQ 칸이 아직 없으면(예전 설계서) 원단 값으로 채움 (2026-12-13)
-    //  설계서 창 하나로 고치게 되면서 생긴 칸 — 열자마자 '저장할까요?'가 뜨지 않게 처음 값으로 (저장하면 그대로 원단에)
-    const fromFab = fab ? {
-      ...(sheet.fabricRemarks == null ? { fabricRemarks: String(fab.remarks || '') } : {}),
-      // TAG · 부가 정보도 — 설계서에 아직 없으면 원단 값 (EZ-TEX TAG 가져오기 · 원가 계산기에서 넣은 값 — 2026-12-13)
-      ...(sheet.tagInfo == null && fab.tagInfo ? { tagInfo: fab.tagInfo } : {}),
-      costInput: {
-        ...spec.costInput,
-        ...Object.fromEntries(ITEM_LOT_KEYS.filter(k => sheet.costInput?.[k] == null).map(k => [k, fab[k] ?? ''])),
-        // 생지 러닝 — 원단 관리 목록 체크로 켜던 때(~2026-12-18) 설계서에는 칸이 없었음 → 원단 값 (지금은 설계서 '단가' 탭에서)
-        ...(sheet.costInput?.greigeRunning == null ? { greigeRunning: fab.greigeRunning === true } : {}),
-      },
-    } : {};
-    setSheetInput({
-      ...initial,
-      ...sheet,
-      ...linkFix,
-      ...spec,
-      ...fromFab,
-      orderNumbers: sheet.orderNumbers || []
-    });
+    const fabric = (!hasFabricLink(sheet) && opts?.fabric) || findLinkedFabric(sheet, savedFabrics);
+    const form = sheetFormOf(sheet, { initial, fabric });
+    setSheetInput(form);
     setEditingSheetId(sheet.id);
-    loadedLinksRef.current = pickLinkFields({ ...Object.fromEntries(LINK_KEYS.map(k => [k, null])), ...sheet });
+    openScreen({ sheetId: sheet.id, form, links: sheetLinksOf(sheet), fabric, initial });
+  };
+
+  // 지금 저장소 설계서를 창 모양으로 — 열 때와 같은 방식 (원단 값으로 채우는 칸은 지금 원단 값, 원단을 지웠으면 열 때 원단 값)
+  const storedFormOf = (sheet, loaded) => {
+    const opened = loaded.fabric ? liveFabrics.findDoc(loaded.fabric.id) || loaded.fabric : null;
+    const fabric = findLinkedFabric(sheet, liveFabrics.listDocs()) || (hasFabricLink(sheet) ? null : opened);
+    return sheetFormOf(sheet, { initial: loaded.initial, fabric });
+  };
+  /**
+   * 창 값 + 그 사이 다른 곳에서 고친 칸 = 저장하면 들어갈 값 { sheet, took }
+   *  저장 · 설계서 창 '바꾼 칸' 표시가 같이 씀 (표시와 저장할 때 사유 창이 같은 칸을 묻게)
+   */
+  const mergeOpenSheet = (input, stored) => {
+    const loaded = loadedRef.current;
+    if (!stored || !loaded || String(loaded.sheetId) !== String(stored.id)) return { sheet: { ...input }, took: false };
+    return mergeSheetForm(input, loaded, { form: storedFormOf(stored, loaded), sheet: stored });
   };
 
   // [설계서 만들기 — 원단 관리 합침 2026-12-13] 설계서 없이 등록한 원단에 설계서를 붙임
@@ -1058,7 +1068,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       ...(fabAt ? { stageEnteredAt: { articled: fabAt } } : {}),
     });
     setEditingSheetId(null);
-    loadedLinksRef.current = null;
+    openScreen();
     addItemDevRef.current = null;
     return true;
   };
@@ -1213,7 +1223,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       deadline: devData.sampleDeadline || ''  // 샘플 생산 납기 자동 연동
     });
     setEditingSheetId(null);
-    loadedLinksRef.current = null;
+    openScreen();
     addItemDevRef.current = devData.addItem ? (devData.devRequestId || null) : null;
   };
 
@@ -1232,7 +1242,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       articleNo: order.linkedFabricId ? '' : String(order.articleNo || '').trim(),
     });
     setEditingSheetId(null);
-    loadedLinksRef.current = null;
+    openScreen();
     addItemDevRef.current = null;
   };
 
@@ -1276,7 +1286,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     //   → 수동 등록만 막혀 있고 자동 등록/동기화로 중복 Article이 새는 비대칭 제거
     const dupArticle = String(sheet.articleNo || '').trim().toUpperCase();
     if (dupArticle) {
-      const dupFabric = (savedFabrics || []).find(
+      const dupFabric = liveFabrics.listDocs().find(
         f => String(f.article || '').trim().toUpperCase() === dupArticle
       );
       if (dupFabric) {
@@ -1411,13 +1421,15 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
       }
     }
     const wasNew = !editingSheetId;
+    const stillHere = markSheetScreen();
     const savedDoc = await saveSheetNow(user, onLinkToDevRequest, { keepForm: true });
     if (!savedDoc) return false;
     const ok = await registerFabricFromSheet(savedDoc);
     if (ok) {
-      resetSheetForm();
+      if (stillHere()) clearSheetForm();
       return true;
     }
+    if (!stillHere()) return false; // 저장되는 사이 다른 설계서를 열었으면 그 창은 그대로
     //  설계서는 저장됐는데 원단 등록이 안 됐으면 — 창을 그 저장본으로 (새 설계서가 다시 [저장]으로 하나 더 생기지 않게)
     //   + '저장할까요?' 기준도 저장본으로 (App onSavedKeepOpen — 아니면 닫을 때 바꾼 게 없는데도 물었음, 디버깅 2026-12-18)
     if (opts.onSavedKeepOpen) opts.onSavedKeepOpen(savedDoc);
@@ -1560,7 +1572,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     handleSheetChange, handleSectionChange,
     handleSheetYarnChange, handleCostInputChange, handleCostNestedChange,
     handleSaveSheet, handleEditSheet, handleDeleteSheet,
-    resetSheetForm, setStage, registerEztexOrderNo, syncEztexFromOrder,
+    resetSheetForm, markSheetScreen, mergeOpenSheet, setStage, registerEztexOrderNo, syncEztexFromOrder,
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
     loadSheetAsTemplate,

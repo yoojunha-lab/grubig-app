@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SwatchBook, FilePlus, Search, Copy, Trash2, ChevronDown, Plus } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { LabdipForm } from '../components/labdip/LabdipForm';
 import { ArrivalDialog, SendDialog, ResultDialog, RedipDialog } from '../components/labdip/LabdipDialogs';
 import { StageChip, DueLine, NewLabdipMenu, LabdipDevChip } from '../components/labdip/LabdipParts';
@@ -106,29 +107,19 @@ export const LabdipPage = ({
   const [view, setView] = useState('list');      // 'list' | 'form'
   const [tab, setTab] = useState('active');
   const [search, setSearch] = useState('');
-  const [pending, setPending] = useState(null);  // '저장할까요?' 뒤에 할 일
   const [dialog, setDialog] = useState(null);    // 'arrival' | 'send' | 'result' | 'redip'
   const [busy, setBusy] = useState(false);
   const today = todayLocalISO();
   const userName = user?.displayName || user?.email?.split('@')[0] || '';
 
+  const handleSave = async () => {
+    setBusy(true);
+    try { return await saveLabdip(); } finally { setBusy(false); }
+  };
+
   // ── 저장 안 한 변경 확인 (다른 L/D · 새 L/D · 목록 · 다른 메뉴) ──
   const formDirty = view === 'form' && labdipDirty;
-  const guard = (action) => { if (formDirty) setPending(() => action); else action(); };
-  useEffect(() => {
-    if (!navGuardRef) return undefined;
-    navGuardRef.current = (proceed) => { if (formDirty) setPending(() => proceed); else proceed(); };
-    return () => { navGuardRef.current = null; };
-  });
-  const keepEditing = () => setPending(null);
-  const leaveWithoutSave = () => { const act = pending; setPending(null); discardLabdip(); if (act) act(); };
-  const saveAndLeave = async () => {
-    const saved = await saveLabdip();
-    if (!saved) return; // 저장 못 하면 그대로 (입력값 보존)
-    const act = pending;
-    setPending(null);
-    if (act) act();
-  };
+  const { guard, dialog: leaveDialog } = useLeaveGuard({ dirty: formDirty, save: handleSave, discard: discardLabdip, busy, navGuardRef });
 
   // ── 목록 ──
   const items = useMemo(() => (labdips || []).map(raw => {
@@ -160,11 +151,6 @@ export const LabdipPage = ({
   const duplicate = (id) => guard(() => { if (duplicateLabdip(id)) setView('form'); });
   const remove = async (id) => {
     if (await deleteLabdip(id)) setView('list');
-  };
-
-  const handleSave = async () => {
-    setBusy(true);
-    try { await saveLabdip(); } finally { setBusy(false); }
   };
 
   // ── 인쇄 ──
@@ -377,11 +363,8 @@ export const LabdipPage = ({
       )}
 
       <UnsavedChangesDialog
-        open={!!pending}
+        {...leaveDialog}
         message="저장하지 않은 L/D 변경이 있어요. 저장할까요?"
-        onSave={saveAndLeave}
-        onDiscard={leaveWithoutSave}
-        onKeepEditing={keepEditing}
       />
     </>
   );

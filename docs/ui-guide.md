@@ -62,6 +62,7 @@
 - 저장·처리 버튼은 **처리 중 잠금**을 `useRef`로 겁니다 (화면 상태(useState)는 늦게 바뀌어 빠른 두 번 누름을 못 막음 — 견적서 저장 `savingRef`와 같은 방식).
   - 새 팝업은 `hooks/useUnsavedGuard.js`(열릴 때 값과 비교, `isDirty`·`rebase`) + `components/common/UnsavedChangesDialog.jsx`(확인창)로 만듭니다.
     저장 잠금까지 한 번에 쓰려면 `hooks/useGuardedModal.js` (`doSave` · `requestClose` · `dialogProps` — 시험성적서 창 4개가 씀, 2026-11-30)
+  - 팝업이 아니라 **목록과 작성이 한 화면**인 곳(고객 상담 · LAB-DIP)은 `hooks/useLeaveGuard.js` — 저장되는 동안 버튼이 '저장하는 중…'이고, 그때 [계속 편집]을 누르면 저장만 하고 화면은 그대로 (2026-12-30)
   - **새 문서는 빈 양식 기준** — 불러오기·의뢰에서 채운 내용도 저장 전이면 묻습니다. `id`·`createdAt`·`updatedAt`은 비교에서 뺌.
   - 설계서는 단계·연결·상태·이력처럼 **누르는 즉시 저장되는 칸**을 비교에서 뺌 (단계만 바꾸고 닫으면 묻지 않음).
   - 메인 디테일 '연속 작성' 저장 뒤 남겨 둔 Order/Article은 저장 안 한 변경이 아님 (`rebase`).

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MessagesSquare, FilePlus, Search, FilterX, Settings2 } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { useFitToViewport } from '../hooks/useFitToViewport';
@@ -41,8 +42,6 @@ export const CounselPage = ({
   const [filters, setFilters] = useState(blankCounselFilters);
   const [page, setPage] = useState(1);           // 목록 페이지 (30개씩 — 거르기 · 찾기를 바꾸면 1페이지)
   const [followed, setFollowed] = useState('');  // 왼쪽 목록이 이미 따라간 상담 (아래 '페이지' 참고)
-  const [pending, setPending] = useState(null);  // '저장할까요?' 뒤에 할 일
-  const pendingRef = useRef(null);               // 지금 기다리는 '할 일' — 저장이 끝났을 때 아직 그대로인지 ([계속 편집]을 눌렀으면 안 나감)
   const [busy, setBusy] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [kindSettings, setKindSettings] = useState(false);   // [구분 설정] 창
@@ -57,22 +56,7 @@ export const CounselPage = ({
 
   // ── 저장 안 한 변경 확인 (다른 상담 · 새 상담 · 목록 · 다른 메뉴) ──
   const formDirty = view === 'form' && counselDirty;
-  const ask = (action) => { pendingRef.current = action; setPending(() => action); };
-  const guard = (action) => { if (formDirty) ask(action); else action(); };
-  useEffect(() => {
-    if (!navGuardRef) return undefined;
-    navGuardRef.current = guard;
-    return () => { navGuardRef.current = null; };
-  });
-  const keepEditing = () => ask(null);
-  const leaveWithoutSave = () => { const act = pending; ask(null); discardCounsel(); if (act) act(); };
-  const saveAndLeave = async () => {
-    const act = pending;
-    const saved = await handleSave();
-    if (!saved || pendingRef.current !== act) return; // 저장 못 했거나 기다리는 동안 [계속 편집] · [저장 안 함]을 눌렀으면 그대로
-    ask(null);
-    if (act) act();
-  };
+  const { guard, dialog: leaveDialog } = useLeaveGuard({ dirty: formDirty, save: handleSave, discard: discardCounsel, busy, navGuardRef });
 
   // ── 목록 ──
   const fabricMap = useMemo(() => fabricMapOf(savedFabrics), [savedFabrics]);
@@ -281,12 +265,8 @@ export const CounselPage = ({
       {kindSettings && <CounselKindSettingsModal kinds={counselKinds} counts={kindCounts} onSave={onSaveKinds} onClose={() => setKindSettings(false)} />}
 
       <UnsavedChangesDialog
-        open={!!pending}
-        busy={busy}
+        {...leaveDialog}
         message="저장하지 않은 상담 변경이 있어요. 저장할까요?"
-        onSave={saveAndLeave}
-        onDiscard={leaveWithoutSave}
-        onKeepEditing={keepEditing}
       />
     </>
   );

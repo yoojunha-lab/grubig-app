@@ -668,7 +668,7 @@ const App = () => {
     handleSheetChange, handleSectionChange,
     handleSheetYarnChange, handleCostInputChange,
     handleSaveSheet, handleEditSheet, handleDeleteSheet,
-    resetSheetForm, setStage, registerEztexOrderNo, syncEztexFromOrder,
+    resetSheetForm, markSheetScreen, mergeOpenSheet, setStage, registerEztexOrderNo, syncEztexFromOrder,
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
     loadSheetAsTemplate, applyDevDeadlineToSheet, startSheetFromFabric, startItemSheet,
@@ -949,12 +949,13 @@ const App = () => {
   const keepSheetOpen = (saved) => { handleEditSheet(saved); sheetGuard.rebase(); };
   const saveSheetAndClose = async () => {
     setSheetLeavePending(false);
+    const stillHere = markSheetScreen();
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
     // 설계서 화면의 저장 버튼과 같은 저장 (검증·변경 이력 포함) — '아이템으로 바로 등록' 새 설계서는 원단 등록까지 (utils/sheetSpec.isNewItemSheet)
     const savedId = isNewItemSheet(sheetInput, editingSheetId)
       ? await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen: keepSheetOpen })
       : await handleSaveSheet(user, onLink);
-    if (savedId) setIsDesignSheetModalOpen(false);
+    if (savedId && stillHere()) setIsDesignSheetModalOpen(false); // 저장되는 사이 다른 설계서를 열었으면 그 창은 그대로
   };
 
   // ⚓️ 컬렉션(영업) 훅 — 아티클(원단) 묶음 관리
@@ -1940,6 +1941,8 @@ const App = () => {
                 handleSaveSheet={handleSaveSheet}
                 handleDeleteSheet={handleDeleteSheet}
                 resetSheetForm={resetSheetForm}
+                markSheetScreen={markSheetScreen}
+                mergeOpenSheet={mergeOpenSheet}
                 setStage={setStage}
                 restoreFromDrop={restoreFromDrop}
                 // 단계 바를 누를 때 저장 안 한 변경이 있으면 저장부터 (저장본으로 단계 이동 — 2026-10-10)
