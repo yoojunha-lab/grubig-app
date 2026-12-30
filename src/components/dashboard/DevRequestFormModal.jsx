@@ -1,243 +1,140 @@
-import React from 'react';
-import { Edit2, Plus, X, Check, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ClipboardList, Save, Trash2 } from 'lucide-react';
+import { ModalFrame } from '../common/ModalFrame';
+import { MODAL_CANCEL, MODAL_DELETE, MODAL_GRID_2, MODAL_SAVE } from '../common/modalStyle';
 import { PartnerSelectField } from '../common/PartnerSelectField';
-import { ModalBackdrop } from '../common/ModalBackdrop';
+import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
+import { SectionBar, Td, Th, TInput, TTextarea } from '../design-sheet/SheetCells';
+import { SECTION_TITLE } from '../design-sheet/sheetCellStyle';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
+
+// ============================================================
+// 개발 의뢰 창 — 새 의뢰 · 의뢰 수정 (개발/설계 현황)
+//  2026-12-30: 한 줄에 두 칸 · 설계서와 같은 '이름 | 값' 칸으로 — 예전엔 칸 14개가 세로로 길어 [의뢰 등록]까지 내려야 했음
+//   칸 이름은 현황표와 같게 — '분석 납기' → 분석 마감 · '샘플 생산 납기' → 샘플 납기
+//  · 열려 있을 때만 그림 (부르는 쪽에서 {열림 && <DevRequestFormModal />}) · 저장 규칙은 hooks/domains/useDevRequest
+//  · 저장하는 중에는 버튼 잠금 — 빠르게 두 번 눌러도 의뢰는 하나 (예전엔 같은 개발번호 의뢰가 두 개 생길 수 있었음)
+// ============================================================
+
+const Req = () => <span className="text-red-500 ml-0.5" title="꼭 적어요">*</span>;
+const Title = ({ children, note }) => (
+  <h4 className={SECTION_TITLE}><SectionBar /> {children} {note && <span className="text-[11px] font-semibold text-slate-500">{note}</span>}</h4>
+);
 
 /**
- * 개발 의뢰 등록/수정 모달
- * DevStatusPage 본문에서 분리된 폼 컴포넌트 (R4)
- *
- * @param {boolean} isOpen - 모달 표시 여부
- * @param {Function} onClose - 닫기 콜백
- * @param {string|null} editingDevId - 수정 중인 의뢰 ID (null이면 신규)
- * @param {Object} devInput - 폼 입력 값
- * @param {Function} handleDevChange - 일반 필드 변경 핸들러
- * @param {Function} handleSpecChange - targetSpec 내부 필드 변경 핸들러
- * @param {Function} onSave - 저장 콜백 (handleModalSave)
- * @param {Array} buyers - 바이어 목록
- * @param {Function} setIsBuyerModalOpen - 바이어 관리 모달 오픈
- * @param {Function} generateDevOrderNo - 자동 발번 함수
+ * @param {string|null} editingDevId  고치는 의뢰 id (null 이면 새 의뢰)
+ * @param {Object}   devInput         칸 값 · handleDevChange(이벤트) · handleSpecChange(칸, 값)
+ * @param {Object}   blankInput       새 의뢰의 빈 양식 — 저장 안 한 변경을 볼 때 기준 (고치기면 null)
+ * @param {Function} onSave           저장 — 성공 true
+ * @param {Function} onDelete         고치는 의뢰 지우기 (연결된 설계서가 있으면 막힘)
+ * @param {Function} onClose          창 닫기 (칸 비우기까지)
+ * @param {Function} generateDevOrderNo 다음 개발번호
  */
 export const DevRequestFormModal = ({
-  isOpen,
-  onClose,
-  editingDevId,
-  devInput,
-  handleDevChange,
-  handleSpecChange,
-  onSave,
-  onDelete,
-  generateDevOrderNo,
-  partners = [], savePartner, deletePartner, makeEmptyPartner,   // 거래처 선택
+  editingDevId, devInput, handleDevChange, handleSpecChange, blankInput = null,
+  onSave, onDelete, onClose, generateDevOrderNo,
+  partners = [], savePartner, deletePartner, makeEmptyPartner,
 }) => {
-  if (!isOpen) return null;
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);   // 저장을 눌러 봤는지 — 그 뒤로 꼭 적을 칸이 비면 분홍
+  const { doSave, requestClose, dialogProps } = useGuardedModal(devInput, {
+    initial: blankInput,
+    onSave: () => { setTried(true); return onSave(); },
+    onClose,
+  });
+  const save = async () => {
+    setBusy(true);
+    try { if (await doSave()) onClose(); } finally { setBusy(false); }
+  };
+
+  const spec = devInput.targetSpec || {};
+  const setSpec = (field) => (e) => handleSpecChange(field, e.target.value);
+  const missing = (value) => (tried && !value ? '!bg-red-50' : '');
 
   return (
-    <ModalBackdrop
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-      onClose={onClose}
-    >
-      <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="sticky top-0 bg-white border-b border-slate-200 p-4 rounded-t-2xl flex items-center justify-between z-10">
-          <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
-            {editingDevId ? <Edit2 className="w-4 h-4 text-blue-500"/> : <Plus className="w-4 h-4 text-emerald-500"/>}
-            {editingDevId ? '개발 의뢰 수정' : '새 개발 의뢰 등록'}
-          </h3>
-          <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg">
-            <X className="w-5 h-5 text-slate-400"/>
-          </button>
-        </div>
-
-        <div className="p-4 space-y-3">
-          {/* 개발번호 입력란 (새 의뢰일 때만 표시) */}
-          {!editingDevId && (
-            <div>
-              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                개발번호 <span className="text-slate-400">(비워두면 자동 발번)</span>
-              </label>
-              <input
-                type="text"
-                name="devOrderNo"
-                value={devInput.devOrderNo || ''}
-                onChange={handleDevChange}
-                placeholder={generateDevOrderNo ? generateDevOrderNo() : 'F-26D001'}
-                className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs font-mono font-bold focus:ring-2 ring-violet-200 outline-none placeholder:text-slate-300"
-              />
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[10px] font-bold text-red-500 mb-0.5">바이어명 * (거래처)</label>
-              <PartnerSelectField
-                value={devInput.buyerName || ''}
-                onSelect={p => handleDevChange({ target: { name: 'buyerName', value: p.name } })}
-                partners={partners}
-                savePartner={savePartner}
-                deletePartner={deletePartner}
-                makeEmptyPartner={makeEmptyPartner}
-                placeholder="거래처 선택 / 등록"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">담당자</label>
-              <input
-                type="text"
-                name="assignee"
-                value={devInput.assignee || ''}
-                onChange={handleDevChange}
-                placeholder="영업 담당자"
-                className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                개발 아이템 <span className="text-slate-400">(어떤 것을 개발하는지)</span>
-              </label>
-              <input
-                type="text"
-                name="devItem"
-                value={devInput.devItem || ''}
-                onChange={handleDevChange}
-                placeholder="예: 니트 저지, 울혼방 트윌 등"
-                className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">의뢰 일자</label>
-              <input
-                type="date"
-                name="requestDate"
-                value={devInput.requestDate}
-                onChange={handleDevChange}
-                className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-red-500 mb-0.5">분석 납기 * 📅</label>
-              <input
-                type="date"
-                value={devInput.targetSpec?.analysisDeadline || ''}
-                onChange={e => handleSpecChange('analysisDeadline', e.target.value)}
-                className="w-full border border-red-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-red-200 outline-none bg-red-50/30"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                샘플 생산 납기 📅 <span className="text-slate-400">('개발 확정'이면 꼭)</span>
-              </label>
-              <input
-                type="date"
-                value={devInput.targetSpec?.sampleDeadline || ''}
-                onChange={e => handleSpecChange('sampleDeadline', e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">타겟 단가</label>
-            <input
-              type="text"
-              placeholder="예: $3.50/yd"
-              value={devInput.targetSpec?.targetPrice || ''}
-              onChange={e => handleSpecChange('targetPrice', e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-            />
-          </div>
-          {/* 폭 / 중량 — 의뢰서 인쇄의 '폭 / 중량' 칸 (예전엔 입력 칸이 없어서 늘 '-' — 2026-11-24) */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">폭 / 중량</label>
-            <input
-              type="text"
-              placeholder='예: 58" / 300g'
-              value={devInput.targetSpec?.widthWeight || ''}
-              onChange={e => handleSpecChange('widthWeight', e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">혼용률 / 스펙</label>
-            <input
-              type="text"
-              placeholder="울 80% 나일론 20%"
-              value={devInput.targetSpec?.composition || ''}
-              onChange={e => handleSpecChange('composition', e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">원하는 느낌</label>
-            <input
-              type="text"
-              placeholder="부드럽고 드레이프감"
-              value={devInput.targetSpec?.feeling || ''}
-              onChange={e => handleSpecChange('feeling', e.target.value)}
-              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">기타 요청</label>
-            <textarea
-              placeholder="추가 요청..."
-              value={devInput.targetSpec?.otherRequests || ''}
-              onChange={e => handleSpecChange('otherRequests', e.target.value)}
-              rows={2}
-              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none resize-none"
-            />
-          </div>
-          {/* 바이어 특이사항 — 의뢰서 인쇄의 '바이어 특이사항' 칸 (2026-11-24) */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">바이어 특이사항</label>
-            <textarea
-              placeholder="예: 이 바이어는 수축률 3% 이내 요구, 형광 X"
-              value={devInput.targetSpec?.customerNotes || ''}
-              onChange={e => handleSpecChange('customerNotes', e.target.value)}
-              rows={2}
-              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none resize-none"
-            />
-          </div>
-          <div>
-            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">스와치 메모</label>
-            <input
-              type="text"
-              placeholder="스와치 관련"
-              name="swatchNote"
-              value={devInput.swatchNote || ''}
-              onChange={handleDevChange}
-              className="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs focus:ring-2 ring-violet-200 outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="sticky bottom-0 bg-white border-t border-slate-200 p-3 rounded-b-2xl flex gap-2 justify-end">
-          {/* 수정 모드에서만 삭제 버튼 노출 (연결된 설계서가 있으면 핸들러가 차단) */}
-          {editingDevId && onDelete && (
-            <button
-              onClick={onDelete}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 mr-auto"
-              title="이 개발 의뢰를 영구 삭제합니다"
-            >
-              <Trash2 className="w-3.5 h-3.5"/> 삭제
+    <>
+      <ModalFrame z="z-50" width="max-w-3xl" icon={ClipboardList} onClose={requestClose}
+        title={editingDevId ? `개발 의뢰 수정 — ${devInput.devOrderNo}` : '새 개발 의뢰'}
+        footer={(
+          <>
+            {editingDevId && onDelete && (
+              <button type="button" onClick={onDelete} title="이 의뢰 지우기 (지우기 전에 한 번 더 물어요 · 연결된 설계서가 있으면 못 지워요)" className={`${MODAL_DELETE} mr-auto`}>
+                <Trash2 className="w-4 h-4" /> 삭제
+              </button>
+            )}
+            <button type="button" onClick={requestClose} className={MODAL_CANCEL}>취소</button>
+            <button type="button" onClick={save} disabled={busy} className={MODAL_SAVE}>
+              <Save className="w-4 h-4" /> {busy ? '저장하는 중…' : editingDevId ? '저장' : '의뢰 등록'}
             </button>
-          )}
-          <button
-            onClick={onClose}
-            className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
-          >
-            취소
-          </button>
-          <button
-            onClick={onSave}
-            className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-violet-600 to-purple-600 text-white text-xs font-bold rounded-lg shadow-md hover:shadow-lg active:scale-95"
-          >
-            <Check className="w-3.5 h-3.5"/> {editingDevId ? '수정 저장' : '의뢰 등록'}
-          </button>
-        </div>
-      </div>
-    </ModalBackdrop>
+          </>
+        )}>
+        <section>
+          <Title note={<><span className="text-red-500">*</span> 는 꼭 적어요</>}>의뢰</Title>
+          <div className={MODAL_GRID_2}>
+            <Th>바이어<Req /></Th>
+            <Td className={missing(devInput.buyerName)}>
+              <PartnerSelectField value={devInput.buyerName || ''} onSelect={p => handleDevChange({ target: { name: 'buyerName', value: p.name } })}
+                partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
+                placeholder="거래처에서 고르기" className="h-full min-h-[32px] !border-0 !rounded-none !px-2 !py-1 !text-xs !bg-transparent" />
+            </Td>
+            <Th>담당자</Th>
+            <Td><TInput name="assignee" value={devInput.assignee || ''} onChange={handleDevChange} placeholder="영업 담당자" aria-label="담당자" /></Td>
+
+            <Th>개발 아이템</Th>
+            <Td span={3} sm={1}><TInput name="devItem" value={devInput.devItem || ''} onChange={handleDevChange} placeholder="무엇을 개발하는지 — 예: 니트 저지, 울혼방 트윌" aria-label="개발 아이템" className="text-sm font-bold" /></Td>
+
+            <Th className="text-red-700 bg-red-50/50">분석 마감<Req /></Th>
+            <Td className={missing(spec.analysisDeadline)}><TInput type="date" value={spec.analysisDeadline || ''} onChange={setSpec('analysisDeadline')} aria-label="분석 마감" className={`font-mono ${spec.analysisDeadline ? 'font-bold text-red-600' : 'font-normal text-slate-400'}`} /></Td>
+            <Th title="'개발 확정'으로 넘길 때는 꼭 있어야 해요">샘플 납기</Th>
+            <Td className="flex items-center">
+              <TInput type="date" value={spec.sampleDeadline || ''} onChange={setSpec('sampleDeadline')} aria-label="샘플 납기" className={`font-mono ${spec.sampleDeadline ? 'font-bold' : 'font-normal text-slate-400'}`} />
+              {!spec.sampleDeadline && <span className="shrink-0 pr-2 text-[11px] text-slate-500 whitespace-nowrap">개발 확정 때는 꼭</span>}
+            </Td>
+
+            <Th>의뢰 일자</Th>
+            <Td><TInput type="date" name="requestDate" value={devInput.requestDate || ''} onChange={handleDevChange} aria-label="의뢰 일자" className="font-mono" /></Td>
+            {editingDevId ? (
+              <>
+                <Th title="개발번호는 등록한 뒤에는 못 바꿔요">개발번호</Th>
+                <Td className="flex items-center px-2 !bg-slate-50"><span className="font-mono text-xs font-bold text-blue-700">{devInput.devOrderNo}</span></Td>
+              </>
+            ) : (
+              <>
+                <Th auto title="비워 두면 다음 번호가 자동으로 붙어요">개발번호</Th>
+                <Td><TInput auto name="devOrderNo" value={devInput.devOrderNo || ''} onChange={handleDevChange} placeholder={generateDevOrderNo ? `= ${generateDevOrderNo()}` : ''} aria-label="개발번호" className="font-mono font-bold" /></Td>
+              </>
+            )}
+          </div>
+        </section>
+
+        <section>
+          <Title>바이어가 원하는 스펙</Title>
+          <div className={MODAL_GRID_2}>
+            <Th>혼용률</Th>
+            <Td><TInput value={spec.composition || ''} onChange={setSpec('composition')} placeholder="예: 울 80% 나일론 20%" aria-label="혼용률" /></Td>
+            {/* 폭 / 중량 · 바이어 특이사항 — 의뢰서 인쇄에 찍히는 칸 (2026-11-24) */}
+            <Th>폭 / 중량</Th>
+            <Td><TInput value={spec.widthWeight || ''} onChange={setSpec('widthWeight')} placeholder={'예: 58" / 300g'} aria-label="폭 / 중량" /></Td>
+            <Th>원하는 느낌</Th>
+            <Td><TInput value={spec.feeling || ''} onChange={setSpec('feeling')} placeholder="예: 부드럽고 드레이프감" aria-label="원하는 느낌" /></Td>
+            <Th>타겟 단가</Th>
+            <Td><TInput value={spec.targetPrice || ''} onChange={setSpec('targetPrice')} placeholder="예: $3.50/yd" aria-label="타겟 단가" /></Td>
+          </div>
+        </section>
+
+        <section>
+          <Title note="의뢰서에 같이 인쇄돼요">요청 · 메모</Title>
+          <div className={MODAL_GRID_2}>
+            <Th>기타 요청</Th>
+            <Td span={3} sm={1}><TTextarea value={spec.otherRequests || ''} onChange={setSpec('otherRequests')} placeholder="더 부탁하는 것" aria-label="기타 요청" /></Td>
+            <Th>바이어 특이사항</Th>
+            <Td span={3} sm={1}><TTextarea value={spec.customerNotes || ''} onChange={setSpec('customerNotes')} placeholder="예: 이 바이어는 수축률 3% 이내, 형광 안 됨" aria-label="바이어 특이사항" /></Td>
+            <Th>스와치 메모</Th>
+            <Td span={3} sm={1}><TInput name="swatchNote" value={devInput.swatchNote || ''} onChange={handleDevChange} placeholder="예: 스와치 2장 받음, 한 장은 돌려줘야 함" aria-label="스와치 메모" /></Td>
+          </div>
+        </section>
+      </ModalFrame>
+      <UnsavedChangesDialog {...dialogProps} message="작성 중인 개발 의뢰에 저장하지 않은 변경사항이 있어요. 저장할까요?" />
+    </>
   );
 };

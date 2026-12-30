@@ -14,10 +14,8 @@ import { AnalysisHub } from '../components/analysis/AnalysisHub';
 import { DropMenu } from '../components/common/DropMenu';
 import { FilterSelect } from '../components/common/FilterSelect';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
-import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { filterCls } from '../components/counsel/counselTableStyle';
-import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useZoomPref } from '../hooks/useZoomPref';
 import {
   DEV_STAGE_SECTIONS, devItemNo, devItemsMap, devStageCounts, devStageMeta, devStageOf, isSampleOrderDone, productionStateOf, sampleRowDeadline,
@@ -67,8 +65,8 @@ export const DevStatusPage = ({
   createDesignSheetFromDev, initFromDevRequest, updateDevStatus,
   handleEditSheet, handleDeleteSheet, setStage, dropDesignSheet,
   linkSheetToDevRequest, unlinkSheetFromDevRequest,
-  setActiveTab, user, buyers,
-  generateDevOrderNo, setIsBuyerModalOpen,
+  setActiveTab, user,
+  generateDevOrderNo,
   setIsDesignSheetModalOpen,
   partners = [], savePartner, deletePartner, makeEmptyPartner,   // 거래처 선택
   getBlankDevInput,   // 새 의뢰의 빈 양식 (저장 안 한 변경 확인 기준)
@@ -85,13 +83,7 @@ export const DevStatusPage = ({
 }) => {
   const [showDevModal, setShowDevModal] = useState(false);
   const [dropTarget, setDropTarget] = useState(null);         // Drop 사유 창을 연 줄 { devId, sheetId } (아이템 줄이면 그 설계서 — 2026-12-18)
-  // 의뢰 등록/수정 창 — 닫기(X·취소·배경) 때 저장 안 한 변경이 있으면 '저장할까요?' (원단 편집과 같음)
-  const [devLeavePending, setDevLeavePending] = useState(false);
-  const devGuard = useUnsavedGuard(devInput, showDevModal, {
-    initial: !editingDevId && getBlankDevInput ? getBlankDevInput() : null,
-  });
-  const closeDevModal = () => { setDevLeavePending(false); resetDevForm(); setShowDevModal(false); };
-  const requestCloseDevModal = () => { if (devGuard.isDirty()) setDevLeavePending(true); else closeDevModal(); };
+  const closeDevModal = () => { resetDevForm(); setShowDevModal(false); };
   const [printTarget, setPrintTarget] = useState(null);
   const [printMode, setPrintMode] = useState('knit');   // knit(편직처 전달용) | internal(내부 전달용)
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
@@ -311,15 +303,6 @@ export const DevStatusPage = ({
 
   const openNewModal = () => { resetDevForm(); setShowDevModal(true); };
   const openEditModal = (d) => { handleEditDevRequest(d); setShowDevModal(true); };
-  // 저장이 실제로 끝나고 성공했을 때만 창 닫기
-  const handleModalSave = async () => {
-    if (await handleSaveDevRequest(user)) setShowDevModal(false);
-  };
-  // 확인창의 '저장하고 나가기'
-  const saveDevAndClose = async () => {
-    setDevLeavePending(false);
-    if (await handleSaveDevRequest(user)) setShowDevModal(false);
-  };
   // 의뢰 수정 창에서 삭제 (성공했을 때만 창 닫기 — 설계서가 연결된 의뢰는 막힘)
   const handleModalDelete = async () => {
     if (!editingDevId || !handleDeleteDevRequest) return;
@@ -498,32 +481,24 @@ export const DevStatusPage = ({
       {/* 팝업 — 화면의 세로 간격(space-y) 칸 밖에 둠. 안에 두면 팝업에도 위 여백 24px이 붙어
           창이 아래로 밀리고 맨 위 띠가 어둡게 안 덮였음 (의뢰 등록·저장할까요?·의뢰 연결 창 등, 2026-10-06) */}
       <div className="print:hidden">
-        {/* 의뢰 등록/수정 모달 */}
-        <DevRequestFormModal
-          isOpen={showDevModal}
-          onClose={requestCloseDevModal}
-          editingDevId={editingDevId}
-          devInput={devInput}
-          handleDevChange={handleDevChange}
-          handleSpecChange={handleSpecChange}
-          onSave={handleModalSave}
-          onDelete={handleModalDelete}
-          buyers={buyers}
-          setIsBuyerModalOpen={setIsBuyerModalOpen}
-          generateDevOrderNo={generateDevOrderNo}
-          partners={partners}
-          savePartner={savePartner}
-          deletePartner={deletePartner}
-          makeEmptyPartner={makeEmptyPartner}
-        />
-
-        <UnsavedChangesDialog
-          open={devLeavePending}
-          message="작성 중인 개발 의뢰에 저장하지 않은 변경사항이 있어요. 저장할까요?"
-          onSave={saveDevAndClose}
-          onDiscard={closeDevModal}
-          onKeepEditing={() => setDevLeavePending(false)}
-        />
+        {/* 의뢰 창 — 저장이 끝나고 성공했을 때만 닫힘 · 고친 채 닫으면 '저장할까요?' (창 안에서) */}
+        {showDevModal && (
+          <DevRequestFormModal
+            onClose={closeDevModal}
+            editingDevId={editingDevId}
+            devInput={devInput}
+            handleDevChange={handleDevChange}
+            handleSpecChange={handleSpecChange}
+            blankInput={!editingDevId && getBlankDevInput ? getBlankDevInput() : null}
+            onSave={() => handleSaveDevRequest(user)}
+            onDelete={handleModalDelete}
+            generateDevOrderNo={generateDevOrderNo}
+            partners={partners}
+            savePartner={savePartner}
+            deletePartner={deletePartner}
+            makeEmptyPartner={makeEmptyPartner}
+          />
+        )}
 
         {/* Drop 사유 창 — 설계서까지 쓴 의뢰면 설계서도 같이 Drop 된다는 안내 */}
         {dropTargetDev && (

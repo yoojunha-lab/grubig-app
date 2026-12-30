@@ -13,7 +13,7 @@ import { useFloatingList } from '../../hooks/useFloatingList';
 //     (메인 디테일 작성 Article — 예전엔 '직접 입력'이라 적혀 있는데 다른 곳을 누르면 적은 글자가 지워졌음)
 //  글자를 다 지우거나 [비우기] = onChange('') (연결 풀기)
 //  props: value(고른 valueKey 값) · options(note 를 주면 목록 오른쪽에 작게) · onChange · placeholder · labelKey · valueKey
-//         size('small' = 서식 칸 안) · typedNote · ariaLabel
+//         size('small' = 서식 칸 안) · typedNote · ariaLabel · mono(번호 칸 — Article)
 //  이름이 정해져 있고 그 자리에서 등록도 하는 칸은 SearchPickField (원사 창 공급처)
 // ============================================================
 
@@ -51,7 +51,7 @@ const OptionList = ({ anchorRef, options, selectedKey, active, labelKey, valueKe
   );
 };
 
-export const SearchableSelect = ({ value, options = [], onChange, placeholder, labelKey = 'name', valueKey = 'id', size = 'default', typedNote = '', ariaLabel }) => {
+export const SearchableSelect = ({ value, options = [], onChange, placeholder, labelKey = 'name', valueKey = 'id', size = 'default', typedNote = '', ariaLabel, mono = false }) => {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(null);     // 찾는 글자 — null 이면 찾는 중이 아님 (칸에는 고른 이름)
   const [active, setActive] = useState(-1);
@@ -107,7 +107,7 @@ export const SearchableSelect = ({ value, options = [], onChange, placeholder, l
   const small = size === 'small';
   return (
     <div className="relative flex-1 min-w-0">
-      <input ref={inputRef} type="text" role="combobox" aria-expanded={open} aria-label={ariaLabel || placeholder} autoComplete="off"
+      <input ref={inputRef} type="text" role="combobox" aria-expanded={open} aria-label={ariaLabel || placeholder} autoComplete="off" spellCheck={false}
         value={text ?? label} placeholder={placeholder} title={label || undefined}
         onChange={onType} onBlur={onBlur} onKeyDown={onKeyDown}
         onFocus={e => { justFocusedRef.current = true; e.target.select(); openList(); }}
@@ -116,7 +116,7 @@ export const SearchableSelect = ({ value, options = [], onChange, placeholder, l
           justFocusedRef.current = false;
           if (!open) openList();
         }}
-        className={`w-full border outline-none placeholder-slate-400 ${typedNote ? 'uppercase placeholder:normal-case' : ''} ${small
+        className={`w-full border outline-none placeholder-slate-400 ${mono ? 'font-mono font-bold placeholder:font-sans placeholder:font-normal' : ''} ${typedNote ? 'uppercase placeholder:normal-case' : ''} ${small
           ? 'border-transparent rounded py-1.5 pl-6 pr-6 text-xs text-slate-800 bg-transparent hover:bg-slate-50 focus:bg-white focus:border-blue-400 focus:ring-1 focus:ring-blue-500'
           : 'border-slate-200 rounded-lg pl-9 pr-8 py-2 text-sm bg-white focus:ring-2 focus:ring-blue-500'}`} />
       <Search className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-slate-400 ${small ? 'w-3 h-3 left-1.5' : 'w-4 h-4 left-3'}`} />

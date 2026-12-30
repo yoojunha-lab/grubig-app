@@ -83,7 +83,7 @@ export const useMainDetail = (mainDetails, saveDocToCloud, deleteDocFromCloud, s
   const addTest = () => {
     setDetailInput(prev => {
       if ((prev.tests?.length || 0) >= 3) {
-        showToast('수축 TEST는 최대 3번(Retest 2회)까지만 추가할 수 있습니다.', 'error');
+        showToast('수축 시험은 3번까지만 적을 수 있어요.', 'error');
         return prev;
       }
       return {
@@ -109,7 +109,7 @@ export const useMainDetail = (mainDetails, saveDocToCloud, deleteDocFromCloud, s
   const removeTest = (index) => {
     setDetailInput(prev => {
       if ((prev.tests?.length || 0) <= 1) {
-        showToast('최소 1개의 기록은 유지해야 합니다.', 'error');
+        showToast('시험 칸은 하나는 있어야 해요.', 'error');
         return prev;
       }
       const newTests = [...(prev.tests || [])];
@@ -123,11 +123,11 @@ export const useMainDetail = (mainDetails, saveDocToCloud, deleteDocFromCloud, s
   //  서버 저장이 끝날 때까지 기다리고 성공했을 때만 폼 비우기·성공 알림 (예전엔 기다리지 않아 실패해도 지워졌음)
   const handleSaveDetail = async (options = {}) => {
     if (detailInput.type === 'main' && !detailInput.articleNo?.trim()) {
-      showToast('메인(Main) 시트는 Article 번호를 필수로 입력해야 합니다.', 'error');
+      showToast('메인 시트는 Article을 꼭 적어 주세요.', 'error');
       return false;
     }
     if (detailInput.type === 'sample' && !detailInput.articleNo?.trim() && !detailInput.orderNo?.trim()) {
-      showToast('샘플(Sample) 시트는 Article 번호나 Order No 중 하나는 필수로 입력해야 합니다.', 'error');
+      showToast('샘플 시트는 Article이나 Order No 중 하나를 적어 주세요.', 'error');
       return false;
     }
 
@@ -153,7 +153,7 @@ export const useMainDetail = (mainDetails, saveDocToCloud, deleteDocFromCloud, s
 
     const ok = await saveDocToCloud('mainDetails', dataToSave);
     if (ok === false) return false; // 저장 실패 — 입력값 그대로 (실패 알림은 saveDocToCloud)
-    showToast(editingDetailId ? '메인 디테일 시트 수정 완료' : '메인 디테일 시트 등록 완료', 'success');
+    showToast(editingDetailId ? '메인 디테일 시트를 수정했어요.' : '메인 디테일 시트를 저장했어요.', 'success');
 
     if (options.keepIdentity && !editingDetailId) {
       // 신규 등록일 때만 동작: Order/Article/Type만 유지, 나머지 초기화

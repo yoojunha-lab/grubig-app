@@ -125,8 +125,8 @@ export const DevRequestPrintSheet = ({ devReq, mode = 'knit' }) => {
                 <InfoBox label="바이어" value={v(devReq.buyerName)} strong />
                 <InfoBox label="영업 담당자" value={v(devReq.assignee)} />
                 <InfoBox label="현재 단계" value={statusLabel} />
-                <InfoBox label="분석 납기" value={v(spec.analysisDeadline || spec.deliveryDate)} danger />
-                <InfoBox label="샘플 생산 납기" value={v(spec.sampleDeadline)} />
+                <InfoBox label="분석 마감" value={v(spec.analysisDeadline || spec.deliveryDate)} danger />
+                <InfoBox label="샘플 납기" value={v(spec.sampleDeadline)} />
                 <InfoBox label="타겟 단가" value={v(spec.targetPrice)} />
                 <InfoBox label="폭 / 중량" value={v(spec.widthWeight)} />
               </div>

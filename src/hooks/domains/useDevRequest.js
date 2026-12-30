@@ -84,11 +84,11 @@ export const useDevRequest = (devRequests, saveDocToCloud, deleteDocFromCloud, s
   //  서버 저장이 끝날 때까지 기다리고 성공했을 때만 폼 비우기·성공 알림 (예전엔 기다리지 않아 실패해도 지워졌음)
   const handleSaveDevRequest = async (user) => {
     if (!devInput.buyerName) {
-      showToast('바이어명을 선택해주세요.', 'error');
+      showToast('바이어를 골라 주세요.', 'error');
       return false;
     }
     if (!devInput.targetSpec?.analysisDeadline) {
-      showToast('분석 납기일자를 입력해주세요.', 'error');
+      showToast('분석 마감 날짜를 넣어 주세요.', 'error');
       return false;
     }
 

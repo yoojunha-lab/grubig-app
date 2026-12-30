@@ -11,6 +11,8 @@ import { SearchableSelect } from '../common/SearchableSelect';
 //  onPick({ orderNo, articleNo, colorInfo, lotNo, type, orderId, colorId, lotId }) / onClear() — 오더 칸을 비우면 연결만 풂
 // ============================================================
 
+const selectCls = 'h-8 min-w-0 border border-slate-200 rounded-md px-2 text-xs font-bold bg-white text-slate-700 outline-none focus:border-indigo-400 disabled:bg-slate-50 disabled:text-slate-400 disabled:font-normal';
+
 export const OrderLotPicker = ({ orders = [], value = {}, onPick, onClear }) => {
   const options = useMemo(() => (orders || [])
     .filter(o => o && String(o.orderNumber || '').trim())
@@ -41,36 +43,36 @@ export const OrderLotPicker = ({ orders = [], value = {}, onPick, onClear }) => 
 
   if (!options.length) return null;
   return (
-    <div className="col-span-2 border border-teal-200 bg-teal-50/40 rounded-lg p-2.5">
-      <p className="text-[11px] font-extrabold text-teal-800 mb-1.5 flex items-center gap-1">
+    <div className="border border-teal-200 bg-teal-50/50 rounded-lg p-2.5">
+      <p className="text-xs font-extrabold text-teal-800 mb-1.5 flex flex-wrap items-center gap-x-1.5">
         <Factory className="w-3.5 h-3.5" /> 생산 현황에서 고르기
-        <span className="font-normal text-[10px] text-slate-500">— 오더 · 컬러 · LOT을 고르면 아래 칸이 채워져요 (손으로 고쳐도 돼요)</span>
+        <span className="font-semibold text-[11px] text-slate-500">오더 · 컬러 · LOT을 고르면 아래 칸이 채워져요 (손으로 고쳐도 돼요)</span>
       </p>
-      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
-        <SearchableSelect
-          size="small"
-          value={value.orderId || ''}
-          options={options}
-          labelKey="label"
-          valueKey="id"
-          placeholder="order# · Article 검색"
-          onChange={(id) => {
-            if (!id) { onClear?.(); return; }
-            const o = (orders || []).find(x => String(x.id) === String(id));
-            const only = o && (o.colors || []).length === 1 ? o.colors[0] : null;
-            pick(o, only, null);
-          }}
-        />
-        <select value={color ? color.id : ''} disabled={!order || colors.length === 0}
-          onChange={(e) => pick(order, colors.find(x => String(x.id) === e.target.value) || null, null)}
-          className="border border-slate-200 rounded px-2 py-1 text-xs bg-white disabled:bg-slate-50 disabled:text-slate-300">
-          <option value="">{order && colors.length === 0 ? '컬러 없음' : '컬러'}</option>
+      <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1.5">
+        <div className="col-span-2 sm:col-span-1 flex items-center rounded-md border border-slate-200 bg-white">
+          <SearchableSelect
+            size="small"
+            value={value.orderId || ''}
+            options={options}
+            labelKey="label"
+            valueKey="id"
+            placeholder="order# · Article로 찾기"
+            onChange={(id) => {
+              if (!id) { onClear?.(); return; }
+              const o = (orders || []).find(x => String(x.id) === String(id));
+              const only = o && (o.colors || []).length === 1 ? o.colors[0] : null;
+              pick(o, only, null);
+            }}
+          />
+        </div>
+        <select value={color ? color.id : ''} disabled={!order || colors.length === 0} aria-label="컬러 고르기"
+          onChange={(e) => pick(order, colors.find(x => String(x.id) === e.target.value) || null, null)} className={selectCls}>
+          <option value="">{order && colors.length === 0 ? '컬러 없음' : '컬러 고르기'}</option>
           {colors.map(c => <option key={c.id} value={c.id}>{c.name || '(이름 없음)'}</option>)}
         </select>
-        <select value={value.lotId && lots.some(l => l.id === value.lotId) ? value.lotId : ''} disabled={!color || lots.length === 0}
-          onChange={(e) => pick(order, color, lots.find(x => String(x.id) === e.target.value) || null)}
-          className="border border-slate-200 rounded px-2 py-1 text-xs bg-white disabled:bg-slate-50 disabled:text-slate-300">
-          <option value="">{color && lots.length === 0 ? 'LOT 없음' : 'LOT (비우기)'}</option>
+        <select value={value.lotId && lots.some(l => l.id === value.lotId) ? value.lotId : ''} disabled={!color || lots.length === 0} aria-label="LOT 고르기"
+          onChange={(e) => pick(order, color, lots.find(x => String(x.id) === e.target.value) || null)} className={selectCls}>
+          <option value="">{color && lots.length === 0 ? 'LOT 없음' : 'LOT 고르기'}</option>
           {lots.map(l => <option key={l.id} value={l.id}>LOT {l.no}{l.status === 'done' ? ' (완료)' : ''}</option>)}
         </select>
       </div>

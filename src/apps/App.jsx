@@ -1870,9 +1870,7 @@ const App = () => {
             onNewSelfSheet={() => { resetSheetForm(); setIsDesignSheetModalOpen(true); }}
             setActiveTab={setActiveTab}
             user={user}
-            buyers={buyers}
             generateDevOrderNo={generateDevOrderNo}
-            setIsBuyerModalOpen={setIsBuyerModalOpen}
             setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
             dropDevWithSheet={dropDevWithSheet}
             restoreFromDrop={restoreFromDrop}

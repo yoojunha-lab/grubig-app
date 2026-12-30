@@ -51,10 +51,10 @@ const HINT_TEXT = 'placeholder-slate-400 placeholder:font-normal placeholder:fon
 export const TInput = ({ auto = false, autoGap, ...props }) => {
   const blue = auto && isBlankValue(props.value);
   const cls = `w-full h-full min-h-[32px] border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${blue ? AUTO_FILL : `bg-transparent ${HINT_TEXT}`} ${valueText(props.className)} transition-colors ${props.className || ''}`;
-  if (autoGap === undefined) return <input {...props} className={cls} />;
+  if (autoGap === undefined) return <input spellCheck={false} {...props} className={cls} />;
   return (
     <div className="relative w-full h-full min-h-[32px]">
-      <input {...props} className={cls} />
+      <input spellCheck={false} {...props} className={cls} />
       {autoGap && <span className={`pointer-events-none absolute right-1.5 bottom-0.5 leading-none ${AUTO_GAP_TEXT}`} title="비워 두면 이 계산한 값을 써요">{autoGap}</span>}
     </div>
   );
