@@ -37,17 +37,15 @@ import { useHangerSticker } from '../hooks/domains/useHangerSticker';
 import { useKnitFactory } from '../hooks/domains/useKnitFactory';
 import { useExcelIO } from '../hooks/domains/useExcelIO';
 import { useQuoteExport } from '../hooks/domains/useQuoteExport';
-import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { SHEET_PANE, useSheetWindow } from '../hooks/useSheetWindow';
 import { useScreenTabs } from '../hooks/useScreenTabs';
-import { useWideScreen } from '../hooks/useWideScreen';
-import { hasUnsaved, hasUnsavedWindow } from '../utils/unsavedStore';
+import { hasUnsaved } from '../utils/unsavedStore';
 import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle, editorNameOf } from '../utils/helpers';
 import { splitFileBytes } from '../utils/attachFiles';
 import { resolveCostSettings, defaultSupplierOf } from '../utils/costModel';
 import { getOpenWork, applyOrderField } from '../utils/orderModel';
 import { devChangePlan, liveSheetsOfDev, devItemLabel, devDocAfterItems } from '../utils/devFlowModel';
 import { resolveStickerOptions } from '../utils/hangerSticker';
-import { isNewItemSheet } from '../utils/sheetSpec';
 import { FABRIC_EXCEL, YARN_EXCEL } from '../utils/excelColumns';
 
 // 🧩 공통 / 레이아웃 UI 컴포넌트
@@ -110,9 +108,6 @@ const withSheetStage = (sheet) => {
   const stage = normalizeSheetStage(sheet?.stage);
   return stage === sheet?.stage ? sheet : { ...sheet, stage };
 };
-
-// 설계서 창의 화면 이름 (화면 탭 목록에는 없음 — 내려두면 탭 줄 끝에 따로, 2026-12-30)
-const SHEET_PANE = 'designSheet';
 
 const App = () => {
   const [user, setUser] = useState(null);
@@ -221,12 +216,6 @@ const App = () => {
   const [activeMasterModal, setActiveMasterModal] = useState(null);   // 고르는 목록 고치기 창 — 'dyeingFactories' · 'structures' · 'yarnSuppliers'
 
   const [fabricSearchTerm, setFabricSearchTerm] = useState('');
-
-  // 설계서 창 — seq: 창을 열 때마다 하나씩(다른 설계서로 갈아타면 창을 새로 그림) · docked: [내려두기]로 화면 탭 줄에 내려둔 상태 (2026-12-30)
-  const [sheetWin, setSheetWin] = useState({ seq: 0, open: false, docked: false });
-  const isWide = useWideScreen();
-  const sheetHidden = sheetWin.docked && isWide; // 휴대폰 폭이 되면 탭 줄이 없으니 다시 보임
-  const closeSheetWindow = () => setSheetWin(prev => ({ ...prev, open: false, docked: false }));
 
   const printRef = useRef(null);
   // '의뢰 전체' Drop 중 설계서는 Drop했는데 의뢰까지 못 간 것 (의뢰 id → { ids, orderNos, orderFailed }) — [Drop 처리]를 다시 누를 때 같이 (dropDevWithSheet)
@@ -550,7 +539,13 @@ const App = () => {
     },
   };
 
-  const showToast = (message, type = 'success') => { setNotification({ show: true, message, type }); setTimeout(() => setNotification(prev => ({ ...prev, show: false })), 3000); };
+  //  알림이 이어서 뜨면 앞 알림의 시간은 버림 — 예전엔 앞 알림의 3초가 끝날 때 방금 뜬 알림까지 같이 꺼졌음 (2026-12-30)
+  const toastTimerRef = useRef(null);
+  const showToast = (message, type = 'success') => {
+    clearTimeout(toastTimerRef.current);
+    setNotification({ show: true, message, type });
+    toastTimerRef.current = setTimeout(() => setNotification(prev => ({ ...prev, show: false })), 3000);
+  };
   // 화면 탭 — 메뉴를 누르면 탭으로 쌓이고, 옮겨 다녀도 앞 화면이 그대로 (첫 화면 = 홈 대시보드 · hooks/useScreenTabs, 2026-12-30)
   //  guardRefs: 화면마다 '저장할까요?' 확인을 거는 자리 — 탭을 닫을 때(휴대폰은 다른 메뉴로 갈 때) 부름
   const { tabs: screenTabs, active: activeTab, visited, guardRefs, openScreen, closeScreen } = useScreenTabs({ showToast });
@@ -690,18 +685,19 @@ const App = () => {
     },
   };
 
+  const sheetHook = useDesignSheet(designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink, costSettings);
   const {
     sheetInput, setSheetInput, editingSheetId,
     handleSheetChange, handleSectionChange,
     handleSheetYarnChange, handleCostInputChange,
-    handleSaveSheet, handleEditSheet, handleDeleteSheet,
+    handleSaveSheet, handleDeleteSheet,
     resetSheetForm, markSheetScreen, mergeOpenSheet, setStage, registerEztexOrderNo, syncEztexFromOrder,
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
     loadSheetAsTemplate, applyDevDeadlineToSheet, startSheetFromFabric, startItemSheet,
-    saveSheetAndRegisterFabric, getBlankSheetInput,
+    saveSheetAndRegisterFabric,
     specReasonAsk, answerSpecReasons
-  } = useDesignSheet(designSheets, savedFabrics, yarnLibrary, saveDocToCloud, deleteDocFromCloud, showToast, calculateCost, exchangeRates, saveFabricFromSheet, devRequests, sampleOrderLink, costSettings);
+  } = sheetHook;
 
   // 개발 의뢰 수정 저장 → 연결된 설계서 · 생산 현황 샘플 오더도 바꿀지 묻기 (개발 고도화 2026-11-24)
   //  예전엔 바이어가 샘플 납기를 바꿔 의뢰를 고쳐도 설계서 납기 · 샘플 오더 납기 · 바이어는 옛 값 그대로였음
@@ -860,13 +856,13 @@ const App = () => {
       showToast('연결된 설계서를 찾을 수 없어요. (삭제됐을 수 있어요)', 'error');
       return;
     }
-    openSheetWindow(() => handleEditSheet(sheet), sheet.id);
+    openSavedSheet(sheet);
   };
   //  - 새 설계서 작성: 생산 현황 신제품 샘플(설계서 없음) ⋯ 메뉴 → 오더 값을 채운 새 설계서 창 (대표님 요청 2026-10-19)
   //    저장하면 EZ-TEX O/D NO.(= order#) 등록과 같아서 이 오더와 연결되고 설계서는 '샘플 진행'
   const openNewSheetForOrder = (order) => {
     if (!order) return;
-    openSheetWindow(() => initFromOrder(order));
+    openSheetWindow(() => initFromOrder(order), { source: `order:${order.id}` });
   };
   //    생산 현황은 메인 / 샘플 화면 둘 (2026-12-30) → 그 오더의 구분에 맞는 화면으로
   const [productionFocus, setProductionFocus] = useState(null); // { screen: 'main'|'sample', search, closing?, nonce }
@@ -949,81 +945,9 @@ const App = () => {
     handleQuickStatusChange, handleBulkPaste, getBlankDetailInput
   } = useMainDetail(mainDetails, saveDocToCloud, deleteDocFromCloud, showToast, saveBatchToCloud);
 
-  // 설계서 작성 창 — 닫기 때 저장 안 한 변경이 있으면 '저장할까요?' (원단 편집과 같음, 2026-10-06)
-  //  새 설계서(개발 의뢰에서 채운 것 포함)는 빈 양식 기준.
-  //  단계·연결·상태·이력은 누르는 즉시 저장되면서 열린 화면도 바뀌는 칸이라 비교에서 뺌
-  const SHEET_INSTANT_SAVE_KEYS = ['stage', 'stageEnteredAt', 'samplingSub', 'samplingSubEnteredAt', 'devRequestId', 'devOrderNo', 'linkedFabricId', 'status', 'changeHistory', 'fieldMeta', 'createdBy'];
-  const [sheetLeavePending, setSheetLeavePending] = useState(false);
-  const [sheetLeaveNext, setSheetLeaveNext] = useState(null); // '저장할까요?' 뒤에 할 일 (내려둔 설계서가 있는데 다른 설계서를 열 때)
-  //  원단 관리 ✎ · [설계서 만들기]로 원단 값을 채워 연 새 설계서(원단 연결됨)는 연 때 값이 기준 — 안 고치고 닫으면 묻지 않음 (2026-12-18)
-  const sheetGuard = useUnsavedGuard(sheetInput, sheetWin.open ? sheetWin.seq : 0, {
-    initial: !editingSheetId && !sheetInput.linkedFabricId && getBlankSheetInput ? getBlankSheetInput() : null,
-    ignoreKeys: SHEET_INSTANT_SAVE_KEYS,
-  });
-  const closeSheetEditor = () => { setSheetLeavePending(false); setSheetLeaveNext(null); resetSheetForm(); closeSheetWindow(); };
-  //  next: 닫은 뒤 할 일 (다른 설계서 열기) — 저장 안 한 변경이 있으면 창을 보여 주고 물은 다음
-  const requestCloseSheet = (next = null) => {
-    if (!sheetGuard.isDirty()) { closeSheetEditor(); next?.(); return; }
-    showSheetWindow();
-    setSheetLeaveNext(() => next);
-    setSheetLeavePending(true);
-  };
-  const discardSheet = () => { const next = sheetLeaveNext; closeSheetEditor(); next?.(); };
-  const keepSheetEditing = () => { setSheetLeavePending(false); setSheetLeaveNext(null); };
-
-  // [내려두기] — 설계서 창을 화면 탭 줄에 내려두고 다른 화면을 봄 (대표님 결정 2026-12-30). 적던 내용은 그대로, 탭을 누르면 다시 열림
-  const showSheetWindow = () => setSheetWin(prev => (prev.docked ? { ...prev, docked: false } : prev));
-  const dockSheet = () => {
-    setSheetWin(prev => ({ ...prev, docked: true }));
-    showToast('설계서를 위 탭 줄에 내려뒀어요. 탭을 누르면 하던 그대로 다시 열려요.', 'info');
-  };
-  //  내려둔 설계서를 닫거나 갈아타기 — 분석표 칸(설계안)도 저장 안 한 것이 있는지 봄
-  const leaveDockedSheet = (next = null) => {
-    if (hasUnsavedWindow(SHEET_PANE)) {
-      showSheetWindow();
-      showToast('내려둔 설계서의 분석표 칸에 저장하지 않은 설계안이 있어요. 먼저 저장하거나 닫아 주세요.', 'error');
-      return;
-    }
-    requestCloseSheet(next);
-  };
-  //  설계서 창 열기 — 어느 화면에서든 이 함수로. load: 창에 값 채우기 (false 를 돌려주면 안 엶) · sheetId: 저장된 설계서면 그 id
-  //   이미 내려둔 설계서가 있으면: 같은 설계서 = 그대로 다시 보여 줌 / 다른 설계서 = 저장 안 한 변경을 물은 뒤 갈아탐
-  const openSheetWindow = (load, sheetId = null) => {
-    const open = () => { if (load() !== false) setSheetWin(prev => ({ seq: prev.seq + 1, open: true, docked: false })); };
-    if (!sheetWin.open) { open(); return; }
-    if (sheetId && String(sheetId) === String(editingSheetId)) { showSheetWindow(); return; }
-    leaveDockedSheet(open);
-  };
-  //  다른 화면에서 지운 설계서가 내려둔 그 설계서면 탭도 닫음
-  const deleteSheetAndTab = async (id) => {
-    const ok = await handleDeleteSheet(id);
-    if (ok && sheetWin.docked && String(id) === String(editingSheetId)) closeSheetEditor();
-    return ok;
-  };
-  // 설계서 창의 [생산 현황 열기] (샘플 오더 진행 칸 — 2026-11-24): 저장 안 한 변경이 있으면 한 번 묻고 창을 닫은 뒤 생산 현황으로
-  //  PC 는 창을 내려두고 가므로 묻지 않음 (2026-12-30) — 휴대폰은 탭 줄이 없어서 예전처럼
-  const openOrderFromSheet = (orderNumber) => {
-    if (isWide) { dockSheet(); openProductionOrder(orderNumber); return; }
-    if (sheetGuard.isDirty() && !window.confirm('설계서에 저장하지 않은 변경이 있어요.\n저장하지 않고 생산 현황으로 갈까요? (먼저 저장하려면 [취소] 뒤 저장)')) return;
-    closeSheetEditor();
-    openProductionOrder(orderNumber);
-  };
-  // 창을 연 채로 저장했을 때 — 폼을 저장본으로 + '저장할까요?' 기준도 저장본으로 (단계 이동 · 인쇄 전 저장 · 원단 등록이 안 된 새 아이템)
-  const keepSheetOpen = (saved) => { handleEditSheet(saved); sheetGuard.rebase(); };
-  const saveSheetAndClose = async () => {
-    const next = sheetLeaveNext;
-    setSheetLeavePending(false);
-    setSheetLeaveNext(null);
-    const stillHere = markSheetScreen();
-    const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
-    // 설계서 화면의 저장 버튼과 같은 저장 (검증·변경 이력 포함) — '아이템으로 바로 등록' 새 설계서는 원단 등록까지 (utils/sheetSpec.isNewItemSheet)
-    const savedId = isNewItemSheet(sheetInput, editingSheetId)
-      ? await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen: keepSheetOpen })
-      : await handleSaveSheet(user, onLink);
-    if (!savedId || !stillHere()) return; // 저장되는 사이 다른 설계서를 열었으면 그 창은 그대로
-    closeSheetWindow();
-    next?.();
-  };
+  // 설계서 창 — 열기 · 닫기 · [내려두기] · '저장할까요?' (hooks/useSheetWindow — 2026-12-30 App 에서 뺌)
+  const sheetWindow = useSheetWindow({ sheetHook, user, linkAndConfirm, openProductionOrder, showToast });
+  const { openSheetWindow, openSavedSheet } = sheetWindow;
 
   // ⚓️ 컬렉션(영업) 훅 — 아티클(원단) 묶음 관리
   const {
@@ -1622,12 +1546,7 @@ const App = () => {
           active={activeTab}
           onOpen={openScreen}
           onClose={closeScreen}
-          docked={sheetWin.docked ? {
-            label: `설계서 ${sheetInput.articleNo || sheetInput.eztexOrderNo || sheetInput.devOrderNo || sheetInput.fabricName || '(새로 쓰는 중)'}`,
-            unsaved: sheetGuard.isDirty(),
-            onOpen: showSheetWindow,
-            onClose: () => leaveDockedSheet(),
-          } : null}
+          docked={sheetWindow.dockedTab}
         />
       </Sidebar>
 
@@ -1650,13 +1569,13 @@ const App = () => {
               devRequests={devRequests}
               knitFactories={knitFactories}
               knitConfig={knitConfig}
-              handleEditSheet={handleEditSheet}
+              openSavedSheet={openSavedSheet}
               openSheetWindow={openSheetWindow}
               resetSheetForm={resetSheetForm}
               startSheetFromFabric={startSheetFromFabric}
               startItemSheet={startItemSheet}
               restoreFromDrop={restoreFromDrop}
-              handleDeleteSheet={deleteSheetAndTab}
+              handleDeleteSheet={sheetWindow.deleteSheet}
               yarnLibrary={yarnLibrary}
               onOpenCostSettings={openCostSettings}
               onOpenTagImport={() => setTagImportOpen(true)}
@@ -1904,8 +1823,8 @@ const App = () => {
               createDesignSheetFromDev={createDesignSheetFromDev}
               initFromDevRequest={initFromDevRequest}
               updateDevStatus={updateDevStatus}
-              handleEditSheet={(sheet) => openSheetWindow(() => handleEditSheet(sheet), sheet.id)}
-              handleDeleteSheet={deleteSheetAndTab}
+              handleEditSheet={openSavedSheet}
+              handleDeleteSheet={sheetWindow.deleteSheet}
               linkSheetToDevRequest={linkSheetToDevRequest}
               unlinkSheetFromDevRequest={unlinkSheetFromDevRequest}
               setStage={setStage}
@@ -1929,8 +1848,8 @@ const App = () => {
         )}
 
         {/* 설계서 작성 (팝업 창) — [내려두기]면 숨기기만 하고 그대로 둠 (화면 탭과 같은 ScreenPane) */}
-        {sheetWin.open && (
-          <ScreenPane key={`sheet-${sheetWin.seq}`} tab={SHEET_PANE} active={!sheetHidden}>
+        {sheetWindow.isOpen && (
+          <ScreenPane key={`sheet-${sheetWindow.seq}`} tab={SHEET_PANE} active={!sheetWindow.hidden}>
             {/* onClose 를 안 줌 — 바깥을 눌러도 안 닫힘 ([닫기]로만). 원단 관리 · 보관함에서 열면 그 창 위에 */}
             <ModalBackdrop className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-2 md:p-8 overflow-x-hidden">
               <div className="w-full max-w-[1800px] relative bg-transparent mx-auto" onClick={e => e.stopPropagation()}>
@@ -1950,8 +1869,8 @@ const App = () => {
                   setStage={setStage}
                   restoreFromDrop={restoreFromDrop}
                   // 단계 바를 누를 때 저장 안 한 변경이 있으면 저장부터 (저장본으로 단계 이동 — 2026-10-10)
-                  isSheetDirty={sheetGuard.isDirty}
-                  onSavedKeepOpen={keepSheetOpen}
+                  isSheetDirty={sheetWindow.isDirty}
+                  onSavedKeepOpen={sheetWindow.keepOpen}
                   getDesignCost={getDesignCost}
                   yarnSelectOptions={yarnSelectOptions}
                   yarnLibrary={yarnLibrary}
@@ -1961,12 +1880,12 @@ const App = () => {
                   devRequests={devRequests}
                   setSheetInput={setSheetInput}
                   linkAndConfirm={linkAndConfirm}
-                  closeModal={closeSheetWindow}
+                  closeModal={sheetWindow.closeWindow}
                   sampleOrder={editingSheetId ? sheetOrderOf(editingSheetId) : null}
                   labdips={labdips}
-                  onOpenProductionOrder={openOrderFromSheet}
-                  onRequestClose={() => requestCloseSheet()}
-                  onDock={dockSheet}
+                  onOpenProductionOrder={sheetWindow.openOrder}
+                  onRequestClose={() => sheetWindow.requestClose()}
+                  onDock={sheetWindow.dock}
                   designSheets={designSheets}
                   knittingFactories={knittingFactories}
                   knitFactories={knitFactories}
@@ -2005,13 +1924,7 @@ const App = () => {
             </ModalBackdrop>
           </ScreenPane>
         )}
-        <UnsavedChangesDialog
-          open={sheetLeavePending}
-          message="작성 중인 설계서에 저장하지 않은 변경사항이 있어요. 저장할까요?"
-          onSave={saveSheetAndClose}
-          onDiscard={discardSheet}
-          onKeepEditing={keepSheetEditing}
-        />
+        <UnsavedChangesDialog {...sheetWindow.leaveDialog} message="작성 중인 설계서에 저장하지 않은 변경사항이 있어요. 저장할까요?" />
         {/* 설계서 저장할 때 '바꾼 칸 사유' 창 — 저장 버튼 · 단계 이동 · 인쇄 · 원단 등록 · 닫을 때 저장 모두 (2026-11-30) */}
         <SpecReasonDialog ask={specReasonAsk} onAnswer={answerSpecReasons} />
         {/* TAG 목록 설정 (CATEGORY · WEIGHT 구분 · CARE · FUNCTION) — 설계서 · 원가 계산기 'TAG · 부가 정보' 칸 [목록 고치기] (2026-12-13) */}
@@ -2146,7 +2059,7 @@ const App = () => {
               onAlignSheets={alignSheetsToKnit}
               savedFabrics={savedFabrics}
               {...knitFactoryHook}
-              onOpenSheet={(sheet) => openSheetWindow(() => handleEditSheet(sheet), sheet.id)}
+              onOpenSheet={openSavedSheet}
             />
           </ScreenPane>
         )}

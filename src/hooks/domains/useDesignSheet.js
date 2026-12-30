@@ -53,6 +53,8 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
   const openScreen = (loaded = null) => { screenRef.current += 1; loadedRef.current = loaded; };
   /** 지금 창을 기억 — 나중에 부르면 아직 같은 창인지 (저장 뒤 창을 닫거나 폼을 바꾸기 전에) */
   const markSheetScreen = () => { const at = screenRef.current; return () => screenRef.current === at; };
+  /** 저장된 설계서를 연 창이 '지금 기준'으로 삼는 값 — 열 때 값 + 그 뒤 목록에서 바로 저장된 칸 (syncOpenSheet). 새 설계서면 null ('저장할까요?' 비교 — useSheetWindow) */
+  const openSheetBase = () => loadedRef.current?.form || null;
   // 개발/설계 현황 [+ 아이템]으로 연 새 설계서의 의뢰 id — 저장할 때 '아이템 N으로 만들까요?'를 다시 묻지 않게 (2026-12-18)
   const addItemDevRef = useRef(null);
   // 변경 이력용 — 원사 id → 이름 (없으면 '(빈 칸)') (2026-11-24)
@@ -1572,7 +1574,7 @@ export const useDesignSheet = (designSheets, savedFabrics, yarnLibrary, saveDocT
     handleSheetChange, handleSectionChange,
     handleSheetYarnChange, handleCostInputChange, handleCostNestedChange,
     handleSaveSheet, handleEditSheet, handleDeleteSheet,
-    resetSheetForm, markSheetScreen, mergeOpenSheet, setStage, registerEztexOrderNo, syncEztexFromOrder,
+    resetSheetForm, markSheetScreen, openSheetBase, mergeOpenSheet, setStage, registerEztexOrderNo, syncEztexFromOrder,
     linkSheetToDevRequest, unlinkSheetFromDevRequest,
     getDesignCost, initFromDevRequest, initFromOrder, dropDesignSheet, restoreFromDrop,
     loadSheetAsTemplate,

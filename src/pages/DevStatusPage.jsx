@@ -69,7 +69,7 @@ export const DevStatusPage = ({
   linkSheetToDevRequest, unlinkSheetFromDevRequest,
   user,
   generateDevOrderNo,
-  openSheetWindow,                        // (값 채우기, 설계서 id?) => 설계서 창 열기 — 내려둔 설계서가 있으면 App 이 먼저 확인 (2026-12-30)
+  openSheetWindow,                        // (값 채우기, { source }?) => 새 설계서로 창 열기 — 내려둔 설계서가 있으면 먼저 확인 (hooks/useSheetWindow, 2026-12-30)
   partners = [], savePartner, deletePartner, makeEmptyPartner,   // 거래처 선택
   getBlankDevInput,   // 새 의뢰의 빈 양식 (저장 안 한 변경 확인 기준)
   dropDevWithSheet,                       // (devReqId, sheetId|null, reason, memo) => boolean — 의뢰 Drop (설계서가 있으면 같이, App)
@@ -297,7 +297,7 @@ export const DevStatusPage = ({
   // 설계서 창 열기 — addItem: 이미 설계서가 있는 의뢰에 아이템을 하나 더 (저장할 때 '아이템 N으로 만들까요?'를 다시 묻지 않음 — 2026-12-18)
   const handleGoToSheet = (devReq, { addItem = false } = {}) => {
     const data = createDesignSheetFromDev(devReq);
-    openSheetWindow(() => initFromDevRequest({ ...data, addItem }));
+    openSheetWindow(() => initFromDevRequest({ ...data, addItem }), { source: `dev:${devReq.id}${addItem ? ':item' : ''}` });
   };
 
   const openNewModal = () => { resetDevForm(); setShowDevModal(true); };

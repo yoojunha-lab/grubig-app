@@ -103,7 +103,7 @@ export const DesignSheetPage = ({
   mergeOpenSheet,    // (창 값, 저장소 설계서) => { sheet } 저장하면 들어갈 값 — '바꾼 칸' 표시 (다른 PC가 고친 칸은 빼고)
   setStage,
   restoreFromDrop,   // (sheetId) => Drop된 설계서 복원 (맨 위 'Drop됨' 안내의 [복원])
-  isSheetDirty,      // () => 저장 안 한 변경이 있는지 — 단계 바를 누를 때 저장부터 (App 의 sheetGuard)
+  isSheetDirty,      // () => 저장 안 한 변경이 있는지 — 단계 바를 누를 때 저장부터 (hooks/useSheetWindow)
   onSavedKeepOpen,   // (저장한 설계서) => 창을 연 채로 저장했을 때 폼·저장 확인 기준을 저장본으로 (App)
   getDesignCost,
   yarnSelectOptions,
