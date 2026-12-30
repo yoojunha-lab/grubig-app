@@ -70,9 +70,14 @@ export const SearchableSelect = ({ value, options = [], onChange, placeholder, l
   const activeIdx = active < shown.length ? active : -1;
 
   const openList = () => { setOpen(true); setActive(-1); };
-  const closeList = () => { setOpen(false); setText(null); setActive(-1); };
-  const pick = (opt) => { closeList(); onChange(opt[valueKey]); };
-  const clear = () => { closeList(); onChange(''); };
+  const resetList = () => { setOpen(false); setText(null); setActive(-1); };
+  // 고르지 않고 닫기 (Enter · ESC · ▾ · 다른 곳 누름) — 직접 적은 글자는 앞뒤 빈칸을 떼고 (예전엔 다른 곳을 누를 때만 떼서 'PW1001 '로 저장될 수 있었음)
+  const closeList = () => {
+    if (typedNote && text !== null && text !== text.trim()) onChange(text.trim().toUpperCase());
+    resetList();
+  };
+  const pick = (opt) => { resetList(); onChange(opt[valueKey]); };
+  const clear = () => { resetList(); onChange(''); };
 
   const onType = (e) => {
     const next = e.target.value;
@@ -81,10 +86,6 @@ export const SearchableSelect = ({ value, options = [], onChange, placeholder, l
     setActive(-1);
     if (next === '') onChange('');
     else if (typedNote) onChange(next.toUpperCase());
-  };
-  const onBlur = () => {
-    if (typedNote && text !== null && text !== text.trim()) onChange(text.trim().toUpperCase());
-    closeList();
   };
   const onKeyDown = (e) => {
     if (e.nativeEvent.isComposing) return;
@@ -109,7 +110,7 @@ export const SearchableSelect = ({ value, options = [], onChange, placeholder, l
     <div className="relative flex-1 min-w-0">
       <input ref={inputRef} type="text" role="combobox" aria-expanded={open} aria-label={ariaLabel || placeholder} autoComplete="off" spellCheck={false}
         value={text ?? label} placeholder={placeholder} title={label || undefined}
-        onChange={onType} onBlur={onBlur} onKeyDown={onKeyDown}
+        onChange={onType} onBlur={closeList} onKeyDown={onKeyDown}
         onFocus={e => { justFocusedRef.current = true; e.target.select(); openList(); }}
         onClick={e => {
           if (justFocusedRef.current && e.target.selectionStart === e.target.selectionEnd) e.target.select(); // 바로 새로 적을 수 있게

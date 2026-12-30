@@ -44,9 +44,9 @@ export const ExcelUploadModal = ({ sheet, ready = true, onDownload, onUpload, sh
     if (!file || busy) return;
     setBusy(true);
     const res = await onUpload(file);
-    //  올리는 동안 창을 닫았으면 결과는 알림 한 줄로
+    //  올리는 동안 창을 닫았으면 (물어보고 닫음 — requestClose) 결과는 알림 한 줄로
     if (!aliveRef.current) {
-      if (res) showToast(`${res.text}${res.notes.length ? ' 확인할 것이 있으니 같은 파일을 한 번 더 올려 보세요.' : ''}`, res.saved ? 'success' : 'error');
+      if (res) showToast(`${res.text}${res.notes.length ? ` (확인할 것 ${res.notes.length}가지)` : ''}`, res.saved ? 'success' : 'error');
       return;
     }
     setBusy(false);
@@ -55,10 +55,15 @@ export const ExcelUploadModal = ({ sheet, ready = true, onDownload, onUpload, sh
     setResult(res);
   };
   const pick = () => fileRef.current?.click();
+  //  등록하는 중에 닫으면 결과를 볼 곳이 없어져서 먼저 물어봄 (아예 막지는 않음 — 인터넷이 끊기면 끝나지 않을 수 있어서)
+  const requestClose = () => {
+    if (busy && !window.confirm('아직 등록하는 중이에요.\n지금 닫으면 등록하지 못한 줄이나 확인할 것을 볼 수 없어요. 그래도 닫을까요?')) return;
+    onClose();
+  };
 
   return (
-    <ModalFrame title={`${sheet.name} — 엑셀로 한꺼번에 등록`} icon={FileSpreadsheet} onClose={onClose}
-      footer={!result ? <button type="button" onClick={onClose} className={MODAL_CANCEL}>닫기</button>
+    <ModalFrame title={`${sheet.name} — 엑셀로 한꺼번에 등록`} icon={FileSpreadsheet} onClose={requestClose}
+      footer={!result ? <button type="button" onClick={requestClose} className={MODAL_CANCEL}>닫기</button>
         : result.saved ? <button type="button" onClick={onClose} className={MODAL_SAVE}>확인</button> : (
           <>
             <button type="button" onClick={onClose} className={MODAL_CANCEL}>닫기</button>

@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { compareArticle, sortByArticle } from '../../utils/helpers';
+import { useLiveDocs } from '../useLiveDocs';
 
 // GRUBIG ERP - 컬렉션 관리 (영업: 시즌/전시회/바이어/월별 아티클 묶음) 로직 훅
 //  - 컬렉션 메타(이름/분류/날짜 등) CRUD
@@ -26,13 +27,9 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
 
   const [collectionInput, setCollectionInput] = useState(getInitialCollectionInput());
 
-  //  방금 저장한 컬렉션 — 저장한 값이 화면에 돌아오기 전에 이어서 담아도 앞에 담은 것이 안 지워지게 (줄마다 [추가] — 2026-12-30)
-  const justSaved = useRef(new Map());   // id → 저장한 값
-  const findCollection = (id) => {
-    const live = (collections || []).find(c => c.id === id);
-    const mine = justSaved.current.get(id);
-    return live && mine && String(mine.updatedAt) > String(live.updatedAt || '') ? mine : live;
-  };
+  //  지금 컬렉션 — 저장한 값이 화면에 돌아오기 전에 이어서 담아도 앞에 담은 것이 안 지워지게, 돌아온 뒤에는 늘 목록 것으로
+  //  (고객 상담 · 견적서와 같은 함수 — 예전엔 저장한 값을 안 버려서, 시계가 조금 늦은 다른 PC가 고친 것이 덮일 수 있었음 2026-12-30)
+  const { findDoc: findCollection, remember, forget } = useLiveDocs(collections);
 
   // 담긴 아티클의 원단 (원단 관리에서 지웠으면 없음)
   const fabricOf = (item) => (savedFabrics || []).find(f => String(f.id) === String(item?.fabricId));
@@ -52,9 +49,9 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
   // 아티클 목록을 바꿔 컬렉션 저장 — 성공 true / 실패 false ('저장 실패' 알림은 saveDocToCloud가 띄움)
   const saveItems = async (col, items) => {
     const next = { ...col, items: items.map(withLiveSnapshot), updatedAt: new Date().toISOString() };
-    justSaved.current.set(col.id, next);
+    remember(next);   // 저장이 끝나기 전에 — [추가]를 이어서 누르면 다음 것이 이 값에 이어 붙음
     const ok = await saveDocToCloud('collections', next);
-    if (!ok && justSaved.current.get(col.id) === next) justSaved.current.delete(col.id);   // 실패하면 화면 값 기준으로
+    if (!ok && findCollection(col.id) === next) forget(col.id);   // 실패하면 화면 값 기준으로
     return ok;
   };
 
@@ -96,6 +93,7 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
 
     const ok = await saveDocToCloud('collections', dataToSave);
     if (!ok) return false;
+    remember(dataToSave);
     showToast(editingCollectionId ? '컬렉션이 수정되었습니다.' : '새 컬렉션이 생성되었습니다.', 'success');
     resetCollectionForm();
     return idToSave;
@@ -115,6 +113,7 @@ export const useCollection = (collections, savedFabrics, saveDocToCloud, deleteD
     // 실패하면 false — '삭제 실패' 알림은 deleteDocFromCloud가 띄움 (예전엔 실패해도 '삭제되었습니다'가 같이 떴음)
     const ok = await deleteDocFromCloud('collections', id);
     if (!ok) return;
+    forget(id);
     if (editingCollectionId === id) resetCollectionForm();
     showToast('컬렉션이 삭제되었습니다.', 'success');
   };

@@ -585,8 +585,7 @@ const App = () => {
   const addMasterItem = async (field, name) => {
     const trimmed = String(name).trim();
     if (!trimmed) { showToast('이름을 입력해주세요.', 'error'); return false; }
-    const currentMap = { buyers, knittingFactories, dyeingFactories, machineTypes, structures, yarnSuppliers };
-    const current = currentMap[field] || [];
+    const current = { dyeingFactories, structures, yarnSuppliers }[field] || [];   // 목록 고치기 창(MasterDataModal)이 여는 셋
     if (current.includes(trimmed)) { showToast('이미 등록된 항목입니다.', 'error'); return false; }
     try {
       await writeSettingsList(field, { add: [trimmed] });
@@ -2082,19 +2081,20 @@ const App = () => {
         )}
 
         {/* 원사 분류 관리 */}
-        <CategoryModal
-          isOpen={isCategoryModalOpen}
-          onClose={() => setIsCategoryModalOpen(false)}
-          categories={categories}
-          editingCategoryOld={editingCategoryOld}
-          setEditingCategoryOld={setEditingCategoryOld}
-          editingCategoryNew={editingCategoryNew}
-          setEditingCategoryNew={setEditingCategoryNew}
-          handleSaveCategoryEdit={handleSaveCategoryEdit}
-          handleDeleteCategory={handleDeleteCategory}
-          handleMergeCategories={handleMergeCategories}
-          yarnLibrary={yarnLibrary}
-        />
+        {isCategoryModalOpen && (
+          <CategoryModal
+            onClose={() => setIsCategoryModalOpen(false)}
+            categories={categories}
+            editingCategoryOld={editingCategoryOld}
+            setEditingCategoryOld={setEditingCategoryOld}
+            editingCategoryNew={editingCategoryNew}
+            setEditingCategoryNew={setEditingCategoryNew}
+            handleSaveCategoryEdit={handleSaveCategoryEdit}
+            handleDeleteCategory={handleDeleteCategory}
+            handleMergeCategories={handleMergeCategories}
+            yarnLibrary={yarnLibrary}
+          />
+        )}
 
         {/* 고르는 목록 고치기 — 염가공처 · 편직 조직 · 원사 업체 */}
         {activeMasterModal && (
