@@ -42,8 +42,7 @@ export const YarnPickerModal = ({ yarns = [], value = '', onPick, onClose, onTyp
 
   return (
     <ModalBackdrop className="fixed inset-0 z-[210] bg-black/40 backdrop-blur-sm flex items-start md:items-center justify-center p-2 md:p-6" onClose={onClose}>
-      <div className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}
-        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div role="dialog" aria-label={title} className="bg-white rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
         {/* 머리 · 찾기 */}
         <div className="px-4 pt-3 pb-2 border-b border-slate-200 space-y-2">
           <div className="flex items-center gap-2">

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { UnsavedChangesDialog } from '../../common/UnsavedChangesDialog';
+import { isUnderModal } from '../../common/modalStack';
 
 // ============================================================
 // 생산 현황 공용 팝오버 틀
@@ -219,6 +220,7 @@ export const PopoverShell = ({
         return;
       }
       if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+      if (isUnderModal(rootOf(entry))) return; // 이 창 위에 큰 창이 떠 있으면 그 창이 받음 (modalStack)
       e.preventDefault();
       e.stopPropagation();
       requestClose();

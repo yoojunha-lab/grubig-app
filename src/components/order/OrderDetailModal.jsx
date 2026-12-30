@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   X, Package, Trash2, Plus, Search, Link2, RotateCcw,
   ClipboardList, Factory, Palette, History, FilePlus2, Pencil, Flag,
@@ -1321,7 +1321,6 @@ const OrderDetailBody = ({
   mainDetails = [],   // 메인/QC 디테일 시트 — '메인/QC 결과' 칸 (2026-11-24)
   detailSpecOf = null, // (order) => detail 아래 '56/58" · 220g' | '' (OrderListPage — 2026-12-03)
 }) => {
-  const panelRef = useRef(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [yarnOpen, setYarnOpen] = useState(false); // 원사 창 (v11)
   const [confirmColorId, setConfirmColorId] = useState(null);
@@ -1333,34 +1332,7 @@ const OrderDetailBody = ({
   const [newColorId, setNewColorId] = useState(null); // 방금 추가한 컬러 → 컬러명 칸 자동 포커스
   const [deleting, setDeleting] = useState(false);
 
-  // ESC 닫기 — 거래처 선택창이 떠 있으면 그것만 닫고,
-  // 위에 다른 팝오버(컨펌·LOT 편집 등 role="dialog")가 떠 있으면 그 창이 ESC 를 처리하도록 양보
-  // 리스너는 상세창이 열릴 때 한 번만 등록 (onClose·pickerOpen 은 ref 로 최신값 참조)
-  //  → 항상 나중에 뜬 팝오버의 리스너보다 먼저 실행돼서, 팝오버가 아직 떠 있는 걸 보고 양보할 수 있음
-  //    (다시 등록되면 팝오버 뒤로 밀려서 ESC 한 번에 팝오버와 상세창이 같이 닫혔음)
-  const onCloseRef = useRef(onClose);
-  const pickerOpenRef = useRef(pickerOpen);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-    pickerOpenRef.current = pickerOpen;
-  }, [onClose, pickerOpen]);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      if (pickerOpenRef.current) {
-        setPickerOpen(false);
-        return;
-      }
-      const panel = panelRef.current;
-      const others = [...document.querySelectorAll('[role="dialog"]')]
-        .filter(el => el !== panel && !(panel && panel.contains(el)));
-      if (others.length) return;
-      onCloseRef.current?.();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  // Esc = 닫기는 ModalBackdrop 이 알아서 — 위에 뜬 창(거래처 고르기 · 컨펌 · LOT …)이 있으면 그 창이 먼저 닫힘
 
   const lossRate = getLossRate(order);
   const totals = getOrderTotals(order);
@@ -1440,7 +1412,6 @@ const OrderDetailBody = ({
       onClose={onClose}
     >
       <div
-        ref={panelRef}
         role="dialog"
         aria-modal="true"
         className="bg-white w-full md:max-w-2xl md:rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[100dvh] md:h-auto md:max-h-[calc(100vh-48px)]"

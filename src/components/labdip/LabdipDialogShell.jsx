@@ -17,21 +17,10 @@ import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
 export const DialogShell = ({ width, title, subtitle, onClose, dirty, onSaveDirty, dirtyMessage, footer, children }) => {
   const [asking, setAsking] = useState(null); // 묻는 중이면 { go } — 저장 · 저장 안 함 뒤에 갈 곳
   const panelRef = useRef(null);
-  const leave = (go) => { if (dirty) setAsking(prev => prev || { go }); else go(); }; // 이미 묻는 중이면 (ESC) 그대로
+  const leave = (go) => { if (dirty) setAsking(prev => prev || { go }); else go(); }; // 이미 묻는 중이면 그대로
   const requestClose = () => leave(onClose);
-  const closeRef = useRef(requestClose);
-  useEffect(() => { closeRef.current = requestClose; });
-  // 열리면 첫 칸(data-autofocus)에 커서 · ESC = 닫기 (묻는 창이 떠 있으면 그 창이 받음)
-  useEffect(() => {
-    panelRef.current?.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
-    const onKey = (e) => {
-      if (e.key !== 'Escape' || e.isComposing) return;
-      e.preventDefault();
-      closeRef.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  // 열리면 첫 칸(data-autofocus)에 커서 (Esc = 닫기는 ModalBackdrop 이 알아서)
+  useEffect(() => { panelRef.current?.querySelector('[data-autofocus]')?.focus({ preventScroll: true }); }, []);
 
   return (
     <>
