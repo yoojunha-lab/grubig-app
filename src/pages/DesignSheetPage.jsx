@@ -1,11 +1,11 @@
 import React from 'react';
-import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope } from 'lucide-react';
+import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, Layers, Droplets, FileCheck, CheckCircle2, XCircle, FlaskConical, Download, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope, Settings } from 'lucide-react';
 import { DesignStepper } from '../components/design/DesignStepper';
 import { YarnPickField } from '../components/yarn/YarnPickerModal';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
 import { MainDetailFormModal } from '../components/main-detail/MainDetailFormModal';
 import { num, calculateGYd, todayLocalISO, yarnNameById } from '../utils/helpers';
-import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots } from '../utils/costModel';
+import { computeCostAtQty, sumYarnRatio, isYarnRatioComplete, normalizeYarnSlots, costMissingText } from '../utils/costModel';
 import { sheetPatchFromFabric, greigeRunningOf } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
 import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabricRowModel';
@@ -18,8 +18,9 @@ import { analysesForSheet, PLAN_DRAFT_LEAVE_TEXT } from '../utils/swatchAnalysis
 import { DesignSheetPrintSheet } from '../components/design-sheet/DesignSheetPrintSheet';
 import { SheetSampleOrderPanel } from '../components/design-sheet/SheetSampleOrderPanel';
 import { SheetTestFdsPanel } from '../components/design-sheet/SheetTestFdsPanel';
-import { HistoryFieldLine, HistoryWho } from '../components/design-sheet/HistoryFieldLine';
-import { historyReasonLabel } from '../components/design-sheet/constants';
+import { SheetHistoryList } from '../components/design-sheet/HistoryFieldLine';
+import { FoldHead } from '../components/common/FoldHead';
+import { FabricPickerModal } from '../components/quote/FabricPickerModal';
 import { qcDetailsFor, liveSheetsOfDev, devItemNo, devItemLabel } from '../utils/devFlowModel';
 import { labdipsOfDev, labdipDevSummary } from '../utils/labdipModel';
 import { sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, greigeWidthLabel, feederRepeatInfo, isNewItemSheet } from '../utils/sheetSpec';
@@ -71,6 +72,9 @@ const SpecCell = ({ span = 1, sm, className = "", bg = 'bg-white', field, childr
 };
 
 
+
+// 저장한 날 글자 — '2026-12-30'
+const savedDayText = (at) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? '' : todayLocalISO(d); };
 
 // '칸 이력' 안내 한 줄 — '설계서' 탭 맨 위 제목 줄 오른쪽에 한 번만 (2026-12-30 — 예전엔 편직 · 염색 제목마다 똑같은 배지가 둘)
 const SpecHint = () => (
@@ -369,6 +373,9 @@ export const DesignSheetPage = ({
   // 메인 디테일 시트 팝업 상태 (작성 / 연동현황 보기) — 설계서 길이 축소용
   const [mdFormOpen, setMdFormOpen] = React.useState(false);
   const [mdViewOpen, setMdViewOpen] = React.useState(false);
+  // 정보 탭 — 변경 이력 펼침 · [이미 있는 원단에 연결] 원단 고르기 창
+  const [historyOpen, setHistoryOpen] = React.useState(false);
+  const [linkPickerOpen, setLinkPickerOpen] = React.useState(false);
   // 이 설계서 Article과 연동된 메인 디테일 시트 목록
   // 이 설계서 · 의뢰로 의뢰한 L/D 요약 — 글자를 칠 때마다 다시 훑지 않게 L/D · 연결이 바뀔 때만 (리팩토링 2026-11-24)
   //  (sheetDevId 는 위 분석표 칸에서 정함)
@@ -1081,12 +1088,19 @@ export const DesignSheetPage = ({
         {/* 단가 탭 (원가 표 · 원단 MOQ · MCQ — 예전 원단 관리 원가 계산기를 여기로 2026-12-18) */}
         {/* =========================================== */}
         <div style={zoomStyle} className={`${tabCls('cost')} md:[zoom:var(--sheet-zoom)] bg-white rounded-xl border border-slate-200 shadow-sm mx-auto w-full transition-colors flex flex-col px-4 md:px-10 pt-5 pb-6`}>
-        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+        <div className="flex items-center gap-x-2 gap-y-1 flex-wrap mb-3">
           <h3 className={`${SECTION_TITLE} !mb-0`}><SectionBar /> 원가 · 단가 <SectionEn>Cost</SectionEn></h3>
-          <p className="text-[11px] text-slate-500 font-bold bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">저장하면 원단 관리 · 견적서 원가가 같이 바뀌어요{isLinkedToFabric ? '' : ' (원단이 연결된 뒤부터)'}</p>
+          <span className="text-[11px] font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5">{viewMode === 'export' ? '수출($) · 관세 제외' : '내수(₩) · 관세 포함'}</span>
+          <span className="text-[11px] text-slate-500">저장하면 원단 관리 · 견적서 원가도 같이 바뀌어요{isLinkedToFabric ? '' : ' (원단이 연결된 뒤부터)'}</span>
+          {onOpenCostSettings && (
+            <button type="button" onClick={onOpenCostSettings} title="편직 정액 · LOSS 구간 · 가공 유형 · 이화학 · 운임 · 외관검사 검사소 — 모든 원단에 같이"
+              className="ml-auto h-7 px-2.5 flex items-center gap-1 text-[11px] font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md whitespace-nowrap print:hidden">
+              <Settings className="w-3.5 h-3.5 text-slate-500" /> 원가 설정
+            </button>
+          )}
         </div>
 
-        {/* 원가 표 — 맨 위 영업 기준원가 · 왼쪽 바꾸는 칸 · 오른쪽 ① 재료비(보기만 — 원사 · 비율은 '설계서' 탭, 원사 단가는 원사 라이브러리) (2026-12-18 칸 배치)
+        {/* 원가 표 — 맨 위 영업 기준원가 · 왼쪽 바꾸는 칸 · 오른쪽 ② 재료비(보기만 — 원사 · 비율은 '설계서' 탭, 원사 단가는 원사 라이브러리) (2026-12-18 칸 배치)
             왼쪽 칸 아래 원단 MOQ · MCQ · [생지 러닝 아이템] 체크 — 설계서 저장 때 연결된 원단으로 같이 넘어감 (utils/costFields.ITEM_COST_SYNC_KEYS). 인쇄에는 안 나옴 */}
         <CostBreakdownTable
           inputsExtra={
@@ -1094,7 +1108,8 @@ export const DesignSheetPage = ({
               <FabricLotQtyInputs
                 moqYd={sheetInput.costInput?.moqYd}
                 mcqYd={sheetInput.costInput?.mcqYd}
-                calc={costData}
+                // 원사 · 중량이 없으면 자동 값도 아직 없음 ('= 1,000' 대신 '자동')
+                calc={costMissingText(sheetInput.yarns, costData?.effectiveGYd) ? null : costData}
                 onChange={(name, value) => setSheetInput?.(prev => ({ ...prev, costInput: { ...(prev.costInput || {}), [name]: value } }))}
                 // 생지 러닝 — 설계서에서만 고름 (아이템화된 뒤 잠긴 설계서는 못 바꿈) — 대표님 2026-12-18
                 greigeRunning={greigeRunningOf(sheetInput.costInput, linkedFabricRow)}
@@ -1112,10 +1127,10 @@ export const DesignSheetPage = ({
           yarnSelectOptions={yarnSelectOptions}
           yarnLibrary={yarnLibrary}
           showMaterial="view"
+          onGoYarns={() => pickTab('spec')}
           compact={true}
           setCost={(fn) => setSheetInput?.(prev => ({ ...prev, costInput: fn(prev.costInput || {}) }))}
           costSettings={costSettings}
-          onOpenCostSettings={onOpenCostSettings}
         />
 
         {/* 예전 '원가 · 번호 칸 변경 사유' 칸은 없앰 (2026-12-18 대표님 '어차피 저장하고 나가면서 사유를 써야 하니') —
@@ -1145,17 +1160,15 @@ export const DesignSheetPage = ({
           <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
             <FileCheck className="w-4 h-4 text-emerald-600" />
             메인 디테일 시트 (QC)
-            <span className="ml-1 text-[10px] font-normal text-slate-500">{sheetInput.articleNo ? `[${sheetInput.articleNo}]` : '(Article 미입력 — 작성 시 지정)'}</span>
+            {sheetInput.articleNo
+              ? <span className="font-mono text-[11px] font-bold text-slate-600">{sheetInput.articleNo}</span>
+              : <span className="text-[11px] font-normal text-slate-500">Article이 없어요 — 작성할 때 적어요</span>}
           </h3>
           <div className="flex gap-2">
-            <button type="button" onClick={openMainDetailForm}
-              className="flex items-center gap-1 px-3 py-1 bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-[11px] font-bold rounded shadow-sm active:scale-95 transition-all">
-              <Plus className="w-3.5 h-3.5" /> 작성
-            </button>
+            <button type="button" onClick={openMainDetailForm} className={CELL_ADD_BTN}><Plus className="w-3 h-3" /> 작성</button>
             <button type="button" onClick={() => setMdViewOpen(true)}
-              className="flex items-center gap-1 px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-bold rounded transition-colors">
-              <FileCheck className="w-3.5 h-3.5" /> 연동 현황 보기
-              <span className="ml-0.5 bg-emerald-600 text-white rounded-full px-1.5 text-[10px]">{linkedMainDetails.length}</span>
+              className="h-6 px-2 flex items-center gap-1 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-[11px] font-bold whitespace-nowrap">
+              <FileCheck className="w-3.5 h-3.5 text-emerald-600" /> 연동 현황 보기 {linkedMainDetails.length}장
             </button>
           </div>
         </div>
@@ -1186,15 +1199,15 @@ export const DesignSheetPage = ({
           </div>
         )}
 
-        {/* 원단 리스트 연동 섹션 */}
+        {/* 원단 관리 연결 — 새 원단으로 등록 · 이미 있는 원단에 연결 (예전 이름 '원단 리스트 연동' — 메뉴 이름과 맞춤 2026-12-30) */}
         <div className="mb-3 px-3 py-2 bg-white rounded-lg border border-slate-200">
           <h3 className="text-xs font-extrabold text-slate-800 mb-1.5 flex items-center gap-1.5">
-            <LinkIcon className="w-4 h-4 text-blue-600" /> 원단 리스트 연동
+            <LinkIcon className="w-4 h-4 text-blue-600" /> 원단 관리 연결
           </h3>
           {sheetInput.linkedFabricId ? (
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded border border-emerald-200">
-                ✓ 연결됨: 원단 {(savedFabrics || []).find(f => String(f.id) === String(sheetInput.linkedFabricId))?.article || `ID #${sheetInput.linkedFabricId}`}
+                ✓ 연결된 원단 {(savedFabrics || []).find(f => String(f.id) === String(sheetInput.linkedFabricId))?.article || `ID #${sheetInput.linkedFabricId}`}
               </span>
               <span className="text-[11px] text-slate-500">{isNewFromFabric ? '저장하면 이 원단에 설계서가 연결돼요 — 원단 값은 설계서 값으로 같이 바뀌어요' : '저장하면 원단에도 같이 (Article · 원단명 · 폭 · GSM · 원사 · 원가 · MOQ·MCQ · 원단 비고 · TAG)'}</span>
             </div>
@@ -1213,78 +1226,59 @@ export const DesignSheetPage = ({
               {editingSheetId && (
                 <button type="button" onClick={async () => {
                   if (!sheetInput?.articleNo?.trim()) {
-                    alert('원단을 등록하려면 상단의 [Article 번호]를 반드시 입력해야 합니다.');
+                    alert("Article을 먼저 적어 주세요 — '설계서' 탭 맨 위에 있어요.");
+                    pickTab('spec');
                     return;
                   }
                   if (!analysisLeaveOk()) return;
-                  if (!window.confirm('입력된 스펙을 바탕으로 새 원단을 원단 장부에 등록하시겠습니까?\n(현재 작성 중인 설계서 내용을 먼저 저장하고, 저장되면 원단을 등록한 뒤 [아이템화] 단계로 전환됩니다)')) return;
+                  if (!window.confirm(`이 설계서를 저장하고 ${sheetInput.articleNo.trim()}(으)로 원단 관리에 등록할까요?\n등록되면 단계가 [아이템화]로 바뀌어요.`)) return;
                   // 설계서 저장(검증·변경 이력) → 성공했을 때만 그 저장본으로 원단 등록. 실패하면 폼 그대로
                   if (saveSheetAndRegisterFabric) {
                     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
                     const stillHere = markSheetScreen();
                     if (await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen }) && stillHere()) closeModal?.();
                   }
-                }} className="px-3 py-1.5 text-xs font-bold text-white bg-blue-600 rounded-lg shadow-sm hover:bg-blue-700 active:scale-95 transition-all flex items-center gap-1">
-                  <Plus className="w-3.5 h-3.5" /> 원단 리스트에 등록
+                }} className={`${CELL_ADD_BTN} !h-7 px-2.5`}>
+                  <Plus className="w-3.5 h-3.5" /> 새 원단으로 등록
                 </button>
               )}
-              {/* 기존 원단에서 연결 */}
-              <select onChange={(e) => {
-                const fabId = e.target.value;
-                if (!fabId) return;
-                const fab = (savedFabrics || []).find(f => String(f.id) === fabId);
-                if (!fab) return;
-                if (window.confirm(`[${fab.article}] 원단의 스펙을 불러와 이 설계서에 덮어씁니다.\n계속하시겠습니까?`)) {
+              {/* 이미 있는 원단에 연결 — 고객 상담 · 견적서와 같은 원단 고르기 창 (2026-12-30 — 예전엔 찾기 없는 긴 드롭다운) */}
+              <button type="button" onClick={() => setLinkPickerOpen(true)}
+                className="h-7 px-2.5 flex items-center gap-1 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-[11px] font-bold whitespace-nowrap">
+                <LinkIcon className="w-3.5 h-3.5 text-slate-500" /> 이미 있는 원단에 연결
+              </button>
+              <FabricPickerModal isOpen={linkPickerOpen} onClose={() => setLinkPickerOpen(false)} fabrics={linkableFabrics}
+                title="연결할 원단 고르기" hint="아직 설계서가 없는 원단만 나와요" pickLabel="연결" doneLabel="닫기" emptyText="연결할 수 있는 원단이 없어요 — 원단마다 설계서가 이미 있어요."
+                onPick={(fabId) => {
+                  const fab = (savedFabrics || []).find(f => String(f.id) === String(fabId));
+                  if (!fab) return;
+                  if (!window.confirm(`${fab.article || fab.itemName || '이 원단'}에 연결할까요?\n이 설계서의 Article · 원단명 · 폭 · GSM · 원사 · 원가 칸이 그 원단 값으로 바뀌어요.`)) return;
                   // 설계서에 원단 값 일괄 반영 — 스펙 · 원가 칸 · 원단 MOQ·MCQ · 원단 비고 (원단 관리 [설계서 만들기]와 같은 함수 — utils/costFields)
                   if (setSheetInput) setSheetInput(prev => ({ ...prev, ...sheetPatchFromFabric(prev, fab) }));
-                } else {
-                  e.target.value = '';
-                }
-              }} className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white focus:ring-2 ring-blue-200 outline-none" defaultValue="">
-                <option value="">기존 원단에서 연결...</option>
-                {linkableFabrics.map(f => (
-                  <option key={f.id} value={f.id}>{f.article || '미등록'} - {f.itemName || '이름없음'}</option>
-                ))}
-              </select>
+                  setLinkPickerOpen(false);
+                }} />
             </div>
           )}
         </div>
 
         {/* 변경 이력 — 저장할 때마다 바뀐 칸 · 사유 */}
         {sheetInput.changeHistory && sheetInput.changeHistory.length > 0 && (
-          <details className="mb-3 group bg-white border border-slate-200 rounded-lg overflow-hidden cursor-pointer">
-            <summary className="px-3 py-1.5 text-xs font-bold text-slate-600 flex items-center justify-between hover:bg-slate-100 transition-colors list-none">
-              <span className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-slate-400" /> 과거 변경 이력 열람 (총 {sheetInput.changeHistory.length}건)</span>
-              <span className="text-[10px] text-slate-400 bg-white px-2 py-0.5 rounded border">자세히 보기 ▽</span>
-            </summary>
-            <div className="bg-white border-t border-slate-200 p-4 space-y-4 max-h-60 overflow-y-auto w-full">
-              {sheetInput.changeHistory.map((entry, idx) => (
-                <div key={idx} className="relative pl-4 border-l-2 border-amber-300">
-                  <div className="absolute -left-[5px] top-1 w-2 h-2 rounded-full bg-amber-400" />
-                  <p className="text-[10px] font-bold text-amber-600 mb-1">
-                    {new Date(entry.date).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    <HistoryWho entry={entry} />
-                  </p>
-                  {entry.reason && (
-                    <p className="text-[10px] text-slate-600 bg-amber-50 px-2 py-1 flex rounded mb-2 w-wrap">
-                      📝 {entry.reasons ? `${historyReasonLabel(entry)}: ` : ''}{entry.reason}
-                    </p>
-                  )}
-                  <div className="space-y-0.5 mt-2 break-all w-wrap">
-                    {Object.entries(entry.fields || {}).map(([key, val]) => (
-                      <HistoryFieldLine key={key} fieldKey={key} oldValue={val} entry={entry} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </details>
+          <div className="mb-3 px-3 py-2 bg-white border border-slate-200 rounded-lg">
+            <FoldHead open={historyOpen} onToggle={() => setHistoryOpen(v => !v)} title="변경 이력" titleCls="text-xs font-extrabold text-slate-800"
+              summary={<span className="text-[11px] text-slate-500">{sheetInput.changeHistory.length}건</span>}
+              right={<span className="text-[11px] text-slate-500">{sheetInput.changeHistory.length}건</span>} />
+            {historyOpen && <SheetHistoryList history={sheetInput.changeHistory} className="mt-2 max-h-72" />}
+          </div>
         )}
 
         <div className="mt-auto flex items-end justify-between pt-3 border-t border-slate-200">
           <div>
-            <p className="text-[10px] text-slate-500 mb-1">본 문서는 시스템에 의해 전자 기록됩니다.</p>
-            <p className="text-[10px] text-slate-800 font-extrabold flex items-center gap-2">작성자: <span className="underline decoration-slate-300 underline-offset-4">{user?.displayName || '관리자'}</span></p>
+            {/* 처음 쓴 사람 · 마지막 저장 (2026-12-30 — 예전 '작성자'는 지금 보는 사람 이름이 나왔음) */}
+            {editingSheetId && (sheetInput.createdBy || sheetInput.updatedAt) && (
+              <p className="text-[11px] text-slate-500">
+                {[sheetInput.createdBy && `처음 쓴 사람 ${String(sheetInput.createdBy).split('@')[0]}`, sheetInput.updatedAt && `마지막 저장 ${savedDayText(sheetInput.updatedAt)}`].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
 
           {/* 문서 끝 */}

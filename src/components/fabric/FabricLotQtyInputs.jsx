@@ -15,7 +15,7 @@ import { AUTO_BORDER, AUTO_FILL, AUTO_GAP_TEXT, AUTO_LABEL_PILL, autoFillOn, aut
 //   [생지 러닝 아이템] 체크는 여기 한 곳 — 설계서 '단가' 탭 (2026-12-18 대표님 '설계서 안에서만 선택').
 //   greigeRunning: 체크 값 · onToggleGreigeRunning(켬/끔): 없으면 체크 칸 없음 · runningLog: 원단의 마지막 켬/끔 기록
 //   설계서를 저장하면 원단으로 같이 넘어가요 (costFields.ITEM_COST_SYNC_KEYS) — 원단 관리 목록은 배지만
-//  모양 (2026-12-18): CostBreakdownTable 왼쪽 '바꾸는 칸' 아래 — 칸 이름 위 · 값 아래 (위 ② 칸과 같은 모양)
+//  모양 (2026-12-18): CostBreakdownTable 왼쪽 '바꾸는 칸' 아래 — 칸 이름 위 · 값 아래 (위 ① 칸과 같은 모양)
 // ============================================================
 
 /** 자동값 · 경고 */
@@ -47,8 +47,8 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning
   const set = (name) => (e) => onChange?.(name, e.target.value);
   const logText = greigeRunningLogText(runningLog);
 
-  const lbl = 'block text-[10px] font-bold mb-0.5';
-  const inCls = 'w-full text-right border rounded px-1.5 py-0.5 text-[11px] font-mono font-bold outline-none focus:ring-1 ring-blue-400';
+  const lbl = 'block text-[11px] font-bold mb-0.5';
+  const inCls = 'w-full h-[26px] text-right border rounded px-1.5 text-xs font-mono font-bold outline-none focus:ring-1 ring-blue-400';
   // 자동 계산 칸 (2026-12-20 — ERP 전체 common/autoCellStyle): 비면 하늘색 '= 1,000' (자동 값을 써요) · 적으면 흰 칸
   //  적은 값이 자동과 3% 넘게 다르면 칸 이름 줄 오른쪽에 '자동 1,000'
   const autoCls = (value, autoYd) => (autoFillOn(value || '', autoYd > 0 ? autoYd : '') ? `${AUTO_BORDER} ${AUTO_FILL}` : 'bg-white border-slate-300 placeholder:font-normal');
@@ -64,15 +64,15 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning
           {/* 칸 이름 = 파랑 띠 (자동으로 나오는 칸 — 생지 러닝이면 MOQ 없음이라 그대로) */}
           <span className={`${lbl} ${running ? 'text-teal-700' : ''} flex items-baseline justify-between gap-1`}><span className={running ? '' : AUTO_LABEL_PILL}>원단 MOQ (총수량 · YD)</span>{!running && moqGap && <span className={AUTO_GAP_TEXT}>{moqGap}</span>}</span>
           {running ? (
-            <div className="w-full text-center bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5 text-[11px] font-bold text-teal-800">없음 — 생지 러닝</div>
+            <div className="w-full h-[26px] flex items-center justify-center bg-teal-50 border border-teal-200 rounded px-1.5 text-xs font-bold text-teal-800">없음 — 생지 러닝</div>
           ) : (
-            <input type="number" min="0" max={SMALL_LOT_BASE_QTY} value={moqYd || ''} onChange={set('moqYd')}
+            <input type="number" min="0" max={SMALL_LOT_BASE_QTY} value={moqYd || ''} onChange={set('moqYd')} aria-label="원단 MOQ (총수량 · YD)"
               placeholder={moqAuto ? `= ${num(moqAuto)}` : '자동'} className={`${inCls} text-teal-700 ${autoCls(moqYd, moqAuto)}`} />
           )}
         </div>
         <div title={mcqHint}>
           <span className={`${lbl} flex items-baseline justify-between gap-1`}><span className={AUTO_LABEL_PILL}>MCQ (컬러당 · YD)</span>{mcqGap && <span className={AUTO_GAP_TEXT}>{mcqGap}</span>}</span>
-          <input type="number" min="0" value={mcqYd || ''} onChange={set('mcqYd')}
+          <input type="number" min="0" value={mcqYd || ''} onChange={set('mcqYd')} aria-label="MCQ (컬러당 · YD)"
             placeholder={mcqAuto ? `= ${num(mcqAuto)}` : '자동'} className={`${inCls} text-orange-700 ${autoCls(mcqYd, mcqAuto)}`} />
         </div>
       </div>
@@ -85,11 +85,11 @@ export const FabricLotQtyInputs = ({ moqYd, mcqYd, onChange, calc, greigeRunning
           <span className="text-[11px] leading-snug">
             <b className={running ? 'text-teal-800' : 'text-slate-700'}>생지 러닝 아이템</b>
             <span className="text-slate-500"> — MOQ 없음 · 수량 상관없이 {num(GREIGE_RUNNING_START_QTY)}YD 단가 · MCQ 서차지만</span>
-            {logText && <span className="block text-[10px] text-slate-500">원단 마지막: {logText}</span>}
+            {logText && <span className="block text-[11px] text-slate-500">원단 마지막: {logText}</span>}
           </span>
         </label>
       )}
-      {info.warnings.map(w => <p key={w} className="text-[10px] font-bold text-amber-700">{w}</p>)}
+      {info.warnings.map(w => <p key={w} className="text-[11px] font-bold text-amber-700">{w}</p>)}
     </div>
   );
 };

@@ -239,7 +239,7 @@ export const FabricListPage = ({
             <button type="button" onClick={() => setShowOrphans(v => !v)} aria-expanded={showOrphans} className="w-full flex items-center gap-2 text-left">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               <span className="text-xs font-extrabold text-amber-800 shrink-0">아이템화된 설계서 {orphanSheets.length}건에 원단이 없어요</span>
-              <span className="hidden md:inline text-[11px] text-amber-700 truncate">— 설계서 창 맨 아래 '원단 리스트 연동'에서 원단을 등록하거나 연결하세요</span>
+              <span className="hidden md:inline text-[11px] text-amber-700 truncate">— 설계서 창 '정보' 탭 '원단 관리 연결'에서 원단을 등록하거나 연결하세요</span>
               <span className="ml-auto text-[11px] font-bold text-amber-700 shrink-0">{showOrphans ? '접기' : '보기'}</span>
             </button>
             {showOrphans && (

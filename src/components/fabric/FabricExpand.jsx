@@ -3,8 +3,7 @@ import { ChevronDown, ChevronRight, FileText, Plus } from 'lucide-react';
 import { ExpandRow } from '../common/ExpandRow';
 import { CostWarningBox } from '../cost/CostWarnings';
 import { COUNSEL_GRID, CT, MINI_BTN } from '../counsel/counselTableStyle';
-import { HistoryFieldLine, HistoryWho } from '../design-sheet/HistoryFieldLine';
-import { historyReasonLabel } from '../design-sheet/constants';
+import { SheetHistoryList } from '../design-sheet/HistoryFieldLine';
 import { KNIT_FEE_MODE_LABEL, COST_TABLE_TIERS } from '../../constants/costing';
 import { calculateGYd, fmtMan, num } from '../../utils/helpers';
 import { widthText } from '../../utils/labdipModel';
@@ -32,22 +31,7 @@ const SheetHistory = ({ history }) => {
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="inline-flex items-center gap-0.5 font-bold text-amber-700 hover:text-amber-900">
         {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}{history.length}건 {open ? '접기' : '보기'}
       </button>
-      {open && (
-        <div className="mt-1 space-y-2 max-h-56 overflow-y-auto pr-1">
-          {history.map((entry, idx) => (
-            <div key={idx} className="pl-2.5 border-l-2 border-amber-300">
-              <p className="font-bold text-amber-700">
-                {new Date(entry.date).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                <HistoryWho entry={entry} />
-              </p>
-              {entry.reason && <p className="text-slate-600 bg-amber-50 px-1.5 rounded inline-block border border-amber-100">{historyReasonLabel(entry)}: {entry.reason}</p>}
-              {Object.entries(entry.fields || {}).map(([fieldKey, oldValue]) => (
-                <HistoryFieldLine key={fieldKey} fieldKey={fieldKey} oldValue={oldValue} entry={entry} className="text-[11px]" />
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+      {open && <SheetHistoryList history={history} className="mt-1 max-h-56" />}
     </>
   );
 };

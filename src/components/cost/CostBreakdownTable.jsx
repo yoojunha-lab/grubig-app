@@ -1,10 +1,11 @@
 import React from 'react';
-import { Plus, Trash2, Settings, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { num, calculateGYd, clampNum, fmtMan as man, rateForMarket } from '../../utils/helpers';
-import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, defaultSupplierOf, findImportCountry, finishingUnitOf } from '../../utils/costModel';
+import { normalizeExtraCosts, normalizeKnitRateTiers, findKnitGrade, findProcessType, findVisualInspector, isImportSupplier, defaultSupplierOf, findImportCountry, finishingUnitOf, costMissingText } from '../../utils/costModel';
 import { COST_TABLE_TIERS, COST_TABLE_GROUPS, DEFAULT_KNIT_GRADE_ID, DEFAULT_PROCESS_TYPE_ID, DEFAULT_VISUAL_INSPECTOR_ID, KNIT_FEE_MODE_LABEL, FINISHING_UNITS, DEFAULT_FINISHING_UNIT } from '../../constants/costing';
 import { COST_WARNING_TITLE } from './CostWarnings';
 import { FoldHead } from '../common/FoldHead';
+import { CELL_ADD_BTN } from '../design-sheet/sheetCellStyle';
 import { useFoldPref } from '../../hooks/useFoldPref';
 import { smallLotOf, smallLotBrackets, formatSurcharge, SMALL_LOT_DECISION_RATE } from '../../utils/surchargeModel';
 import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
@@ -23,13 +24,16 @@ import { GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../.
  * · 소량 견적 칸 (2026-12-13): 원단 MOQ · MCQ와 견적서 서차지 (이익율 20% 기준 — calc.smallLot, utils/surchargeModel.js)
  *
  * props: cost, yarns, calc, viewMode, yarnSelectOptions, yarnLibrary, exchangeRates({ domestic, export }), setCost(fn),
- *        showMaterial('view' | false), compact, showResult(맨 위 기준원가 카드),
- *        costSettings(원가 설정), onOpenCostSettings(⚙ 원가 설정 열기), inputsExtra(왼쪽 '바꾸는 칸' 아래에 더 넣을 것 — 설계서: MOQ · MCQ · 생지 러닝)
+ *        showMaterial('view' | false), onGoYarns(② 재료비 [원사 고르러 가기] — 설계서 탭으로), compact, showResult(맨 위 기준원가 카드),
+ *        costSettings(원가 설정), inputsExtra(왼쪽 '바꾸는 칸' 아래에 더 넣을 것 — 설계서: MOQ · MCQ · 생지 러닝)
  *
  * 칸 배치 (2026-12-18 대표님 '단가쪽도 칸 배정 · 가시성'):
  *  맨 위 = 영업 기준원가 카드 4칸 (/yd 큰 글자 · /m · /kg) — 예전 맨 아래 '④ 납품 단위' 표
- *  가운데 = 왼쪽 '바꾸는 칸'(② 편직 · 가공 조건 · 위험 마진 · inputsExtra) | 오른쪽 ① 재료비 (보기 — 넓은 화면만 나란히, 좁으면 위아래)
+ *  가운데 = 왼쪽 '바꾸는 칸'(① 편직 · 가공 조건 · 위험 마진 · inputsExtra) | 오른쪽 ② 재료비 (보기 — 넓은 화면만 나란히, 좁으면 위아래)
  *  아래 = ③ 구간별 산출 (접힘) · 소량 견적 (접힘)
+ *  번호는 눈에 보이는 차례대로 (2026-12-30 — 예전엔 왼쪽이 ②, 오른쪽이 ①). 재료비 칸이 없는 원단기타견적은 ① · ②
+ *  제목 줄('원가 분해')은 없앰 (2026-12-30) — 쓰는 화면에 제목이 이미 있어서 두 번 나왔음. [원가 설정] · 내수/수출 표시도 그 제목 줄에
+ *  원사 · 중량이 없으면 금액 대신 '원사를 고르면 나와요' (costMissingText)
  */
 const TIERS = COST_TABLE_TIERS;
 
@@ -52,9 +56,10 @@ export const CostBreakdownTable = ({
   //  2026-12-18 대표님 "그 원사 단가를 바꾸면 그 원사를 쓰는 모든 아이템이 바뀌어") / false = 숨김
   //  (예전 true = 원사 고르기 · 비율 고치기는 원가 계산기를 없애면서 뺌 — 디버깅 2026-12-18)
   showMaterial = 'view',
+  onGoYarns,
   compact = false,     // 설계서 압축 — 패딩·폰트 축소
   showResult = true,   // 맨 위 영업 기준원가 카드 (고객 상담 원단기타견적 창은 오른쪽에 결과 칸이 따로 있어서 false — 2026-12-28)
-  costSettings = null, onOpenCostSettings,
+  costSettings = null,
   inputsExtra = null,
 }) => {
   // ③ 구간별 산출 접기 — 처음엔 접힘, 이 컴퓨터에 기억 (2026-12-13)
@@ -68,6 +73,8 @@ export const CostBreakdownTable = ({
 
   const gYd = calc?.effectiveGYd || calculateGYd(Number(cost.gsm || 0), Number(cost.widthFull || 0));
   const weightYd = gYd / 1000;
+  // 원사 · 중량이 없어서 원가가 아직 안 나오면 그 까닭 ('' = 다 있음) — 금액 자리에 보여 줌
+  const missing = costMissingText(yarns, gYd);
 
   const hasOverride = (slot) => {
     const ov = Number(slot?.priceOverride);
@@ -172,10 +179,10 @@ export const CostBreakdownTable = ({
   const perKgYarn = (yarns || []).reduce((s, slot) => s + rowAmt(slot), 0);
 
   const inCls = compact
-    ? "w-full text-center bg-white border border-slate-300 rounded px-1 py-0.5 text-[11px] font-mono focus:ring-1 ring-blue-400 outline-none"
+    ? "w-full h-[26px] text-center bg-white border border-slate-300 rounded px-1 text-xs font-mono focus:ring-1 ring-blue-400 outline-none"
     : "w-full text-center bg-white border border-slate-300 rounded px-1.5 py-1.5 text-sm font-mono focus:ring-1 ring-blue-400 outline-none";
   const selCls = compact
-    ? "w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-[11px] font-bold outline-none focus:ring-1 ring-blue-400"
+    ? "w-full h-[26px] bg-white border border-slate-300 rounded px-1 text-xs font-bold outline-none focus:ring-1 ring-blue-400"
     : "w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-sm font-bold outline-none focus:ring-1 ring-blue-400";
   // 후가공 단위(원/kg · 원/yd) 드롭다운 — 위 드롭다운과 같은 모양, 폭만 글자에 맞춤
   const unitSelCls = selCls.replace('w-full', 'w-auto shrink-0').replace('px-2', 'px-1');
@@ -184,8 +191,9 @@ export const CostBreakdownTable = ({
   const cellP = compact ? 'px-2 py-0' : 'px-2.5 py-1.5';    // 값 셀 패딩
   const lblF = compact ? 'text-[11px]' : 'text-[13px]';     // 행 라벨 폰트
   const valF = compact ? 'text-[11px]' : 'text-sm';         // 값 폰트
-  const subLbl = `${compact ? 'text-[10px]' : 'text-[11px]'} font-bold text-slate-500 mb-0.5`;
-  const addBtn = "flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded border print:hidden";
+  const subLbl = 'block text-[11px] font-bold text-slate-600 mb-0.5';
+  const addBtn = `${CELL_ADD_BTN} print:hidden`;
+  const delBtn = 'p-0.5 text-slate-400 hover:text-red-500 justify-self-center print:hidden';
 
   // 구간 칸 수에 맞춘 열 너비 (항목 칸 + 구간 칸 N개). 표 최소 너비 — 폰에서는 옆으로 밀어 보기
   const colStyle = (labelFr) => ({ gridTemplateColumns: `${labelFr} repeat(${TIERS.length}, minmax(0, 1fr))` });
@@ -235,9 +243,12 @@ export const CostBreakdownTable = ({
   const extraSum = (tk) => lineSum(tk, 'etc', 'custom');
   const lossLabel = `생지 kg (가공 LOSS ${calc?.processLossPct ?? ptype.lossPct}%${calc?.finishingLossPct ? ` + 후가공 ${calc.finishingLossPct}%` : ''})`;
 
-  // ① 재료비 칸 — 보기만('view') / 없음(false)
+  // 구간별 산출 번호 — 재료비 칸(②)이 없으면 ② (고객 상담 원단기타견적)
+  const tierTitle = `${showMaterial ? '③' : '②'} 구간별 산출 (자동 계산)`;
+
+  // ② 재료비 칸 — 보기만('view') / 없음(false)
   const materialBlock = showMaterial ? (() => {
-    // ① 재료비 — 보기만 (설계서 '단가' 탭: 원사 · 비율은 '설계서' 탭 원사 배합, 단가는 원사 라이브러리 — 2026-12-18)
+    // ② 재료비 — 보기만 (설계서 '단가' 탭: 원사 · 비율은 '설계서' 탭 원사 배합, 단가는 원사 라이브러리 — 2026-12-18)
     const used = (yarns || []).map((slot, i) => ({ slot, i })).filter(({ slot }) => String(slot?.yarnId || '').trim() || Number(slot?.ratio) > 0);
     const nameOf = (slot) => {
       const id = String(slot?.yarnId || '').split('::')[0];
@@ -246,32 +257,38 @@ export const CostBreakdownTable = ({
         || (yarnLibrary || []).find(y => String(y.id) === id)?.name
         || `(지운 원사 ${id})`;
     };
-    const gridCls = 'grid grid-cols-[0.6fr_2.4fr_0.7fr_1.1fr_1.1fr] gap-2';
+    const gridCls = 'grid grid-cols-[minmax(0,1fr)_2.6rem_4.2rem_4.2rem] sm:grid-cols-[3rem_minmax(0,2fr)_4rem_minmax(0,1.6fr)_5.5rem] gap-1.5 sm:gap-2';   // 휴대폰은 순서 칸 없이
     return (
-      <div className={secP}>
-        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700 mb-1`}>① 재료비 (원사) <span className="font-semibold text-slate-500">— 보기만</span></div>
+      <div className={`${secP} ${compact ? 'py-2' : ''}`}>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <span className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}>② 재료비 (원사) <span className="font-semibold text-slate-500">— 보기만</span></span>
+          {onGoYarns && (
+            <button type="button" onClick={onGoYarns} title="'설계서' 탭 원사 배합으로 — 원사 · 비율은 거기서 골라요"
+              className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline whitespace-nowrap print:hidden">{used.some(({ slot }) => nameOf(slot)) ? '원사 바꾸러 가기 →' : '원사 고르러 가기 →'}</button>
+          )}
+        </div>
         {used.length === 0 ? (
           <p className="text-[11px] text-slate-500 py-1">원사가 없어요 — '설계서' 탭 원사 배합에서 골라 주세요.</p>
         ) : (
           <>
             <div className={`${gridCls} text-[11px] font-bold text-slate-500 px-1 mb-0.5`}>
-              <div>No.</div><div>원사 (공급처)</div><div className="text-center">혼용%</div><div className="text-right">단가/kg</div><div className="text-right">혼용 금액/kg</div>
+              <div className="hidden sm:block">순서</div><div>원사 (공급처)</div><div className="text-center">비율 (%)</div><div className="text-right">단가/kg</div><div className="text-right">비율만큼/kg</div>
             </div>
             {used.map(({ slot, i }) => (
               <div key={i} className={`${gridCls} items-center px-1 py-0.5 border-t border-slate-100 ${valF}`}>
-                <div className="font-mono text-[11px] font-bold text-slate-500">Yarn #{i + 1}</div>
-                <div className="font-bold text-slate-800 truncate" title={nameOf(slot)}>{nameOf(slot) || <span className="text-slate-400 font-normal">원사 안 고름</span>}</div>
+                <div className="hidden sm:block text-[11px] font-bold text-slate-500 whitespace-nowrap">원사 {i + 1}</div>
+                <div className="font-bold text-slate-800 truncate" title={nameOf(slot)}>{nameOf(slot) || <span className="text-slate-400 font-normal">아직 안 골랐어요</span>}</div>
                 <div className="text-center font-mono text-slate-700">{(Number(slot?.ratio) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}%</div>
                 <div className="text-right font-mono text-slate-600">
-                  {sym}{fmt(toView(unitLandedKRW(slot)))}
+                  {nameOf(slot) || hasOverride(slot) ? <>{sym}{fmt(toView(unitLandedKRW(slot)))}</> : '—'}
                   {hasOverride(slot) && <span className="ml-1 text-[10px] font-sans font-bold text-amber-700">직접</span>}
-                  {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-600 leading-tight">+ {slotImportCountry(slot)} 운반비 (kg 구간)</div>}
+                  {slotImportCountry(slot) && <div className="text-[10px] font-sans font-bold text-emerald-700 leading-tight whitespace-nowrap" title="수입 원사 운반비 — 원사 kg 구간마다 단가가 달라서 ③ 구간별 산출에서 수량마다 더해요">+ {slotImportCountry(slot)} 운반비</div>}
                 </div>
-                <div className="text-right font-mono font-bold text-slate-800">{sym}{fmt(rowAmt(slot))}</div>
+                <div className="text-right font-mono font-bold text-slate-800">{nameOf(slot) || hasOverride(slot) ? <>{sym}{fmt(rowAmt(slot))}</> : '—'}</div>
               </div>
             ))}
             <div className={`flex justify-end items-baseline gap-2 ${valF} font-bold text-slate-600 mt-1 px-1 border-t border-slate-200 pt-1`}>
-              원사 단가 (혼용 가중): <span className="font-mono text-slate-900">{sym}{fmt(perKgYarn)} / kg</span>
+              섞은 원사 단가 <span className="font-mono text-slate-900">{perKgYarn > 0 ? <>{sym}{fmt(perKgYarn)} / kg</> : '—'}</span>
             </div>
           </>
         )}
@@ -285,26 +302,14 @@ export const CostBreakdownTable = ({
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      {/* 머리 줄 (2026-12-18 — 파란 띠 → 흰 머리판, 설계서 창 머리판과 같은 모양) */}
-      <div className={`bg-slate-50 border-b border-slate-200 ${secP} flex items-center justify-between gap-2 flex-wrap`}>
-        <h3 className={`${compact ? 'text-sm' : 'text-base'} font-extrabold text-slate-800`}>원가 분해 <span className="text-[11px] font-semibold text-slate-500">· 견적서 단가 구간 {TIERS.length}칸</span></h3>
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold text-slate-600 bg-white border border-slate-200 rounded px-1.5 py-0.5">{isExport ? '수출($) · 관세제외' : '내수(₩) · 관세포함'}</span>
-          {onOpenCostSettings && (
-            <button type="button" onClick={onOpenCostSettings} className="print:hidden flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded shadow-sm">
-              <Settings className="w-3.5 h-3.5" /> 원가 설정
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 원가 확인 필요 — 혼용률·원사·단가·중량 문제로 원가가 덜 잡히거나 틀릴 수 있을 때 (화면에만, 인쇄 제외) */}
+      {/* 원가 확인 필요 — 혼용률·원사·단가·중량 문제로 원가가 덜 잡히거나 틀릴 수 있을 때 (화면에만, 인쇄 제외)
+          아직 원사 · 중량이 없으면 틀린 게 아니라 덜 적은 것 → 노랑 '아직 안 나와요' (2026-12-30) */}
       {(calc?.costWarnings || []).length > 0 && (
-        <div className={`${secP} bg-red-50 border-b border-red-200 text-red-700 print:hidden`}>
-          <div className={`${compact ? 'text-[11px]' : 'text-xs'} font-extrabold flex items-center gap-1`}>
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> {COST_WARNING_TITLE}
+        <div className={`${secP} ${compact ? 'py-1.5' : ''} border-b print:hidden ${missing ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-red-50 border-red-200 text-red-700'}`}>
+          <div className="text-xs font-extrabold flex items-center gap-1">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> {missing ? '아직 원가가 안 나와요 — 아래를 채워 주세요' : COST_WARNING_TITLE}
           </div>
-          <ul className={`${compact ? 'text-[10px]' : 'text-[11px]'} mt-0.5 pl-5 list-disc space-y-0.5`}>
+          <ul className="text-[11px] mt-0.5 pl-5 list-disc space-y-0.5">
             {calc.costWarnings.map(w => <li key={w}>{w}</li>)}
           </ul>
         </div>
@@ -314,68 +319,70 @@ export const CostBreakdownTable = ({
       {showResult && <div className={`${compact ? 'px-3 py-2' : 'px-4 py-3'} border-b border-slate-200`}>
         <div className="flex items-baseline justify-between gap-x-3 gap-y-0.5 flex-wrap mb-1.5">
           <span className="text-xs font-extrabold text-slate-700">영업 기준원가 <span className="font-semibold text-slate-500">— 순원가 + 위험 마진 {Number(cost.riskMarginPct || 0)}% (판매 마진은 견적서에서)</span></span>
-          <span className="text-[11px] text-slate-500">
+          {gYd > 0 && <span className="text-[11px] text-slate-500">
             가공폭 <b className="font-mono text-slate-700">{cost.widthCut || '-'}/{cost.widthFull || '-'}"</b>
             {' · '}가공중량 <b className="font-mono text-slate-700">{num(gYd)}</b> g/yd
-            {' · '}길이 <b className="font-mono text-slate-700">{weightYd > 0 ? (1 / weightYd).toFixed(2) : '-'}</b> yd/kg
-          </span>
+            {' · '}길이 <b className="font-mono text-slate-700">{(1 / weightYd).toFixed(2)}</b> yd/kg
+          </span>}
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           {TIERS.map(t => (
             <div key={t.key} className={`rounded-lg border px-3 py-2 ${t.main ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200'}`}>
               <div className={`text-[11px] font-bold ${t.main ? 'text-emerald-800' : 'text-slate-600'}`}><TierName t={t} /></div>
-              <div className={`font-mono font-extrabold ${compact ? 'text-base' : 'text-lg'} ${t.main ? 'text-emerald-700' : 'text-slate-800'}`}>
-                {sym}{fmt(tv(t.key).finalCostYd)}<span className="text-[10px] font-sans font-bold text-slate-500 ml-0.5">/yd</span>
-              </div>
-              <div className="text-[10px] font-mono text-slate-600">m {sym}{fmt(tv(t.key).pricePerM)} · kg {sym}{fmt(tv(t.key).pricePerKg)}</div>
-              <div className="text-[10px] text-slate-500">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
+              {missing ? <p className="mt-1 text-[11px] text-slate-500 leading-snug">{missing}</p> : <>
+                <div className={`font-mono font-extrabold ${compact ? 'text-base' : 'text-lg'} ${t.main ? 'text-emerald-700' : 'text-slate-800'}`}>
+                  {sym}{fmt(tv(t.key).finalCostYd)}<span className="text-[11px] font-sans font-bold text-slate-500 ml-0.5">/yd</span>
+                </div>
+                <div className="text-[11px] font-mono text-slate-600">{sym}{fmt(tv(t.key).pricePerM)}/m · {sym}{fmt(tv(t.key).pricePerKg)}/kg</div>
+                <div className="text-[11px] text-slate-500">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
+              </>}
             </div>
           ))}
         </div>
       </div>}
 
-      {/* 왼쪽: 바꾸는 칸 (② 편직 · 가공 조건 · 위험 마진 + 아래 칸 — 설계서는 원단 MOQ · MCQ · 생지 러닝) / 오른쪽: ① 재료비 (보기) — 2026-12-18 칸 배치 */}
+      {/* 왼쪽: 바꾸는 칸 (① 편직 · 가공 조건 · 위험 마진 + 아래 칸 — 설계서는 원단 MOQ · MCQ · 생지 러닝) / 오른쪽: ② 재료비 (보기) — 2026-12-18 칸 배치 */}
       <div className={`grid ${materialBlock ? 'lg:grid-cols-2 lg:divide-x divide-slate-200' : ''} border-b border-slate-200`}>
       <div className={`${secP} ${compact ? 'py-2' : 'py-3'} space-y-2 min-w-0`}>
-        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}>② 편직 · 가공 조건 <span className="font-semibold text-slate-500">— 바꾸는 칸</span></div>
+        <div className={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}>① 편직 · 가공 조건 <span className="font-semibold text-slate-500">— 바꾸는 칸</span></div>
         <div className={`grid grid-cols-2 ${compact ? 'gap-2' : 'gap-3'}`}>
-          <div>
-            <div className={subLbl}>편직 난이도</div>
+          <label className="block">
+            <span className={subLbl}>편직 난이도</span>
             <select value={gradeId} onChange={(e) => setChoice('knitGrade', e.target.value)} className={selCls}>
               {!gradeKnown && <option value={gradeId}>{missingPickText(cost.knitGrade, DEFAULT_KNIT_GRADE_ID, '등급', grade.name)}</option>}
               {grades.map(g => <option key={g.id} value={g.id}>{g.name} · 정액 {man(g.fixedFee)}원</option>)}
             </select>
-            {!compact && grade.desc && <div className="text-[10px] text-slate-400 mt-0.5 truncate">{grade.desc}</div>}
-          </div>
-          <div>
-            <div className={subLbl}>편직 kg단가 (원/kg)</div>
+            {!compact && grade.desc && <span className="block text-[10px] text-slate-400 mt-0.5 truncate">{grade.desc}</span>}
+          </label>
+          <label className="block">
+            <span className={subLbl}>편직 kg단가 (원/kg)</span>
             <input type="number" value={baseKgRate} onChange={(e) => setField('knitKgRate', e.target.value)} className={inCls} placeholder={String(effKgRate || 2000)}
               title={crossKg > 0 ? `${kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 ${num(crossKg)}kg 넘으면 kg 계산 (그 아래는 정액)` : undefined} />
-            {!compact && crossKg > 0 && <div className="text-[10px] text-slate-400 mt-0.5">{kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 {num(crossKg)}kg 넘으면 kg 계산 (아래는 정액)</div>}
-          </div>
-          <div>
-            <div className={subLbl}>가공 유형</div>
+            {!compact && crossKg > 0 && <span className="block text-[10px] text-slate-400 mt-0.5">{kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 {num(crossKg)}kg 넘으면 kg 계산 (아래는 정액)</span>}
+          </label>
+          <label className="block">
+            <span className={subLbl}>가공 유형</span>
             <select value={typeId} onChange={(e) => setChoice('processType', e.target.value)} className={selCls}>
               {!typeKnown && <option value={typeId}>{missingPickText(cost.processType, DEFAULT_PROCESS_TYPE_ID, '유형', ptype.name)}</option>}
               {types.map(t => <option key={t.id} value={t.id}>{t.name} · LOSS {t.lossPct}%</option>)}
             </select>
-          </div>
-          <div>
-            <div className={subLbl}>염가공료 (원/kg, 생지 기준)</div>
+          </label>
+          <label className="block">
+            <span className={subLbl}>염가공료 (원/kg, 생지 기준)</span>
             <input type="number" value={cost.dyeingFee ?? ''} onChange={(e) => setField('dyeingFee', e.target.value)} className={inCls} placeholder="예: 8800" />
-          </div>
-          <div>
-            <div className={subLbl}>외관검사 검사소</div>
+          </label>
+          <label className="block">
+            <span className={subLbl}>외관검사 검사소</span>
             <select value={inspectorId} onChange={(e) => setChoice('visualInspector', e.target.value)} className={selCls}>
               {!inspectorKnown && <option value={inspectorId}>{missingPickText(cost.visualInspector, DEFAULT_VISUAL_INSPECTOR_ID, '검사소', inspector.name)}</option>}
               {inspectors.map(v => <option key={v.id} value={v.id}>{v.name} · {num(v.perYd)}원/yd</option>)}
             </select>
-          </div>
+          </label>
           {/* 위험 마진 — 예전 맨 아래 붉은 띠 (2026-12-18 바꾸는 칸으로) */}
-          <div title="메인 전 · 위험 원단 추가 마진 → 순원가에 가산 (판매 마진은 견적서에서)">
-            <div className={`${subLbl} !text-rose-700`}>위험 마진 (%)</div>
+          <label className="block" title="메인 전 · 위험 원단 추가 마진 → 순원가에 가산 (판매 마진은 견적서에서)">
+            <span className={`${subLbl} !text-rose-700`}>위험 마진 (%)</span>
             <input type="number" value={cost.riskMarginPct ?? ''} onChange={(e) => setField('riskMarginPct', e.target.value)} className={`${inCls} !border-rose-300 text-rose-700 font-bold`} placeholder="0" />
-          </div>
+          </label>
         </div>
 
         {/* 편직 kg단가 구간 (선택) */}
@@ -386,10 +393,10 @@ export const CostBreakdownTable = ({
               <span className="text-[11px] text-slate-500 whitespace-nowrap">kg 이상 →</span>
               <input type="number" value={t.rate ?? ''} onChange={(e) => setKnitTier(i, 'rate', e.target.value)} className={`${inCls} w-20`} />
               <span className="text-[11px] text-slate-500 whitespace-nowrap">원/kg{!(Number(t.fromKg) > 0) ? ' (kg 입력 필요)' : ''}</span>
-              <button type="button" onClick={() => removeKnitTier(i)} className="text-slate-300 hover:text-red-500 print:hidden"><Trash2 className="w-3.5 h-3.5" /></button>
+              <button type="button" onClick={() => removeKnitTier(i)} aria-label={`kg단가 구간 ${i + 1} 지우기`} title="이 구간 지우기" className={delBtn}><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
           ))}
-          <button type="button" onClick={addKnitTier} className={`${addBtn} text-indigo-700 bg-indigo-50 border-indigo-200 hover:bg-indigo-100`}><Plus className="w-3 h-3" /> kg단가 구간</button>
+          <button type="button" onClick={addKnitTier} title="생지 kg이 많으면 편직 단가가 내려갈 때 — 예: 1,000kg 이상 1,800원" className={addBtn}><Plus className="w-3 h-3" /> kg단가 구간 추가</button>
           {knitTiers.length > 0 && !compact && <span className="text-[10px] text-slate-400">구간이 바뀌어 단가가 내려가도 편직비 총액은 줄지 않아요 (직전 구간 끝 금액 유지)</span>}
         </div>
 
@@ -397,21 +404,20 @@ export const CostBreakdownTable = ({
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-extrabold text-slate-600`}>후가공 (선택)</span>
-            <button type="button" onClick={addFinishing} className={`${addBtn} text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100`}><Plus className="w-3 h-3" /> 후가공추가</button>
-            {finishing.length === 0 && <span className="text-[11px] text-slate-400">후가공 없음</span>}
+            <button type="button" onClick={addFinishing} className={addBtn}><Plus className="w-3 h-3" /> 후가공 추가</button>
           </div>
           {finishing.map((f, i) => (
             <div key={f.id || i} className="grid grid-cols-[1.2fr_2fr_1.1fr_0.3fr] sm:grid-cols-[2fr_1.6fr_1.1fr_0.3fr] gap-1.5 items-center mb-1">
-              <input type="text" value={f.name} onChange={(e) => setFinishing(i, 'name', e.target.value)} className={`w-full bg-white border border-amber-200 rounded px-2 ${compact ? 'py-0.5 text-[11px]' : 'py-1.5 text-sm'} outline-none`} placeholder="후가공명" />
+              <input type="text" value={f.name} onChange={(e) => setFinishing(i, 'name', e.target.value)} className={`w-full bg-white border border-amber-200 rounded px-2 ${compact ? 'h-[26px] text-xs' : 'py-1.5 text-sm'} outline-none`} aria-label={`후가공 ${i + 1} 이름`} placeholder="예: 기모" />
               {/* 단가 + 단위 — 원/kg = 가공지 kg × 단가, 원/yd = 수량 × 단가 (단위 없는 예전 줄은 원/kg) */}
               <div className="flex items-center gap-1">
-                <input type="number" value={f.fee ?? ''} onChange={(e) => setFinishing(i, 'fee', e.target.value)} className={`${inCls} min-w-[3.5rem]`} placeholder={finishingUnitOf(f) === 'yd' ? '300' : '500'} />
-                <select value={finishingUnitOf(f)} onChange={(e) => setFinishing(i, 'unit', e.target.value)} className={unitSelCls} title="원/kg = 가공지 kg × 단가 · 원/yd = 수량(YD) × 단가">
+                <input type="number" value={f.fee ?? ''} onChange={(e) => setFinishing(i, 'fee', e.target.value)} className={`${inCls} min-w-[3.5rem]`} aria-label={`후가공 ${i + 1} 단가`} placeholder={finishingUnitOf(f) === 'yd' ? '예: 300' : '예: 500'} />
+                <select value={finishingUnitOf(f)} onChange={(e) => setFinishing(i, 'unit', e.target.value)} className={unitSelCls} aria-label={`후가공 ${i + 1} 단위`} title="원/kg = 가공지 kg × 단가 · 원/yd = 수량(YD) × 단가">
                   {FINISHING_UNITS.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
                 </select>
               </div>
-              <div className="flex items-center gap-1"><input type="number" value={f.lossPct ?? ''} onChange={(e) => setFinishing(i, 'lossPct', e.target.value)} className={`${inCls} text-red-500`} placeholder="1" /><span className="text-[10px] text-slate-400">LOSS%</span></div>
-              <button type="button" onClick={() => removeFinishing(i)} className="text-slate-300 hover:text-red-500 justify-self-center print:hidden"><Trash2 className="w-4 h-4" /></button>
+              <div className="flex items-center gap-1"><input type="number" value={f.lossPct ?? ''} onChange={(e) => setFinishing(i, 'lossPct', e.target.value)} className={`${inCls} text-red-500`} aria-label={`후가공 ${i + 1} LOSS (%)`} placeholder="1" /><span className="text-[10px] text-slate-500">LOSS%</span></div>
+              <button type="button" onClick={() => removeFinishing(i)} aria-label={`후가공 ${i + 1} 지우기`} title="이 후가공 지우기" className={delBtn}><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
           ))}
         </div>
@@ -420,14 +426,14 @@ export const CostBreakdownTable = ({
         <div>
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className={`${compact ? 'text-[11px]' : 'text-xs'} font-extrabold text-slate-600`}>품목별 추가비용 (선택, 원/yd)</span>
-            <button type="button" onClick={addExtra} className={`${addBtn} text-slate-600 bg-white border-slate-300 hover:bg-slate-100`}><Plus className="w-3 h-3" /> 항목</button>
+            <button type="button" onClick={addExtra} className={addBtn}><Plus className="w-3 h-3" /> 비용 추가</button>
             {!compact && <span className="text-[11px] text-slate-400">이화학·운임은 원가 설정에서 공통으로, 외관검사는 위에서 고른 검사소 단가로 계산돼요</span>}
           </div>
           {extras.map((e, i) => (
             <div key={e.id || i} className="grid grid-cols-[2fr_1.1fr_0.3fr] gap-1.5 items-center mb-1 max-w-md">
-              <input type="text" value={e.name} onChange={(ev) => setExtra(i, 'name', ev.target.value)} className={`w-full bg-white border border-slate-200 rounded px-2 ${compact ? 'py-0.5 text-[11px]' : 'py-1.5 text-sm'} outline-none`} placeholder="항목명 (예: 특수 포장)" />
-              <div className="flex items-center gap-1"><input type="number" value={e.perYd ?? ''} onChange={(ev) => setExtra(i, 'perYd', ev.target.value)} className={inCls} placeholder="0" /><span className="text-[10px] text-slate-400">원/yd</span></div>
-              <button type="button" onClick={() => removeExtra(i)} className="text-slate-300 hover:text-red-500 justify-self-center print:hidden"><Trash2 className="w-3.5 h-3.5" /></button>
+              <input type="text" value={e.name} onChange={(ev) => setExtra(i, 'name', ev.target.value)} className={`w-full bg-white border border-slate-200 rounded px-2 ${compact ? 'h-[26px] text-xs' : 'py-1.5 text-sm'} outline-none`} aria-label={`추가비용 ${i + 1} 이름`} placeholder="예: 특수 포장" />
+              <div className="flex items-center gap-1"><input type="number" value={e.perYd ?? ''} onChange={(ev) => setExtra(i, 'perYd', ev.target.value)} className={inCls} aria-label={`추가비용 ${i + 1} 금액 (원/yd)`} placeholder="0" /><span className="text-[10px] text-slate-500">원/yd</span></div>
+              <button type="button" onClick={() => removeExtra(i)} aria-label={`추가비용 ${i + 1} 지우기`} title="이 비용 지우기" className={delBtn}><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
           ))}
         </div>
@@ -441,14 +447,14 @@ export const CostBreakdownTable = ({
       {/* ③ 구간별 산출 (모두 자동 계산) — 처음엔 접힘 (대표님 2026-12-13 '긴 건 눌러야 보이게'). 결과는 맨 위 영업 기준원가 칸에 늘 보임
           접힘 · 펼침은 이 컴퓨터에 기억 (useFoldPref). 인쇄는 늘 펼친 내용 */}
       <div className={secP}>
-        <div className={`hidden print:block ${compact ? 'text-xs mb-1' : 'text-sm mb-2'} font-extrabold text-slate-700`}>③ 구간별 산출 (자동 계산)</div>
+        <div className={`hidden print:block ${compact ? 'text-xs mb-1' : 'text-sm mb-2'} font-extrabold text-slate-700`}>{tierTitle}</div>
         <FoldHead
           open={tierFold.open}
           onToggle={tierFold.toggle}
-          title="③ 구간별 산출 (자동 계산)"
+          title={tierTitle}
           titleCls={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-slate-700`}
           className={tierFold.open ? (compact ? 'mb-1' : 'mb-2') : ''}
-          summary={<span className="text-[11px] text-slate-600">
+          summary={missing ? <span className="text-[11px] text-slate-500">{missing}</span> : <span className="text-[11px] text-slate-600">
             <span className="font-bold text-slate-500">순원가</span>{' '}
             {TIERS.map((t, i) => (
               <span key={t.key} className={t.main ? 'font-bold text-blue-700' : ''}>
@@ -456,9 +462,9 @@ export const CostBreakdownTable = ({
               </span>
             ))}
           </span>}
-          right={<span className="sm:hidden text-[10px] font-semibold text-slate-400">← 옆으로 밀어서 보기 →</span>}
+          right={!missing && <span className="sm:hidden text-[11px] font-semibold text-slate-500">← 옆으로 밀어서 보기 →</span>}
         />
-        <div className={tierFold.open ? '' : 'hidden print:block'}>
+        {missing ? tierFold.open && <p className="text-[11px] text-slate-500 pl-6">{missing}</p> : <div className={tierFold.open ? '' : 'hidden print:block'}>
         {/* 폰에서는 칸이 좁아짐 → 최소 너비를 두고 옆으로 밀어 보게 함 (PC·설계서 A4는 그대로) */}
         <div className="border border-slate-300 rounded-lg overflow-x-auto">
           <div className={minTableW}>
@@ -559,11 +565,11 @@ export const CostBreakdownTable = ({
             <div>편직비·이화학·운임은 오더 총액을 수량으로 나눈 값이에요. 칸에 마우스를 올리면 계산 과정이 보여요.</div>
           </div>
         )}
-        </div>
+        </div>}
       </div>
 
       {/* 소량 견적 — 원단 MOQ · MCQ와 견적서 서차지 (대표님 결정 2026-12-13, utils/surchargeModel.js) — 화면에만 */}
-      <SmallLotBox calc={calc} viewMode={viewMode} compact={compact} secP={secP} />
+      <SmallLotBox calc={calc} viewMode={viewMode} compact={compact} secP={secP} missing={missing} />
     </div>
   );
 };
@@ -580,7 +586,7 @@ const QtySourceTag = ({ manual, autoYd }) => (manual
   ? <span className="text-[10px] font-bold text-indigo-600 ml-1" title="설계서 '단가' 탭 MOQ·MCQ 칸에 직접 넣은 값">직접 <span className="font-normal text-slate-500">(자동 {num(autoYd)})</span></span>
   : <span className="text-[10px] font-bold text-slate-400 ml-1">자동</span>);
 
-const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
+const SmallLotBox = ({ calc, viewMode, compact, secP, missing = '' }) => {
   // 처음엔 접힘 — 접힌 줄에 MOQ · MCQ 요약 (대표님 2026-12-13 '긴 건 눌러야 보이게'), 이 컴퓨터에 기억
   const fold = useFoldPref('grubig.cost.smallLot.open', false);
   const snap = smallLotOf(calc?.smallLot, viewMode);
@@ -600,25 +606,26 @@ const SmallLotBox = ({ calc, viewMode, compact, secP }) => {
   return (
     <>
     {/* 인쇄용 한 줄 — 화면 칸은 인쇄 안 함 (설계서 인쇄본에도 소량 정보가 남게 — 2026-12-13) */}
-    <div className={`hidden print:block ${secP} border-t border-slate-200 text-[11px] text-slate-700`}>
+    {!missing && <div className={`hidden print:block ${secP} border-t border-slate-200 text-[11px] text-slate-700`}>
       <b>소량 견적</b> — 원단 {moqText} · MCQ {num(snap.mcqYd)} YD/컬러 — {running ? `${runningPrice} · 컬러당 MCQ보다 적으면 MCQ 서차지` : '그보다 적으면 서차지'} (이익율 {SMALL_LOT_DECISION_RATE}% 기준)
       {sumLine(br.moq, '') && <> · MOQ {sumLine(br.moq, '')}</>}
       {sumLine(br.mcq, '/컬러') && <> · MCQ {sumLine(br.mcq, '/컬러')}</>}
-    </div>
+    </div>}
     <div className={`${secP} border-t border-slate-200 bg-teal-50/40 print:hidden`}>
       <FoldHead
         open={fold.open}
         onToggle={fold.toggle}
         title="소량 견적 — 원단 MOQ · MCQ와 서차지"
         titleCls={`${compact ? 'text-xs' : 'text-sm'} font-extrabold text-teal-800`}
-        summary={<>
-          <span className="text-[11px] font-bold font-mono text-slate-700">{moqText} · MCQ {num(snap.mcqYd)} YD/컬러</span>
+        summary={missing ? <span className="text-[11px] text-slate-500">{missing}</span> : <>
+          <span className="text-[11px] font-bold text-slate-700">{moqText} · MCQ {num(snap.mcqYd)} YD/컬러</span>
           <span className="text-[11px] text-slate-500">{running ? `— ${runningPrice} · MCQ 서차지만` : '— 그보다 적으면 서차지'}</span>
           {snap.warnings.length > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700"><AlertTriangle className="w-3.5 h-3.5" /> 확인 {snap.warnings.length}</span>}
         </>}
-        right={<span className="text-[10px] font-normal text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</span>}
+        right={!missing && <span className="text-[10px] font-normal text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</span>}
       />
-      {fold.open && <>
+      {fold.open && missing && <p className="text-[11px] text-slate-500 pl-6">{missing}</p>}
+      {fold.open && !missing && <>
       <div className={`grid sm:grid-cols-2 gap-2 ${compact ? 'mt-1' : 'mt-2'}`}>
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">

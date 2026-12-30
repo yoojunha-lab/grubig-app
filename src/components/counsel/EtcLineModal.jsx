@@ -257,7 +257,7 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                             {ETC_ADJUST_FIELDS.map(f => (
                               <label key={f.key} className="block">
-                                <span className="block text-[10px] font-bold mb-0.5"><span className={AUTO_LABEL_PILL}>{f.label} ({f.unit})</span></span>
+                                <span className="block text-[11px] font-bold mb-0.5"><span className={AUTO_LABEL_PILL}>{f.label} ({f.unit})</span></span>
                                 <input type="number" min="0" max={f.max} step="any" value={line.adjust[f.key]} aria-label={f.label}
                                   onChange={e => set({ adjust: { ...line.adjust, [f.key]: e.target.value === '' ? '' : clampNum(e.target.value, 0, f.max ?? Infinity) } })}
                                   placeholder={`= ${adjustAuto[f.key]}`} className={`${inputCls} ${autoCls(line.adjust[f.key], 'x')}`} />

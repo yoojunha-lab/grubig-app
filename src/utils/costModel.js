@@ -481,6 +481,18 @@ export const buildMaterialLines = (yarns, yarnLibrary, exchangeRate) => {
 };
 
 /**
+ * 원가가 아직 안 나오는 까닭 — 다 있으면 '' (설계서 '단가' 탭 · 원단기타견적 창 원가 표, 2026-12-30)
+ *  원사를 안 골랐거나 중량이 없으면 정액 · 운임 · 검사비만 더한 값(예: ₩1,700)이 원가처럼 보여서, 화면은 금액 대신 이 글자를 보여 줌
+ *  원사: 고른 원사(또는 단가를 직접 적은 원사)가 비율과 함께 한 줄 이상 · gYd: 원가에 쓰는 중량 (생산 G/YD 또는 GSM × 외폭)
+ */
+export const costMissingText = (yarns, gYd) => {
+  const hasYarn = (yarns || []).some(y => toNum(y?.ratio) > 0 && (String(y?.yarnId || '').trim() || toNum(y?.priceOverride) > 0));
+  const hasWeight = toNum(gYd) > 0;
+  if (hasYarn) return hasWeight ? '' : '외폭 · GSM을 넣으면 나와요';
+  return hasWeight ? '원사를 고르면 나와요' : '원사와 외폭 · GSM을 넣으면 나와요';
+};
+
+/**
  * '원가 확인 필요' 경고 — 원가가 덜 잡히거나 틀릴 수 있는 원단인지 (원가 표·원단 목록·견적서에 표시)
  *  혼용률 합계 ≠ 100% / 원사 미선택 칸 / 라이브러리에 없는 원사 / 단가 0원 원사 / 중량(G/YD) 0 /
  *  생산 G/YD가 계산값(GSM × 외폭)과 20% 넘게 다름 / 염가공료 빈칸 / 편직 단가 빈칸 · 0원 (2026-12-29)

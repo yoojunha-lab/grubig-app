@@ -27,7 +27,7 @@ const stateOf = (r) => {
   if ((vs.length && vs.every(v => v === 'pass')) || r.report?.overall === 'pass') return { label: '합격', cls: 'bg-emerald-50 text-emerald-700 border-emerald-300' };
   return { label: '받음', cls: 'bg-slate-50 text-slate-600 border-slate-300' };
 };
-const BTN = 'px-2 py-0.5 text-[11px] font-bold rounded flex items-center gap-1 border';
+const BTN = 'h-6 px-2 text-[11px] font-bold rounded flex items-center gap-1 border whitespace-nowrap';
 
 export const SheetTestFdsPanel = ({ sheet, calc = null, fabrics = [], designSheets = [], yarnLibrary = [], user = null, testBag = null }) => {
   const art = articleKey(sheet?.articleNo);
@@ -51,7 +51,7 @@ export const SheetTestFdsPanel = ({ sheet, calc = null, fabrics = [], designShee
   if (!art) {
     if (sheet.stage !== 'sampling') return null;
     return (
-      <p className="mb-4 border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500 flex items-center gap-1.5 print:hidden">
+      <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-500 flex items-center gap-1.5 print:hidden">
         <FlaskConical className="w-3.5 h-3.5 text-teal-600" /> 아이템화하면 여기서 KOTITI 성적서 · FDS(바이어에게 주는 원단 자료)를 붙일 수 있어요.
       </p>
     );
@@ -65,12 +65,12 @@ export const SheetTestFdsPanel = ({ sheet, calc = null, fabrics = [], designShee
   //  창 · 파일 칸은 칸 밖에 (칸의 작은 글자 크기가 창으로 번지지 않게 — 시험성적서 화면에서 열 때와 같은 모양)
   return (
     <>
-    <div className="mb-4 border border-teal-200 bg-teal-50/30 px-3 py-2 text-[11px] print:hidden">
+    <div className="mb-3 rounded-lg border border-teal-200 bg-teal-50/30 px-3 py-2 text-[11px] print:hidden">
       <div className="flex items-center gap-2 flex-wrap">
         <span className="font-extrabold text-teal-800 flex items-center gap-1"><FlaskConical className="w-3.5 h-3.5" /> 성적서 · FDS</span>
         <span className="font-mono font-extrabold text-slate-800">{art}</span>
         <span className="text-slate-500">— 성적서는 생산 ▾ 시험성적서와 같은 기록이에요</span>
-        <div className="ml-auto flex gap-1.5">
+        <div className="ml-auto flex flex-wrap gap-1.5">
           <button type="button" onClick={() => fx.pickPdf(null, { articleNo: art })} disabled={fx.reading}
             className={`${BTN} text-teal-700 bg-white border-teal-300 hover:bg-teal-50 disabled:opacity-50`} title="KOTITI 성적서 PDF — 결과를 자동으로 읽어요 (결과 대기 의뢰가 있으면 거기에 붙임)">
             {fx.reading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />} 성적서 PDF 올리기
@@ -78,7 +78,7 @@ export const SheetTestFdsPanel = ({ sheet, calc = null, fabrics = [], designShee
           <button type="button" onClick={() => fx.openManualReport(null, '', art)} className={`${BTN} text-slate-600 bg-white border-slate-200 hover:bg-slate-50`} title="스캔본 · 다른 시험소 성적서">
             <FilePen className="w-3 h-3" /> 직접 입력
           </button>
-          <button type="button" onClick={openFds} className={`${BTN} ${doc ? 'text-indigo-700 bg-indigo-50 border-indigo-200 hover:bg-indigo-100' : 'text-white bg-indigo-600 border-indigo-600 hover:bg-indigo-700'}`}>
+          <button type="button" onClick={openFds} className={`${BTN} text-indigo-700 bg-indigo-50 border-indigo-200 hover:bg-indigo-100`}>
             <FileText className="w-3 h-3" /> {doc ? 'FDS 열기' : 'FDS 만들기'}
           </button>
           {doc && (
@@ -157,7 +157,7 @@ export const SheetTestFdsPanel = ({ sheet, calc = null, fabrics = [], designShee
                     <span className="font-bold text-slate-800">{x.buyer}</span>
                     {x.memo && <span className="text-slate-500 truncate max-w-[160px]">{x.memo}</span>}
                     {fdsChangedSince(x, doc) && <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-300 rounded px-1" title="보낸 뒤 FDS 내용을 고쳤어요">보낸 뒤 바뀜</span>}
-                    <button type="button" onClick={() => fx.printFds(fdsDocOfSend(x))} className="ml-auto text-indigo-600 hover:text-indigo-800" title="그때 보낸 FDS 인쇄"><Printer className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => fx.printFds(fdsDocOfSend(x))} className="ml-auto text-indigo-600 hover:text-indigo-800" title="그때 보낸 FDS 인쇄" aria-label={`${x.date} ${x.buyer} — 그때 보낸 FDS 인쇄`}><Printer className="w-3.5 h-3.5" /></button>
                   </div>
                 ))}
               </div>

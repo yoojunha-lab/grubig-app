@@ -9,14 +9,14 @@ import { qcActualOf, specDiffPct, isOffSpec } from '../../utils/devFlowModel';
 // ============================================================
 
 const Value = ({ actual, target, unit, showPct }) => {
-  if (actual == null) return <span className="text-slate-300">-</span>;
+  if (actual == null) return <span className="text-slate-400">-</span>;
   const p = specDiffPct(actual, target);
   const off = isOffSpec(actual, target);
   return (
     <span className={`font-mono ${off ? 'text-amber-700 font-extrabold' : 'text-slate-800 font-bold'}`}
       title={target ? `목표 ${target}${unit} 대비 ${p > 0 ? '+' : ''}${p}%${off ? ' — ±5% 밖' : ''}` : '목표 값이 비어 있어요'}>
       {actual}{unit}
-      {showPct && p != null && <span className={`ml-1 text-[9px] ${off ? '' : 'text-slate-400 font-normal'}`}>({p > 0 ? '+' : ''}{p}%)</span>}
+      {showPct && p != null && <span className={`ml-1 text-[10px] ${off ? '' : 'text-slate-500 font-normal'}`}>({p > 0 ? '+' : ''}{p}%)</span>}
     </span>
   );
 };
@@ -61,7 +61,7 @@ export const QcResultTable = ({ details = [], targetGsm = null, targetWidth = nu
           })}
         </tbody>
       </table>
-      {details.length > rows.length && <p className="text-[10px] text-slate-400 mt-0.5">외 {details.length - rows.length}장 — [메인 디테일 연동 현황]에서 다 볼 수 있어요</p>}
+      {details.length > rows.length && <p className="text-[11px] text-slate-500 mt-0.5">외 {details.length - rows.length}장 — [연동 현황 보기]에서 다 볼 수 있어요</p>}
     </>
   );
 };

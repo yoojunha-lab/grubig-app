@@ -13,6 +13,7 @@ import { stickerFieldsFromFabric } from '../../utils/hangerSticker';
 //  · onPick(fabricId): 담기는 부모가 처리 · existingFabricIds: 이미 담긴 원단
 //  · onUnpick(fabricId): 주면 '추가됨'을 다시 눌러 뺄 수 있음 (견적서는 안 줌 — 이익율을 고친 줄이 지워질 수 있어서 표에서 뺌)
 //  · onPickAll(fabrics): 주면 찾았을 때 [찾은 것 모두 추가] — 아직 안 담은 것만
+//  · pickLabel · doneLabel: 단추 이름 ('추가' · '완료') — 설계서 [이미 있는 원단에 연결]은 '연결' · '닫기' (2026-12-30)
 //  · repeat + counts(Map fabricId → 이번에 넣은 개수): 같은 원단을 여러 번 넣는 곳 (원단기타견적) — [추가]가 그대로 있고 옆에 '추가됨 n'
 //  · 2026-12-30 (대표님): 글자를 적는 동안에는 표가 그대로 — Enter · [찾기]를 눌러야 찾음 / 20개씩 페이지 / 칸은 ARTICLE · 원단명 · 폭 · 중량만 (조성 뺌)
 //    [찾은 것 모두 추가]는 이 페이지만이 아니라 찾은 것 전부
@@ -31,7 +32,7 @@ const AddedChip = ({ label, onClick, title }) => (onClick
 
 export const FabricPickerModal = ({
   isOpen, onClose, fabrics = [], existingFabricIds = [],
-  onPick, onUnpick, onPickAll, repeat = false, counts, title = '원단 선택', hint = '',
+  onPick, onUnpick, onPickAll, repeat = false, counts, title = '원단 선택', hint = '', pickLabel = '추가', doneLabel = '완료', emptyText = '원단 관리에 원단이 없어요.',
 }) => {
   const [draft, setDraft] = useState('');            // 적는 중인 글자
   const [searchTerm, setSearchTerm] = useState('');  // 찾은 글자 (Enter · [찾기])
@@ -99,12 +100,12 @@ export const FabricPickerModal = ({
                 <th className="px-1.5 py-1.5">원단명</th>
                 <th className="px-1.5 py-1.5 w-[84px] hidden sm:table-cell">폭 (내/외)</th>
                 <th className="px-1.5 py-1.5 w-[136px] hidden sm:table-cell">중량</th>
-                <th className={`pl-1.5 pr-3 sm:pr-4 py-1.5 text-center ${repeat ? 'w-[158px]' : 'w-[96px]'}`}>추가</th>
+                <th className={`pl-1.5 pr-3 sm:pr-4 py-1.5 text-center ${repeat ? 'w-[158px]' : 'w-[96px]'}`}>{pickLabel}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {shown.length === 0 && (
-                <tr><td colSpan={5} className="py-14 text-center text-sm text-slate-400">{rows.length === 0 ? '원단 관리에 원단이 없어요.' : '찾는 원단이 없어요.'}</td></tr>
+                <tr><td colSpan={5} className="py-14 text-center text-sm text-slate-400">{rows.length === 0 ? emptyText : '찾는 원단이 없어요.'}</td></tr>
               )}
               {pageSlice(shown, pageNow, PAGE_SIZE).map(({ f }) => {
                 const { width, weight } = stickerFieldsFromFabric(f);   // 고객 상담 원단 표 · 헹거 스티커와 같은 글자
@@ -129,8 +130,8 @@ export const FabricPickerModal = ({
                         {!repeat && added
                           ? <AddedChip label="추가됨" onClick={onUnpick && (() => onUnpick(f.id))} title="다시 누르면 빠져요" />
                           : (
-                            <button type="button" onClick={() => onPick(f.id)} aria-label={`${name} 추가`}
-                              className={`${ADD_BTN} text-rose-600 bg-white border-rose-200 hover:text-white hover:bg-rose-600 hover:border-rose-600`}><LogIn className="w-3 h-3" /> 추가</button>
+                            <button type="button" onClick={() => onPick(f.id)} aria-label={`${name} ${pickLabel}`}
+                              className={`${ADD_BTN} text-rose-600 bg-white border-rose-200 hover:text-white hover:bg-rose-600 hover:border-rose-600`}><LogIn className="w-3 h-3" /> {pickLabel}</button>
                           )}
                       </div>
                     </td>
@@ -147,7 +148,7 @@ export const FabricPickerModal = ({
             {addedCount > 0 && <> · 추가됨 <b className="font-mono text-emerald-700">{addedCount}</b>개</>}
           </span>
           <Pager page={pageNow} total={shown.length} size={PAGE_SIZE} onPage={goPage} label="원단" className="order-3 w-full sm:order-none sm:w-auto" />
-          <button type="button" onClick={handleClose} className="h-8 px-5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md">완료</button>
+          <button type="button" onClick={handleClose} className="h-8 px-5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md">{doneLabel}</button>
         </div>
       </div>
     </ModalBackdrop>
