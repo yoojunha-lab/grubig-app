@@ -11,7 +11,7 @@ import { StockYarnEditModal } from '../components/stockYarn/StockYarnEditModal';
 import { useOrderEditHelpers } from '../hooks/useOrderEditHelpers';
 import { dashEditTargetOf } from '../utils/dashboardEdit';
 import {
-  DASH_LANES, DASH_CHIPS, DASH_STATE_ROWS, buildDashboard, filterDashRows, applyLotStatus, laneMatrix, countDashFlags,
+  DASH_LANES, DASH_CHIPS, DASH_STATE_ROWS, buildDashboard, filterDashRows, applyLotStatus, laneMatrix, countDashFlags, dashItemLabel,
 } from '../utils/dashboardModel';
 import { applyOrderExtension, orderTargetDate, targetKey } from '../utils/dueExtension';
 import { normalizeLabdip, currentRound } from '../utils/labdipModel';
@@ -190,7 +190,7 @@ export const DashboardPage = ({
       }
       return {
         no: order.orderNumber,
-        title: [order.articleNo, r.what].filter(Boolean).join(' · '),
+        title: [dashItemLabel(r), r.what].filter(Boolean).join(' · '), // Article — 없으면 원단명 (표 article 칸과 같은 규칙)
         word: WORD_BY_LABEL[r.dateLabel] || '날짜',
         from,
         targets,
@@ -271,6 +271,7 @@ export const DashboardPage = ({
           <div className="relative flex-1 min-w-[180px] max-w-xs md:ml-auto">
             <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="order# · article · 바이어 · 업체 찾기"
+              title="order# · article · 원단명 · 바이어 · 업체 · 내용으로 찾아요"
               className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-teal-500" />
             {search && (
               <button type="button" onClick={() => setSearch('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-slate-100" title="지우기">

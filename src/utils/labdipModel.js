@@ -136,6 +136,77 @@ export const makeColor = (fields = {}) => ({
   ...fields,
 });
 
+// ── 시료 투입 (2026-12-24 대표님 — LAB-DIP 시료 관리) ──────────────
+//  L/D를 의뢰할 때 공장에 넣는 시료(염색 전 원단) YD. 재고는 여기 기록을 읽어 자동으로 빠짐 (utils/labdipSampleModel — 재고 쪽에 따로 안 적음)
+//  · ld.sampleUses: [{ id, yd, date, colors: [{ id, no }], at, by }] — 의뢰 한 번에 한 줄 (컬러 합계)
+//    1차 = id 'first' (날짜는 의뢰일, colors 빈 목록) / 2차부터는 [2차 의뢰] 창에서 한 줄씩 (그때 의뢰한 컬러 · 차수)
+//    at = 처음 저장한 시각 — '세어서 맞추기'보다 먼저 쓴 것인지 가르는 기준 (yd를 고쳐도 그대로)
+export const FIRST_SAMPLE_USE_ID = 'first';
+
+/** 시료 YD — 0보다 큰 숫자만 (0.01 YD까지), 아니면 null */
+export const sampleYdOrNull = (v) => {
+  const n = Number(str(v).replace(/,/g, '').trim());
+  if (!Number.isFinite(n)) return null;
+  const yd = Math.round(n * 100) / 100;
+  return yd > 0 ? yd : null;
+};
+const normalizeSampleUses = (list) => (Array.isArray(list) ? list : []).filter(Boolean).map((u, i) => ({
+  id: str(u.id) || `use_${i}`,
+  yd: u.yd ?? '',
+  date: str(u.date),
+  colors: (Array.isArray(u.colors) ? u.colors : []).map(c => ({ id: str(c?.id), no: Number(c?.no) || 2 })),
+  at: str(u.at),
+  by: str(u.by),
+}));
+/** 저장할 모양 — YD가 없는 줄은 뺌 */
+export const cleanSampleUses = (list) => normalizeSampleUses(list)
+  .map(u => ({ ...u, yd: sampleYdOrNull(u.yd) }))
+  .filter(u => u.yd !== null);
+/** 처음 저장하는 투입 줄에 시각 · 담당자 — 저장돼 있던 줄은 그때 것 그대로 (지워서 저장했다가 다시 적은 줄은 새로 쓴 것 — 화면에 남은 예전 시각은 안 씀) */
+export const stampSampleUses = (list, savedList, { at = '', by = '' } = {}) => {
+  const saved = new Map(normalizeSampleUses(savedList).map(u => [u.id, u]));
+  return cleanSampleUses(list).map(u => ({
+    ...u,
+    at: saved.get(u.id)?.at || at,
+    by: saved.get(u.id)?.by || by,
+  }));
+};
+/** 시료 투입 칸에 숫자가 아닌 글자 · 마이너스 · 0.01보다 작은 숫자를 적었으면 알림 글자 (빈칸 · 0은 '안 넣음'), 괜찮으면 '' */
+export const sampleYdIssue = (v) => {
+  const text = str(v).replace(/,/g, '').trim();
+  if (!text || Number(text) === 0) return '';
+  if (!(Number(text) > 0)) return `시료 투입 YD는 숫자로 적어 주세요. (지금 '${str(v).trim()}')`;
+  return sampleYdOrNull(v) === null ? `시료 투입 YD는 0.01부터 적을 수 있어요. (지금 '${str(v).trim()}')` : '';
+};
+/** 1차 시료 투입 줄 (없으면 null) */
+export const firstSampleUse = (ld) => (ld?.sampleUses || []).find(u => u.id === FIRST_SAMPLE_USE_ID) || null;
+/** 투입 YD 적기 — 1차 줄은 없으면 만듦 */
+export const withSampleYd = (ld, useId, yd) => {
+  const list = ld?.sampleUses || [];
+  if (list.some(u => u.id === useId)) return { ...ld, sampleUses: list.map(u => (u.id === useId ? { ...u, yd } : u)) };
+  if (useId !== FIRST_SAMPLE_USE_ID) return ld;
+  return { ...ld, sampleUses: [...normalizeSampleUses([{ id: FIRST_SAMPLE_USE_ID, yd }]), ...list] };
+};
+/** 투입 줄 하나 더 — 2차부터 ([2차 의뢰] 창). YD가 없으면 그대로 */
+export const withExtraSampleUse = (ld, yd, { date = '', colors = [] } = {}) => (sampleYdOrNull(yd) === null ? ld
+  : { ...ld, sampleUses: [...(ld?.sampleUses || []), { id: newLocalId('use'), yd: sampleYdOrNull(yd), date: str(date), colors, at: '', by: '' }] });
+/** 투입 줄의 차수 — 1차 · 2차 (한 번에 의뢰한 컬러 차수가 섞이면 가장 큰 차수) */
+export const sampleUseRoundNo = (use) => Math.max(1, ...(use?.colors || []).map(c => Number(c.no) || 1));
+/** 그 의뢰에 넣은 시료 합계 */
+export const sampleUsedYd = (ld) => Math.round(cleanSampleUses(ld?.sampleUses).reduce((sum, u) => sum + u.yd, 0) * 100) / 100;
+/**
+ * 2차 의뢰를 되돌리면 그 컬러를 투입 줄에서 뺌 — 그때 의뢰한 컬러가 다 빠지면 투입 줄도 없어짐 (시료가 재고로 돌아감)
+ *  L/D에서 칸째 뺀 컬러는 남은 컬러로 안 침
+ */
+const sampleUsesWithoutRound = (ld, colorId, no) => {
+  const kept = new Set((ld?.colors || []).map(c => c.id));
+  return (ld?.sampleUses || []).flatMap(u => {
+    if (!(u.colors || []).some(c => c.id === colorId && c.no === no)) return [u];
+    const colors = u.colors.filter(c => kept.has(c.id) && !(c.id === colorId && c.no === no));
+    return colors.length ? [{ ...u, colors }] : [];
+  });
+};
+
 export const makeBlankLabdip = (mode = 'factory', today = todayLocalISO()) => ({
   schemaVersion: LD_SCHEMA_VERSION,
   ldNo: '',              // 저장할 때 자동 (GB + 의뢰일 연도 2자리 + 3자리)
@@ -163,6 +234,7 @@ export const makeBlankLabdip = (mode = 'factory', today = todayLocalISO()) => ({
   memo: '',              // 내부 메모 (어디에도 안 찍힘)
   legacy: false,         // 예전 'Lab-Dip 발송' 기록에서 옴
   legacyDone: false,     // 예전 기록을 '완료'로 보관 중 ([컨펌대기로] 누르면 false)
+  sampleUses: [],        // 시료 투입 YD (1차 · 2차 … — 시료 재고에서 자동으로 빠짐, 2026-12-24)
   colors: [makeColor()],
 });
 
@@ -233,6 +305,7 @@ export const normalizeLabdip = (raw) => {
     lightSources: Array.isArray(raw.lightSources) ? raw.lightSources.filter(l => LIGHT_SOURCES.includes(l)) : [],
     legacy: !!raw.legacy,
     legacyDone: !!raw.legacyDone,
+    sampleUses: normalizeSampleUses(raw.sampleUses),
     colors: colors.length ? colors : [makeColor()],
   };
 };
@@ -451,6 +524,11 @@ export const fieldsFromFabric = (fabric) => ({
   widthCut: positiveText(fabric?.widthCut),
   widthFull: positiveText(fabric?.widthFull),
 });
+
+/** [원단 관리에서 고르기] 목록 — L/D 작성 화면 · 시료 넣기 창 (App에서 이미 Article 순서로 정렬해 둔 목록) */
+export const labdipFabricOptions = (savedFabrics) => (savedFabrics || [])
+  .filter(f => str(f?.article).trim())
+  .map(f => ({ id: str(f.id), name: `${f.article}${f.itemName ? ` · ${f.itemName}` : ''}` }));
 
 // ── 개발 건 연결 (2026-11-24, 개발 고도화 3단계 — 대표님 OK) ──────────
 //  L/D는 원단이 아직 개발 중일 때(Article이 생기기 전) 의뢰하는 일이 많아서 → 원단 대신 '개발 건'을 고를 수 있게
@@ -761,6 +839,7 @@ export const cleanLabdipForSave = (ld) => ({
   memo: str(ld?.memo).trim(),
   legacy: !!ld?.legacy,
   legacyDone: !!ld?.legacyDone,
+  sampleUses: cleanSampleUses(ld?.sampleUses),
   colors: (ld?.colors || []).filter(c => !isBlankColor(c)).map(c => ({
     id: str(c.id),
     name: str(c.name).trim(),
@@ -801,8 +880,61 @@ const mergeRounds = (rounds, mine, before, stored, values) => {
   return { rounds: out, took };
 };
 
+// 시료 투입 줄 — 줄마다 YD · 날짜를 봄 (넣은 시각 · 담당자는 저장할 때 붙는 값이라 비교 안 함)
+//  · 2차부터의 줄은 그때 의뢰한 컬러 · 차수에 딸림 → 합친 차수를 따라감: 되돌린 차수가 다른 쪽 기록 때문에 남으면 시료도 남고, 없어지면 시료도 돌아옴
+//  · 같은 컬러의 같은 차수는 시료 줄 하나에만 (두 번 빠지지 않게) — 두 쪽이 따로 의뢰했으면 이 화면 것, 되돌렸다 다시 의뢰했으면 새 줄
+//  m · before · s: 저장할 모양(cleanLabdipForSave) · onScreen: 화면에 적힌 줄 (적는 중인 글자는 그대로 둠) · colors: 합친 컬러
+const USE_GROUPS = ONE_BY_ONE(['yd', 'date']);
+const roundKeysOf = (colors) => new Set((colors || []).flatMap(c => (c.rounds || []).map((_, i) => `${str(c.id)}:${i + 1}`)));
+const mergeSampleUses = (onScreen, m, before, s, colors) => {
+  const byId = (ld) => new Map((ld?.sampleUses || []).map(u => [u.id, u]));
+  const [mById, bById, sById] = [m, before, s].map(byId);
+  const [mRounds, sRounds, alive] = [m.colors, s.colors, colors].map(roundKeysOf);
+  const keyOf = (c) => `${c.id}:${c.no}`;
+  const newKeys = (ld) => new Set(ld.sampleUses.filter(u => !bById.has(u.id)).flatMap(u => u.colors.map(keyOf)));   // 그쪽이 새로 의뢰한 컬러 · 차수
+  const [newHere, newThere] = [m, s].map(newKeys);
+  const moved = (c) => newHere.has(keyOf(c)) || newThere.has(keyOf(c));                              // 새 줄로 옮겨 감 — 예전 줄에서는 뺌
+  const has = (use, c) => use.colors.some(x => keyOf(x) === keyOf(c));
+  // 줄이 없는 까닭 — 그쪽이 그 차수를 되돌렸음 (되돌리고 다시 의뢰한 것도), 아니면 YD를 지움
+  const stepped = (use, rounds, news) => use.colors.length > 0 && use.colors.every(c => !rounds.has(keyOf(c)) || news.has(keyOf(c)));
+  const withColors = (use, ok) => { const left = use.colors.filter(ok); return use.colors.length && !left.length ? null : { ...use, colors: left }; };
+  const onlyAlive = (use) => withColors(use, c => alive.has(keyOf(c)) && !moved(c));
+  let took = false;
+  const both = (use, mu, bu, su) => {
+    const next = { ...use };
+    if (takeUntouched(next, USE_GROUPS, { mine: mu, before: bu, stored: su, values: su })) took = true;
+    const all = [...mu.colors, ...su.colors.filter(c => !has(mu, c)), ...(bu?.colors || []).filter(c => !has(mu, c) && !has(su, c))];
+    next.colors = all.filter(c => !bu || (!moved(c) && (!has(bu, c) || (has(mu, c) && has(su, c)) || alive.has(keyOf(c)))));
+    if (!sameValue(next.colors, mu.colors)) took = true;
+    return all.length && !next.colors.length ? [] : [next];
+  };
+  const uses = (onScreen || []).flatMap(use => {
+    const [mu, bu, su] = [mById.get(use.id), bById.get(use.id), sById.get(use.id)];
+    if (!mu) {                                                    // 빈칸 (여기서 지움 · 적는 중) — 처음부터 빈칸이었는데 다른 쪽이 적었으면 그 값
+      if (!su || bu || sampleYdIssue(use.yd)) return [use];
+      took = true;
+      return [su];
+    }
+    if (su) return both(use, mu, bu, su);
+    if (!bu) return [use];                                        // 여기서 새로 넣음
+    const edited = USE_GROUPS.flat().some(k => !sameValue(mu[k], bu[k]));
+    const left = stepped(bu, sRounds, newThere) ? onlyAlive(use) : edited ? withColors(use, c => !moved(c)) : null;
+    if (!left || left.colors.length !== use.colors.length) took = true;
+    return left ? [left] : [];                                    // 다른 쪽이 지움 — 여기서 YD를 고쳤거나 차수가 살아 있으면 남김
+  });
+  const shown = new Set((onScreen || []).map(u => u.id));
+  s.sampleUses.filter(su => !shown.has(su.id)).forEach(su => {
+    const bu = bById.get(su.id);
+    const left = !bu ? withColors(su, c => !newHere.has(keyOf(c)))   // 다른 쪽이 새로 넣음
+      : stepped(bu, mRounds, newHere) ? onlyAlive(su) : null;        // 여기서 되돌렸는데 다른 쪽이 그 차수에 기록을 넣음 (여기서 YD를 지운 줄은 그대로 지움)
+    if (left) { uses.push(left); took = true; }
+  });
+  // 1차 줄은 늘 맨 앞 (withSampleYd와 같은 순서)
+  return { uses: [...uses.filter(u => u.id === FIRST_SAMPLE_USE_ID), ...uses.filter(u => u.id !== FIRST_SAMPLE_USE_ID)], took };
+};
+
 /**
- * 이 화면에서 안 고친 칸은 저장소 값(다른 PC가 그 사이 고친 것) 그대로 — 컬러마다 · 차수마다 봄
+ * 이 화면에서 안 고친 칸은 저장소 값(다른 PC가 그 사이 고친 것) 그대로 — 컬러마다 · 차수마다 · 시료 투입 줄마다 봄
  *  (한 사람은 NAVY 도착, 다른 사람은 BEIGE 결과를 넣어도 둘 다 남음)
  *  같은 칸을 둘 다 고쳤으면 나중에 저장한 쪽 · 한쪽이 지우고 다른 쪽이 고친 컬러는 남김 (진행 기록이 말없이 사라지지 않게)
  *  원단 · 개발 건이 서로 다르면 원단 칸(ARTICLE · GSM · 폭 · 울 종류)은 통째로 한쪽 것
@@ -839,7 +971,10 @@ export const mergeLabdip = (mine, before, stored) => {
   });
   // 두 쪽이 서로 다른 컬러를 빼서 하나도 안 남으면 이 화면의 컬러로 (컬러가 0개면 저장이 막힘)
   const keepMine = m.colors.length > 0 && colors.every(isBlankColor);
-  return { ld: { ...ld, colors: keepMine ? mine.colors : colors }, took };
+  const merged = keepMine ? mine.colors : colors;
+  const samples = mergeSampleUses(mine.sampleUses, m, before, s, merged);
+  if (samples.took) { ld.sampleUses = samples.uses; took = true; }
+  return { ld: { ...ld, colors: merged }, took };
 };
 
 /** 저장 전 확인 — 문제가 있으면 알림 글자, 없으면 '' */
@@ -900,16 +1035,21 @@ export const withResults = (ld, entries, date) => mapById(ld, entries, (c, e) =>
   });
 });
 
-/** 다음 차수 의뢰 (리젝 → 2차) — entries: [{ colorId, requestNote, letters }] */
-export const withRedip = (ld, entries, { requestDate, factoryDue }) => mapById(ld, entries, (c, e) => ({
-  ...c,
-  rounds: [...(c.rounds || []), makeRound((c.rounds || []).length + 1, {
-    requestDate,
-    factoryDue,
-    requestNote: str(e.requestNote).trim(),
-    letters: clampInt(e.letters, 1, 26, LD_LETTERS_DEFAULT),
-  })],
-}));
+/** 다음 차수 의뢰 (리젝 → 2차) — entries: [{ colorId, requestNote, letters }], sampleYd: 이번에 넣는 시료 (컬러 합계, 없으면 빈칸) */
+export const withRedip = (ld, entries, { requestDate, factoryDue, sampleYd = '' }) => {
+  const next = mapById(ld, entries, (c, e) => ({
+    ...c,
+    rounds: [...(c.rounds || []), makeRound((c.rounds || []).length + 1, {
+      requestDate,
+      factoryDue,
+      requestNote: str(e.requestNote).trim(),
+      letters: clampInt(e.letters, 1, 26, LD_LETTERS_DEFAULT),
+    })],
+  }));
+  const picked = new Set((entries || []).map(e => e.colorId));
+  const colors = next.colors.filter(c => picked.has(c.id)).map(c => ({ id: c.id, no: c.rounds.length }));
+  return withExtraSampleUse(next, sampleYd, { date: requestDate, colors });
+};
 
 /** 컬러 Drop (바이어가 이 컬러를 안 하기로) */
 export const withColorDrop = (ld, colorId, date) => mapById(ld, [{ colorId }], c => ({ ...c, droppedAt: date }));
@@ -932,21 +1072,31 @@ export const stepBackText = (color, ld) => {
     case 'reject': return '리젝 결과를 지우고 컨펌대기로 되돌려요';
     case 'waiting': return '바이어 발송 기록을 지우고 L/D 도착(발송 전)으로 되돌려요';
     case 'arrived': return `L/D 도착(공장 번호 ${r.factoryNo || '없음'})을 지우고 공장 진행중으로 되돌려요`;
-    case 'factory': return r.no > 1 ? `${r.no}차 의뢰를 지우고 ${r.no - 1}차 리젝으로 되돌려요` : '';
+    case 'factory': {
+      if (r.no <= 1) return '';
+      // 그때 넣은 시료도 같이 없던 일로 (같이 의뢰한 다른 컬러가 남아 있으면 시료는 그대로)
+      const back = Math.round((sampleUsedYd(ld) - sampleUsedYd({ sampleUses: sampleUsesWithoutRound(ld, color.id, r.no) })) * 100) / 100;
+      return `${r.no}차 의뢰를 지우고 ${r.no - 1}차 리젝으로 되돌려요${back > 0 ? ` (시료 투입 ${back} YD도 지워요)` : ''}`;
+    }
     default: return '';
   }
 };
-export const withStepBack = (ld, colorId) => mapById(ld, [{ colorId }], c => {
-  switch (colorStage(c, ld)) {
-    case 'drop': return { ...c, droppedAt: '' };
-    case 'confirm':
-    case 'reject': return patchCurrentRound(c, { result: '', resultDate: '', confirmedLetter: '' });
-    case 'waiting': return patchCurrentRound(c, { sentDate: '', sentMethod: '' });
-    case 'arrived': return patchCurrentRound(c, { receivedDate: '', factoryNo: '' });
-    case 'factory': return (c.rounds || []).length > 1 ? { ...c, rounds: c.rounds.slice(0, -1) } : c;
-    default: return c;
-  }
-});
+export const withStepBack = (ld, colorId) => {
+  const target = (ld.colors || []).find(c => c.id === colorId);
+  const undoRound = target && colorStage(target, ld) === 'factory' ? currentRound(target).no : 0;
+  const next = mapById(ld, [{ colorId }], c => {
+    switch (colorStage(c, ld)) {
+      case 'drop': return { ...c, droppedAt: '' };
+      case 'confirm':
+      case 'reject': return patchCurrentRound(c, { result: '', resultDate: '', confirmedLetter: '' });
+      case 'waiting': return patchCurrentRound(c, { sentDate: '', sentMethod: '' });
+      case 'arrived': return patchCurrentRound(c, { receivedDate: '', factoryNo: '' });
+      case 'factory': return (c.rounds || []).length > 1 ? { ...c, rounds: c.rounds.slice(0, -1) } : c;
+      default: return c;
+    }
+  });
+  return undoRound > 1 ? { ...next, sampleUses: sampleUsesWithoutRound(ld, colorId, undoRound) } : next;
+};
 
 /** 복제 — 같은 바이어 · 원단 · 컬러로 새 의뢰 (번호 · 진행 기록은 빼고 1차부터) */
 export const duplicateLabdip = (src, today = todayLocalISO()) => {

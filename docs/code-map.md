@@ -38,7 +38,7 @@ GRUBIG-APP/
 │   │   ├── ProductionCalcPage.jsx      # 생산 ▾ 계산기 (선염 — 스트라이프 원사 배분·멜란지 수량 비율, 저장 목록)
 │   │   ├── KnitFactoryPage.jsx         # 개발 ▾ 편직처 기계 현황 ([편직처] 목록 → 상세 / [기계로 찾기] / [지도] · 기계 종류 설정 · 정리본 가져오기)
 │   │   ├── CounselPage.jsx             # 영업 ▾ 고객 상담 관리 (제목 · 거르기 한 줄 · 목록 한 줄 표 ▸ 펼치기 ↔ 왼쪽 상담 목록 + 상세(접는 칸) · 이전/다음 · '저장할까요?' — 2026-12-29 컴팩트)
-│   │   ├── LabdipPage.jsx              # 생산 ▾ LAB-DIP (진행중·컨펌대기중·완료 탭 · 목록 · 작성 화면 · 진행 창)
+│   │   ├── LabdipPage.jsx              # 생산 ▾ LAB-DIP (진행중·컨펌대기중·완료 탭 · 목록 · 작성 화면 · 진행 창 · [시료 관리])
 │   │   ├── TestReportPage.jsx          # 생산 ▾ 시험성적서 (결과 대기·성적서 받음·아이템별 결과 · FDS 탭 · 의뢰서/FDS 인쇄 · 성적서 PDF 올리기)
 │   │   └── HangerStickerPage.jsx       # 기타 ▾ 헹거 스티커 (저장된 스티커 목록 · 체크해서 엑셀 다운로드)
 │   │
@@ -48,6 +48,7 @@ GRUBIG-APP/
 │   │   ├── useGuardedModal.js          # 입력 팝업 공통 — 저장 중 잠금 + 닫을 때 '저장할까요?' (useUnsavedGuard 위에 — 시험성적서 창들)
 │   │   ├── useLiveDocs.js              # 저장소 목록에서 문서 찾기 — 늘 지금 것 · 방금 저장한 것까지 (고객 상담 · LAB-DIP · 설계서)
 │   │   ├── useLeaveGuard.js            # 작성 화면을 떠날 때 '저장할까요?' (다른 문서 · 목록 · 다른 메뉴) — 저장되는 동안 [계속 편집]을 누르면 안 나감 (고객 상담 · LAB-DIP)
+│   │   ├── useDialogForm.js            # 작은 입력 창 공통 값·저장 안 한 변경·저장 중 잠금 (LAB-DIP 진행 창·시료 창 — 틀은 labdip/LabdipDialogShell)
 │   │   ├── useMarketRate.js            # 실시간 환율 (참고용 — 화면 위 내수·수출 환율 칸 옆)
 │   │   ├── useFitToViewport.js         # 스크롤 상자 높이를 화면에 남은 높이로 (생산 현황 현황표·간트 — 가로 스크롤바 늘 화면 맨 아래)
 │   │   ├── useOrderEditHelpers.js      # 생산 현황 입력 창 보조 값 (원사 창 제안·염색소·검사처·외주처·예상 YD 스펙 yieldSpecOf · 설계서/원단 찾기) — 생산 현황 · 홈 공용 (2026-12-20)
@@ -70,6 +71,7 @@ GRUBIG-APP/
 │   │       ├── useSwatchAnalysis.js    # 개발 ▾ 분석표 — 저장(분석 번호 붙이기 · 의뢰 접수 → '분석 중')·설계안만 저장·삭제 (Firestore swatchAnalyses)
 │   │       ├── useCounsel.js           # 영업 ▾ 고객 상담 관리 — 저장(상담 번호 붙이기)·삭제·즐겨찾기(사람마다)·복제·저장 안 한 변경 (Firestore counsels)
 │   │       ├── useLabdip.js            # 생산 ▾ LAB-DIP — 저장(L/D NO. 붙이기)·진행 버튼(도착·발송·결과·2차 의뢰·Drop·되돌리기)·복제·삭제·납기 연장 extendLabdipDue(홈) (Firestore labdips)
+│   │       ├── useLabdipSample.js      # LAB-DIP [시료 관리] — 넣기·쓰기·세어서 맞추기·메모·지우기 (Firestore labdipSamples — L/D 투입은 useLabdip 쪽)
 │   │       ├── useStockYarn.js         # 생산 ▾ 비축사 — 저장·상태·연장·연결 풀기·삭제 (Firestore stockYarns — 저장하면 연결된 오더 사종 줄도 따라 저장)
 │   │       ├── useHangerSticker.js     # 헹거 스티커 저장·삭제 (Firestore hangerStickers) + 엑셀 다운로드 (양식 그대로 — itemOf로 설계서 화면 값도)
 │   │       ├── useTagInfo.js           # TAG · 부가 정보 — SWATCH TAG 엑셀(아이템 하나·고객 상담 한 번에) · 설계서 헹거 스티커 엑셀 · EZ-TEX TAG 가져오기 저장(원단 + 연결된 설계서)
@@ -101,7 +103,7 @@ GRUBIG-APP/
 │   │   ├── knitFactory/         # 편직처 기계 현황 — KnitFactoryList(전체 목록 — 편직처·기계 종류별·우리 작업/메모 줄), KnitFactoryDetail(상세·메모·작업 이력), KnitMachineSearch(기계로 찾기 — 보기·고르기 공용), KnitMapView(카카오 지도·방문 순서·키 안내), KnitFactoryEditModal(입력 창 — 기계·보유 가마), KnitTypeSettingsModal(기계 종류·계열), KnitImportModal(정리본 가져오기), KnitMachinePickerModal(설계서 [기계 현황에서 고르기] — body 포털), KnitParts(종류 칩·게이지 칩·침수·확인일·목록 요약·KnitBlocks 기계 현황·지금 가마 바꾸기) · KnitEquipmentEditor(상세 [기계 수정] — 그 자리에서 기계·보유 가마 고치기) · KnitSheetAlignModal([설계서 맞추기] — 예전 설계서 편직 사양을 기계 현황에 맞춤)
 │   │   ├── testReport/          # 시험성적서 — useReportFdsActions(성적서 올리기·성적서 창·FDS 창·FDS 인쇄·FDS 설정 — 시험성적서 화면·설계서 성적서 칸 공용), FdsSettingsModal([⚙ FDS 설정] 주의사항 목록·LEAD TIME), TestRequestModal(의뢰서 작성 창 — 맨 위 투입 양식 고르기), BuyerFormSections(등록된 바이어 양식 칸 — 칸 지도대로), RequestParts(의뢰서 창 공용 부품), KotitiRequestPrint(KOTITI 양식 A4 인쇄), ReportReviewModal(성적서 확인·고치기·직접 입력), FdsEditorModal(FDS 만들기·고치기), FdsPrintSheet(DATASHEET 인쇄), TestSettingsModal(의뢰자 정보)
 │   │   ├── counsel/             # 고객 상담 관리 — CounselList(목록 표 · ▸ 펼치기 · 상세 왼쪽 목록 CounselSideList · 휴대폰 카드), counselTableStyle.js(칸 폭 · 작은 버튼 · 접는 칸 키), CounselForm(작성 화면 — 기본 정보·상담 원단·스와치 발송·원단기타견적·예전 견적 보기), CounselParts(접는 칸 CounselSection·내수/수출 배지·★·스와치 칸·견적 칸·원단 표), CounselKindSettingsModal([구분 설정] 창), CounselPickers([컬렉션에서 담기] 창·[예전 가설계서에서] 창), EtcQuoteSection(원단기타견적 칸 — 줄 넣기·판매가·견적서 PDF/엑셀), EtcLineModal(견적 줄 고치기 창 — 스펙·원사·원가 조건 | 결과), EtcQuoteParts(판매가 표·이익율/정액/구간 줄·바꾼 것 칩)
-│   │   ├── labdip/              # LAB-DIP — LabdipForm(작성 화면·진행 상황), LabdipColorCard(컬러 칸·[기록]·되돌리기·Drop), LabdipDialogs(L/D 도착·바이어 발송·결과·2차 의뢰 창), LabdipParts(단계 칩·[+ 새 L/D ▾]), LabdipRequestSheet(공장 의뢰서 인쇄), LabdipPrintSheet(바이어 시트 인쇄)
+│   │   ├── labdip/              # LAB-DIP — LabdipForm(작성 화면·진행 상황), LabdipColorCard(컬러 칸·[기록]·되돌리기·Drop), LabdipDialogs(L/D 도착·바이어 발송·결과·2차 의뢰 창), LabdipParts(단계 칩·[+ 새 L/D ▾]), LabdipRequestSheet(공장 의뢰서 인쇄), LabdipPrintSheet(바이어 시트 인쇄), LabdipSamplePanel(시료 관리 목록), LabdipSampleDialogs(시료 넣기·쓰기·맞추기 / 기록 창), LabdipSampleParts(시료 재고 칩·L/D '시료 투입 YD' 칸), LabdipDialogShell(창 공용 틀)
 │   │   ├── collection/          # 컬렉션 관리 — AddArticleModal(원단 체크해서 담는 창), CollectionPrintSheet(바이어용 인쇄 — 단가 없이)
 │   │   ├── pi/                  # PI · 거래확인서 — PIPrintSheet(A4 인쇄), PISettingsModal(은행 정보·약관 설정)
 │   │   └── domain/              # (도메인 컴포넌트 - 현재 비어있음)
@@ -145,7 +147,8 @@ GRUBIG-APP/
 │   │   ├── dashboardModel.js    # 홈 대시보드 줄 (오더·L/D·비축사 → 공정 칸 줄 · 정렬 · 거르기 칩 · 멈춤 기준 STALL_DAYS · 업체별 묶기 · 날짜 배지 · LOT 상태 applyLotStatus)
 │   │   ├── dueExtension.js      # 연장 (날짜 규칙 extendDateError · 오더 날짜 읽기/바꾸기 · 오더 extensions · L/D dueExtensions · 빠른 사유)
 │   │   ├── stockYarnModel.js    # 비축사 (문서 모양 · 상태 · 부분 입고 · 저장 정리 · 오더 연결 yarnRowFromStock·applyStockToOrder·stockAllocation · 풀기)
-│   │   ├── labdipModel.js       # LAB-DIP 계산 (L/D NO.·컬러 단계·탭·납기·울 종류(SW)·차수·예전 기록 읽기·공장 의뢰서/바이어 시트 인쇄 모양·개발 건 연결(labdipDevOptions·fieldsFromDev·labdipDevLink·labdipsOfDev·labdipDevSummary))
+│   │   ├── labdipModel.js       # LAB-DIP 계산 (L/D NO.·컬러 단계·탭·납기·울 종류(SW)·차수·예전 기록 읽기·공장 의뢰서/바이어 시트 인쇄 모양·개발 건 연결(labdipDevOptions·fieldsFromDev·labdipDevLink·labdipsOfDev·labdipDevSummary)·시료 투입 sampleUses·두 PC 합치기 mergeLabdip)
+│   │   ├── labdipSampleModel.js # LAB-DIP 시료 재고 계산 (어느 아이템인지 sampleItemOf·기록 순서 sampleTimeline·상태 0.3 YD·목록·찾기·L/D 화면 '저장하면 N YD' labdipSampleStatus)
 │   │   ├── hangerSticker.js     # 헹거 스티커 칸 계산 (WIDTH 내폭/외폭 · WEIGHT 실제 G/YD — 늘 아이템 값 · CATEGORY·CONTENT·TYPE·CARE·QR = 아이템 TAG 정보 stickerTagOf · TAG 목록 설정(CATEGORY·WEIGHT 구분·CARE·FUNCTION) · QR 번호 → EZ-TEX 주소 · 저장 모양)
 │   │   ├── hangerStickerExcel.js # 헹거 스티커 엑셀 — 칸 위치 STICKER_CELLS·양식 설정만 (엔진은 xlsxTemplateBook)
 │   │   ├── xlsxTemplateBook.js  # 양식 엑셀 장마다 복사 엔진 (첫 시트 복사·값 칸만 바꿈·QR 자리 그림 이름으로·로고 한 벌 — fflate, Node에서도) — 헹거 스티커·SWATCH TAG 공용
@@ -189,6 +192,7 @@ GRUBIG-APP/
 - `knitFactories` (편직처 기계 현황) ↔ 설계서 `knitting.factory` · 오더 `steps.knitting.vendor`: **이름으로만** 이어짐 (띄어쓰기·대소문자 무시). 저장하면 이름이 `settings/general.knittingFactories`에도 들어감
 - `labdips` (LAB-DIP) → `devRequests`·`designSheets`: `labdip.devRequestId`·`designSheetId` 한쪽만 (원단 연결 `fabricId`와 둘 중 하나 — 2026-11-24)
 - `testReports` (시험성적서) → `orders` · `fabrics`: `orderId` · `samples[].colorId` · `fabricId` 한쪽만 (Article 글자로도 묶음). 저장하면 그 오더 컬러 `testReport` 기록에 발행중 · 합격 · 불합격. `fabricDataSheets` (FDS) id = `fds_<ARTICLE>`
+- `labdipSamples` (LAB-DIP 시료 재고) → `fabrics` · `devRequests` · `designSheets`: 시료 문서 한쪽만 (아이템마다 문서 하나). 재고는 저장하지 않고 시료 기록 + `labdips.sampleUses`(L/D 시료 투입)로 계산
 - `labdips` (LAB-DIP) → `fabrics` (원단): `labdip.fabricId` 한쪽만 — ARTICLE·ITEM NAME·GSM·폭은 고를 때 복사 (의뢰서에 적은 값이 남게). 공장 = `settings/general.dyeingFactories`
 - `stockYarns` (비축사) ← 오더 사종 줄 `yarnOrders[].stockYarnId` · `stockKg` (한쪽만 — **비축사가 기준**: 원사처·상태·입고 예정일이 따라옴, 오더 문서 v14)
 - 오더 `extensions` · L/D `dueExtensions` · 비축사 `expectHistory` = 연장 기록 (옛 날짜 → 새 날짜 · 사유 · 누가 · 언제)
@@ -224,6 +228,9 @@ GRUBIG-APP/
 
 - 팝업 `ModalBackdrop` · `useUnsavedGuard` · `useGuardedModal`
 - 목록과 작성이 한 화면일 때 떠나기 전 '저장할까요?' `useLeaveGuard`(`guard` · `dialog` — 고객 상담 · LAB-DIP)
+- 작은 입력 창 틀(제목 · '저장할까요?' · ESC · 저장 중 잠금) `labdip/LabdipDialogShell` + `hooks/useDialogForm` · 창 안 버튼으로 다른 창에 갈 때 `leave(go)`
+- 저장소의 지금 문서에 한 줄 붙이기(두 사람이 같이 적어도 안 사라짐) `services/db.mutateDocument`
+- LAB-DIP 시료 재고 `labdipSampleModel.sampleInfoOf` · 칩 `LabdipSampleParts.SampleStockChip`
 - 작은 첨부파일 칸 `common/AttachField` + 규칙 `utils/attachFiles`(3MB · 모두 500MB) · 저장 `App fileCloud`(`services/db.js` saveFileDocuments)
 - 파일 내려받기 `templateFile.saveBlobFile`
 - 거래처 칸에 직접 적기(일회성) `common/PartnerSelectField onTyped`
@@ -257,7 +264,8 @@ GRUBIG-APP/
 - [서차지 표 넣기] `QuoteParts.SurchargeTableToggle`
 - 서차지 계산 `utils/surchargeModel.js`(`smallLotBrackets` — 위험마진·시험성적서 포함까지)
 - 서차지 표 넣을지 `quoteModel.hasSurchargeTable`
-- PDF 구간 머리 줄 나누기 `quoteModel.tierHeaderLines`
+- 바이어 견적서 구간 이름(PDF · 엑셀 · 견적 이력 — 'MOQ –' · '2,000 YD') `quoteModel.tierUnitLabel` · 화면 구간 이름('기본 단가' / '2,000 M' — 화면 표 머리 · 소량 견적 창 · 확인 문구) `tierScreenName`
+- M 견적서 숫자(화면 표 · PDF · 엑셀 · 견적 목록이 같은 값 — 화면만 따로 계산하지 말 것): 단가 `quoteModel.formatUnitPrice` · MOQ·MCQ·서차지 구간·최소 오더(50M 올림) `toUnitBreak` · `toUnitMcq` · 중량 `toUnitWeight` (단일단가 견적의 MOQ·MCQ는 직접 적은 숫자 그대로 `toUnitQty`)
 - 빈 2,000YD = 3,000YD 값(예전 견적 → 소량 견적 방식) `quoteModel.withPriceModel`
 - 소량 견적 줄 단가 구간(YD/M) `quoteModel.smallOrderTierKey`
 - 원단 MOQ·MCQ 값(견적서·원단기타견적·원가 표·원단 목록 같은 값) 원가 엔진 `calc.smallLot`·`calc.mcq` (`surchargeModel.fabricMcqInfo`)
@@ -323,7 +331,8 @@ GRUBIG-APP/
 - 칸 × 진행중 · 대기 · 늦음 숫자 `laneMatrix`
 - [확인할 것] 카드 숫자 `countDashFlags`(찾기까지 거른 줄 — 표와 같은 줄)
 - 거르기 중 '○○만 — N줄 [풀기]' `home/DashSummary.DashFilterBadge`
-- 한 화면 대시보드 글자 · 칸 모양 `home/dashTableStyle.DASH_T`
+- 한 화면 대시보드 글자 · 칸 모양 `home/dashTableStyle.DASH_T` · 공정마다 칸 폭 `dashColsOf`(편직만 article 칸 넓게)
+- 홈 article 칸(Article 없으면 원단명 · 편직 표는 번호 옆에도) `home/DashboardParts.ArticleText` · 줄이 어느 원단인지 한 글자 `dashboardModel.dashItemLabel`
 - 비축사 ↔ 오더 사종 줄 `stockYarnModel.yarnRowFromStock` · `applyStockToOrder` · `stockAllocation`
 - 홈 줄 → 입력 창 `dashboardEdit.dashEditTargetOf` + `home/DashEditPopover`
 - 비축사 창 제안 `stockYarnModel.stockEditOptions`
@@ -466,6 +475,7 @@ GRUBIG-APP/
 
 - **문서**: `docs/labdip.md` (요청·정한 것·흐름·번호·상태·인쇄 규칙·데이터·예전 기록·확인한 것, 개발 건 연결은 §13)
 - "L/D를 개발 의뢰·설계서에 연결" / "개발 건 칩·L/D 요약 배지" → `docs/labdip.md` §13 먼저
+- "시료 관리·시료 재고·시료 투입·시료 넣기·쓰기·세어서 맞추기·LAB-DIP 시료 YD·얼마 안 남음" → `docs/labdip.md` §14 먼저 (용어 `docs/terminology.md` §2-L)
 - "L/D·랩딥·LAB-DIP" / "L/D 의뢰서·공장 의뢰" / "바이어 시트·L/D 발송" / "L/D 번호·GB 번호" / "2차 의뢰 번호·B/T 번호 -2 -3(차수 번호)" / "슈퍼워시·울 종류" / "컨펌대기·리젝·2차 의뢰" / "EZ-TEX L/D" / "L/D를 생산 현황에 연결" → `docs/labdip.md` 먼저 읽고 작업 시작
 
 ### 편직처 기계 현황

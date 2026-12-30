@@ -5,7 +5,7 @@ import {
   calcQuotePrice, normalizeQuote, getShownTiers, getShownCustomItems, calcCustomQuotePrice,
   normalizeRunning, formatColorSplit, isMeterQuote, isSmallLotRow, smallLotRowPricing, formatQuotePrice,
   quoteUnit, formatUnitPrice, toUnitMcq, tierUnitLabel, rowUnitQty,
-  isMoqQuote, isWholesaleQuote, toUnitBreak, isGreigeRunningItem,
+  isMoqQuote, isWholesaleQuote, toUnitBreak, isGreigeRunningItem, itemTierCells,
 } from '../utils/quoteModel';
 import { RunningGreigeBadge, MeterUnitBadge, TiersQuoteBadge, WholesaleBadge, SmallLotBadge } from '../components/quote/QuoteParts';
 
@@ -178,8 +178,13 @@ export const QuoteHistoryPage = ({
                                         <td className="py-2 px-3 text-slate-600 truncate max-w-[150px]" title={item.itemName}>{item.itemName}</td>
                                         {isMoqQuote(quote) && <td className="py-2 px-3 text-right text-teal-700 font-bold whitespace-nowrap" title={isGreigeRunningItem(item) ? '생지 러닝 아이템 — MOQ 없음 · 수량 상관없이 2,000YD 단가' : undefined}>{isGreigeRunningItem(item) ? '없음 (생지 러닝)' : item.moqYd ? `${num(toUnitBreak(item.moqYd, quote))} ${quoteUnit(quote)}` : '—'}</td>}
                                         <td className="py-2 px-3 text-right text-orange-600 font-bold whitespace-nowrap">{num(toUnitMcq(item.mcqYd, quote))} {quoteUnit(quote)}</td>
-                                        {getShownTiers(quote).map(t => (
-                                          <td key={t.key} className={`py-2 px-3 text-right font-mono whitespace-nowrap ${t.main ? 'text-blue-700 font-bold' : 'text-slate-500'}`}>{formatUnitPrice(calcQuotePrice(item, t.key, quote, cur), quote, cur)}</td>
+                                        {/* 생지 러닝 아이템은 견적서처럼 기본 · 2,000YD 칸을 합침 (quoteModel.itemTierCells — PDF · 견적서 화면과 같음) */}
+                                        {itemTierCells(item, getShownTiers(quote), quote).map(c => (
+                                          <td key={c.keys.join('_')} colSpan={c.span > 1 ? c.span : undefined}
+                                            className={`py-2 px-3 font-mono whitespace-nowrap ${c.span > 1 ? 'text-center' : 'text-right'} ${getShownTiers(quote).some(t => t.main && c.keys.includes(t.key)) ? 'text-blue-700 font-bold' : 'text-slate-500'}`}>
+                                            {formatUnitPrice(calcQuotePrice(item, c.key, quote, cur), quote, cur)}
+                                            {c.anyQty && <span className="block text-[10px] font-sans font-bold text-teal-700">수량 무관</span>}
+                                          </td>
                                         ))}
                                       </tr>
                                     );

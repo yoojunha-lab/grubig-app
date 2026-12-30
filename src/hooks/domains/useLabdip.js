@@ -4,7 +4,9 @@ import { todayLocalISO } from '../../utils/helpers';
 import {
   makeBlankLabdip, normalizeLabdip, cleanLabdipForSave, mergeLabdip, validateLabdip, nextLdNo, findLdNoOwner, ldDocId, duplicateLabdip,
   withArrival, withSend, withResults, withRedip, withColorDrop, withDropOpen, withRestoreDropped, withLegacyReopen, withStepBack,
+  stampSampleUses, sampleUsedYd, sampleYdIssue,
 } from '../../utils/labdipModel';
+import { lastSampleMoveAt, sampleTimeAfter } from '../../utils/labdipSampleModel';
 import { applyLabdipExtension } from '../../utils/dueExtension';
 
 // ============================================================
@@ -15,16 +17,28 @@ import { applyLabdipExtension } from '../../utils/dueExtension';
 //  - L/D NO.는 저장할 때 붙음 (비어 있으면 그해 다음 번호 — 26년은 GB26023부터. 직접 넣은 번호는 같은 번호가 있으면 막음)
 //    새 L/D는 문서 id = L/D NO.(ldDocId)로 '없을 때만 만들기'(createDocToCloud) — 두 PC가 동시에 저장해도 번호가 겹치지 않음
 //  - 진행 버튼(도착 · 발송 · 결과 · 2차 의뢰 · Drop · 되돌리기)은 누르면 바로 저장 — 그때 고쳐 둔 다른 칸도 같이 저장
-//  - 두 PC가 같은 L/D를 고치면(2026-12-30): 이 화면에서 안 고친 칸은 저장소 값 그대로 (mergeLabdip — 컬러마다 · 차수마다). 다른 곳에서 지운 L/D는 물어보고 새로
+//  - 두 PC가 같은 L/D를 고치면(2026-12-30): 이 화면에서 안 고친 칸은 저장소 값 그대로 (mergeLabdip — 컬러마다 · 차수마다 · 시료 투입 줄마다). 다른 곳에서 지운 L/D는 물어보고 새로
+//  - 시료 투입 YD(sampleUses)는 L/D에만 저장 — 시료 재고(labdipSamples)는 이 기록을 읽어 자동으로 빠짐 (2026-12-24)
+//    sampleData { samples, savedFabrics, devRequests, designSheets } — 투입 시각이 그 시료의 마지막 기록보다 앞서지 않게 (PC 시계가 느려도)
 //  - 계산 규칙은 utils/labdipModel.js
 // ============================================================
 
 const COLLECTION = 'labdips';
 const GONE = 'L/D를 찾을 수 없어요. 다른 곳에서 지웠을 수 있어요.';
 const SAVING = '저장하는 중이에요. 잠시만 기다려 주세요.';
-const snapshotOf = (ld) => JSON.stringify(cleanLabdipForSave(ld));
+// 시료 투입 줄의 저장 시각 · 담당자는 저장할 때 붙는 값이라 비교에서 뺌 · 줄 순서도 (두 PC 줄을 합치면 순서가 다를 수 있음)
+const snapshotOf = (ld) => {
+  const clean = cleanLabdipForSave(ld);
+  return JSON.stringify({ ...clean, sampleUses: clean.sampleUses.map(u => ({ ...u, at: '', by: '' })).sort((a, b) => (a.id < b.id ? -1 : 1)) });
+};
 
-export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user) => {
+// 이 화면을 열 때(마지막 저장 때) 있던 시료 투입 줄 — 넣은 시각까지
+const savedSampleUses = (ld, baseline) => {
+  const ids = new Set(JSON.parse(baseline).sampleUses.map(u => u.id));
+  return (ld.sampleUses || []).filter(u => ids.has(u.id));
+};
+
+export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFromCloud, showToast, user, sampleData = {}) => {
   const [labdipInput, setLabdipInput] = useState(() => makeBlankLabdip('factory'));
   const [editingLabdipId, setEditingLabdipId] = useState(null);
   // 마지막으로 불러오거나 저장했을 때의 모양 — 지금 값과 다르면 '저장 안 한 변경'
@@ -92,7 +106,8 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       if (findLdNoOwner(listDocs(), input.ldNo, '')) input = { ...input, ldNo: '' };
     }
     const { ld: clean, took } = existing ? mergeLabdip(input, JSON.parse(baseline), cleanLabdipForSave(normalizeLabdip(existing))) : { ld: input, took: false };
-    const problem = validateLabdip(clean, { labdips: listDocs(), selfId });
+    const problem = validateLabdip(clean, { labdips: listDocs(), selfId })
+      || (src.sampleUses || []).map(u => sampleYdIssue(u.yd)).find(Boolean);
     if (problem) { showToast(problem, 'error'); return null; }
 
     const now = new Date().toISOString();
@@ -102,6 +117,10 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       ...(existing?.schemaVersion ? existing : {}),
       ...(gone && src.dueExtensions ? { dueExtensions: src.dueExtensions } : {}),   // 납기 연장 기록도 새 L/D로
       ...clean,
+      // 지워졌던 L/D를 다시 만들 때는 그때 넣은 시각 그대로 — 그 뒤에 '세어서 맞추기'를 했으면 두 번 빠지지 않게
+      sampleUses: stampSampleUses(clean.sampleUses, gone ? savedSampleUses(src, baseline) : existing?.sampleUses, {
+        at: clean.sampleUses.length ? sampleTimeAfter(now, lastSampleMoveAt(clean, sampleData)) : now, by: who,
+      }),
       authorName: existing?.authorName || src.authorName || who,
       createdAt: existing?.createdAt || src.createdAt || now,
       updatedAt: now,
@@ -146,7 +165,11 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
       } else if (sameScreen) {
         // 화면 입력은 그대로 — 저장을 기다리는 동안 더 넣은 값이 사라지지 않게 (번호 · id · 작성자 + 다른 곳에서 고친 칸만 채움)
         const sent = cleanLabdipForSave(src);
-        setLabdipInput(prev => ({ ...mergeLabdip(prev, sent, saved).ld, id, ldNo, authorName: toSave.authorName, createdAt: toSave.createdAt }));
+        const stamps = new Map(saved.sampleUses.map(u => [u.id, { at: u.at, by: u.by }]));   // 시료를 넣은 시각 · 담당자
+        setLabdipInput(prev => {
+          const { ld } = mergeLabdip(prev, sent, saved);
+          return { ...ld, sampleUses: (ld.sampleUses || []).map(u => ({ ...u, ...stamps.get(u.id) })), id, ldNo, authorName: toSave.authorName, createdAt: toSave.createdAt };
+        });
         setEditingLabdipId(id);
         setBaseline(snapshotOf(saved));
       }
@@ -179,7 +202,7 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
     return act(ld => withResults(ld, entries, date), `바이어 결과를 넣었어요 (${parts.join(' · ')})${tail}`);
   };
 
-  /** 다음 차수 의뢰 (리젝 → 2차) — entries: [{ colorId, requestNote, letters }], meta: { requestDate, factoryDue } */
+  /** 다음 차수 의뢰 (리젝 → 2차) — entries: [{ colorId, requestNote, letters }], meta: { requestDate, factoryDue, sampleYd } */
   const requestRedip = (entries, meta) =>
     act(ld => withRedip(ld, entries, meta), `${entries.length}컬러를 공장에 다시 의뢰했어요 (공장 진행중).`);
 
@@ -237,7 +260,9 @@ export const useLabdip = (labdips, saveDocToCloud, createDocToCloud, deleteDocFr
     if (savingRef.current) { showToast(SAVING, 'info'); return false; }
     const ld = normalizeLabdip(target);
     const label = [ld.ldNo || '번호 없음', ld.buyerName, ld.article].filter(Boolean).join(' · ');
-    if (!window.confirm(`이 L/D를 지울까요?\n(${label})\n\n지우면 되돌릴 수 없어요. 그만둔 의뢰는 지우지 말고 [남은 컬러 모두 Drop]으로 남겨 두세요.`)) return false;
+    const usedYd = sampleUsedYd(ld);
+    const sampleNote = usedYd > 0 ? `\n시료 투입 ${usedYd} YD 기록도 같이 지워져서 시료 재고가 다시 맞춰져요.\n` : '';
+    if (!window.confirm(`이 L/D를 지울까요?\n(${label})\n${sampleNote}\n지우면 되돌릴 수 없어요. 그만둔 의뢰는 지우지 말고 [남은 컬러 모두 Drop]으로 남겨 두세요.`)) return false;
     const screen = screenRef.current;
     savingRef.current = true;
     try {
