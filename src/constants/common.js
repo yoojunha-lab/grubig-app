@@ -6,16 +6,6 @@ export const DEFAULT_YARN_CATEGORIES = [
   '소모', '방모', '화섬', 'SPANDEX', '면방', '린넨방'
 ];
 
-export const MARGIN_TIERS = {
-  0: 10,
-  1: 13,
-  2: 16,
-  3: 19,
-  4: 22,
-  5: 25,
-  6: 28
-};
-
 // (원가 개편 2026-10) 외관검사·이화학검사·운임 기본값은 품목별 기타비용이 아니라
 //   전 품목 공통 '원가 설정'으로 이동 → constants/costing.js (DEFAULT_COST_SETTINGS)
 
@@ -37,21 +27,12 @@ export const STAGE_COLORS = {
   articled: { bg: 'bg-emerald-100', text: 'text-emerald-700', border: 'border-emerald-300' }
 };
 
-// 개발 의뢰 상태값 (5단계)
-export const DEV_REQUEST_STATUSES = {
-  PENDING: 'pending',     // 의뢰 접수
-  ANALYZING: 'analyzing', // 분석 중
-  HOLD: 'hold',           // 대기 중 (분석 완료 — 바이어 회신 대기)
-  CONFIRMED: 'confirmed', // 개발 확정 (개발하기로 정함 · 설계서를 저장하면 자동)
-  ARTICLED: 'articled',   // 아이템화 완료 (설계서 아이템화 → 자동, 되돌리면 '개발 확정'으로 — 2026-11-24)
-  REJECTED: 'rejected'    // Drop (미진행)
-};
-
+// 개발 의뢰 상태 (저장하는 값 → 화면 이름)
 export const DEV_REQUEST_STATUS_LABELS = {
   pending: '의뢰 접수',
   analyzing: '분석 중',
-  hold: '대기 중',
-  confirmed: '개발 확정',   // 단계 칸 이름과 같게 (예전 '개발투입확정' — 2026-12-30)
+  hold: '대기 중',          // 분석 완료 — 바이어 회신 대기
+  confirmed: '개발 확정',   // 개발하기로 정함 · 설계서를 저장하면 자동. 단계 칸 이름과 같게 (예전 '개발투입확정' — 2026-12-30)
   articled: '아이템화 완료',   // 설계서가 아이템화되면 자동 (개발 고도화 2026-11-24 — 예전엔 '개발 확정'에 영원히 남았음)
   rejected: 'Drop (미진행)'
 };

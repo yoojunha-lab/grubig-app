@@ -1,6 +1,6 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
-import { AUTO_FILL, AUTO_GAP_TEXT, autoGapText } from '../../common/autoCellStyle';
+import { AUTO_FILL, AUTO_GAP_TEXT, AUTO_VALUE_TEXT, autoGapText } from '../../common/autoCellStyle';
 import { fmtKg } from '../../../utils/orderCalculations';
 import { BalText } from './CellLine';
 
@@ -15,12 +15,9 @@ import { BalText } from './CellLine';
 // 염색 완료 한 줄 '226.9yd bal. +11.9yd OVER' (DoneQty)
 // ============================================================
 
-// 계산한 값 글자 — 진한 파랑 굵게 (common/autoCellStyle placeholder 파랑과 같은 색)
-const AUTO_TEXT = 'text-sky-800 font-bold';
-
 /** 자동 값 글자 — 하늘색 바탕 + 진한 파랑 굵게 (prefix: '재요척 = ' 처럼 앞 글자 — 한글이라 font-mono 아님) */
 export const AutoQty = ({ children, prefix = null, unit = '', title, className = '' }) => (
-  <span title={title} className={`inline-block rounded px-1 ${AUTO_FILL} ${AUTO_TEXT} ${className}`}>
+  <span title={title} className={`inline-block rounded px-1 ${AUTO_FILL} ${AUTO_VALUE_TEXT} ${className}`}>
     {prefix ? <span className="font-sans">{prefix}</span> : null}
     <span className="font-mono">{children}</span>
     {unit ? <span className="text-[10px] font-normal">{unit}</span> : null}

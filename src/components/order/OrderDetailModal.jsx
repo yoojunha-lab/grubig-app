@@ -41,7 +41,7 @@ import { GreigeOutPopover } from './sheet/GreigeOutPopover';
 import { BalText, GreigeBalText, ShipBalText } from './common/CellLine';
 import { OutCheckList } from './common/OutLines';
 import { RecalcButton, DoneQty } from './common/QtyLines';
-import { AUTO_BORDER, AUTO_FILL } from '../common/autoCellStyle';
+import { AUTO_BORDER, AUTO_FILL, AUTO_VALUE_TEXT } from '../common/autoCellStyle';
 import { ShipPopover } from './sheet/ShipPopover';
 import { InspectionPopover } from './sheet/InspectionPopover';
 import { StatusSelect } from './common/StatusSelect';
@@ -65,7 +65,7 @@ import { StatusSelect } from './common/StatusSelect';
 const INPUT_SHAPE = 'w-full min-w-0 border rounded-lg px-2.5 py-1.5 text-base md:text-sm outline-none focus:ring-2 focus:ring-teal-400/60 focus:border-teal-400 placeholder:normal-case';
 const INPUT_CLS = `${INPUT_SHAPE} border-slate-200 text-slate-800 bg-white placeholder:text-slate-300 placeholder:font-normal`;
 // 자동 계산 값 칸 — 하늘색 바탕 + 진한 파랑 굵게 (ERP 전체 '자동 계산 칸은 파랑' — common/autoCellStyle, 2026-12-20 검토)
-const INPUT_AUTO_CLS = `${INPUT_SHAPE} ${AUTO_BORDER} ${AUTO_FILL} text-sky-800 font-bold`;
+const INPUT_AUTO_CLS = `${INPUT_SHAPE} ${AUTO_BORDER} ${AUTO_FILL} ${AUTO_VALUE_TEXT}`;
 const BTN_SUB = 'inline-flex items-center gap-1 shrink-0 bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-teal-700 px-2 py-1 rounded-md text-[11px] font-bold';
 
 const orderStatusCls = (key) => {

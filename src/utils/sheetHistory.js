@@ -83,21 +83,6 @@ export const sameCostValue = (key, a, b) => {
   return sameHistoryValue(a, b, { numeric: !TEXT_COST_KEYS.has(key) });
 };
 
-/** 조직도 피더 줄 → 짧은 글자 ('F1 Y1 ︹︺ L2.8 / F2 …', 비었으면 '(없음)') */
-export const feederSummary = (feeders) => {
-  const list = (Array.isArray(feeders) ? feeders : [])
-    .map((f, i) => {
-      const parts = [
-        f?.yarnSlot ? `Y${f.yarnSlot}` : '',
-        str(f?.symbol),
-        str(f?.loopLength) ? `L${str(f.loopLength)}` : '',
-      ].filter(Boolean);
-      return parts.length ? `F${i + 1} ${parts.join(' ')}` : '';
-    })
-    .filter(Boolean);
-  return list.length ? list.join(' / ') : '(없음)';
-};
-
 // 참/거짓 칸 (개폭선 · 오픈개폭)
 const BOOL_KEYS = new Set(['knitting.hasOpenWidth', 'knitting.isOpenWidth']);
 // 상태 칸 (Drop 복원 이력) — 예전엔 'dropped' 영어가 그대로 보였음 (2026-11-24)

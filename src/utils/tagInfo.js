@@ -66,7 +66,6 @@ export const cleanTagInfo = (raw, options = null) => {
 };
 
 const valueEmpty = (v) => (Array.isArray(v) ? v.length === 0 : !String(v ?? '').trim());
-export const tagFieldEmpty = (t, key) => valueEmpty(t?.[key]);
 export const isTagInfoEmpty = (raw) => {
   const t = cleanTagInfo(raw);
   return TAG_FIELDS.every(f => valueEmpty(t[f.key]));
@@ -98,12 +97,6 @@ export const tagInfoEquals = (a, b) => {
   const y = cleanTagInfo(b);
   return TAG_FIELDS.every(f => sameValue(x[f.key], y[f.key], f.key));
 };
-/** 채운 칸 수 (원단 관리 · 가져오기 요약) */
-export const tagFilledCount = (raw) => {
-  const t = cleanTagInfo(raw);
-  return TAG_FIELDS.filter(f => !valueEmpty(t[f.key])).length;
-};
-
 /**
  * 설계서 → TAG에 쓰는 아이템 모양 (원단과 같은 칸 이름) — 설계서 화면 · 저장된 설계서
  *  ART = Article 번호, WIDTH · WEIGHT = 설계서 최종 스펙(내폭 · 외폭 · gsm — 저장하면 원단에도 같은 값)

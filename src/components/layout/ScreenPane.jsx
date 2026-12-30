@@ -17,3 +17,8 @@ export const ScreenPane = memo(({ tab, active, children }) => {
   );
 }, (prev, next) => !prev.active && !next.active);
 ScreenPane.displayName = 'ScreenPane';
+
+/** 화면 탭의 화면 하나 — 한 번도 안 연 화면은 만들지 않음 (App 의 화면들이 모두 이 틀 — 2026-12-30) @param screens { visited, active } */
+export const TabScreen = ({ tab, screens, children }) => (screens.visited.includes(tab)
+  ? <ScreenPane tab={tab} active={screens.active === tab}>{children}</ScreenPane>
+  : null);

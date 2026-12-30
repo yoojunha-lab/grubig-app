@@ -483,31 +483,6 @@ export const CellDate = ({
 };
 
 // ============================================================
-// 체크박스 칸 (클릭/스페이스 즉시 확정, ↑/↓ 위아래 이동)
-// ============================================================
-export const CellCheck = ({ checked, onCommit, label, navKey, title, className = '' }) => (
-  <label
-    data-nav={navKey}
-    title={title}
-    className={`inline-flex items-center gap-1 cursor-pointer select-none text-[10px] font-bold ${className}`}
-  >
-    <input
-      type="checkbox"
-      checked={!!checked}
-      onChange={e => onCommit?.(e.target.checked)}
-      onKeyDown={e => {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          e.preventDefault();
-          focusVertical(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1);
-        }
-      }}
-      className="w-3.5 h-3.5 accent-teal-600 cursor-pointer"
-    />
-    {label}
-  </label>
-);
-
-// ============================================================
 // 클릭해서 팝오버를 여는 칸의 키보드 담당 (공정·LOT·컨펌 칸)
 //  - Tab 으로 포커스, Enter/Space = 열기, ↑/↓ = 위아래 이동
 //  - onActivate(el): el = 이 칸을 감싼 <td> (팝오버 위치 기준)

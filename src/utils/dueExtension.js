@@ -12,7 +12,7 @@
 import {
   applyStepPatch, applyOrderField, getStepEnd, getLotRounds, applyShipOuts,
 } from './orderModel';
-import { currentRound, roundFactoryDue, realColors, colorStage, normalizeLdNo, roundLdNo } from './labdipModel';
+import { currentRound, roundFactoryDue, realColors, colorStage, roundLdNo } from './labdipModel';
 import { TEST_TRACK_KEYS } from '../constants/production';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
@@ -190,11 +190,3 @@ export const applyLabdipExtension = (ld, { colorIds = [], buyer = false, to, rea
 /** L/D 연장 기록 (오래된 순) — kind 를 주면 그 납기만 */
 export const labdipExtensionsOf = (ld, kind = null) => (Array.isArray(ld?.dueExtensions) ? ld.dueExtensions : [])
   .filter(e => e && (!kind || e.kind === kind));
-
-/** L/D 번호 글자 (지금 차수가 하나면 -2 같은 차수 번호까지) */
-export const labdipNoText = (ld, colors = realColors(ld)) => {
-  const nos = [...new Set(colors.map(c => currentRound(c).no || 1))];
-  const base = normalizeLdNo(ld?.ldNo);
-  if (!base) return '번호 없음';
-  return nos.length === 1 ? roundLdNo(base, nos[0]) : base;
-};

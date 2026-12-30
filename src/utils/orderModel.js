@@ -1590,8 +1590,6 @@ export const getLotCurrentRound = (lot) => {
   const rounds = getLotRounds(lot);
   return rounds.length ? rounds[rounds.length - 1] : null;
 };
-// LOT 의 지금 외관검사 상태 ('' = 차수 없음 또는 기록 없음)
-export const getLotInspectionStatus = (lot) => getRoundStatus(getLotCurrentRound(lot));
 export const isLotInspectionUsed = (lot) => getLotRounds(lot).length > 0;
 export const isLotInspectionDone = (lot) => isRoundDone(getLotCurrentRound(lot));
 
@@ -1639,7 +1637,6 @@ export const getTrackEvent = (color, track) => {
   return events.length ? events[events.length - 1] : null;
 };
 export const getTrackStatus = (color, track) => getTrackEvent(color, track)?.status || '';
-export const getTrackStatusMeta = (color, track) => findStatusMeta(TRACK_STATUSES[track], getTrackStatus(color, track));
 
 /**
  * 상태 기록 → 차수 (간트 막대 · 요약용)
@@ -3264,12 +3261,6 @@ export const summarizeOrderChange = (prev, next, stepDefs = DEFAULT_STEP_DEFS) =
   const summary = out.join(', ');
   return summary.length > 300 ? `${summary.slice(0, 300)}…` : summary;
 };
-
-// (참고) 그 컬러 외관검사를 한 줄로 — 'LOT1 2차 투입 전(재가공중) · LOT2 출고준비완료' (툴팁·모바일용)
-export const describeColorInspection = (color) => getColorInspection(color).rows
-  .filter(r => r.used)
-  .map(r => `LOT${r.lot.no}${r.roundNo > 1 ? ` ${r.roundNo}차` : ''} ${findStatusMeta(INSPECTION_STATUSES, r.status)?.label || '투입 전'}${r.redyeing && r.status !== 'redye' ? '(재가공중)' : ''}`)
-  .join(' · ');
 
 // 키 순서와 무관한 비교용 문자열 (undefined 값은 없는 것으로 봄)
 const stableKey = (v) => {

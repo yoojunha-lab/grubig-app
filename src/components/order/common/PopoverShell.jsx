@@ -25,8 +25,10 @@ import { useScreenActive, useUnsavedCheck } from '../../../hooks/useScreen';
 // ============================================================
 const MARGIN = 8;
 
-// 지금 열려 있는 팝오버 (나중에 뜬 창이 맨 뒤)
+// 지금 열려 있는 팝오버 (나중에 뜬 창이 맨 뒤) — 처음 뜬 차례(order)대로
+//  다른 화면 탭에 다녀오면 창들이 한꺼번에 다시 등록되는데, 그때 안쪽 창이 먼저 불려서 앞뒤가 바뀌던 것 (ESC 가 아래 창을 닫음 — 2026-12-30)
 const openShells = [];
+let shellCount = 0;
 
 // Tab 으로 갈 수 있는 요소
 const FOCUSABLE = [
@@ -41,6 +43,7 @@ export const PopoverShell = ({
   const active = useScreenActive();
   useUnsavedCheck(() => dirty); // 새로고침 · 화면 탭 닫기 전에 이 창이 고쳐졌는지
   const panelRef = useRef(null);
+  const orderRef = useRef(0);   // 처음 뜬 차례 — 화면 탭을 다녀와도 그대로
   const onCloseRef = useRef(onClose);
   const dirtyRef = useRef(dirty);
   const saveDirtyRef = useRef(onSaveDirty);
@@ -144,8 +147,10 @@ export const PopoverShell = ({
   // 바깥 클릭 / ESC 닫기 (열린 직후의 클릭은 무시하도록 다음 틱에 등록)
   useEffect(() => {
     if (!active) return undefined;
-    const entry = { panelRef };
+    if (!orderRef.current) { shellCount += 1; orderRef.current = shellCount; }
+    const entry = { panelRef, order: orderRef.current };
     openShells.push(entry);
+    openShells.sort((a, b) => a.order - b.order);
     const rootOf = (en) => {
       const p = en.panelRef.current;
       return p ? (p.closest('[data-popover-shell]') || p) : null;
