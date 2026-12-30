@@ -80,10 +80,10 @@ export const KnitMachinePickerModal = ({
                       {changes.map(c => (
                         <tr key={c.key} className={c.from === c.to ? 'text-slate-400' : ''}>
                           <td className="px-3 py-1.5 font-bold w-24">{FIELD_LABEL[c.key]}</td>
-                          <td className="px-3 py-1.5 font-mono">{c.from || <span className="text-slate-300">(빈 칸)</span>}</td>
+                          <td className="px-3 py-1.5 font-mono">{c.from || <span className="text-slate-400">(빈 칸)</span>}</td>
                           <td className="px-1"><ArrowRight className="w-4 h-4 text-slate-300" /></td>
                           <td className={`px-3 py-1.5 font-mono ${c.from === c.to ? '' : 'font-extrabold text-violet-700'}`}>
-                            {c.to ? (c.key === 'needleCount' && result.link.needleEstimated ? `≈${c.to}` : c.to) : <span className="font-normal text-slate-300">(빈 칸)</span>}{c.from === c.to ? ' (같음)' : ''}
+                            {c.to ? (c.key === 'needleCount' && result.link.needleEstimated ? `≈${c.to}` : c.to) : <span className="font-normal text-slate-400">(빈 칸)</span>}{c.from === c.to ? ' (같음)' : ''}
                           </td>
                         </tr>
                       ))}

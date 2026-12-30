@@ -23,12 +23,12 @@ const readPeriod = () => {
 
 const Tile = ({ label, value, unit = '건', sub, tone = 'text-slate-800' }) => (
   <div className="bg-white rounded-lg border border-slate-200 px-3 py-2 min-w-0">
-    <div className="text-[10px] font-bold text-slate-500">{label}</div>
+    <div className="text-[11px] font-bold text-slate-500">{label}</div>
     <div className="flex items-baseline gap-1 mt-0.5">
       <span className={`text-xl font-extrabold leading-none ${tone}`}>{value ?? '-'}</span>
-      {value != null && <span className="text-[10px] font-bold text-slate-400">{unit}</span>}
+      {value != null && <span className="text-[10px] font-bold text-slate-500">{unit}</span>}
     </div>
-    {sub && <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={sub}>{sub}</div>}
+    {sub && <div className="text-[11px] text-slate-500 mt-0.5 truncate" title={sub}>{sub}</div>}
   </div>
 );
 
@@ -48,7 +48,7 @@ export const DevStatsPanel = ({ devRequests = [], designSheets = [], onClose }) 
       </div>
       <div className="p-3 bg-slate-50/40 space-y-4">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] font-bold text-slate-500">기간 (의뢰 일자)</span>
+          <span className="text-[11px] font-bold text-slate-500">기간 (의뢰 일자)</span>
           <div className="flex bg-slate-100 p-0.5 rounded-lg">
             {PERIODS.map(p => (
               <button key={p.key} onClick={() => setPeriod(p.key)}
@@ -57,7 +57,7 @@ export const DevStatsPanel = ({ devRequests = [], designSheets = [], onClose }) 
               </button>
             ))}
           </div>
-          {stats.selfArticled > 0 && <span className="text-[10px] text-slate-400 ml-auto">자체개발 설계서 아이템화 {stats.selfArticled}건은 따로 (의뢰가 없어서 아래 숫자에 안 들어가요)</span>}
+          {stats.selfArticled > 0 && <span className="text-[11px] text-slate-500 ml-auto">자체개발 설계서 아이템화 {stats.selfArticled}건은 따로 (의뢰가 없어서 아래 숫자에 안 들어가요)</span>}
         </div>
 
         {stats.total === 0 ? (

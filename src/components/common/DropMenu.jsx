@@ -33,7 +33,7 @@ export const DropMenu = ({ items = [], title, width = 280, className = '', label
                 <button key={it.key} type="button" role="menuitem" disabled={it.disabled} data-autofocus={i === firstOn ? '' : undefined} onClick={() => pick(it)}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-100 focus:bg-slate-100 outline-none transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">
                   <span className={`flex items-center gap-1.5 text-xs font-bold ${it.tone || 'text-slate-800'}`}>{Icon && <Icon className="w-3.5 h-3.5" />} {it.label}</span>
-                  {it.desc && <span className="block text-[10px] text-slate-500 mt-0.5 leading-snug">{it.desc}</span>}
+                  {it.desc && <span className="block text-[11px] text-slate-500 mt-0.5 leading-snug">{it.desc}</span>}
                 </button>
               );
             })}

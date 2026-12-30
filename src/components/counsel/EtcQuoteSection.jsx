@@ -341,7 +341,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
                       <React.Fragment key={r.line.id}>
                         <tr className={`${CT.row} ${open ? 'bg-indigo-50/40' : ''}`} onClick={() => setEditing({ line: r.line, isNew: false })}>
                           <td className="p-0 text-center">{openBtn(r.line.id, r.item.article)}</td>
-                          <td className="px-1 py-1 text-center font-mono text-[10px] text-slate-400">{i + 1}</td>
+                          <td className="px-1 py-1 text-center font-mono text-[10px] text-slate-500">{i + 1}</td>
                           <td className={CT.td}><div className="font-mono font-extrabold text-xs text-slate-800 truncate" title={r.item.article}>{r.item.article || '(이름 없음)'}</div></td>
                           <td className={CT.td}><div className="flex items-center gap-1 min-w-0"><span className="text-xs text-slate-700 truncate" title={r.item.itemName}>{r.item.itemName}</span>{lineFlags(r)}</div></td>
                           <td className={`${CT.td} ${CT.mono}`}>{r.line.cost.widthCut || '-'}/{r.line.cost.widthFull || '-'}"</td>

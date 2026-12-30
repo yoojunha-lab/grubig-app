@@ -9,6 +9,7 @@ import { DropMenu } from '../components/common/DropMenu';
 import { FilterSelect } from '../components/common/FilterSelect';
 import { Pager } from '../components/common/Pager';
 import { ZoomToggle } from '../components/common/ZoomToggle';
+import { TitleCount } from '../components/common/TitleCount';
 import { useZoomPref } from '../hooks/useZoomPref';
 import { DEV_DROP_REASONS } from '../constants/common';
 import { compareArticle } from '../utils/helpers';
@@ -180,7 +181,7 @@ export const FabricListPage = ({
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-1.5 mr-1 whitespace-nowrap" title="아이템 원단 · 설계서를 한곳에서 — 진행 중인 의뢰 · 설계서는 개발/설계 현황에 있어요">
             <Layers className="w-5 h-5 text-indigo-600" /> 원단 관리
-            <span className="text-xs font-mono font-bold text-slate-500">{filtered ? `${total}/${counts.all}` : counts.all}</span>
+            <TitleCount total={counts.all} shown={filtered ? total : null} unit="개" />
           </h2>
           <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${viewMode === 'domestic' ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}
             title="원가를 어느 쪽으로 보여 주는지 — 화면 맨 위 [내수 · 수출]로 바꿔요">

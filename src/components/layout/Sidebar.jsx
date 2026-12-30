@@ -193,7 +193,8 @@ export const Sidebar = ({
       className="sticky top-0 z-40 bg-slate-900 text-slate-300 border-b border-slate-800/50 shadow-xl print:hidden"
     >
       {/* ─────────── 데스크탑 + 모바일 공통: 상단 바 ─────────── */}
-      <div className="flex items-center justify-between px-3 md:px-5 h-[60px] gap-3">
+      {/* 태블릿 세로(768 ~ 1023)는 여백 · 아이콘을 줄여 로그아웃까지 한 줄에 (2026-12-30 — 90px쯤 넘쳐 화면이 옆으로 밀렸음) */}
+      <div className="flex items-center justify-between px-3 lg:px-5 h-[60px] gap-3 md:gap-2 lg:gap-3">
         {/* 좌: 로고 (누르면 홈 대시보드 — 2026-12-20) */}
         <button
           type="button"
@@ -216,7 +217,7 @@ export const Sidebar = ({
           <button
             type="button"
             onClick={() => handleSelectTab('home')}
-            className={`flex items-center gap-1.5 px-3 lg:px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
+            className={`flex items-center gap-1.5 px-3 md:px-2 lg:px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
               activeTab === 'home'
                 ? 'bg-gradient-to-r from-slate-600 to-slate-500 text-white shadow-lg'
                 : 'text-slate-400 hover:bg-slate-800 hover:text-white'
@@ -233,7 +234,7 @@ export const Sidebar = ({
               <div key={group.key} className="relative">
                 <button
                   onClick={() => setOpenGroup(isOpen ? null : group.key)}
-                  className={`flex items-center gap-1.5 px-3 lg:px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
+                  className={`flex items-center gap-1.5 px-3 md:px-2 lg:px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${
                     isActiveGroup
                       ? `bg-gradient-to-r ${colors.active} text-white shadow-lg`
                       : `text-slate-400 ${colors.hover}`
@@ -295,8 +296,9 @@ export const Sidebar = ({
             ))}
           </div>
 
-          {/* 실시간 환율 (참고용) — 누르면 새로 받아옴 · ↗ 네이버 환율(은행 매매기준율). 화면이 좁으면 글자·시각은 숨김 */}
-          <div className="hidden lg:flex items-center bg-slate-800/40 rounded-lg border border-slate-700/50 overflow-hidden">
+          {/* 실시간 환율 (참고용) — 누르면 새로 받아옴 · ↗ 네이버 환율(은행 매매기준율). 화면이 좁으면 글자·시각은 숨김
+              태블릿 폭(1100 아래)에서는 통째로 숨김 — 로그아웃 단추가 화면 밖으로 나가 화면 전체가 옆으로 밀렸음 (2026-12-30) */}
+          <div className="hidden min-[1100px]:flex items-center bg-slate-800/40 rounded-lg border border-slate-700/50 overflow-hidden">
             <button
               type="button"
               onClick={live.refresh}
@@ -330,7 +332,7 @@ export const Sidebar = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Home className="w-3 h-3" /> 내수
+              <Home className="w-3 h-3 hidden lg:block" /> 내수
             </button>
             <button
               onClick={() => setViewMode('export')}
@@ -340,7 +342,7 @@ export const Sidebar = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Globe className="w-3 h-3" /> 수출
+              <Globe className="w-3 h-3 hidden lg:block" /> 수출
             </button>
           </div>
 
@@ -351,7 +353,7 @@ export const Sidebar = ({
 
           <button
             onClick={handleLogout}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-700/50 rounded-lg transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-2 lg:px-3 py-1.5 text-[11px] font-bold text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-700/50 rounded-lg transition-all active:scale-95"
             title="로그아웃"
           >
             <LogOut className="w-3.5 h-3.5" />

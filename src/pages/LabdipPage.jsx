@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SwatchBook, FilePlus, Search, Copy, Trash2, ChevronDown, Plus, Boxes } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { TitleCount } from '../components/common/TitleCount';
 import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { LabdipForm } from '../components/labdip/LabdipForm';
 import { ArrivalDialog, SendDialog, ResultDialog, RedipDialog } from '../components/labdip/LabdipDialogs';
@@ -213,7 +214,7 @@ export const LabdipPage = ({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
           <SwatchBook className="w-6 h-6 text-teal-600" /> LAB-DIP
-          <span className="text-base font-bold text-slate-400">({items.length})</span>
+          <TitleCount total={items.length} shown={term ? matched.length : null} unit="건" className="text-sm" />
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">

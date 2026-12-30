@@ -110,7 +110,7 @@ const DevRow = ({ row, info, act, open, onToggle, wide, cols }) => (
   <>
     <tr onClick={() => act.open(row)} className={`${CT.row} ${open ? 'bg-indigo-50/40' : ''}`}>
       <td className={`p-0 text-center ${URGENT_BAR[rowUrgency(row)]}`} onClick={stop}><ExpandButton open={open} name={nameOf(row)} hint={EXPAND_HINT} onClick={onToggle} /></td>
-      <td className={CT.td}><span className={DEV_ROW.odNo}>{rowOdNo(row) || <span className="font-sans text-[11px] text-slate-500">{row.dev ? '—' : '자체'}</span>}</span></td>
+      <td className={CT.td}><span className={DEV_ROW.odNo}>{rowOdNo(row) || <span className="font-sans font-normal text-slate-400">—</span>}</span></td>
       <td className={CT.td}><div className="truncate text-xs font-bold text-slate-700"><RowBuyer row={row} /></div></td>
       {wide && <td className={CT.td}><div className={`${DEV_ROW.article} truncate`} title={articleOf(row) || undefined}>{articleOf(row) || <span className="font-normal text-slate-400">—</span>}</div></td>}
       <td className="px-1.5 py-1 align-middle leading-5"><TitleCell row={row} info={info} withArticle={!wide} /></td>
@@ -129,7 +129,7 @@ const DevCard = ({ row, info, act, open, onToggle }) => (
     <div onClick={() => act.open(row)} className="px-3 py-2 cursor-pointer active:bg-indigo-50/50">
       <div className="flex items-center gap-1.5">
         <span className="shrink-0 -ml-1.5" onClick={stop}><ExpandButton open={open} name={nameOf(row)} hint={EXPAND_HINT} onClick={onToggle} /></span>
-        <span className={DEV_ROW.odNo}>{rowOdNo(row) || <span className="font-sans text-slate-500">{row.dev ? '—' : '자체'}</span>}</span>
+        {rowOdNo(row) && <span className={DEV_ROW.odNo}>{rowOdNo(row)}</span>}
         <span className="truncate min-w-0 text-xs font-bold text-slate-700"><RowBuyer row={row} /></span>
         <span className="ml-auto shrink-0 flex items-center gap-1"><DueDate row={row} full /><span className="contents" onClick={stop}><DueExtend row={row} act={act} /></span></span>
       </div>

@@ -149,7 +149,7 @@ const FabricRowsHalf = ({ rows, from, fabricMap, onRemove, check, second = false
                   </label>
                 </td>
               )}
-              <td className="px-1 py-0.5 w-8 text-center font-mono text-[10px] text-slate-400">{from + i + 1}</td>
+              <td className="px-1 py-0.5 w-8 text-center font-mono text-[10px] text-slate-500">{from + i + 1}</td>
               <td className="px-1.5 py-0.5 w-[92px] whitespace-nowrap font-mono font-extrabold text-xs text-slate-800">{v.article || '-'}</td>
               <td className="px-1.5 py-0.5 text-xs text-slate-700">
                 <div className="truncate" title={v.itemName}>

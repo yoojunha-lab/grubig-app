@@ -23,7 +23,7 @@ const AlignRow = ({ p, children }) => (
   <tr className="align-top">
     <td className="px-2 py-1.5 whitespace-nowrap">
       <b className="text-slate-800">{sheetNo(p.sheet)}</b>
-      <span className="block text-[10px] text-slate-400">{stageLabel(p.sheet)}</span>
+      <span className="block text-[11px] text-slate-500">{stageLabel(p.sheet)}</span>
     </td>
     <td className="px-2 py-1.5 text-slate-600 max-w-[220px]"><span className="line-clamp-2">{p.sheet.fabricName || '원단명 없음'}</span></td>
     <td className="px-2 py-1.5 text-slate-700 whitespace-nowrap">{specText(p.sheet.knitting)}</td>
@@ -116,7 +116,7 @@ export const KnitSheetAlignModal = ({
                         <td className="px-2 py-1.5">
                           {p.diffs.length ? p.diffs.map(d => (
                             <div key={d.label} className="whitespace-nowrap text-amber-800">{d.label} <b className="font-mono">{d.sheet}</b> / <b className="font-mono">{d.machine}</b></div>
-                          )) : <span className="text-slate-300">—</span>}
+                          )) : <span className="text-slate-400">—</span>}
                         </td>
                       </AlignRow>
                     ))}

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { PartnerSelectField } from '../components/common/PartnerSelectField';
+import { TitleCount } from '../components/common/TitleCount';
 import { PI_UNIT_OPTIONS, buildPIDescription } from '../constants/proformaInvoice';
 import { computePITotals } from '../components/pi/PIPrintSheet';
 
@@ -105,7 +106,7 @@ export const ProformaInvoicePage = ({
     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
       <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
         <FileText className="w-6 h-6 text-indigo-600" /> PI / 거래확인서
-        <span className="text-base font-bold text-slate-400">({(proformaInvoices || []).length})</span>
+        <TitleCount total={(proformaInvoices || []).length} shown={listMarketFilter !== 'all' || listSearch.trim() ? filteredList.length : null} unit="건" className="text-sm" />
       </h2>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex bg-slate-100 p-0.5 rounded-lg text-xs font-bold">

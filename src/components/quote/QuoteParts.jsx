@@ -40,7 +40,7 @@ export const RateInput = (props) => (
   <div className="relative">
     <DraftNumberInput step="any" placeholder="0" {...props}
       className="w-full h-6 bg-white border border-indigo-200 rounded pl-1 pr-4 text-right text-[11px] font-mono font-bold text-indigo-700 outline-none focus:border-indigo-500" />
-    <span className="absolute right-1 top-1 text-[10px] text-slate-400 font-bold pointer-events-none">%</span>
+    <span className="absolute right-1 top-1 text-[10px] text-slate-500 font-bold pointer-events-none">%</span>
   </div>
 );
 

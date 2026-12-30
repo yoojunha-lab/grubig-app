@@ -7,6 +7,7 @@ import { FabricPickerModal } from '../components/quote/FabricPickerModal';
 import { CollectionPrintSheet } from '../components/collection/CollectionPrintSheet';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { TitleCount } from '../components/common/TitleCount';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { compareArticle } from '../utils/helpers';
 
@@ -199,7 +200,7 @@ export const CollectionPage = ({
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-5 gap-3">
         <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
           <Boxes className="w-7 h-7 text-indigo-600" /> 컬렉션 관리
-          <span className="text-base font-bold text-slate-400">({(collections || []).length})</span>
+          <TitleCount total={(collections || []).length} unit="개" className="text-sm" />
         </h2>
         <button
           onClick={openCreateForm}

@@ -125,7 +125,7 @@ const Row = ({ it, many }) => {
           : (
             <>
               <span className="text-red-400 line-through">{v(it.from)}</span>
-              <span className="text-slate-300 mx-1">→</span>
+              <span className="text-slate-400 mx-1">→</span>
               {it.to === null
                 ? <span className="text-emerald-600">바뀜</span>
                 : <span className="font-bold text-emerald-700">{v(it.to)}</span>}

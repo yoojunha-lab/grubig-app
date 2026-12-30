@@ -220,7 +220,7 @@ export const CostBreakdownTable = ({
         {TIERS.map((t, i) => (
           <div key={t.key} className={`${compact ? 'p-1' : 'p-2'} text-center ${groupEdge(i)} ${t.main ? 'text-blue-700 bg-blue-100/70' : ''}`}>
             <TierName t={t} />
-            <div className="text-[10px] font-normal text-slate-400">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
+            <div className="text-[10px] font-normal text-slate-500">가공지 ≈ {num(tier(t.key).kg?.finished)} kg</div>
           </div>
         ))}
       </div>
@@ -233,7 +233,7 @@ export const CostBreakdownTable = ({
       {TIERS.map((t, i) => (
         <div key={t.key} title={title ? title(t.key, t) : undefined} className={`${cellP} text-center ${valF} font-mono ${groupEdge(i)} ${t.main ? (strong ? 'bg-blue-100/70 font-extrabold text-blue-800' : 'bg-blue-50/40 font-bold text-slate-700') : (info ? 'text-slate-500' : 'text-slate-700')}`}>
           {render ? render(t.key, t) : <>{sym}{fmt(get(t.key))}</>}
-          {sub && !compact && <div className="text-[10px] font-sans font-semibold text-slate-400 leading-tight">{sub(t.key, t)}</div>}
+          {sub && !compact && <div className="text-[10px] font-sans font-semibold text-slate-500 leading-tight">{sub(t.key, t)}</div>}
         </div>
       ))}
     </div>
@@ -352,13 +352,13 @@ export const CostBreakdownTable = ({
               {!gradeKnown && <option value={gradeId}>{missingPickText(cost.knitGrade, DEFAULT_KNIT_GRADE_ID, '등급', grade.name)}</option>}
               {grades.map(g => <option key={g.id} value={g.id}>{g.name} · 정액 {man(g.fixedFee)}원</option>)}
             </select>
-            {!compact && grade.desc && <span className="block text-[10px] text-slate-400 mt-0.5 truncate">{grade.desc}</span>}
+            {!compact && grade.desc && <span className="block text-[11px] text-slate-500 mt-0.5 truncate">{grade.desc}</span>}
           </label>
           <label className="block">
             <span className={subLbl}>편직 kg단가 (원/kg)</span>
             <input type="number" value={baseKgRate} onChange={(e) => setField('knitKgRate', e.target.value)} className={inCls} placeholder={String(effKgRate || 2000)}
               title={crossKg > 0 ? `${kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 ${num(crossKg)}kg 넘으면 kg 계산 (그 아래는 정액)` : undefined} />
-            {!compact && crossKg > 0 && <span className="block text-[10px] text-slate-400 mt-0.5">{kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 {num(crossKg)}kg 넘으면 kg 계산 (아래는 정액)</span>}
+            {!compact && crossKg > 0 && <span className="block text-[11px] text-slate-500 mt-0.5">{kgRateBlank ? `빈칸이라 기본 ${num(effKgRate)}원 · ` : ''}생지 {num(crossKg)}kg 넘으면 kg 계산 (아래는 정액)</span>}
           </label>
           <label className="block">
             <span className={subLbl}>가공 유형</span>
@@ -397,7 +397,7 @@ export const CostBreakdownTable = ({
             </div>
           ))}
           <button type="button" onClick={addKnitTier} title="생지 kg이 많으면 편직 단가가 내려갈 때 — 예: 1,000kg 이상 1,800원" className={addBtn}><Plus className="w-3 h-3" /> kg단가 구간 추가</button>
-          {knitTiers.length > 0 && !compact && <span className="text-[10px] text-slate-400">구간이 바뀌어 단가가 내려가도 편직비 총액은 줄지 않아요 (직전 구간 끝 금액 유지)</span>}
+          {knitTiers.length > 0 && !compact && <span className="text-[11px] text-slate-500">구간이 바뀌어 단가가 내려가도 편직비 총액은 줄지 않아요 (직전 구간 끝 금액 유지)</span>}
         </div>
 
         {/* 후가공 (선택) */}
@@ -480,7 +480,7 @@ export const CostBreakdownTable = ({
             label: compact ? '└ 수입 원사 운반비 (원/kg)' : '└ 수입 원사 운반비 (원/kg · 재료비 포함)', info: true,
             render: (tk) => {
               const lines = tier(tk).importFreight?.lines || [];
-              if (lines.length === 0) return <span className="text-slate-300">-</span>;
+              if (lines.length === 0) return <span className="text-slate-400">-</span>;
               return <>{lines.map(l => num(l.perKg)).join(' · ')}</>;
             },
             // 수입 원사가 하나면 '중국 · 원사 450kg', 여러 개면 원사 이름으로 구분 ('2/48 WOOL 280kg / POLY 75D 187kg')
@@ -557,7 +557,7 @@ export const CostBreakdownTable = ({
           </div>
         </div>
         {!compact && (
-          <div className="text-[10px] text-slate-400 mt-1 space-y-0.5">
+          <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
             <div>
               <b className="text-blue-700">단가 구간</b> (견적서와 같음 — 기본 단가 = 1,000YD 원가로 원단 MOQ ~ 1,999YD): 컬러마다 MCQ를 맞췄다고 보고 염색 최소 청구가 없어요.
               {' '}그보다 적은 수량은 아래 <b className="text-teal-700">소량 견적</b> 칸의 MOQ·MCQ 서차지{Number(dyeMinKg) > 0 ? ` (MCQ = 한 컬러 완성 ${num(dyeMinKg)}kg)` : ''}.
@@ -584,7 +584,7 @@ export const CostBreakdownTable = ({
 // 원단 MOQ·MCQ 값 옆 표시 — 직접 넣은 값이면 '직접 (자동 N)', 아니면 '자동' (설계서 '단가' 탭 MOQ·MCQ 칸 — 2026-12-13)
 const QtySourceTag = ({ manual, autoYd }) => (manual
   ? <span className="text-[10px] font-bold text-indigo-600 ml-1" title="설계서 '단가' 탭 MOQ·MCQ 칸에 직접 넣은 값">직접 <span className="font-normal text-slate-500">(자동 {num(autoYd)})</span></span>
-  : <span className="text-[10px] font-bold text-slate-400 ml-1">자동</span>);
+  : <span className="text-[10px] font-bold text-slate-500 ml-1">자동</span>);
 
 const SmallLotBox = ({ calc, viewMode, compact, secP, missing = '' }) => {
   // 처음엔 접힘 — 접힌 줄에 MOQ · MCQ 요약 (대표님 2026-12-13 '긴 건 눌러야 보이게'), 이 컴퓨터에 기억
@@ -622,7 +622,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP, missing = '' }) => {
           <span className="text-[11px] text-slate-500">{running ? `— ${runningPrice} · MCQ 서차지만` : '— 그보다 적으면 서차지'}</span>
           {snap.warnings.length > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-700"><AlertTriangle className="w-3.5 h-3.5" /> 확인 {snap.warnings.length}</span>}
         </>}
-        right={!missing && <span className="text-[10px] font-normal text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</span>}
+        right={!missing && <span className="text-[11px] font-normal text-slate-500">견적서 서차지 = 서차지 원가 ÷ (1 − 이익율 {SMALL_LOT_DECISION_RATE}%) → {unitTxt} 올림 (견적마다 그 견적 이익율로)</span>}
       />
       {fold.open && missing && <p className="text-[11px] text-slate-500 pl-6">{missing}</p>}
       {fold.open && !missing && <>
@@ -637,7 +637,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP, missing = '' }) => {
           {running && (
             <div className={`text-slate-600 leading-snug ${cell}`}>
               생지를 크게 짜 두고 파는 아이템 — 견적서는 수량 상관없이 <b>{num(GREIGE_RUNNING_START_QTY)}YD 단가</b> (기본 · {num(GREIGE_RUNNING_START_QTY)} 칸을 합쳐 '수량 무관'), MOQ 서차지 없음.
-              <span className="block text-[10px] text-slate-500 mt-0.5">{num(GREIGE_RUNNING_TEST_SEPARATE_MAX)}YD 이하 오더는 시험성적서 비용 별도 (견적서 한 줄) · 적은 오더의 운임 차이는 그루빅 부담 · 생지 로트 기준 MOQ였다면 {num(snap.moqAutoYd)} YD</span>
+              <span className="block text-[11px] text-slate-500 mt-0.5">{num(GREIGE_RUNNING_TEST_SEPARATE_MAX)}YD 이하 오더는 시험성적서 비용 별도 (견적서 한 줄) · 적은 오더의 운임 차이는 그루빅 부담 · 생지 로트 기준 MOQ였다면 {num(snap.moqAutoYd)} YD</span>
             </div>
           )}
           {!running && br.moq.map(b => (
@@ -647,7 +647,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP, missing = '' }) => {
             </div>
           ))}
           {!running && br.moq.length === 0 && <div className={`text-slate-400 ${cell}`}>서차지 없음</div>}
-          {!running && <div className={`text-[10px] text-slate-400 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>{num(snap.moqYd)} ~ 1,999 YD는 기본 단가 · {num(snap.minTotalYd)} YD 미만은 소량 견적으로</div>}
+          {!running && <div className={`text-[11px] text-slate-500 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>{num(snap.moqYd)} ~ 1,999 YD는 기본 단가 · {num(snap.minTotalYd)} YD 미만은 소량 견적으로</div>}
         </div>
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div className="flex items-baseline justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border-b border-slate-200">
@@ -661,7 +661,7 @@ const SmallLotBox = ({ calc, viewMode, compact, secP, missing = '' }) => {
             </div>
           ))}
           {br.mcq.length === 0 && <div className={`text-slate-400 ${cell}`}>서차지 없음</div>}
-          <div className={`text-[10px] text-slate-400 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>컬러당 {num(snap.mcqYd)} YD부터 서차지 없음 · {num(snap.minColorYd)} YD 미만은 소량 견적으로</div>
+          <div className={`text-[11px] text-slate-500 border-t border-slate-100 ${compact ? 'px-2 py-0.5' : 'px-2.5 py-1'}`}>컬러당 {num(snap.mcqYd)} YD부터 서차지 없음 · {num(snap.minColorYd)} YD 미만은 소량 견적으로</div>
         </div>
       </div>
       {snap.warnings.length > 0 && (

@@ -208,7 +208,7 @@ export const CostSettingsModal = ({
           <div>
             <h3 className="text-base font-bold text-slate-800 flex items-center gap-2"><Settings className="w-5 h-5 text-blue-600" /> 원가 설정</h3>
             <p className="text-[11px] text-slate-500 mt-1">여기서 바꾸면 <b>모든 품목 원가</b>에 바로 반영돼요. 이미 저장한 견적서 단가는 바뀌지 않아요.</p>
-            <p className="text-[10px] text-slate-400 mt-0.5">마지막 수정: {updated}</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">마지막 수정: {updated}</p>
           </div>
           <button aria-label="닫기" title="닫기" onClick={requestClose} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5" /></button>
         </div>
@@ -232,7 +232,7 @@ export const CostSettingsModal = ({
                   </div>
                   <div>
                     <input type="number" min="0" value={g.fixedFee} onChange={e => setListItem('knitGrades', i, 'fixedFee', e.target.value)} className={inCls} />
-                    <div className="text-[10px] text-slate-400 text-right mt-0.5">{num(g.fixedFee)}원</div>
+                    <div className="text-[11px] text-slate-500 text-right mt-0.5">{num(g.fixedFee)}원</div>
                   </div>
                   <input type="text" value={g.desc} onChange={e => setListItem('knitGrades', i, 'desc', e.target.value)} className={`${txtCls} hidden sm:block`} placeholder="예: 싱글 등 쉬운 아이템" />
                   <div className="hidden sm:block text-center text-xs text-slate-500" title={`원단 ${u.fab}개 · 설계서 · 상담 견적 ${u.sheet}개`}>{u.fab}</div>
@@ -353,7 +353,7 @@ export const CostSettingsModal = ({
               <button type="button" onClick={addCountry} className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100">
                 <Plus className="w-3.5 h-3.5" /> 국가 추가
               </button>
-              <p className="text-[10px] text-slate-400">새 국가는 첫 번째 국가 구간을 복사해서 시작해요. 수입 국가를 비워 둔 원사는 중국 기준으로 계산돼요.</p>
+              <p className="text-[11px] text-slate-500">새 국가는 첫 번째 국가 구간을 복사해서 시작해요. 수입 국가를 비워 둔 원사는 중국 기준으로 계산돼요.</p>
             </Section>
           </div>
 
@@ -403,7 +403,7 @@ export const CostSettingsModal = ({
                 </React.Fragment>
               ))}
             </div>
-            <div className="text-[10px] text-slate-500 mt-1.5">YD당 합계 = (이화학 + 운임) ÷ 수량 + 외관검사 (기본 검사소 {String(defaultInspector.name || '').trim() || '이름 없음'} {num(defaultInspector.perYd)}원 — 원단마다 고른 검사소에 따라 달라요)</div>
+            <div className="text-[11px] text-slate-500 mt-1.5">YD당 합계 = (이화학 + 운임) ÷ 수량 + 외관검사 (기본 검사소 {String(defaultInspector.name || '').trim() || '이름 없음'} {num(defaultInspector.perYd)}원 — 원단마다 고른 검사소에 따라 달라요)</div>
           </div>
         </div>
 

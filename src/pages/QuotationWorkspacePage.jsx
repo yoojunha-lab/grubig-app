@@ -3,6 +3,7 @@ import { FileText, FilePlus, Search, FilterX } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { Pager } from '../components/common/Pager';
+import { TitleCount } from '../components/common/TitleCount';
 import { filterCls } from '../components/counsel/counselTableStyle';
 import { QUOTE_PAGE_SIZE } from '../components/quote/quoteTableStyle';
 import { QuoteCards, QuoteSideList, QuoteTable } from '../components/quote/QuoteList';
@@ -56,7 +57,7 @@ export const QuotationWorkspacePage = ({
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
       <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-1.5 mr-1 whitespace-nowrap">
         <FileText className="w-5 h-5 text-indigo-600" /> 견적서
-        <span className="text-xs font-mono font-bold text-slate-500">{filtered ? `${shown.length}/${items.length}` : items.length}</span>
+        <TitleCount total={items.length} shown={filtered ? shown.length : null} unit="건" />
       </h2>
       <button type="button" onClick={openNew}
         className="h-8 bg-indigo-600 text-white px-3 rounded-md hover:bg-indigo-700 flex items-center gap-1 text-xs font-bold whitespace-nowrap mr-1">

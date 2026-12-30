@@ -362,7 +362,7 @@ export const DevArchiveModal = ({
                       <span className={`${TAG} bg-emerald-50 text-emerald-700 border-emerald-200`}>아이템화</span>
                       <span className="flex items-center gap-1.5">
                         {item && <span className={`${TAG} bg-teal-50 text-teal-700 border-teal-200`}>{devItemLabel(item)}</span>}
-                        <span className="text-[13px] font-mono font-extrabold text-violet-700">{s.devOrderNo || '자체'}</span>
+                        {s.devOrderNo ? <span className="text-[13px] font-mono font-extrabold text-violet-700">{s.devOrderNo}</span> : <span className={`${TAG} bg-slate-100 text-slate-600 border-slate-200`}>자체개발</span>}
                       </span>
                     </div>
                     <p className="text-sm font-extrabold text-slate-800 uppercase">{s.fabricName || '원단명 미입력'}</p>

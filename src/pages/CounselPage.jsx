@@ -6,6 +6,7 @@ import { useZoomPref } from '../hooks/useZoomPref';
 import { useListWorkspace } from '../hooks/useListWorkspace';
 import { CounselForm } from '../components/counsel/CounselForm';
 import { Pager } from '../components/common/Pager';
+import { TitleCount } from '../components/common/TitleCount';
 import { COUNSEL_PAGE_SIZE, filterCls } from '../components/counsel/counselTableStyle';
 import { CounselKindSettingsModal } from '../components/counsel/CounselKindSettingsModal';
 import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
@@ -80,7 +81,7 @@ export const CounselPage = ({
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
       <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-1.5 mr-1 whitespace-nowrap">
         <MessagesSquare className="w-5 h-5 text-indigo-600" /> 고객 상담 관리
-        <span className="text-xs font-mono font-bold text-slate-500">{filtered ? `${shown.length}/${items.length}` : items.length}</span>
+        <TitleCount total={items.length} shown={filtered ? shown.length : null} unit="건" />
       </h2>
       <button type="button" onClick={openNew}
         className="h-8 bg-indigo-600 text-white px-3 rounded-md hover:bg-indigo-700 flex items-center gap-1 text-xs font-bold whitespace-nowrap mr-1">

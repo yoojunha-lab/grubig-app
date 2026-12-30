@@ -169,7 +169,7 @@ export const DevDropModal = ({ devReq, sheet = null, items = [], orderNo = '', s
                 placeholder={draft.reason === 'price' ? '예: 바이어 타겟 $3.20, 우리 견적 $3.85 — 원사 단가 차이' : '예: 바이어가 다른 업체로 결정'}
                 className="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs outline-none focus:ring-2 ring-red-200 resize-none" />
             </div>
-            <p className="text-[10px] text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-slate-500 leading-relaxed">
               {selfSheet || (multi && effScope === 'item')
                 ? 'Drop한 설계서는 [개발 ▾ 원단 관리 → DROP 보관함]에서 사유와 같이 볼 수 있어요. [복원]하면 사유는 지워져요.'
                 : <>Drop한 의뢰는 목록에서 빠지고 [보관함 → Drop된 의뢰]에서 사유별로 볼 수 있어요.

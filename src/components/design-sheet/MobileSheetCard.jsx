@@ -99,7 +99,7 @@ export const MobileSheetCard = ({
             </div>
             {!isDropped && (
                <div className="text-right shrink-0">
-                 <span className="text-[10px] font-bold text-slate-400 block">3K 영업 기준원가</span>
+                 <span className="text-[11px] font-bold text-slate-500 block">3K 영업 기준원가</span>
                  <span className="font-mono font-black text-blue-600 text-[13px]">
                    {costData ? `${prefix}${priceFn(viewMode === 'export' ? costData.tier3k?.export?.priceBrand : costData.tier3k?.domestic?.priceBrand)}` : '-'}
                  </span>
@@ -123,7 +123,7 @@ export const MobileSheetCard = ({
            {/* 모바일용 단가 카드 */}
            {costData && !isDropped && (
              <div className="space-y-2">
-               <h5 className="text-[10px] font-bold text-slate-500 pl-1">구간별 영업 기준원가 / 순원가</h5>
+               <h5 className="text-[11px] font-bold text-slate-500 pl-1">구간별 영업 기준원가 / 순원가</h5>
                <div className="grid grid-cols-4 gap-1.5">
                  {COST_TABLE_TIERS.map(({ key: tier, short: label }) => {
                     const data = viewMode === 'export' ? costData[tier]?.export : costData[tier]?.domestic;

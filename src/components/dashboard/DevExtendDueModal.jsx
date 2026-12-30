@@ -114,7 +114,7 @@ export const DevExtendDueModal = ({ row, shown, onClose, onConfirm }) => {
                     오늘+{n}일
                   </button>
                 ))}
-                {newDays != null && newDays >= 0 && <span className="text-[10px] text-slate-400">D-{newDays}</span>}
+                {newDays != null && newDays >= 0 && <span className="text-[11px] text-slate-500">D-{newDays}</span>}
               </div>
             </div>
 
@@ -161,7 +161,7 @@ export const DevExtendDueModal = ({ row, shown, onClose, onConfirm }) => {
             {/* 지난 연장 */}
             {history.length > 0 && (
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-                <div className="text-[10px] font-bold text-slate-500 mb-0.5">지난 연장 {history.length}회 (처음 {DUE_KIND_LABEL[kind]} {history[0].from || '-'})</div>
+                <div className="text-[11px] font-bold text-slate-500 mb-0.5">지난 연장 {history.length}회 (처음 {DUE_KIND_LABEL[kind]} {history[0].from || '-'})</div>
                 <ul className="space-y-0.5">
                   {history.map((e, i) => <li key={`${e.at}_${i}`} className="text-[10px] text-slate-600">· {extensionLine(e)}</li>)}
                 </ul>
@@ -169,7 +169,7 @@ export const DevExtendDueModal = ({ row, shown, onClose, onConfirm }) => {
             )}
 
             {error && <p className="text-[11px] font-bold text-red-600">{error}</p>}
-            <p className="text-[10px] text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-slate-500 leading-relaxed">
               연장하면 기록(언제 · 누가 · 옛 납기 → 새 납기 · 사유)이 남고, 줄에 '연장 N회'가 보여요. 설계서 · 샘플 오더 변경 이력에도 사유가 남아요.
             </p>
           </div>

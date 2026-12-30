@@ -15,6 +15,7 @@ import { AnalysisHub } from '../components/analysis/AnalysisHub';
 import { DropMenu } from '../components/common/DropMenu';
 import { FilterSelect } from '../components/common/FilterSelect';
 import { ZoomToggle } from '../components/common/ZoomToggle';
+import { TitleCount } from '../components/common/TitleCount';
 import { filterCls } from '../components/counsel/counselTableStyle';
 import { useZoomPref } from '../hooks/useZoomPref';
 import {
@@ -405,7 +406,7 @@ export const DevStatusPage = ({
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-1.5 mr-1 whitespace-nowrap">
             <Activity className="w-5 h-5 text-indigo-600" /> 개발/설계 현황
-            <span className="text-xs font-mono font-bold text-slate-500">{filtered ? `${visibleRows.length}/${allRows.length}` : allRows.length}</span>
+            <TitleCount total={allRows.length} shown={filtered ? visibleRows.length : null} unit="건" />
           </h2>
           <button type="button" onClick={openNewModal} title="바이어에게 받은 개발 의뢰 등록"
             className="h-8 bg-indigo-600 text-white px-3 rounded-md hover:bg-indigo-700 flex items-center gap-1 text-xs font-bold whitespace-nowrap">

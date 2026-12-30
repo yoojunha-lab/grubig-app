@@ -63,7 +63,7 @@ export const QcResultTable = ({ details = [], targetGsm = null, targetWidth = nu
                 <td className="py-0.5 px-2 text-right">
                   {a.status
                     ? <span className={`text-[10px] font-bold ${a.status === 'Pass' ? 'text-emerald-700' : 'text-red-600'}`}>{a.status}{a.round > 1 ? ` (${a.round}차)` : ''}</span>
-                    : <span className="text-[10px] text-slate-400">판정대기</span>}
+                    : <span className="text-[11px] text-slate-500">판정대기</span>}
                 </td>
               </tr>
             );

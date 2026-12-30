@@ -167,7 +167,7 @@ export const KnitEquipmentEditor = ({
         {error ? <b className="text-red-600">{error}</b>
           : dirty ? <b className="text-amber-600">● 저장 안 한 변경 있음</b>
             : <span className="text-slate-400">고친 내용이 없어요</span>}
-        <span className="ml-2 text-[10px] text-slate-400">저장하면 확인일이 오늘로 바뀌어요</span>
+        <span className="ml-2 text-[11px] text-slate-500">저장하면 확인일이 오늘로 바뀌어요</span>
       </span>
       <span className="flex gap-2">
         <button type="button" onClick={cancel} className="bg-white border border-slate-300 text-slate-600 px-4 py-1.5 rounded-lg hover:bg-slate-50 text-sm font-bold">취소</button>
@@ -215,7 +215,7 @@ export const KnitEquipmentEditor = ({
             <div className="overflow-x-auto">
               <table className="w-full text-xs min-w-[760px]">
                 <thead>
-                  <tr className="text-[10px] text-slate-400 text-left">
+                  <tr className="text-[10px] text-slate-500 text-left">
                     <th className="font-bold px-1.5 pt-1.5 w-16">대수</th>
                     <th className="font-bold px-1.5 pt-1.5 w-20">피더</th>
                     <th className="font-bold px-1.5 pt-1.5 w-20">지금 가마</th>
