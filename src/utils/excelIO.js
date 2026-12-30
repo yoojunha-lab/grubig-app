@@ -5,20 +5,37 @@
 //   · 퍼센트 칸은 보이는 글자에 %가 있으면 글자로 읽음
 //     (엑셀 % 서식 칸은 실제 값이 0.08 → 그대로 읽으면 8%가 0.08%가 됨)
 // ■ 글자로 적은 숫자도 읽음: '18,000' · '₩8,800' · '320g' · '8%'
+// ■ 칸 이름은 utils/excelColumns — 한국어 양식 · 예전 영어 양식 모두 같은 key 로 바꿔 줌 (2026-12-30)
+
+import { columnKeyFinder } from './excelColumns';
+
+/** 고른 파일 → 엑셀 읽기용 글자 (실패하면 오류를 던짐) */
+export const readFileBinary = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result);
+  reader.onerror = () => reject(reader.error || new Error('파일을 읽지 못했어요'));
+  reader.readAsBinaryString(file);
+});
 
 /**
  * 첫 시트를 행 목록으로 — [{ raw, text }] (머리줄 = 열 이름, 빈 행 제외)
  * @param {Object} XLSX SheetJS (window.XLSX)
- * @param {string} binary FileReader.readAsBinaryString 결과
+ * @param {string} binary readFileBinary 결과
+ * @param {Array} columns excelColumns 의 칸 목록 — 주면 열 이름을 key 로 바꿔서 (한국어 · 예전 영어 모두)
  */
-export const readFirstSheetRows = (XLSX, binary) => {
+export const readFirstSheetRows = (XLSX, binary, columns = null) => {
   const wb = XLSX.read(binary, { type: 'binary' });
   const ws = wb.Sheets[wb.SheetNames[0]];
   if (!ws) return [];
   const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
   const textRows = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
   const textByRowNum = new Map(textRows.map(r => [r.__rowNum__, r]));
-  return rawRows.map(r => ({ raw: r, text: textByRowNum.get(r.__rowNum__) || r }));
+  const keyOf = columns ? columnKeyFinder(columns) : null;
+  //  같은 칸이 한국어 · 영어로 두 번 있으면 값이 있는 쪽
+  const byKey = (row) => (keyOf
+    ? Object.entries(row).reduce((out, [heading, v]) => { const k = keyOf(heading); if (!(k in out) || isBlankCell(out[k])) out[k] = v; return out; }, {})
+    : row);
+  return rawRows.map(r => ({ raw: byKey(r), text: byKey(textByRowNum.get(r.__rowNum__) || r) }));
 };
 
 /** 빈 칸인지 (공백만 있어도 빈 칸) */

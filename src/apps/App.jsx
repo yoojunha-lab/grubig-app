@@ -1,7 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {
-  FileSpreadsheet, X, Upload, Download,
-} from 'lucide-react';
 
 // 🔥 Firebase 모듈 (서비스 레이어 연동)
 import { onSnapshot, collection, doc, setDoc, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
@@ -48,6 +45,7 @@ import { getOpenWork, applyOrderField } from '../utils/orderModel';
 import { devChangePlan, liveSheetsOfDev, devItemLabel, devDocAfterItems } from '../utils/devFlowModel';
 import { resolveStickerOptions } from '../utils/hangerSticker';
 import { isNewItemSheet } from '../utils/sheetSpec';
+import { FABRIC_EXCEL, YARN_EXCEL } from '../utils/excelColumns';
 
 // 🧩 공통 / 레이아웃 UI 컴포넌트
 import { Toast } from '../components/common/Toast';
@@ -57,6 +55,7 @@ import { Sidebar } from '../components/layout/Sidebar';
 import { LoginScreen } from '../components/layout/LoginScreen';
 import { MasterDataModal } from '../components/common/MasterDataModal';
 import { CategoryModal } from '../components/common/CategoryModal';
+import { ExcelUploadModal } from '../components/common/ExcelUploadModal';
 
 // 📄 도메인 뷰 (페이지) 컴포넌트
 import { FabricListPage } from '../pages/FabricListPage';
@@ -227,10 +226,8 @@ const App = () => {
   const [isDesignSheetModalOpen, setIsDesignSheetModalOpen] = useState(false);
 
   const printRef = useRef(null);
-  const fileInputRef = useRef(null);
   // '의뢰 전체' Drop 중 설계서는 Drop했는데 의뢰까지 못 간 것 (의뢰 id → { ids, orderNos, orderFailed }) — [Drop 처리]를 다시 누를 때 같이 (dropDevWithSheet)
   const allDropRef = useRef(new Map());
-  const yarnFileInputRef = useRef(null);
   const isXlsxReady = useXLSX();
 
   // ── [DEV 검증 전용] 가짜 로그인 + 인메모리 데이터 모드 — DEV_BYPASS (파일 위쪽, 컴포넌트 밖에서 한 번 계산) ──
@@ -1442,7 +1439,6 @@ const App = () => {
   } = useExcelIO({
     isXlsxReady, costSettings, showToast, saveBatchToCloud,
     savedFabrics, yarnLibrary,
-    fileInputRef, yarnFileInputRef, setIsBulkModalOpen, setIsYarnBulkModalOpen,
   });
 
   // OLD SUPPLIER LOGICS MOVED TO HOOKS
@@ -2075,9 +2071,15 @@ const App = () => {
           />
         )}
 
-        {/* 모달 3종 (엑셀 업로드 2 + 원사 분류 관리) */}
-        {isBulkModalOpen && (<div className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4"><div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl p-6 relative"><button onClick={() => setIsBulkModalOpen(false)} className="absolute right-4 top-4 text-slate-400 hover:text-slate-600"><X className="w-6 h-6" /></button><h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2"><FileSpreadsheet className="w-6 h-6 text-emerald-600" /> 원단 엑셀 일괄 등록</h3><div className="space-y-4"><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">1. 양식 다운로드 (원사정보 포함됨)</p><button onClick={handleDownloadTemplate} className="w-full flex justify-center items-center gap-2 bg-white border border-slate-300 py-2 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"><Download className="w-4 h-4" /> 양식 다운로드 (.xlsx)</button><p className="text-[11px] text-slate-500 mt-2 leading-relaxed">외폭(<b>WidthFull</b>) · 내폭(<b>WidthCut</b>) · <b>GSM</b>이 비어 있으면 그 줄은 등록하지 않아요. 염가공료(<b>DyeingFee</b>)나 편직 단가(<b>KnitKgRate</b>)를 비우면 빈칸으로 등록하고 '원가 확인'으로 알려 드려요. 염색이 없으면 0을 넣어 주세요.</p></div><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">2. 파일 업로드</p><label className="w-full flex flex-col items-center justify-center h-32 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer bg-white hover:bg-slate-50 transition-colors"><Upload className="w-8 h-8 text-slate-400 mb-2" /><span className="text-sm text-slate-500 font-medium">클릭하여 엑셀 파일 선택</span><input type="file" className="hidden" accept=".xlsx, .xls" onChange={handleFileUpload} ref={fileInputRef} /></label></div></div></div></div>)}
-        {isYarnBulkModalOpen && (<div className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4"><div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl p-6 relative"><button onClick={() => setIsYarnBulkModalOpen(false)} className="absolute right-4 top-4 text-slate-400 hover:text-slate-600"><X className="w-6 h-6" /></button><h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2"><FileSpreadsheet className="w-6 h-6 text-emerald-600" /> 원사 엑셀 일괄 등록</h3><div className="space-y-4"><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">1. 양식 다운로드</p><button onClick={handleDownloadYarnTemplate} className="w-full flex justify-center items-center gap-2 bg-white border border-slate-300 py-2 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"><Download className="w-4 h-4" /> 원사 양식 다운로드 (.xlsx)</button><p className="text-[11px] text-slate-500 mt-2 leading-relaxed">수입 원사는 <b>Import</b> 열에 <b>Y</b>, <b>ImportCountry</b> 열에 나라 이름(예: 중국)을 넣어 주세요. 나라를 비우면 중국으로 등록돼요. 기본 공급처는 <b>IsDefault</b> 열에 <b>Y</b>.</p><p className="text-[11px] text-slate-500 mt-1 leading-relaxed">이미 있는 원사 이름이면 새로 만들지 않고 그 원사의 공급처를 더하거나 값을 고쳐요 (빈 칸은 그대로, 수입을 끄려면 Import에 <b>N</b>). 원사 백업 파일을 고쳐서 다시 올려도 돼요.</p><p className="text-[11px] text-slate-500 mt-1 leading-relaxed">섬유 조성은 <b>Fibers</b> 열에 <b>Merino Wool 87 / Nylon 13</b>처럼 (합계 100%). 비우면 그대로예요.</p><p className="text-[11px] text-slate-500 mt-1 leading-relaxed">관세(<b>Tariff</b>)를 비우면 새 공급처는 0%로 등록돼요. 수입 원사는 관세를 꼭 확인해 주세요.</p></div><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">2. 파일 업로드</p><label className="w-full flex flex-col items-center justify-center h-32 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer bg-white hover:bg-slate-50 transition-colors"><Upload className="w-8 h-8 text-slate-400 mb-2" /><span className="text-sm text-slate-500 font-medium">클릭하여 엑셀 파일 선택</span><input type="file" className="hidden" accept=".xlsx, .xls" onChange={handleYarnFileUpload} ref={yarnFileInputRef} /></label></div></div></div></div>)}
+        {/* 엑셀로 한꺼번에 등록 (원단 · 원사) */}
+        {isBulkModalOpen && (
+          <ExcelUploadModal key="fabric" sheet={FABRIC_EXCEL} ready={isXlsxReady} onDownload={handleDownloadTemplate} onUpload={handleFileUpload}
+            showToast={showToast} onClose={() => setIsBulkModalOpen(false)} />
+        )}
+        {isYarnBulkModalOpen && (
+          <ExcelUploadModal key="yarn" sheet={YARN_EXCEL} ready={isXlsxReady} onDownload={handleDownloadYarnTemplate} onUpload={handleYarnFileUpload}
+            showToast={showToast} onClose={() => setIsYarnBulkModalOpen(false)} />
+        )}
 
         {/* 원사 분류 관리 */}
         <CategoryModal
