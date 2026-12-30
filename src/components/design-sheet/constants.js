@@ -13,9 +13,9 @@ export const FIELD_LABELS = {
   'dyeing.tenterTemp': '텐타온도', 'dyeing.fabricSpeed': '포속', 'dyeing.overFeeder': '오버피더',
   'dyeing.processMethod': '가공방법', 'dyeing.remarks': '염가공 특이사항',
   'finishing.factory': '후가공업체', 'finishing.type': '후가공종류', 'finishing.method': '후가공방법', 'finishing.remarks': '후가공 특이사항',
-  'actualData.greigeWeight': '생지중량', 'actualData.finishedWidthCut': '내폭', 'actualData.finishedWidthFull': '외폭',
-  'actualData.finishedGsm': 'GSM', 'actualData.remarks': '실측 메모',
-  'costInput.widthFull': '외폭(Cost)', 'costInput.widthCut': '내폭(Cost)', 'costInput.gsm': 'GSM(Cost)',
+  'actualData.greigeWeight': '실측 생지 중량', 'actualData.finishedWidthCut': '실측 내폭', 'actualData.finishedWidthFull': '실측 외폭',
+  'actualData.finishedGsm': '실측 GSM', 'actualData.remarks': '실측 메모',
+  'costInput.widthFull': '외폭', 'costInput.widthCut': '내폭', 'costInput.gsm': 'GSM',
   'costInput.costGYd': 'G/YD', 'costInput.knittingFee1k': '편직비1K', 'costInput.knittingFee3k': '편직비3K',
   'costInput.knittingFee5k': '편직비5K', 'costInput.dyeingFee': '염가공료',
   'costInput.knitGrade': '편직 난이도', 'costInput.knitKgRate': '편직 kg단가', 'costInput.processType': '가공 유형',
@@ -35,18 +35,18 @@ export const FIELD_LABELS = {
   status: '상태',
 };
 
-// 조직도 피더 줄 칸 (2026-11-30 — 칸마다 사유 · 이력: 'knitting.feeders.1.loopLength' → 'F2 루프장')
+// 조직도 피더 줄 칸 (2026-11-30 — 칸마다 사유 · 이력: 'knitting.feeders.1.loopLength' → '피더 2 루프장')
 const FEEDER_FIELD_LABELS = { yarnSlot: '사용 원사', symbol: '조직 부호', loopLength: '루프장' };
 
-/** 변경 이력 항목 이름 — 이름표에 없으면 원사 혼용률(yarns.0.ratio → '원사1 혼용률') · 피더 줄 칸('F2 루프장') 또는 키 그대로 */
+/** 변경 이력 항목 이름 — 이름표에 없으면 원사 비율(yarns.0.ratio → '원사 1 비율') · 피더 줄 칸('피더 2 루프장') 또는 키 그대로 */
 export const fieldLabel = (key) => {
   if (FIELD_LABELS[key]) return FIELD_LABELS[key];
   const m = /^yarns\.(\d+)\.ratio$/.exec(String(key));
-  if (m) return `원사${Number(m[1]) + 1} 혼용률`;
+  if (m) return `원사 ${Number(m[1]) + 1} 비율`;
   const f = /^knitting\.feeders\.(\d+)\.(yarnSlot|symbol|loopLength)$/.exec(String(key));
-  if (f) return `F${Number(f[1]) + 1} ${FEEDER_FIELD_LABELS[f[2]]}`;
+  if (f) return `피더 ${Number(f[1]) + 1} ${FEEDER_FIELD_LABELS[f[2]]}`;
   const y = /^yarns\.(\d+)\.yarnId$/.exec(String(key));
-  return y ? `원사${Number(y[1]) + 1}` : key;
+  return y ? `원사 ${Number(y[1]) + 1}` : key;
 };
 
 /**
@@ -57,9 +57,9 @@ export const fieldLabel = (key) => {
 export const historyReasonLabel = (entry) => (entry?.reasons ? '원가 칸 사유' : '사유');
 
 // 저장할 때 사유 창 · 칸 이력 창의 칸 이름 — 설계서 화면에 보이는 이름 그대로 (2026-11-30)
-//  (변경 이력 목록은 실측 칸과 헷갈리지 않게 '내폭(Cost)'처럼 적지만, 설계서 칸 옆에서는 화면 이름이 알아보기 쉬움)
+//  (변경 이력 목록도 같은 이름 — 예전 실측 칸은 '실측 내폭'처럼 적어 구분, 2026-12-30. 예전엔 '내폭(Cost)')
 const SPEC_FIELD_LABELS = {
-  'costInput.widthCut': '내폭', 'costInput.widthFull': '외폭', 'costInput.gsm': 'GSM', 'costInput.costGYd': '생산 G/YD',
+  'costInput.costGYd': '생산 G/YD',
   'finishing.coursesPerInch': '코스(/inch)', 'finishing.walesPerInch': '웨일(/inch)',
   'knitting.feederCount': '피더', 'dyeing.tenterWidth': '텐타 기계폭', 'dyeing.tenterTemp': '텐타 온도',
   'finishing.factory': '후가공 업체', 'finishing.type': '후가공 종류', 'finishing.method': '후가공 방법',
@@ -67,8 +67,8 @@ const SPEC_FIELD_LABELS = {
 export const specFieldLabel = (key) => {
   if (SPEC_FIELD_LABELS[key]) return SPEC_FIELD_LABELS[key];
   const r = /^yarns\.(\d+)\.ratio$/.exec(String(key));
-  if (r) return `Yarn #${Number(r[1]) + 1} 비율`;
+  if (r) return `원사 ${Number(r[1]) + 1} 비율`;
   const y = /^yarns\.(\d+)\.yarnId$/.exec(String(key));
-  if (y) return `Yarn #${Number(y[1]) + 1} 원사`;
+  if (y) return `원사 ${Number(y[1]) + 1}`;
   return fieldLabel(key);
 };

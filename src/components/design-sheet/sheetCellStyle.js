@@ -16,7 +16,12 @@ export const valueText = (cls = '') => `${TEXT_SIZE_CLS.test(cls) ? '' : 'text-x
 //  묶음 사이를 조금 띄움 (mt-4 — 맨 처음 제목은 0, 2026-12-18 가독성)
 export const SECTION_TITLE = 'text-sm font-extrabold text-slate-800 mt-4 first:mt-0 mb-2 flex items-center gap-2 flex-wrap';
 
+// 칸 묶음 안 [+ 원사 추가] · [+ 피더 추가] — 한 줄 늘리는 작은 버튼 (2026-12-30)
+export const CELL_ADD_BTN = 'h-6 flex items-center gap-1 px-2 rounded bg-blue-50 text-blue-700 text-[11px] font-bold border border-blue-200 hover:bg-blue-100 whitespace-nowrap shrink-0';
+
 // 머리판 버튼 — 보조는 흰 버튼(아이콘만 색) · 저장만 색 버튼 (2026-12-18 화면 정리 — 설계서 창 · 분석표 창 같은 모양)
+//  진한 버튼(HEAD_BTN_MAIN)은 창에 하나 — 저장. 삭제(HEAD_BTN_DANGER)는 평소 회색, 마우스를 올리면 빨강 (고객 상담 · 견적서와 같음, 2026-12-30)
 export const HEAD_BTN = 'h-9 px-3.5 text-xs font-bold rounded-lg border transition-colors flex items-center gap-1.5';
 export const HEAD_BTN_PLAIN = 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 shadow-sm';
-export const HEAD_BTN_DANGER = 'bg-white border-red-200 text-red-600 hover:bg-red-50 shadow-sm';
+export const HEAD_BTN_MAIN = 'bg-indigo-600 border-indigo-600 text-white shadow hover:bg-indigo-700';
+export const HEAD_BTN_DANGER = 'bg-white border-slate-200 text-slate-500 hover:bg-red-50 hover:border-red-200 hover:text-red-600 shadow-sm';

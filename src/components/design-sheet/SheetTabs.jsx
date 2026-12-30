@@ -7,8 +7,8 @@ import { FileText, Calculator, Info } from 'lucide-react';
 //  · 설계서: 공장에 가는 스펙 (문서 식별 · 원사 배합 · 편직 · 염가공 · 후가공)
 //  · 단가: 원가 표 · 원단 MOQ · MCQ · 원가 칸 변경 사유 (원단 관리 ✎ 로 단가를 고치는 곳 — 예전 원가 계산기)
 //  · 정보: 샘플 오더 · 성적서 · FDS · 메인/QC · 원단 비고 · TAG · 원단 연동 · 변경 이력
-//  모양은 LAB-DIP [진행중 · 컨펌대기중 · 완료] 탭과 같음 (흰 테두리 상자 안 버튼 — 고른 탭만 색)
 //  2026-12-18 화면 정리: 겉 상자 없이 설계서 창 머리판 아랫줄에 들어감 (오른쪽은 단계 표시)
+//  고른 탭은 연한 보라 (2026-12-30 — 예전엔 진한 보라라 [설계서 저장]과 같은 버튼으로 보였음. 진한 색은 저장 하나만)
 // ============================================================
 
 const SHEET_TABS = [
@@ -30,10 +30,10 @@ export const SheetTabs = ({ tab, onChange, badges = {} }) => {
           const b = badges[t.key];
           return (
             <button key={t.key} type="button" role="tab" aria-selected={on} onClick={() => onChange(t.key)}
-              className={`px-3 md:px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${on ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
+              className={`px-3 md:px-4 py-1.5 rounded-lg text-sm font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${on ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-300' : 'text-slate-600 hover:bg-slate-100'}`}>
               <t.icon className="w-4 h-4 hidden sm:block" /> {t.label}
               {b?.n > 0 && (
-                <span title={b.title} className={`text-[11px] font-extrabold px-1.5 rounded-full ${on ? 'bg-white/25' : 'bg-amber-100 text-amber-800'}`}>⚠ {b.n}</span>
+                <span title={b.title} className="text-[11px] font-extrabold px-1.5 rounded-full bg-amber-100 text-amber-800">⚠ {b.n}</span>
               )}
             </button>
           );

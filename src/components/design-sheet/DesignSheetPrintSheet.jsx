@@ -53,7 +53,7 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
   const feeders = (k.feeders || []).filter(fd => String(fd?.symbol || '').trim() || String(fd?.loopLength || '').trim() || String(fd?.yarnSlot || '').trim());
   const slotName = (slot) => {
     const y = yarns.find(x => String(x.no) === String(slot));
-    return slot ? `Yarn #${slot}${y?.name ? ` ${y.name}` : ''}` : '-';
+    return slot ? `원사 ${slot}${y?.name ? ` · ${y.name}` : ''}` : '-';
   };
   const openWidth = [k.hasOpenWidth && '개폭선', k.isOpenWidth && '오픈개폭'].filter(Boolean).join(' · ') || '없음';
   const spandex = spandexSummary(k, (slot) => slotName(slot));
@@ -103,7 +103,7 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
             <table className="w-full border-collapse text-[12px]">
               <thead>
                 <tr className="bg-slate-100">
-                  <th className="border border-slate-300 px-2 py-1 w-24 text-left">No.</th>
+                  <th className="border border-slate-300 px-2 py-1 w-24 text-left">순서</th>
                   <th className="border border-slate-300 px-2 py-1 text-left">원사</th>
                   <th className="border border-slate-300 px-2 py-1 w-24 text-right">비율</th>
                 </tr>
@@ -111,7 +111,7 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
               <tbody>
                 {yarns.length ? yarns.map(y => (
                   <tr key={y.no}>
-                    <td className="border border-slate-300 px-2 py-1 font-mono whitespace-nowrap">Yarn #{y.no}</td>
+                    <td className="border border-slate-300 px-2 py-1 whitespace-nowrap">원사 {y.no}</td>
                     <td className="border border-slate-300 px-2 py-1 font-bold">{y.name || '-'}</td>
                     <td className="border border-slate-300 px-2 py-1 text-right font-mono font-bold">{y.ratio}%</td>
                   </tr>
@@ -147,9 +147,9 @@ export const DesignSheetPrintSheet = ({ sheet, mode = 'knit', yarnNameOf, printe
                 <table className="w-full border-collapse text-[12px]">
                   <thead>
                     <tr className="bg-slate-100">
-                      <th className="border border-slate-300 px-2 py-1 w-12">F#</th>
+                      <th className="border border-slate-300 px-2 py-1 w-12">피더</th>
                       <th className="border border-slate-300 px-2 py-1 w-56 text-left">사용 원사</th>
-                      <th className="border border-slate-300 px-2 py-1">조직 부호 (Dial & Cylinder)</th>
+                      <th className="border border-slate-300 px-2 py-1">조직 부호</th>
                       <th className="border border-slate-300 px-2 py-1 w-24">루프장</th>
                     </tr>
                   </thead>

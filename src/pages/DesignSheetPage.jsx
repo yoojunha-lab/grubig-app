@@ -10,6 +10,7 @@ import { sheetPatchFromFabric, greigeRunningOf } from '../utils/costFields';
 import { FabricLotQtyInputs } from '../components/fabric/FabricLotQtyInputs';
 import { linkedSheetLookup, findLinkedFabric } from '../components/fabric/fabricRowModel';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
+import { DropMenu } from '../components/common/DropMenu';
 import { autoGapText, AUTO_CALC_BG } from '../components/common/autoCellStyle';
 import { SheetTemplatePickerModal } from '../components/design-sheet/SheetTemplatePickerModal';
 import { SheetAnalysisPanel } from '../components/analysis/SheetAnalysisPanel';
@@ -38,7 +39,7 @@ const KNIT_SYMBOLS = ['︹', '︺', '︿', '﹀', '━', '┃', '╋', '○', '�
 
 // 서식용 칸 — 이름 칸 · 값 칸 · 입력 칸 · 칸 묶음 제목은 공용 파일로 옮김 (분석표도 같은 모양 — 2026-12-20)
 import { Th, Td, GroupRow, NoteCell, TInput, TTextarea, TSelect, SectionBar, SectionEn } from '../components/design-sheet/SheetCells';
-import { cellSpan, SECTION_TITLE, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_DANGER } from '../components/design-sheet/sheetCellStyle';
+import { cellSpan, SECTION_TITLE, CELL_ADD_BTN, HEAD_BTN, HEAD_BTN_PLAIN, HEAD_BTN_MAIN, HEAD_BTN_DANGER } from '../components/design-sheet/sheetCellStyle';
 
 /**
  * 설계서 스펙 칸 (대표님 요청 2026-11-30 — 담당자 확인칸(초록/노랑 체크) 없앰)
@@ -71,10 +72,11 @@ const SpecCell = ({ span = 1, sm, className = "", bg = 'bg-white', field, childr
 
 
 
-// 편직/염색 섹션 제목 옆 '칸 이력' 안내 배지 (편직·염색 공용 — 2026-11-30 담당자 확인칸 대신)
+// '칸 이력' 안내 한 줄 — '설계서' 탭 맨 위 제목 줄 오른쪽에 한 번만 (2026-12-30 — 예전엔 편직 · 염색 제목마다 똑같은 배지가 둘)
 const SpecHint = () => (
-  <span className="ml-1 inline-flex items-center gap-1 text-[10px] font-bold text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5">
-    칸 오른쪽 위 <span className="inline-flex w-3 h-3 items-center justify-center rounded-full bg-white border border-slate-300 text-slate-400"><History className="w-2 h-2" strokeWidth={2.5} /></span> 이력 · 적혀 있던 칸을 바꾸면 저장할 때 사유
+  <span className="ml-auto hidden md:inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 print:hidden">
+    <span className="inline-flex w-3.5 h-3.5 items-center justify-center rounded-full bg-white border border-slate-300 text-slate-500"><History className="w-2.5 h-2.5" strokeWidth={2.5} /></span>
+    누르면 그 칸 이력 · 적혀 있던 칸을 바꾸면 저장할 때 사유를 물어요
   </span>
 );
 
@@ -200,12 +202,10 @@ export const DesignSheetPage = ({
 
   // 기존 설계서 불러오기 창 — 새 설계서(저장 전)에서만 (저장된 설계서를 다른 설계서 값으로 덮어쓰면 변경 이력이 꼬임)
   const [isSheetLoadModalOpen, setIsSheetLoadModalOpen] = React.useState(false);
-  // 설계서 인쇄 (편직처용 / 염색소용 — 개발 고도화 3단계 2026-11-24). 저장된 설계서만, 저장 안 한 변경이 있으면 먼저 저장
-  const [printMenuOpen, setPrintMenuOpen] = React.useState(false);
   // [TAG ▾] — SWATCH TAG · 헹거 스티커 엑셀 (지금 화면 값으로 이 원단 하나 — 2026-12-13)
-  const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
   const tagItem = () => tagItemFromSheet(sheetInput);
   const canTag = typeof onDownloadSwatch === 'function';
+  // 설계서 인쇄 (편직처용 / 염색소용 — 개발 고도화 3단계 2026-11-24). 저장된 설계서만, 저장 안 한 변경이 있으면 먼저 저장
   const [printJob, setPrintJob] = React.useState(null); // { sheet, mode }
   const yarnNameOf = (yarnId) => {
     const id = String(yarnId || '').split('::')[0];
@@ -214,7 +214,6 @@ export const DesignSheetPage = ({
   //  종이는 '저장된' 설계서로 (디버깅 2026-11-24 — 예전엔 열어 둔 폼 값을 찍어서, 다른 곳에서 바뀐 뒤면 옛 내용 · 옛 판이 나왔음)
   //  인쇄 뒤 정리는 afterprint 에서 (인쇄 창이 바로 돌아오는 브라우저에서 빈 종이가 되지 않게) + 인쇄 시트도 내림
   const printSheet = async (mode) => {
-    setPrintMenuOpen(false);
     if (!editingSheetId) return;
     const saved = await saveIfDirty('저장하지 않은 변경이 있어요.\n공장에 보내는 종이는 저장된 내용과 같아야 해서, 먼저 저장하고 인쇄할게요. 계속할까요?');
     if (saved === false) return;
@@ -317,12 +316,12 @@ export const DesignSheetPage = ({
   const plainYarnNameOf = (yarnId) => yarnNameOf(yarnId).replace(/\s*\[[^\]]*\]\s*$/, '');
   const slotYarnLabel = (slot) => {
     const name = plainYarnNameOf(sheetInput.yarns?.[Number(slot) - 1]?.yarnId);
-    return `Yarn #${slot}${name ? ` ${name}` : ''}`;
+    return `원사 ${slot}${name ? ` · ${name}` : ''}`;
   };
   const spandexNotice = (() => {
     if (spandexSlotNo) {
       const slotYarnId = sheetInput.yarns?.[Number(spandexSlotNo) - 1]?.yarnId;
-      if (!slotYarnId) return { tone: 'hint', text: `스판 원사로 고른 Yarn #${spandexSlotNo} 칸이 비어 있어요 — 스판 원사를 다시 골라 주세요` };
+      if (!slotYarnId) return { tone: 'hint', text: `스판 원사로 고른 원사 ${spandexSlotNo} 칸이 비어 있어요 — 스판 원사를 다시 골라 주세요` };
       if (!pickedSpandexKind && yarnOfSlotNo(spandexSlotNo)) return { tone: 'hint', text: `${slotYarnLabel(spandexSlotNo)}은(는) 스판 원사로 안 보여요 (이름 · 섬유 조성에 PU · SPAN이 없어요) — 맞으면 그대로 두세요` };
       if (spandexMachine?.state === 'no') return { tone: 'alarm', text: `${spandexMachine.factory} ${spandexMachine.type} 기계는 스판장치가 없어요 — 베어 스판을 넣을 수 없어요. 다른 기계를 고르거나 투입을 '커버링사'로 바꿔 주세요` };
       if (spandexMachine && !spandexMachine.state) return { tone: 'hint', text: `${spandexMachine.factory} ${spandexMachine.type} 기계에 스판장치가 있는지 몰라요 — 개발 ▾ 편직처 기계 현황에서 확인해 주세요` };
@@ -354,17 +353,17 @@ export const DesignSheetPage = ({
   // 조직도 리피트 (피더 줄 수 · 기계 피더 수로 나눠떨어지는지)
   const repeatInfo = feederRepeatInfo(kn);
 
-  // 편직처 · 기종 · 게이지 · 인치 · 침수 · 피더 칸 — 글자만 보이고 누르면 고르기 창
+  // 편직처 · 기종 · 게이지 · 인치 · 침수 · 피더 칸 — 글자만 보이고 누르면 고르기 창 (빈 칸은 모두 '고르기' — 설계서 안 고르는 칸은 같은 말, 2026-12-30)
   //  estimated: 게이지 · 인치로 계산한 값 (침수) — 자동 계산 칸 하늘색 (common/autoCellStyle, 2026-12-20)
-  const knitPickCell = (value, empty, { mono = false, estimated = false } = {}) => (
+  const knitPickCell = (value, { mono = false, estimated = false } = {}) => (
     <button type="button" disabled={isFullyLocked} onClick={() => setKnitPickerOpen(true)}
       title={value && estimated ? '고른 기계에 침수가 안 적혀 있어 게이지 × 인치로 계산한 값이에요 — 기계 현황에 그 기계 침수를 적고 다시 고르면 그 값으로' : '기계 현황에서 골라요 (직접 칠 수 없어요)'}
       className={`w-full h-full min-h-[32px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-xs disabled:cursor-not-allowed hover:bg-violet-50/60 transition-colors text-left ${value && estimated ? 'bg-sky-50/70' : ''}`}>
       <span className={`truncate ${value ? `font-bold ${estimated ? 'text-sky-800' : 'text-slate-800'} ${mono ? 'font-mono' : ''}` : 'text-slate-400'}`}>
         {/* 계산 값은 하늘색 칸 + '≈' 로 (예전 '계산 값' 글자는 좁은 칸에서 잘려서 뺌 — 뜻은 칸에 마우스) */}
-        {value ? `${estimated ? '≈' : ''}${value}` : empty}
+        {value ? `${estimated ? '≈' : ''}${value}` : '고르기'}
       </span>
-      {!isFullyLocked && <Factory className="w-3 h-3 text-violet-300 shrink-0" />}
+      {!isFullyLocked && <Factory className="w-3 h-3 text-violet-400 shrink-0" />}
     </button>
   );
   // 메인 디테일 시트 팝업 상태 (작성 / 연동현황 보기) — 설계서 길이 축소용
@@ -409,7 +408,7 @@ export const DesignSheetPage = ({
     handleSectionChange('knitting', 'feeders', newFeeders);
   };
   // 원사 칸 — 4칸부터, [+ 원사 추가]로 늘림 (디버깅 2026-12-18 — 예전 원가 계산기 [원사추가]처럼. 원단 관리 ✎ 로 연 원사 5개 이상 원단이
-  //  4칸에서 잘려 혼용률이 100%가 안 되던 것). 5번째부터는 빈 마지막 칸만 지움 (뒤 칸 번호 · 피더 'Yarn #' 이 밀리지 않게)
+  //  4칸에서 잘려 혼용률이 100%가 안 되던 것). 5번째부터는 빈 마지막 칸만 지움 (뒤 칸 번호 · 피더 '사용 원사' 번호가 밀리지 않게)
   const yarnRows = normalizeYarnSlots(sheetInput.yarns);
   const lastYarn = yarnRows[yarnRows.length - 1];
   const canRemoveYarnSlot = yarnRows.length > 4 && !lastYarn?.yarnId && !Number(lastYarn?.ratio);
@@ -503,13 +502,40 @@ export const DesignSheetPage = ({
     if (closeModal) closeModal();
     else if (setActiveTab) setActiveTab('devStatus');
   };
+  // 머리판 [삭제] · [닫기] · [TAG ▾] · [인쇄 ▾] (2026-12-30 — 화면에서 꺼내 한곳에)
+  const canDelete = !!editingSheetId && !isFullyLocked && sheetInput.stage !== 'articled';
+  const deleteThisSheet = async () => {
+    if (!(await handleDeleteSheet(editingSheetId))) return;
+    if (closeModal) closeModal();
+    else if (setActiveTab) setActiveTab('devStatus');
+  };
+  //  닫기 — 창이면 closeModal(부모가 저장 안 한 변경을 물음), 아니면 개발/설계 현황으로
+  const closeThisSheet = () => {
+    if (!analysisLeaveOk()) return;
+    if (onRequestClose) { onRequestClose(); return; }
+    resetSheetForm();
+    if (closeModal) closeModal();
+    else if (setActiveTab) setActiveTab('devStatus');
+  };
+  const toggleAnalysisPanel = () => {
+    if (analysisPanelOpen && !analysisLeaveOk()) return;
+    setAnalysisPanelOpen(o => !o);
+  };
+  const tagMenu = canTag ? [
+    { key: 'swatch', icon: Tag, tone: 'text-teal-700', label: 'SWATCH TAG 엑셀', desc: '바이어에게 보내는 스와치 카드 (EZ-TEX TAG 양식)', onPick: () => onDownloadSwatch(tagItem()) },
+    { key: 'hanger', icon: Tag, tone: 'text-amber-700', label: '헹거 스티커 엑셀', desc: '기타 ▾ 헹거 스티커와 같은 양식', onPick: () => onDownloadHanger?.(tagItem()) },
+  ] : [];
+  const printMenu = editingSheetId ? [
+    { key: 'knit', icon: Printer, label: '편직처용 인쇄', desc: '원사 배합 · 편직 사양 · 조직도 · 목표 스펙', onPick: () => printSheet('knit') },
+    { key: 'dye', icon: Printer, label: '염색소용 인쇄', desc: '혼용률 · 염가공 · 후가공 · 목표 스펙', onPick: () => printSheet('dye') },
+  ] : [];
 
   const getCompStatus = () => {
     // 저장 검사와 같은 합계 (소수 둘째 자리 반올림 — 33.33 + 33.33 + 33.34도 100으로)
     const total = sumYarnRatio(sheetInput.yarns);
     if (total === 0) return null;
-    if (!isYarnRatioComplete(sheetInput.yarns)) return <span className="text-red-500 font-extrabold ml-2 text-[10px]">⚠ 총합 {total}% (오류)</span>;
-    return <span className="text-emerald-600 font-extrabold ml-2 text-[10px]">✓ 총합 100%</span>;
+    if (!isYarnRatioComplete(sheetInput.yarns)) return <span className="text-red-600 font-extrabold text-[11px]">⚠ 합계 {total}% — 100%가 되어야 해요</span>;
+    return <span className="text-emerald-700 font-extrabold text-[11px]">✓ 합계 100%</span>;
   };
 
   return (
@@ -518,8 +544,9 @@ export const DesignSheetPage = ({
     <div ref={pageRef} className={`max-w-[1200px] mx-auto pb-20 px-0 md:px-4 ${showAnalysisPanel ? 'flex-1 min-w-0' : ''}`}>
 
       {/* ── 머리판 (늘 위에 붙어 있음): 제목 · 버튼 / 탭 · 단계 (2026-12-18 대표님 "ui ux 좀 예쁘게" —
-            예전엔 반투명 제목 줄 · 큰 단계 바 · 탭 줄이 따로 떠 있었음 → 흰 판 하나). 휴대폰은 판이 높아 안 붙임 ── */}
-      <div className="relative md:sticky top-0 z-40 mb-3 rounded-xl border bg-white shadow-md print:hidden border-slate-200">
+            예전엔 반투명 제목 줄 · 큰 단계 바 · 탭 줄이 따로 떠 있었음 → 흰 판 하나). 휴대폰은 판이 높아 안 붙임
+            위치 -top-8 = 창 바깥 여백(App 의 md:p-8)만큼 — 화면 맨 위에 딱 붙어서 판 위로 내용이 비치지 않게 (2026-12-30) ── */}
+      <div className="relative md:sticky md:-top-8 z-40 mb-3 rounded-xl border bg-white shadow-md print:hidden border-slate-200">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 md:px-5 pt-3 pb-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-indigo-50 text-indigo-600">
@@ -575,83 +602,47 @@ export const DesignSheetPage = ({
               </div>
             </div>
           </div>
-          {/* 버튼 줄 — 보조 버튼은 모두 흰 버튼(아이콘만 색), 저장만 색 버튼. 좁은 화면에서는 다음 줄로 */}
+          {/* 버튼 줄 — 진한 버튼은 [설계서 저장] 하나, 나머지는 흰 버튼(아이콘만 색). 좁은 화면에서는 다음 줄로
+              [삭제]는 왼쪽 끝에 회색으로 떨어뜨림 — [닫기] 옆에 있으면 잘못 누르기 쉬워서 (2026-12-30, 고객 상담 · 견적서와 같은 색 규칙)
+              [EZ-TEX 단계로] 버튼은 없앰 (대표님 결정 2026-11-28 — EZ-TEX 단계를 설계서 작성에 합침).
+              생산 현황(샘플)으로 넘어가는 건 EZ-TEX O/D NO. 를 넣고 저장 · 개발/설계 현황 [등록] · 단계 바 '샘플 진행' */}
           <div className="flex flex-wrap justify-end gap-2 [&_button]:whitespace-nowrap">
+            {canDelete && (
+              <button type="button" onClick={deleteThisSheet} title="이 설계서 지우기 (지우기 전에 한 번 더 물어요)" className={`${HEAD_BTN} ${HEAD_BTN_DANGER} mr-4`}>
+                <Trash2 className="w-3.5 h-3.5" /> 삭제
+              </button>
+            )}
             {/* TAG — SWATCH TAG · 헹거 스티커 엑셀 ('정보' 탭 'TAG · 부가 정보' 칸 값 — 2026-12-13) */}
-            {canTag && (
-              <div className="relative">
-                <button onClick={() => setTagMenuOpen(v => !v)}
-                  title="이 원단 SWATCH TAG · 헹거 스티커 엑셀 — '정보' 탭 'TAG · 부가 정보' 칸 값 그대로"
-                  className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
-                  <Tag className="w-3.5 h-3.5 text-teal-600" /> TAG <ChevronDown className="w-3 h-3 text-slate-400" />
-                </button>
-                {tagMenuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setTagMenuOpen(false)} />
-                    <div className="absolute right-0 top-full mt-1 z-50 w-[230px] bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden text-left">
-                      <button onClick={() => { setTagMenuOpen(false); onDownloadSwatch(tagItem()); }} className="w-full text-left px-3 py-2.5 hover:bg-slate-50 border-b border-slate-100">
-                        <div className="text-xs font-extrabold text-slate-800">SWATCH TAG 엑셀</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">바이어에게 보내는 스와치 카드 (EZ-TEX TAG 양식)</div>
-                      </button>
-                      <button onClick={() => { setTagMenuOpen(false); onDownloadHanger?.(tagItem()); }} className="w-full text-left px-3 py-2.5 hover:bg-slate-50">
-                        <div className="text-xs font-extrabold text-slate-800">헹거 스티커 엑셀</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">기타 ▾ 헹거 스티커와 같은 양식</div>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
+            {tagMenu.length > 0 && (
+              <DropMenu items={tagMenu} title="TAG 엑셀 받기 — '정보' 탭 TAG 칸 값 그대로" className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
+                <Tag className="w-3.5 h-3.5 text-teal-600" /> TAG
+              </DropMenu>
             )}
             {/* 분석표 옆 칸 — 받은 스와치 분석 · 번수 바꿔보기 · 분석표 값으로 채우기 (2026-12-20) */}
             {analysisBag && (
-              <button onClick={() => { if (analysisPanelOpen && !analysisLeaveOk()) return; setAnalysisPanelOpen(o => !o); }}
+              <button type="button" onClick={toggleAnalysisPanel} aria-pressed={analysisPanelOpen}
                 title={analysisPanelOpen ? '분석표 칸 닫기' : '분석표를 설계서 옆에 띄워요 — 번수 바꿔보기 · 새 설계서는 분석표 값으로 채우기'}
                 className={`${HEAD_BTN} ${analysisPanelOpen ? 'bg-sky-50 border-sky-300 text-sky-700 shadow-sm' : HEAD_BTN_PLAIN}`}>
                 <Microscope className="w-3.5 h-3.5 text-sky-600" /> 분석표
-                {sheetAnalyses.length > 0 && <span className="font-mono text-[10px] font-extrabold bg-sky-600 text-white rounded px-1">{sheetAnalyses.length}</span>}
+                {sheetAnalyses.length > 0 && <span className="font-mono text-[11px] font-extrabold text-sky-700">{sheetAnalyses.length}</span>}
               </button>
             )}
             {/* 설계서 인쇄 — 편직처용 / 염색소용 (원가 없이, 제 N판) */}
-            {editingSheetId && (
-              <div className="relative">
-                <button onClick={() => setPrintMenuOpen(v => !v)}
-                  title="공장에 보낼 설계서 인쇄 — 원가 · 판매가 · 바이어는 안 찍혀요"
-                  className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
-                  <Printer className="w-3.5 h-3.5 text-slate-500" /> 인쇄 <ChevronDown className="w-3 h-3 text-slate-400" />
-                </button>
-                {printMenuOpen && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setPrintMenuOpen(false)} />
-                    <div className="absolute right-0 top-full mt-1 z-50 w-[220px] bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden text-left">
-                      <button onClick={() => printSheet('knit')} className="w-full text-left px-3 py-2.5 hover:bg-slate-50 border-b border-slate-100">
-                        <div className="text-xs font-extrabold text-slate-800">편직처용</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">원사 배합 · 편직 사양 · 조직도 · 목표 스펙</div>
-                      </button>
-                      <button onClick={() => printSheet('dye')} className="w-full text-left px-3 py-2.5 hover:bg-slate-50">
-                        <div className="text-xs font-extrabold text-slate-800">염색소용</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">혼용률 · 염가공 · 후가공 · 목표 스펙</div>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
+            {printMenu.length > 0 && (
+              <DropMenu items={printMenu} title="공장에 보낼 설계서 — 원가 · 판매가 · 바이어는 안 찍혀요" className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
+                <Printer className="w-3.5 h-3.5 text-slate-500" /> 인쇄
+              </DropMenu>
             )}
             {/* 새 설계서: 기존 설계서 불러오기 버튼 (스펙만 복사 — 원본은 그대로) */}
             {canLoadDesignSheet && (
-              <button onClick={() => setIsSheetLoadModalOpen(true)}
+              <button type="button" onClick={() => setIsSheetLoadModalOpen(true)}
                 title="기존 설계서를 골라 그 스펙(원사·편직·염가공·후가공·원가 칸)을 이 새 설계서에 복사해요 — 원본은 그대로"
                 className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
                 <Copy className="w-3.5 h-3.5 text-indigo-600" /> 설계서 불러오기
               </button>
             )}
-            {editingSheetId && !isFullyLocked && sheetInput.stage !== 'articled' && (
-              <button onClick={async () => { if (!(await handleDeleteSheet(editingSheetId))) return; if (closeModal) closeModal(); else setActiveTab('devStatus'); }} className={`${HEAD_BTN} ${HEAD_BTN_DANGER}`}><Trash2 className="w-3.5 h-3.5" /> 삭제</button>
-            )}
-            {/* [EZ-TEX 단계로] 버튼은 없앰 (대표님 결정 2026-11-28 — EZ-TEX 단계를 설계서 작성에 합침).
-                생산 현황(샘플)으로 넘어가는 건 EZ-TEX O/D NO. 를 넣고 저장 · 개발/설계 현황 [등록] · 단계 바 '샘플 진행' */}
-            {/* 닫기 버튼 — 창이면 closeModal, 아니면 개발/설계 현황으로 */}
-            <button onClick={() => { if (!analysisLeaveOk()) return; if (onRequestClose) { onRequestClose(); return; } resetSheetForm(); if (closeModal) closeModal(); else if (setActiveTab) setActiveTab('devStatus'); }} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}><X className="w-3.5 h-3.5 text-slate-500" /> 닫기</button>
-            <button onClick={handleSaveAndGo} className={`${HEAD_BTN} px-4 text-white shadow bg-indigo-600 border-indigo-600 hover:bg-indigo-700`}><Save className="w-3.5 h-3.5" /> {isNewItem ? '저장 · 아이템 등록' : '설계서 저장'}</button>
+            <button type="button" onClick={closeThisSheet} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}><X className="w-3.5 h-3.5 text-slate-500" /> 닫기</button>
+            <button type="button" onClick={handleSaveAndGo} className={`${HEAD_BTN} ${HEAD_BTN_MAIN}`}><Save className="w-3.5 h-3.5" /> {isNewItem ? '저장 · 아이템 등록' : '설계서 저장'}</button>
           </div>
         </div>
 
@@ -708,33 +699,33 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 1. 문서 식별 · 규격 (2026-12-18 칸 배치 — 한 줄에 '이름 | 값' 4쌍, 폰은 2쌍) */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar /> 문서 식별 정보 <SectionEn>Document &amp; Size</SectionEn></h3>
+        <h3 className={SECTION_TITLE}><SectionBar /> 문서 식별 정보 <SectionEn>Document &amp; Size</SectionEn>{editingSheetId && <SpecHint />}</h3>
         <div className="border-t border-l border-slate-200 grid grid-cols-4 md:grid-cols-8 mb-3">
           <Th>개발번호 {isDevOrderLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
           <Td><TInput name="devOrderNo" value={sheetInput.devOrderNo || ''} onChange={handleSheetChange} readOnly={isDevOrderLocked} placeholder={isSelfDesignSheet ? '자체 설계서' : '자동 발번'} className={`font-mono font-extrabold ${isSelfDesignSheet ? 'text-slate-400 bg-slate-100' : 'text-blue-700 bg-slate-50'}`} /></Td>
           <Th>EZ-TEX NO {isEztexLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
-          <Td><TInput name="eztexOrderNo" value={sheetInput.eztexOrderNo || ''} onChange={handleSheetChange} readOnly={isEztexLocked || isFullyLocked} placeholder="품번" className={`font-mono font-extrabold text-violet-700 ${isEztexLocked ? 'bg-slate-50' : ''}`} /></Td>
-          <Th className={isNewItem ? 'text-emerald-800 bg-emerald-50' : ''}>Article No. {isFullyLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
+          <Td><TInput name="eztexOrderNo" value={sheetInput.eztexOrderNo || ''} onChange={handleSheetChange} readOnly={isEztexLocked || isFullyLocked} placeholder={isEztexLocked ? '—' : 'EZ-TEX 번호'} className={`font-mono font-extrabold text-violet-700 ${isEztexLocked ? 'bg-slate-50' : ''}`} /></Td>
+          <Th className={isNewItem ? 'text-emerald-800 bg-emerald-50' : ''}>Article {isFullyLocked && <Lock className="inline w-2.5 h-2.5 ml-1" />}</Th>
           <Td><TInput name="articleNo" value={sheetInput.articleNo || ''} onChange={handleSheetChange} readOnly={isFullyLocked}
-            placeholder={isNewItem ? '필수 (예: PW1060)' : '아티클'}
+            placeholder={isNewItem ? '필수 (예: PW1060)' : '예: PW1050'}
             title={isLinkedToFabric ? '저장하면 연결된 원단 Article · 생산 현황 샘플 오더 article# 도 같이 바뀌어요 (같은 Article 원단이 있으면 저장 안 돼요)' : undefined}
             className={`font-mono font-extrabold text-emerald-700 ${isFullyLocked ? 'bg-slate-50' : ''}`} /></Td>
           <Th className="text-red-700 bg-red-50/50">샘플 납기</Th>
-          <Td><TInput type="date" name="deadline" value={sheetInput.deadline || ''} onChange={handleSheetChange} readOnly={isFullyLocked} className="font-mono font-bold text-red-600" /></Td>
+          <Td><TInput type="date" name="deadline" value={sheetInput.deadline || ''} onChange={handleSheetChange} readOnly={isFullyLocked} className={`font-mono ${sheetInput.deadline ? 'font-bold text-red-600' : 'font-normal text-slate-400'}`} /></Td>
 
           <Th>원단명</Th>
-          <SpecCell {...specProps('fabricName', 5)} sm={3}><TInput name="fabricName" value={sheetInput.fabricName || ''} onChange={handleSheetChange} readOnly={isFullyLocked} placeholder="직관적인 원단명 (예: Wool Interlock)" className="text-sm font-extrabold text-slate-900 border-b-2 focus:border-blue-400 pr-5" /></SpecCell>
+          <SpecCell {...specProps('fabricName', 5)} sm={3}><TInput name="fabricName" value={sheetInput.fabricName || ''} onChange={handleSheetChange} readOnly={isFullyLocked} placeholder="예: Wool Interlock" className="text-sm font-extrabold text-slate-900 border-b-2 focus:border-blue-400 pr-5" /></SpecCell>
           <Th className="text-blue-700 bg-blue-50/50">등록 날짜</Th>
           <Td sm={3}><TInput type="date" name="registeredDate" value={sheetInput.registeredDate || ''} onChange={handleSheetChange} readOnly={isFullyLocked} className="font-mono font-bold text-blue-700" /></Td>
 
           {/* 규격 — 가공 후 폭 · 중량 · 밀도 (원가 · 바이어 FDS에 들어감) */}
           <GroupRow>규격 — 가공 후 (원가 · 바이어 FDS에 들어가요)</GroupRow>
           <Th>내폭 (")</Th>
-          <SpecCell {...specProps('costInput.widthCut', 1)}><TInput type="number" name="widthCut" value={sheetInput.costInput?.widthCut ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="입력" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
+          <SpecCell {...specProps('costInput.widthCut', 1)}><TInput type="number" name="widthCut" value={sheetInput.costInput?.widthCut ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="예: 56" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th>외폭 (")</Th>
-          <SpecCell {...specProps('costInput.widthFull', 1)}><TInput type="number" name="widthFull" value={sheetInput.costInput?.widthFull ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="입력" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
+          <SpecCell {...specProps('costInput.widthFull', 1)}><TInput type="number" name="widthFull" value={sheetInput.costInput?.widthFull ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="예: 58" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th>GSM</Th>
-          <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="입력" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
+          <SpecCell {...specProps('costInput.gsm', 1)}><TInput type="number" name="gsm" value={sheetInput.costInput?.gsm ?? ''} onChange={handleCostInputChange} readOnly={isFullyLocked} placeholder="예: 240" className="text-center font-mono font-black text-indigo-800 text-sm" /></SpecCell>
           <Th auto title="비우면 GSM × 외폭으로 계산한 값(하늘색 칸)을 써요 · 직접 적은 값이 그 값과 3% 넘게 다르면 칸 구석에 '자동 …'">생산 G/YD</Th>
           {/* 자동 계산 칸 (2026-12-20 — 비면 하늘색 '= GSM × 외폭' · 적으면 흰 칸, common/autoCellStyle) — 예전 연보라 칸 + 흐린 글자 */}
           <SpecCell {...specProps('costInput.costGYd', 1)}>
@@ -748,12 +739,14 @@ export const DesignSheetPage = ({
           <Th title="가공 후 밀도 — 바이어 FDS(원단 자료)에 들어가요">웨일 (/inch)</Th>
           <SpecCell {...specProps('finishing.walesPerInch', 1)}><TInput type="number" min="0" value={sheetInput.finishing?.walesPerInch ?? ''} onChange={e => handleSectionChange('finishing', 'walesPerInch', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="text-center font-mono font-bold text-indigo-800" /></SpecCell>
           {/* [요청3] 소요 중량(kg) 간이 계산기 — 원사 투입 kg (가공·편직 LOSS 포함, 입력 YD 기준). 2026-12-18 표 아래 → 규격 줄 안 */}
-          <Th title="이 YD를 만들려면 원사가 몇 kg 드는지 — 가공 LOSS · 편직 LOSS 포함">소요 중량</Th>
-          <Td span={3} className="px-2 py-1 flex items-center gap-2 flex-wrap print:hidden">
-            <input type="number" min="0" value={calcYd} onChange={e => setCalcYd(e.target.value)} placeholder="YD수" className="w-[72px] border border-slate-300 rounded px-1.5 py-0.5 text-center font-mono text-xs outline-none focus:ring-2 ring-blue-200 placeholder:text-slate-400" />
-            <span className="text-[10px] text-slate-500 font-bold">YD →</span>
-            <span className="font-mono font-black text-blue-700 text-sm">{calcKg != null ? calcKg.toLocaleString(undefined, { maximumFractionDigits: 1 }) : '—'}<span className="text-[10px] font-bold text-slate-500 ml-0.5">kg</span></span>
-            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5" title={`원사 · LOSS 포함 (${calcLossLabel})`}>원사 · LOSS 포함</span>
+          <Th title="이 YD를 만들려면 원사가 몇 kg 드는지 — 가공 LOSS · 편직 LOSS 포함 (계산만 해 보는 칸이라 저장은 안 돼요)">소요 중량</Th>
+          <Td span={3} className="px-2 py-1 flex items-center gap-1.5 flex-wrap text-[11px] font-semibold text-slate-600 print:hidden">
+            <input type="number" min="0" value={calcYd} onChange={e => setCalcYd(e.target.value)} placeholder="예: 1000" aria-label="소요 중량 — 몇 YD" className="w-20 h-6 border border-slate-300 rounded px-1.5 text-center font-mono text-xs text-slate-800 outline-none focus:ring-2 ring-blue-200 placeholder:text-slate-400 placeholder:font-sans" />
+            <span>YD 만들 때 원사</span>
+            {calcKg != null
+              ? <b className="font-mono text-sm font-black text-blue-700">{calcKg.toLocaleString(undefined, { maximumFractionDigits: 1 })}kg</b>
+              : <b className="font-mono text-slate-400">? kg</b>}
+            <span className="text-slate-500" title={calcLossLabel}>(LOSS 포함)</span>
           </Td>
         </div>
 
@@ -764,16 +757,16 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         <h3 className={SECTION_TITLE}><SectionBar /> 원사 배합 <SectionEn>Yarn &amp; Composition</SectionEn> {getCompStatus()}</h3>
         <div className="border-t border-l border-slate-200 grid grid-cols-12 mb-3">
-          <Th span={2} className="justify-center">No.</Th>
-          <Th span={8}>원사명 (Yarn Name / Count)</Th>
-          <Th span={2} className="justify-center">비율(%)</Th>
+          <Th span={2} className="justify-center">순서</Th>
+          <Th span={8}>원사 이름 · 번수</Th>
+          <Th span={2} className="justify-center">비율 (%)</Th>
 
           {yarnRows.map((_, idx) => (
             <React.Fragment key={idx}>
-              <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[10px] font-mono font-bold text-slate-400">Yarn #{idx + 1}</span></Td>
+              <Td span={2} className="flex items-center justify-center bg-slate-50"><span className="text-[11px] font-bold text-slate-600 whitespace-nowrap">원사 {idx + 1}</span></Td>
               <SpecCell {...specProps(`yarns.${idx}.yarnId`, 8, 'p-1 pr-6')}>
                 {/* 원사 고르는 창 (2026-12-20 — 검색 고르기 → 창 · 번수 바꿔보기와 같은 창, 설계서는 원사 라이브러리에서만 · 잠긴 설계서는 보기만) */}
-                <YarnPickField yarns={yarnLibrary} value={sheetInput.yarns?.[idx]?.yarnId || ''} onPick={(y) => pickYarn(idx, y ? String(y.id) : '')} disabled={isFullyLocked} showSupplier
+                <YarnPickField yarns={yarnLibrary} value={sheetInput.yarns?.[idx]?.yarnId || ''} onPick={(y) => pickYarn(idx, y ? String(y.id) : '')} disabled={isFullyLocked} showSupplier placeholder="고르기"
                   missingName={sheetInput.yarns?.[idx]?.tempName} />
               </SpecCell>
               <SpecCell {...specProps(`yarns.${idx}.ratio`, 2)}>
@@ -785,17 +778,16 @@ export const DesignSheetPage = ({
           {/* [+ 원사 추가] — 5번째 칸부터 (디버깅 2026-12-18 — 예전 원가 계산기 [원사추가]처럼). 늘린 빈 마지막 칸은 [빈 칸 지우기] */}
           {!isFullyLocked && (
             <Td span={12} className="px-2 py-1 flex items-center gap-2 bg-slate-50/60">
-              <button type="button" onClick={addYarnSlot}
-                className="flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[11px] font-bold border border-blue-200 hover:bg-blue-200">
+              <button type="button" onClick={addYarnSlot} title="원사가 5개 이상일 때 — 조직도 '사용 원사'에도 같이 늘어나요"
+                className={CELL_ADD_BTN}>
                 <Plus className="w-3 h-3" /> 원사 추가
               </button>
               {canRemoveYarnSlot && (
-                <button type="button" onClick={removeYarnSlot} title={`Yarn #${yarnRows.length} 빈 칸 지우기`}
-                  className="flex items-center gap-1 px-2 py-0.5 bg-white text-slate-600 text-[11px] font-bold border border-slate-300 hover:bg-slate-100">
+                <button type="button" onClick={removeYarnSlot} title={`원사 ${yarnRows.length} 빈 칸 지우기`}
+                  className="h-6 flex items-center gap-1 px-2 rounded bg-white text-slate-600 text-[11px] font-bold border border-slate-300 hover:bg-slate-100 whitespace-nowrap">
                   <Minus className="w-3 h-3" /> 빈 칸 지우기
                 </button>
               )}
-              <span className="text-[10px] text-slate-500">원사가 5개 이상일 때 — 조직도 피더 'Yarn #'도 같이 늘어나요</span>
             </Td>
           )}
 
@@ -806,14 +798,14 @@ export const DesignSheetPage = ({
             {fiberBlend.complete ? (
               <>
                 <span className="font-mono font-extrabold text-sky-800 text-[12px]">{fiberBlend.label}</span>
-                <span className="text-[10px] text-slate-500">원사 섬유 조성 × 비율</span>
+                <span className="text-[11px] text-slate-500">원사 섬유 조성 × 비율</span>
               </>
             ) : fiberBlend.parts.length === 0 && fiberBlend.missing.length === 0 ? (
-              <span className="text-[10px] text-slate-400">원사를 고르면 계산돼요</span>
+              <span className="text-[11px] text-slate-500">원사를 고르면 계산돼요</span>
             ) : (
               <>
                 {fiberBlend.parts.length > 0 && <span className="font-mono font-bold text-slate-500 text-[11px]">{fiberBlend.parts.map(p => `${p.pct}%${p.name}`).join(' ')} …</span>}
-                <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+                <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
                   {fiberBlend.missing.length > 0
                     ? `섬유 조성 모르는 원사: ${fiberBlend.missing.map(m => m.name).join(', ')} — 원사 라이브러리에서 넣어 주세요`
                     : '원사 비율 합계가 100%가 아니라 계산할 수 없어요'}
@@ -827,11 +819,11 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 3. 편직 사양 Grid */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar /> 편직 사양 <SectionEn>Knitting Specification</SectionEn> <SpecHint />
+        <h3 className={SECTION_TITLE}><SectionBar /> 편직 사양 <SectionEn>Knitting Specification</SectionEn>
           {!isFullyLocked && (
             <button type="button" onClick={() => setKnitPickerOpen(true)}
               title="개발 ▾ 편직처 기계 현황에서 기계를 골라 편직처 · 게이지 · 인치 · 침수 · 피더를 채워요"
-              className="ml-auto print:hidden px-2 py-0.5 text-[10px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded hover:bg-violet-100 inline-flex items-center gap-1">
+              className="ml-auto print:hidden h-6 px-2 text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded hover:bg-violet-100 inline-flex items-center gap-1 whitespace-nowrap">
               <Factory className="w-3 h-3" /> 기계 현황에서 고르기
             </button>
           )}
@@ -856,7 +848,7 @@ export const DesignSheetPage = ({
             <span className="font-bold">{spandexNotice.text}</span>
             {spandexNotice.pick && !isFullyLocked && (
               <button type="button" onClick={() => pickSpandexSlot(spandexNotice.pick.slot, spandexNotice.pick.kind)}
-                className="ml-auto px-2 py-0.5 rounded border border-amber-300 bg-white font-bold hover:bg-amber-100">Yarn #{spandexNotice.pick.slot}로 채우기</button>
+                className="ml-auto px-2 py-0.5 rounded border border-amber-300 bg-white font-bold hover:bg-amber-100">원사 {spandexNotice.pick.slot}로 채우기</button>
             )}
           </div>
         )}
@@ -864,28 +856,28 @@ export const DesignSheetPage = ({
         <div className="border-t border-l border-slate-200 grid grid-cols-4 md:grid-cols-8 mb-2">
           <GroupRow>기계 · 조직</GroupRow>
           <Th>편직처</Th>
-          <SpecCell {...specProps('knitting.factory', 3)}>{knitPickCell(sheetInput.knitting?.factory, '기계 현황에서 고르기')}</SpecCell>
+          <SpecCell {...specProps('knitting.factory', 3)}>{knitPickCell(sheetInput.knitting?.factory)}</SpecCell>
           <Th>조직</Th>
           <SpecCell {...specProps('knitting.structure', 3)}>
             <button type="button" disabled={isFullyLocked}
               onClick={() => setOptionPicker({ field: 'structure', title: '조직 (Structure) 선택', options: structuresList || [], allowCustom: true, master: { key: 'structures', title: '편직 조직 등록 관리', description: '자주 쓰이는 기본 조직 항목을 관리합니다. (예: 싱글, 쭈리, 양면 등)', icon: Layers } })}
               className="w-full h-full min-h-[32px] flex items-center justify-between gap-1 px-2 py-1 pr-6 text-xs disabled:cursor-not-allowed hover:bg-blue-50/40 transition-colors">
-              <span className={`truncate ${sheetInput.knitting?.structure ? 'font-bold text-slate-800' : 'text-slate-400'}`}>{sheetInput.knitting?.structure || '클릭하여 선택'}</span>
+              <span className={`truncate ${sheetInput.knitting?.structure ? 'font-bold text-slate-800' : 'text-slate-400'}`}>{sheetInput.knitting?.structure || '고르기'}</span>
               {!isFullyLocked && <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
             </button>
           </SpecCell>
 
           <Th>기종</Th>
-          <SpecCell {...specProps('knitting.machineType', 3)}>{knitPickCell(sheetInput.knitting?.machineType, '기계 현황에서 고르기')}</SpecCell>
+          <SpecCell {...specProps('knitting.machineType', 3)}>{knitPickCell(sheetInput.knitting?.machineType)}</SpecCell>
           <Th>게이지</Th>
-          <SpecCell {...specProps('knitting.gauge', 1)}>{knitPickCell(sheetInput.knitting?.gauge, '—', { mono: true })}</SpecCell>
+          <SpecCell {...specProps('knitting.gauge', 1)}>{knitPickCell(sheetInput.knitting?.gauge, { mono: true })}</SpecCell>
           <Th>인치</Th>
-          <SpecCell {...specProps('knitting.machineInch', 1)}>{knitPickCell(sheetInput.knitting?.machineInch, '—', { mono: true })}</SpecCell>
+          <SpecCell {...specProps('knitting.machineInch', 1)}>{knitPickCell(sheetInput.knitting?.machineInch, { mono: true })}</SpecCell>
 
           <Th>침수</Th>
-          <SpecCell {...specProps('knitting.needleCount', 1)}>{knitPickCell(sheetInput.knitting?.needleCount, '—', { mono: true, estimated: !!sheetInput.knitLink?.needleEstimated })}</SpecCell>
+          <SpecCell {...specProps('knitting.needleCount', 1)}>{knitPickCell(sheetInput.knitting?.needleCount, { mono: true, estimated: !!sheetInput.knitLink?.needleEstimated })}</SpecCell>
           <Th>피더</Th>
-          <SpecCell {...specProps('knitting.feederCount', 1)}>{knitPickCell(sheetInput.knitting?.feederCount, '—', { mono: true })}</SpecCell>
+          <SpecCell {...specProps('knitting.feederCount', 1)}>{knitPickCell(sheetInput.knitting?.feederCount, { mono: true })}</SpecCell>
           <Th>개폭 설정</Th>
           <SpecCell {...specProps('knitting.openWidth', 3)}>
             <div className="flex items-center gap-4 px-2 py-1 pr-6 min-h-[28px]">
@@ -907,7 +899,7 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('knitting.spandexFeed', 1)}>
             <div className="flex flex-col pr-5">
               <TSelect value={kn.spandexFeed || ''} onChange={e => handleSectionChange('knitting', 'spandexFeed', e.target.value)} disabled={isFullyLocked || !spandexSlotNo}>
-                <option value="">{spandexSlotNo ? '— 고르기 —' : '—'}</option>
+                <option value="">{spandexSlotNo ? '고르기' : '—'}</option>
                 {SPANDEX_FEEDS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
               </TSelect>
               {kn.spandexFeed === 'custom' && (
@@ -919,8 +911,8 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('knitting.spandexDraft', 1)}>
             <div className="flex items-center pr-5">
               <TInput value={kn.spandexDraft || ''} onChange={e => handleSectionChange('knitting', 'spandexDraft', e.target.value)} readOnly={isFullyLocked || !spandexSlotNo}
-                placeholder={kn.spandexFeed === 'covering' ? '커버링사 — 안 적어도 돼요' : spandexSlotNo ? '3.0' : '—'} className="font-mono text-center" />
-              {spandexSlotNo && kn.spandexFeed !== 'covering' && <span className="text-[10px] text-slate-500 shrink-0">배</span>}
+                placeholder={kn.spandexFeed === 'covering' ? '안 적어도 돼요' : spandexSlotNo ? '예: 3.0' : '—'} className="font-mono text-center" />
+              {spandexSlotNo && kn.spandexFeed !== 'covering' && <span className="text-[11px] text-slate-500 shrink-0">배</span>}
             </div>
           </SpecCell>
           <NoteCell sm={2}>베어 스판이면 고른 기계의 스판장치를 확인해요</NoteCell>
@@ -928,36 +920,36 @@ export const DesignSheetPage = ({
           {/* 생지 목표 (2026-11-29) — 폭 이름은 오픈개폭 체크를 따라 (통 · 개폭). 칸 이력 🕘 도 (2026-12-18 — 빈 칸은 마우스를 올리면) */}
           <Th className="bg-amber-50 text-amber-900">{greigeWidthLabel(kn)}</Th>
           <SpecCell {...specProps('knitting.greigeWidth', 1)}>
-            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeWidth || ''} onChange={e => handleSectionChange('knitting', 'greigeWidth', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[10px] text-slate-500 shrink-0">"</span></div>
+            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeWidth || ''} onChange={e => handleSectionChange('knitting', 'greigeWidth', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[11px] text-slate-500 shrink-0">"</span></div>
           </SpecCell>
           <Th className="bg-amber-50 text-amber-900">생지 중량</Th>
           <SpecCell {...specProps('knitting.greigeWeight', 1)}>
-            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeWeight || ''} onChange={e => handleSectionChange('knitting', 'greigeWeight', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[10px] text-slate-500 shrink-0">g/yd</span></div>
+            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeWeight || ''} onChange={e => handleSectionChange('knitting', 'greigeWeight', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[11px] text-slate-500 shrink-0">g/yd</span></div>
           </SpecCell>
           <Th className="bg-amber-50 text-amber-900">롤 무게</Th>
           <SpecCell {...specProps('knitting.greigeRollKg', 1)}>
-            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeRollKg || ''} onChange={e => handleSectionChange('knitting', 'greigeRollKg', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[10px] text-slate-500 shrink-0">kg</span></div>
+            <div className="flex items-center pr-5"><TInput inputMode="decimal" value={kn.greigeRollKg || ''} onChange={e => handleSectionChange('knitting', 'greigeRollKg', e.target.value)} readOnly={isFullyLocked} placeholder="—" className="font-mono font-bold text-center" /><span className="text-[11px] text-slate-500 shrink-0">kg</span></div>
           </SpecCell>
           <NoteCell sm={2}>생지 폭 이름은 오픈개폭 체크를 따라요 (통 · 개폭)</NoteCell>
 
           <Th>편직 특이사항</Th>
-          <SpecCell {...specProps('knitting.remarks', 7)} sm={3}><TTextarea value={sheetInput.knitting?.remarks || ''} onChange={e => handleSectionChange('knitting', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 메모 (두 줄 이상 입력 가능)..." className="pr-5 !min-h-[64px]" /></SpecCell>
+          <SpecCell {...specProps('knitting.remarks', 7)} sm={3}><TTextarea value={sheetInput.knitting?.remarks || ''} onChange={e => handleSectionChange('knitting', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 (여러 줄로 적어도 돼요)" className="pr-5 !min-h-[64px]" /></SpecCell>
         </div>
 
         {/* 편직 조직도 구조표 */}
         <div className="bg-slate-50/60 border border-slate-200 rounded-lg p-2 md:p-3 mb-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-extrabold text-slate-600 bg-white border border-slate-200 rounded px-2 py-0.5">조직도</span>
-            <div className="flex flex-wrap gap-0.5">
+            <span className="shrink-0 whitespace-nowrap text-[11px] font-extrabold text-slate-600 bg-white border border-slate-200 rounded px-2 py-0.5">조직도</span>
+            <div className="flex flex-wrap justify-end gap-0.5">
               {!isFullyLocked && KNIT_SYMBOLS.map(sym => (
-                <button key={sym} type="button" onClick={() => insertSymbol(sym)} className="w-6 h-6 flex items-center justify-center text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100">{sym}</button>
+                <button key={sym} type="button" onClick={() => insertSymbol(sym)} title="누르면 파랗게 고른 피더 줄에 들어가요" aria-label={`조직 부호 ${sym}`} className="w-6 h-6 flex items-center justify-center text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100">{sym}</button>
               ))}
-              {!isFullyLocked && <button type="button" onClick={addFeeder} className="ml-2 flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[11px] font-bold border border-blue-200 hover:bg-blue-200"><Plus className="w-3 h-3" /> 추가</button>}
+              {!isFullyLocked && <button type="button" onClick={addFeeder} className={`ml-2 ${CELL_ADD_BTN}`}><Plus className="w-3 h-3" /> 피더 추가</button>}
             </div>
           </div>
 
           {/* 침 배열 · 리피트 (2026-11-29) — 리피트 = 피더 줄 수, 기계 피더가 리피트로 안 나눠떨어지면 노랑 */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-[10px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-[11px]">
             <span className="font-extrabold text-slate-600">침 배열</span>
             {/* 침 배열도 칸 이력 · 사유 (2026-11-30) — 바꾼 값은 노란 테두리 */}
             {[['needleDial', '다이얼', '예: 1 0 1 1'], ['needleCylinder', '실린더', '예: 1 1 0 1']].map(([f, name, ph]) => {
@@ -967,7 +959,7 @@ export const DesignSheetPage = ({
                 <span key={f} className="group/spec flex items-center gap-1">
                   <label className="flex items-center gap-1 font-bold text-slate-500">{name}
                     <input value={kn[f] || ''} onChange={e => handleSectionChange('knitting', f, e.target.value)} readOnly={isFullyLocked}
-                      placeholder={ph} className={`w-28 border px-1.5 py-0.5 font-mono text-xs outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-400 ${changed ? 'border-amber-400 bg-amber-50 ring-1 ring-amber-300' : 'border-slate-300 bg-white'}`} />
+                      placeholder={ph} className={`w-28 border px-1.5 py-0.5 font-mono text-xs outline-none focus:ring-1 ring-blue-400 placeholder:text-slate-400 placeholder:font-sans ${changed ? 'border-amber-400 bg-amber-50 ring-1 ring-amber-300' : 'border-slate-300 bg-white'}`} />
                   </label>
                   {info && <FieldHistoryButton items={info.items} pending={info.pending} keys={info.keys} hoverEmpty />}
                 </span>
@@ -985,26 +977,26 @@ export const DesignSheetPage = ({
           </div>
 
           <div className="border-t border-l border-slate-200 grid grid-cols-12">
-            <Th span={1} className="justify-center !px-1">F#</Th>
-            <Th span={2}>사용 원사 (Yarn)</Th>
-            <Th span={6}>조직 부호 (Dial & Cylinder)</Th>
-            <Th span={2} className="justify-center">루프장(L/L)</Th>
-            <Th span={1} className="justify-center">삭제</Th>
+            <Th span={1} className="justify-center !px-1">피더</Th>
+            <Th span={2}>사용 원사</Th>
+            <Th span={6}>조직 부호</Th>
+            <Th span={2} className="justify-center">루프장</Th>
+            <Th span={1} className="justify-center">빼기</Th>
 
             {feeders.map((feeder, idx) => (
               <React.Fragment key={idx}>
-                <Td span={1} className={`flex items-center justify-center cursor-pointer transition-colors ${selectedFeederIdx === idx ? 'bg-blue-100 ring-2 ring-inset ring-blue-400' : 'bg-slate-50 hover:bg-blue-50'}`} onClick={() => setSelectedFeederIdx(idx)}><span className={`text-[10px] font-mono font-bold ${selectedFeederIdx === idx ? 'text-blue-700' : 'text-slate-500'}`}>{idx + 1}{selectedFeederIdx === idx && ' ◄'}</span></Td>
+                <Td span={1} className={`flex items-center justify-center cursor-pointer transition-colors ${selectedFeederIdx === idx ? 'bg-blue-100 ring-2 ring-inset ring-blue-400' : 'bg-slate-50 hover:bg-blue-50'}`} onClick={() => setSelectedFeederIdx(idx)}><span className={`text-[11px] font-mono font-bold ${selectedFeederIdx === idx ? 'text-blue-700' : 'text-slate-600'}`}>{idx + 1}{selectedFeederIdx === idx && ' ◄'}</span></Td>
                 {/* 피더 줄 칸도 칸마다 이력 · 사유 (2026-11-30 — 'F2 루프장') */}
                 <SpecCell {...specProps(`knitting.feeders.${idx}.yarnSlot`, 2)}>
                   <TSelect value={feeder.yarnSlot || ''} onChange={e => handleFeederChange(idx, 'yarnSlot', e.target.value)} disabled={isFullyLocked} className="pr-5">
-                    <option value="">-</option>
-                    {yarnRows.map((_, i) => <option key={i + 1} value={String(i + 1)}>Yarn #{i + 1}</option>)}
+                    <option value="">고르기</option>
+                    {yarnRows.map((_, i) => <option key={i + 1} value={String(i + 1)}>원사 {i + 1}</option>)}
                   </TSelect>
                 </SpecCell>
-                <SpecCell {...specProps(`knitting.feeders.${idx}.symbol`, 6)}><TInput value={feeder.symbol || ''} onChange={e => handleFeederChange(idx, 'symbol', e.target.value)} readOnly={isFullyLocked} placeholder="부호 나열" onFocus={() => setSelectedFeederIdx(idx)} className={`text-center font-mono text-sm tracking-widest ${selectedFeederIdx === idx ? 'text-blue-800 bg-blue-50/50' : 'text-slate-800'}`} /></SpecCell>
-                <SpecCell {...specProps(`knitting.feeders.${idx}.loopLength`, 2)}><TInput value={feeder.loopLength || ''} onChange={e => handleFeederChange(idx, 'loopLength', e.target.value)} readOnly={isFullyLocked} placeholder="L/L" className="text-center font-mono pr-5" /></SpecCell>
+                <SpecCell {...specProps(`knitting.feeders.${idx}.symbol`, 6)}><TInput value={feeder.symbol || ''} onChange={e => handleFeederChange(idx, 'symbol', e.target.value)} readOnly={isFullyLocked} placeholder="위 부호를 눌러요" onFocus={() => setSelectedFeederIdx(idx)} className={`text-center font-mono text-sm tracking-widest ${selectedFeederIdx === idx ? 'text-blue-800 bg-blue-50/50' : 'text-slate-800'}`} /></SpecCell>
+                <SpecCell {...specProps(`knitting.feeders.${idx}.loopLength`, 2)}><TInput value={feeder.loopLength || ''} onChange={e => handleFeederChange(idx, 'loopLength', e.target.value)} readOnly={isFullyLocked} placeholder="—" aria-label={`피더 ${idx + 1} 루프장`} className="text-center font-mono pr-5" /></SpecCell>
                 <Td span={1} className="flex items-center justify-center">
-                  {!isFullyLocked && <button onClick={() => removeFeeder(idx)} disabled={feeders.length <= 1} className="p-1 text-slate-400 hover:text-red-500 disabled:opacity-30"><Minus className="w-3 h-3" /></button>}
+                  {!isFullyLocked && <button type="button" onClick={() => removeFeeder(idx)} disabled={feeders.length <= 1} aria-label={`피더 ${idx + 1} 빼기`} title={`피더 ${idx + 1} 빼기`} className="p-1 text-slate-500 hover:text-red-600 disabled:opacity-30"><Minus className="w-3.5 h-3.5" /></button>}
                 </Td>
               </React.Fragment>
             ))}
@@ -1015,7 +1007,7 @@ export const DesignSheetPage = ({
         {/* ------------------------------------------- */}
         {/* 4. 염색 & 후가공 Grid */}
         {/* ------------------------------------------- */}
-        <h3 className={SECTION_TITLE}><SectionBar /> 염색 및 가공 <SectionEn>Dyeing &amp; Finishing</SectionEn> <SpecHint /></h3>
+        <h3 className={SECTION_TITLE}><SectionBar /> 염색 및 가공 <SectionEn>Dyeing &amp; Finishing</SectionEn></h3>
         {/* 염색 · 후가공 칸 (2026-12-18 칸 배치 — 한 줄에 '이름 | 값' 4쌍, 머리 줄 '염색' · '후가공') */}
         <div className="border-t border-l border-slate-200 grid grid-cols-4 md:grid-cols-8 mb-3">
           <GroupRow>염색</GroupRow>
@@ -1023,17 +1015,17 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('dyeing.factory', 3)}>
             <div className="flex items-center gap-1 pr-5">
               <TSelect value={sheetInput.dyeing?.factory || ''} onChange={e => handleSectionChange('dyeing', 'factory', e.target.value)} disabled={isFullyLocked}>
-                <option value="">-- 선택 --</option>
+                <option value="">고르기</option>
                 {(dyeingFactories || []).map(f => <option key={f} value={f}>{f}</option>)}
               </TSelect>
-              {!isFullyLocked && <button type="button" onClick={() => setActiveMasterModal?.({ key: 'dyeingFactories', title: '염가공처 사전 등록 관리', description: '자주 거래하는 염색소 및 후가공 업체를 미리 등록해 관리할 수 있습니다.', icon: Droplets })} className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold text-violet-600 bg-violet-50 border border-violet-200 rounded hover:bg-violet-100">+ 등록</button>}
+              {!isFullyLocked && <button type="button" onClick={() => setActiveMasterModal?.({ key: 'dyeingFactories', title: '염가공처 사전 등록 관리', description: '자주 거래하는 염색소 및 후가공 업체를 미리 등록해 관리할 수 있습니다.', icon: Droplets })} className="shrink-0 h-6 px-1.5 text-[11px] font-bold text-violet-700 bg-violet-50 border border-violet-200 rounded hover:bg-violet-100 whitespace-nowrap">+ 등록</button>}
             </div>
           </SpecCell>
           {/* 염색 방식 · 프리세팅 (2026-11-29) — EZ-TEX 등록으로 생기는 샘플 오더에 그대로 넘어감 */}
           <Th>염색 방식</Th>
           <SpecCell {...specProps('dyeing.dyeMethod', 1)}>
             <TSelect value={sheetInput.dyeing?.dyeMethod || ''} onChange={e => handleSectionChange('dyeing', 'dyeMethod', e.target.value)} disabled={isFullyLocked} className="pr-5">
-              <option value="">—</option>
+              <option value="">고르기</option>
               {SHEET_DYE_METHODS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
             </TSelect>
           </SpecCell>
@@ -1041,25 +1033,25 @@ export const DesignSheetPage = ({
           <SpecCell {...specProps('dyeing.presetting', 1)}>
             <div className="flex flex-col pr-5">
               <TSelect value={sheetInput.dyeing?.presetting || ''} onChange={e => handleSectionChange('dyeing', 'presetting', e.target.value)} disabled={isFullyLocked}>
-                <option value="">—</option>
+                <option value="">고르기</option>
                 {PRESETTING_OPTIONS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
               </TSelect>
               {sheetInput.dyeing?.presetting === 'yes' && (
-                <TInput value={sheetInput.dyeing?.presetTemp || ''} onChange={e => handleSectionChange('dyeing', 'presetTemp', e.target.value)} readOnly={isFullyLocked} placeholder="온도 · 조건 (190℃ 40초)" className="border-t border-slate-200" />
+                <TInput value={sheetInput.dyeing?.presetTemp || ''} onChange={e => handleSectionChange('dyeing', 'presetTemp', e.target.value)} readOnly={isFullyLocked} placeholder="예: 190℃ 40초" className="border-t border-slate-200" />
               )}
             </div>
           </SpecCell>
 
           {/* 가공방법은 두 줄 (대표님 요청 2026-11-30 — 한 줄이라 너무 작았음) */}
           <Th>가공방법</Th>
-          <SpecCell {...specProps('dyeing.processMethod', 7)} sm={3}><TTextarea value={sheetInput.dyeing?.processMethod || ''} onChange={e => handleSectionChange('dyeing', 'processMethod', e.target.value)} readOnly={isFullyLocked} placeholder="릴렉스 → 텐타 (두 줄 이상 입력 가능)" className="pr-5" /></SpecCell>
+          <SpecCell {...specProps('dyeing.processMethod', 7)} sm={3}><TTextarea value={sheetInput.dyeing?.processMethod || ''} onChange={e => handleSectionChange('dyeing', 'processMethod', e.target.value)} readOnly={isFullyLocked} placeholder="예: 릴렉스 → 텐타 (여러 줄로 적어도 돼요)" className="pr-5" /></SpecCell>
 
           <Th>염색 후 폭</Th>
-          <SpecCell {...specProps('dyeing.dyedWidth', 1)}><TInput value={sheetInput.dyeing?.dyedWidth || ''} onChange={e => handleSectionChange('dyeing', 'dyedWidth', e.target.value)} readOnly={isFullyLocked} placeholder="56인치" className="pr-5" /></SpecCell>
+          <SpecCell {...specProps('dyeing.dyedWidth', 1)}><TInput value={sheetInput.dyeing?.dyedWidth || ''} onChange={e => handleSectionChange('dyeing', 'dyedWidth', e.target.value)} readOnly={isFullyLocked} placeholder="예: 56인치" className="pr-5" /></SpecCell>
           <Th>텐타 기계폭</Th>
-          <SpecCell {...specProps('dyeing.tenterWidth', 1)}><TInput value={sheetInput.dyeing?.tenterWidth || ''} onChange={e => handleSectionChange('dyeing', 'tenterWidth', e.target.value)} readOnly={isFullyLocked} placeholder="60인치" className="pr-5" /></SpecCell>
+          <SpecCell {...specProps('dyeing.tenterWidth', 1)}><TInput value={sheetInput.dyeing?.tenterWidth || ''} onChange={e => handleSectionChange('dyeing', 'tenterWidth', e.target.value)} readOnly={isFullyLocked} placeholder="예: 60인치" className="pr-5" /></SpecCell>
           <Th>텐타 온도</Th>
-          <SpecCell {...specProps('dyeing.tenterTemp', 1)}><TInput value={sheetInput.dyeing?.tenterTemp || ''} onChange={e => handleSectionChange('dyeing', 'tenterTemp', e.target.value)} readOnly={isFullyLocked} placeholder="180℃" className="pr-5" /></SpecCell>
+          <SpecCell {...specProps('dyeing.tenterTemp', 1)}><TInput value={sheetInput.dyeing?.tenterTemp || ''} onChange={e => handleSectionChange('dyeing', 'tenterTemp', e.target.value)} readOnly={isFullyLocked} placeholder="예: 180℃" className="pr-5" /></SpecCell>
           <Th>포속 / 오버피더</Th>
           <SpecCell {...specProps('dyeing.fabricSpeed', 1)}>
             <div className="flex divide-x divide-slate-300 pr-4">
@@ -1069,15 +1061,15 @@ export const DesignSheetPage = ({
           </SpecCell>
 
           <Th>염가공 특이사항</Th>
-          <SpecCell {...specProps('dyeing.remarks', 7)} sm={3}><TTextarea value={sheetInput.dyeing?.remarks || ''} onChange={e => handleSectionChange('dyeing', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 메모 (두 줄 이상 입력 가능)..." className="pr-5 !min-h-[64px]" /></SpecCell>
+          <SpecCell {...specProps('dyeing.remarks', 7)} sm={3}><TTextarea value={sheetInput.dyeing?.remarks || ''} onChange={e => handleSectionChange('dyeing', 'remarks', e.target.value)} readOnly={isFullyLocked} placeholder="특이사항 (여러 줄로 적어도 돼요)" className="pr-5 !min-h-[64px]" /></SpecCell>
 
           <GroupRow>후가공</GroupRow>
           <Th>후가공 업체</Th>
           <SpecCell {...specProps('finishing.factory', 1)}><TInput value={sheetInput.finishing?.factory || ''} onChange={e => handleSectionChange('finishing', 'factory', e.target.value)} readOnly={isFullyLocked} placeholder="업체명" className="pr-5" /></SpecCell>
           <Th>후가공 종류</Th>
-          <SpecCell {...specProps('finishing.type', 1)}><TInput value={sheetInput.finishing?.type || ''} onChange={e => handleSectionChange('finishing', 'type', e.target.value)} readOnly={isFullyLocked} placeholder="기모, 가공..." className="pr-5" /></SpecCell>
+          <SpecCell {...specProps('finishing.type', 1)}><TInput value={sheetInput.finishing?.type || ''} onChange={e => handleSectionChange('finishing', 'type', e.target.value)} readOnly={isFullyLocked} placeholder="예: 기모" className="pr-5" /></SpecCell>
           <Th>후가공 방법</Th>
-          <SpecCell {...specProps('finishing.method', 3)}><TInput value={sheetInput.finishing?.method || ''} onChange={e => handleSectionChange('finishing', 'method', e.target.value)} readOnly={isFullyLocked} placeholder="세부방법 기재" className="pr-5" /></SpecCell>
+          <SpecCell {...specProps('finishing.method', 3)}><TInput value={sheetInput.finishing?.method || ''} onChange={e => handleSectionChange('finishing', 'method', e.target.value)} readOnly={isFullyLocked} placeholder="자세한 방법" className="pr-5" /></SpecCell>
         </div>
 
         {/* =========================================== */}

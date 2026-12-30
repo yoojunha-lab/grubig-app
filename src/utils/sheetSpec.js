@@ -61,7 +61,7 @@ export const makeSheetKnitExtras = () => ({
   greigeWidth: '',      // 생지 폭 (") — 오픈개폭이면 개폭 폭, 아니면 통폭
   greigeWeight: '',     // 생지 중량 (g/yd) — 메인/QC 시트 생지 '중량 (G/YD)'와 같은 단위
   greigeRollKg: '',     // 롤 무게 (kg)
-  spandexSlot: '',      // 스판 원사 — 원사 배합 Yarn # ('1'~'4', 없으면 '')
+  spandexSlot: '',      // 스판 원사 — 원사 배합 몇 번째 원사 ('1'~'4', 없으면 '')
   spandexFeed: '',      // 스판 투입 — SPANDEX_FEEDS key
   spandexFeedNote: '',  // 투입 '직접 적기' 글자
   spandexDraft: '',     // 드래프트 (배)
@@ -114,10 +114,10 @@ export const spandexFeedText = (knitting) => {
 };
 
 /**
- * 스판 한 줄 — 'Yarn #4 SPAN 40D · 격 피더 · 드래프트 3.0배' (스판 원사가 없으면 '')
- *  slotName: (slot) => 'Yarn #4 SPAN 40D'
+ * 스판 한 줄 — '원사 4 · SPAN 40D · 격 피더 · 드래프트 3.0배' (스판 원사가 없으면 '')
+ *  slotName: (slot) => '원사 4 · SPAN 40D'
  */
-export const spandexSummary = (knitting, slotName = (slot) => `Yarn #${slot}`) => {
+export const spandexSummary = (knitting, slotName = (slot) => `원사 ${slot}`) => {
   const slot = s(knitting?.spandexSlot);
   if (!slot) return '';
   const draft = s(knitting?.spandexDraft);

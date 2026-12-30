@@ -38,7 +38,7 @@ export const GroupRow = ({ children, span = 8, sm = 4 }) => (
 );
 // 칸 짝이 모자란 줄의 남는 자리 — 회색 설명 한 줄
 export const NoteCell = ({ children, span = 2, sm = 4 }) => (
-  <div className="sheet-cell bg-white border-r border-b border-slate-200 px-2 py-1 text-[10px] text-slate-500 flex items-center leading-snug" style={cellSpan(span, sm)}>
+  <div className="sheet-cell bg-white border-r border-b border-slate-200 px-2 py-1 text-[11px] text-slate-500 flex items-center leading-snug" style={cellSpan(span, sm)}>
     {children}
   </div>
 );
@@ -46,9 +46,11 @@ export const NoteCell = ({ children, span = 2, sm = 4 }) => (
 //   auto: 비우면 계산한 값을 쓰는 칸 — 비어 있으면 하늘색 바탕 + placeholder('= 240')를 진한 파랑 굵게
 //   autoGap: 직접 적은 값이 계산과 다를 때 칸 오른쪽 아래 구석에 작게 ('자동 240' — autoGapText) — 적은 값 칸 폭은 그대로
 //    이 값을 주는 칸은 글자가 없어도 늘 같은 모양(칸 + 글자 자리)이라, 적는 중에 '자동 240'이 생겨도 입력이 끊기지 않아요
+//  빈칸 안내('예: PW1050')는 늘 본문 글씨체 · 보통 간격 — 번호 칸(font-mono) · 조직 부호 칸(tracking-widest)을 따라가면 한글이 벌어져 보여서 (2026-12-30)
+const HINT_TEXT = 'placeholder-slate-400 placeholder:font-normal placeholder:font-sans placeholder:tracking-normal';
 export const TInput = ({ auto = false, autoGap, ...props }) => {
   const blue = auto && isBlankValue(props.value);
-  const cls = `w-full h-full min-h-[32px] border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${blue ? AUTO_FILL : 'bg-transparent placeholder-slate-400 placeholder:font-normal'} ${valueText(props.className)} transition-colors ${props.className || ''}`;
+  const cls = `w-full h-full min-h-[32px] border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${blue ? AUTO_FILL : `bg-transparent ${HINT_TEXT}`} ${valueText(props.className)} transition-colors ${props.className || ''}`;
   if (autoGap === undefined) return <input {...props} className={cls} />;
   return (
     <div className="relative w-full h-full min-h-[32px]">
@@ -58,10 +60,11 @@ export const TInput = ({ auto = false, autoGap, ...props }) => {
   );
 };
 export const TTextarea = ({ ...props }) => (
-  <textarea {...props} className={`w-full h-full min-h-[44px] resize-none bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal ${valueText(props.className)} leading-relaxed transition-colors ${props.className || ''}`} />
+  <textarea {...props} className={`w-full h-full min-h-[44px] resize-none bg-transparent border-none px-2 py-1.5 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${HINT_TEXT} ${valueText(props.className)} leading-relaxed transition-colors ${props.className || ''}`} />
 );
+//  아직 안 고른 칸('고르기')은 빈칸 안내처럼 회색 — 고른 값과 헷갈리지 않게 (2026-12-30)
 export const TSelect = ({ children, ...props }) => (
-  <select {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-1.5 py-1 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${valueText(props.className)} cursor-pointer ${props.className || ''}`}>
+  <select {...props} className={`w-full h-full min-h-[32px] bg-transparent border-none px-1.5 py-1 outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 ${isBlankValue(props.value) ? 'text-xs font-normal !text-slate-400 [&>option]:text-slate-800' : valueText(props.className)} cursor-pointer ${props.className || ''}`}>
     {children}
   </select>
 );
