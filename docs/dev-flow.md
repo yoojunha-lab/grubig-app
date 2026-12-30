@@ -6,6 +6,7 @@
 > 이 문서는 개발 메뉴 전체 흐름(의뢰 → 설계서 → 생산 현황 샘플 → 아이템화 / Drop)의 **고도화 기록**.
 > 샘플 오더 연결 자체는 `docs/production-schedule-plan.md` '설계서 ↔ 샘플 오더' · '개발 의뢰 현황 한 표' · '샘플 흐름 점검' 절,
 > 원가 견적(2026-11-29 없앰)·Drop 사유는 `docs/costing-model.md` §5-C, 편직처는 `docs/knit-factory.md`.
+> **2026-12-30: 개발/설계 현황 · 원단 관리 · 원사 라이브러리 화면을 고객 상담처럼 한 줄 목록으로 바꿈** — 지금 화면 모양은 맨 아래 **'세 화면을 고객 상담처럼 한눈에'** 절. 그 위 절들에 나오는 '두 표' · '숫자 칸 5개' · 줄마다 늘어놓은 버튼은 그때 모양이고, **정한 규칙(단계 · 연장 · 아이템 여럿 · 접기)은 그대로**.
 > **2026-12-28: 가설계서는 없앰** (메뉴 · 화면 · 가견적서 · 설계서 [가설계서 불러오기] · 편직처 [설계서 맞추기]의 가설계서) — 견적은 영업 ▾ 고객 상담 관리 원단기타견적 (`docs/counsel.md` §8). 이 문서에 나오는 '가설계서'는 그때 기록이고, 예전에 가설계서로 시작한 설계서의 표시 · 바이어(`fromTemp`)만 남음.
 
 ---
@@ -39,7 +40,7 @@
 ## 2단계 — 의뢰를 끝까지 따라가기
 
 ### ① EZ-TEX 등록 뒤에도 보기 — '샘플 진행 (생산 현황)' 표
-- 개발/설계 현황 맨 아래 새 표 (`components/dashboard/DevSampleProgress.jsx`). 한 줄 = 생산 현황 샘플 오더가 생긴 설계서 (아이템화 · Drop 전).
+- 개발/설계 현황 맨 아래 새 표 (→ 2026-12-30 목록 하나로 합침 — `DevList`의 마지막 칸 '샘플 진행'). 한 줄 = 생산 현황 샘플 오더가 생긴 설계서 (아이템화 · Drop 전).
 - 칸: O/D No. · EZ-TEX(order#) / 바이어(+ 담당) / 품목명 · 설계서 / **생산 상황**(편직중 · 염색중 · 보류 · 완료 · 아이템화 대기 — `devFlowModel.productionStateOf`, '샘플 진행 N일째') / **납기**(오더 납기 → 설계서 납기 → 의뢰 샘플 납기, D-day) / [생산 현황 열기] [설계서 열기] [의뢰 수정].
 - 순서: 지연 → 임박 → 납기 빠른 순, 끝난 것(아이템화 대기)은 뒤로. 진행 · 아이템화 · Drop은 **그대로 생산 현황에서** (여기는 보기 + 바로 가기).
 - 위 숫자 칸 5개: **의뢰 · 설계 진행중** / **샘플 진행**(누르면 표로 내려감, 아이템화 대기 건수) / **지연 · 임박 = 두 표 합** / 오늘 신규.
@@ -89,7 +90,7 @@
 | ⑦ | **자체개발 설계서 Drop 사유** | 개발/설계 현황 자체개발 줄 [Drop] → 의뢰와 같은 **사유 창**(가격 · 납기 · 품질/스펙 · 바이어 사정 · 기타 + 메모). 설계서에 `dropReason · dropMemo · droppedAt` (복원하면 지움). 샘플 오더가 있으면 'Drop으로 닫혀요' 안내 | `DevDropModal selfSheet` · `useDesignSheet.dropDesignSheet({ reason, memo })` |
 | ⑧ | **의뢰 일자 빈 예전 의뢰** | 수정 창을 열면 오늘이 아니라 **등록한 날**(createdAt)로 | `useDevRequest.handleEditDevRequest` |
 | ⑨ | **편직처** 피더로 찾기 · 엑셀 내보내기 · 방문 기록 → 확인일 | `docs/knit-factory.md` 해당 절 | (편직처 파일) |
-| ⑩ | **L/D ↔ 개발 건** | L/D 작성 화면 '또는 개발 건에서 고르기'(개발 의뢰 · 아이템화 전 설계서) → ARTICLE · ITEM NAME · GSM · 폭 · 바이어, `labdip.devRequestId · designSheetId · devOrderNo`, '개발 F-26D…' 칩(아이템화되면 '→ PW…'). 개발/설계 현황 줄 · 샘플 진행 줄 · 설계서 칸에 **'L/D 3컬러 · 컨펌 1 · 진행 2'** 배지 (`labdipModel.labdipsOfDev · labdipDevSummary`). 자세한 건 `docs/labdip.md` §13 | `labdipModel` · `LabdipForm` · `LabdipParts` · `DevStatusPage` · `DevSampleProgress` · `SheetSampleOrderPanel` |
+| ⑩ | **L/D ↔ 개발 건** | L/D 작성 화면 '또는 개발 건에서 고르기'(개발 의뢰 · 아이템화 전 설계서) → ARTICLE · ITEM NAME · GSM · 폭 · 바이어, `labdip.devRequestId · designSheetId · devOrderNo`, '개발 F-26D…' 칩(아이템화되면 '→ PW…'). 개발/설계 현황 줄 · 샘플 진행 줄 · 설계서 칸에 **'L/D 3컬러 · 컨펌 1 · 진행 2'** 배지 (`labdipModel.labdipsOfDev · labdipDevSummary`). 자세한 건 `docs/labdip.md` §13 | `labdipModel` · `LabdipForm` · `LabdipParts` · `DevStatusPage` · `DevRowParts.RowChips` · `SheetSampleOrderPanel` |
 
 ### 3단계 확인한 것 (DEV 2026-11-24)
 - F-26D006 설계서: 위 칸 'F-26S055 · 염색중 · 납기 2026-10-05 · D+50 지연 · 컬러 1개 · [생산 현황 열기]'.
@@ -150,7 +151,7 @@
 ### EZ-TEX 단계를 설계서 작성에 합침
 - 왜: 'EZ-TEX O/D NO.'(eztex) 단계는 넘어갈 조건이 없고(설계서 창 [EZ-TEX 단계로] = 이름만 바뀜), 그 단계에서 하는 일(번호 [등록])도
   설계서 작성 단계에서 똑같이 됐음 (등록하면 EZ-TEX 단계를 건너뛰고 바로 샘플 진행). 남은 뜻은 '생산팀 차례' 표시뿐이었음.
-- 지금 설계서 단계 = **설계서 작성 → 샘플 진행 → 아이템화** (`constants/common.DESIGN_STAGES` 3칸, 개발 의뢰 현황 진행 막대 `UNIFIED_PENDING_STAGES` 5칸).
+- 지금 설계서 단계 = **설계서 작성 → 샘플 진행 → 아이템화** (`constants/common.DESIGN_STAGES` 3칸. 목록 위 단계 줄은 `DevStageBar`, 단계 칸 여섯은 `devFlowModel.DEV_STAGE_SECTIONS`).
 - 설계서 창: 단계 바 3칸, **[EZ-TEX 단계로] 버튼 없앰**. EZ-TEX 번호 칸 잠금은 단계 이름으로 (샘플 진행 · 아이템화부터 — 예전엔 단계 순서 번호로 셌음).
 - 예전 데이터: 저장소에 남은 `stage: 'eztex'`는 App이 설계서 목록을 받을 때 **'설계서 작성'(draft)으로 읽음** (`normalizeSheetStage` · `App.withSheetStage`) —
   모든 화면이 같은 값을 봄. 저장소 값은 그 설계서를 다음에 저장할 때 'draft'로 정리됨 (일괄로 고치지 않음). `stageEnteredAt.eztex`는 그대로 남음.
@@ -206,7 +207,7 @@ F-26D011 [연장] → 같이 미뤄요(설계서 납기 잠금 · 의뢰 샘플 
 
 **나중 아이디어**: 개발 통계에 연장 N건 · 사유별 · 평균 며칠 연장 · 연장 많은 바이어/담당자.
 
-**O/D No.순 정렬 = 큰 번호가 위** (대표님 요청 2026-11-28 "F-26D016이 맨 밑으로" — 예전엔 작은 번호가 위). 정렬 칸 이름 'O/D No.순 (최근 번호 위)'. 숫자는 크기대로(`helpers.compareArticle`), 번호 없는 자체개발 줄은 그대로 맨 뒤(최근 고친 순). 샘플 진행 표도 같은 [정렬] 칸을 따름 (대표님 요청 2026-12-03 "F-26D045를 맨 위로" — 그 전엔 급한 순(지연 → 임박 → 납기, 끝난 건 뒤)이라 지연된 F-26D013이 맨 위였음. 지연 줄은 빨간 왼쪽 줄 · 머리 '지연 N'으로 보임. 정렬 함수 `DevStatusPage.sortDevRows` 하나를 두 표가 같이 씀). 같은 날 샘플 진행 표 안 글자 한 단계씩 키움 (9→10 · 10→11 · 11→12px · 12→14px). 같은 날 샘플 진행 표 품목명 왼쪽에 **ARTICLE 칸** — 설계서 Article 칸 값만 (대표님 결정: 생산 현황 오더 article# 은 설계서와 따로 저장돼 어긋날 수 있어서 안 씀, 없으면 '-'). 모바일 카드는 O/D No. 옆에. DEV: F-26D014 → 013 → 012 → 011 → 자체 5줄. (단계별 칸이 생긴 뒤로는 칸 안에서 이 순서)
+**O/D No.순 정렬 = 큰 번호가 위** (대표님 요청 2026-11-28 "F-26D016이 맨 밑으로" — 예전엔 작은 번호가 위). 정렬 칸 이름 'O/D No.순 (최근 번호 위)'. 숫자는 크기대로(`helpers.compareArticle`), 번호 없는 자체개발 줄은 그대로 맨 뒤(최근 고친 순). 샘플 진행 표도 같은 [정렬] 칸을 따름 (대표님 요청 2026-12-03 "F-26D045를 맨 위로" — 그 전엔 급한 순(지연 → 임박 → 납기, 끝난 건 뒤)이라 지연된 F-26D013이 맨 위였음. 지연 줄은 빨간 왼쪽 줄 · 머리 '지연 N'으로 보임. 정렬 함수 `devRowModel.sortDevRows` 하나를 두 표가 같이 씀). 같은 날 샘플 진행 표 안 글자 한 단계씩 키움 (9→10 · 10→11 · 11→12px · 12→14px). 같은 날 샘플 진행 표 품목명 왼쪽에 **ARTICLE 칸** — 설계서 Article 칸 값만 (대표님 결정: 생산 현황 오더 article# 은 설계서와 따로 저장돼 어긋날 수 있어서 안 씀, 없으면 '-'). 모바일 카드는 O/D No. 옆에. DEV: F-26D014 → 013 → 012 → 011 → 자체 5줄. (단계별 칸이 생긴 뒤로는 칸 안에서 이 순서)
 
 ## 리팩토링 · 디버깅 2 (대표님 "지금까지한거 리팩토링 및 디버깅 해줘" 2026-11-29)
 코드 점검 둘(① 단계별 칸 · 납기 연장 ② EZ-TEX 단계 합침 · 원가 견적 없앰)이 `92718f9..` 를 읽고 찾은 것을 고침. ②는 버그 없음(글자 · 정리만).
@@ -312,10 +313,11 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 > 대표님: "개발/설계 현황도 가독성 좀 올려줘" → "개발 의뢰현황이랑 샘플 진행(생산현황)이랑도 글씨크기가 다 달라서 이런거 UI들 싱크로나이즈 좀 해줘" → OK
 
 - 같은 날 앞서: 샘플 진행 표 정렬 = 위 표 [정렬] 칸 (위 'O/D No.순' 줄) · 글자 한 단계 키움 · 품목명 왼쪽 **ARTICLE** 칸(설계서 Article)
-- **공용 모양** `components/dashboard/devTableStyle.js` — 두 표(`DevStatusPage` 개발 의뢰 현황 · `DevSampleProgress` 샘플 진행)가 같이 씀. 한 곳만 고치면 둘 다
+- (→ 2026-12-30 두 표를 목록 하나로 합치고 고객 상담 목록 모양으로 바꿈 — 아래 크기 · 폭은 그때 값. 지금은 맨 아래 '세 화면을 고객 상담처럼 한눈에' 절)
+- **공용 모양** `components/dashboard/devTableStyle.js` — 두 표(개발 의뢰 현황 · 샘플 진행)가 같이 씀. 한 곳만 고치면 둘 다
   · 기준 = 샘플 진행 표(키운 크기): 머리줄 11px · O/D No. · 바이어 · ARTICLE 12px · 품목명 14px · 설계서 원단명 · 단계 선택 · 버튼 11px · 납기 날짜 14px · D-day · N일째 · 칩 10px
   · 칸 순서 · 폭 같게 (`table-fixed`): O/D No. 120 · 바이어 130 · **ARTICLE 100** · 품목명(남는 폭) · 단계/생산 상황 185 · 납기 120 · 관리/바로 가기 450 → 위아래 칸 줄이 맞음
-  · 위 표에도 **ARTICLE 칸** (설계서 Article, 의뢰만 있는 줄 '-') · 모바일 카드도 같은 크기 (`DEV_CARD` — O/D No. 옆 ARTICLE)
+  · 위 표에도 **ARTICLE 칸** (설계서 Article, 의뢰만 있는 줄 '-') · 모바일 카드도 같은 크기 (O/D No. 옆 ARTICLE)
   · 칸 머리(의뢰 접수 · 분석 중 …) 글자 한 단계 ↑ · 칸 안 칩(연장 · ← ○○에서 · 생산 현황 오더 없음 · 기계 현황에 없음 · 회신 대기 · L/D · 담당자) 9px → 10px (`DevRowParts` 포함)
 - **[글자 크기]** 머리 검색 칸 옆 '가 가 가' = 보통 · 크게 · 아주 크게 — 생산 현황과 같은 부품(`components/common/ZoomToggle` · `hooks/useZoomPref`), 화면마다 따로 기억
   (`grubig.devStatus.zoom` — 표 글자를 이미 키워서 처음엔 '보통'). 화면(space-y 칸)에 CSS zoom (`md:[zoom:var(--dev-zoom)]` — PC만, 팝업 창은 이 칸 밖이라 그대로)
@@ -336,6 +338,8 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 - 통일 확인: 높이를 고정한 인쇄는 이 의뢰서뿐 (설계서 · LAB-DIP · KOTITI 의뢰서 · FDS는 글 흐름대로) → 이것만 고침. 인쇄 방식(body 포털 + `printing-devreq`)은 그대로
 
 ## 원단 관리 · 설계서 보관함 합침 (대표님 요청 2026-12-13 "원단 카테고리를 없애고 개발 쪽으로 모두 옮기자 · 설계서랑 원단관리랑 겹쳐서 합치자 · 설계서가 없는 것들은 설계 없이 등록할 수 있는 방법도 · 너무 긴 것들 구간별 산출 이런 건 드롭다운으로" → "OK, 추천대로")
+
+> 목록 모양(칸 · 펼친 줄 · 머리 버튼)은 2026-12-30에 한 줄 표로 바뀜 → 맨 아래 '세 화면을 고객 상담처럼 한눈에' 절. 아래 규칙(설계서 연결 · 찾기 · 거르기 · 정렬 · 고치는 창)은 그대로.
 
 ### 정한 것
 | 무엇 | 어떻게 |
@@ -429,7 +433,7 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 - `utils/devFlowModel.js` — `liveSheetsOfDev` · `isDevItemOf` · `byItemOrder` · `devItemsMap` · `devItemNo` · `devItemLabel` · `devItemLeadDays` · `devDocAfterItems` · `devItemsProgressText` · `allItemsArticled` · `devClosesWith` · `devItemListText` · `droppedSheetsOfDev` · `devWithoutDrop` · `devUnpointDoc` · `sheetMadeAt` (+ `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `devArticledPatch` · `extendTargetsOf` · `extensionsOfRow` · `rowTitle`가 아이템 목록을 받음)
 - `hooks/domains/useDesignSheet.js` — `syncDevWithItems` · `addItemDevRef`([+ 아이템]으로 연 새 설계서) · 저장 · 연결 · 끊기 · 삭제 · Drop · 복원(같이 Drop된 설계서도)
 - `hooks/domains/useDevRequest.js` — `dropDevRequest({ sheetIds })` · `linkAndConfirm`(가리키는 아이템 안 바꿈)
-- `components/dashboard/DevRowParts.jsx` — `ItemChip` · `AddItemButton` / `DevDropModal.jsx`(범위 고르기) / `DevArchiveModal.jsx` / `DevStatsPanel.jsx` / `DevSampleProgress.jsx`
+- `components/dashboard/DevRowParts.jsx` — '아이템 1/2' 칩 `RowChips` · [+ 아이템]은 줄 끝 [⋯] `RowMore` / `DevDropModal.jsx`(범위 고르기) / `DevArchiveModal.jsx` / `DevStatsPanel.jsx`
 - `pages/DevStatusPage.jsx`(아이템마다 줄 · `itemPartsOf` · `rowLabdips`) · `pages/OrderListPage.jsx`(샘플 Drop 범위) · `pages/DesignSheetPage.jsx`('아이템 2/2' 띠) · `apps/App.jsx`(`dropDevWithSheet(…, scope)` · `syncLinkedAfterDevEdit` · `extendDevDeadline`)
 - `utils/labdipModel.js` — `labdipsOfDev({ otherSheetIds })` · `labdipDevLink().manyItems`
 
@@ -505,7 +509,7 @@ F-26D014 [Drop] 창 = 사유 · 메모만(배지 없음). 견적서 Article 칸 
 | 설계서 종이 | 검정 띠 · 검정 굵은 테두리 · 머리와 겹친 큰 제목 → 흰 카드 · 옅은 선. 이름 칸 10px → 11px. 칸 묶음 제목 = 색 막대 + 한국어 + 회색 영어 |
 | 단가 · 정보 탭 상자 | 회색 · 청록 · 파랑 바탕 상자가 섞임 → 같은 흰 상자(아이콘만 색). 변경 사유 칸은 노란 상자 그대로 |
 | 머리 버튼 | 색이 제각각 → 흰 버튼(아이콘만 색) + 저장만 색 버튼 |
-| 원단 관리 머리 줄 | 설명 두 줄 · [+ 새 원단]만 아랫줄 → 설명 한 줄(나머지는 마우스 올리면) · 버튼 한 줄 · 같은 높이 |
+| 원단 관리 머리 줄 (→ 2026-12-30 제목 · 거르기 · 버튼을 한 줄로) | 설명 두 줄 · [+ 새 원단]만 아랫줄 → 설명 한 줄(나머지는 마우스 올리면) · 버튼 한 줄 · 같은 높이 |
 | 원단 관리 표 | 줄마다 '설계서 없음' + [설계서 만들기] → '설계서 없음' 점선 칩 하나, [설계서 만들기]는 그 줄에 마우스를 올릴 때(휴대폰 카드는 늘 보임). 가공 '유형' 주황 → 보통 글자색 |
 
 - 통일 확인: 머리 버튼 · 칸 묶음 제목 · 입력 서식 칸 규칙을 `docs/terminology.md` §5-C에 적음 (다른 창도 이 모양으로). 탭 무리는 LAB-DIP 탭 모양 그대로(겉 상자만 머리판으로)
@@ -597,7 +601,7 @@ a. 설계안 3개까지 나란히 (안 1 · 2 · 3 — 이름 · 메모, 분석�
 ### 통일 확인
 - 팝업 `ModalBackdrop` · `useGuardedModal` + `UnsavedChangesDialog` · A4 인쇄 `useSheetPrint`(.sheet-print-root — 설계서 · FDS와 같음) · 번호 붙이기 = 고객 상담(`useCounsel`) 방식 · 저장 규약 §3(끝까지 기다리고 성공일 때만 알림).
 - **설계서 서식 칸을 공용으로 옮김** — `components/design-sheet/SheetCells.jsx`(`Th` · `Td` · `GroupRow` · `NoteCell` · `TInput` · `TTextarea` · `TSelect` · `SectionBar` · `SectionEn`) + `sheetCellStyle.js`(`cellSpan` · `valueText` · `SECTION_TITLE` · 머리 버튼 `HEAD_BTN` …) — 분석표 창이 설계서와 같은 칸 모양(한 줄 4쌍).
-- 줄 버튼 `DevRowParts.AnalysisButton` (PC 표 · 휴대폰 카드 같은 부품 — `AddItemButton`과 같은 모양 규칙). 혼용률 글자는 섬유 혼용률(`fiberContent`)과 같은 모양 · 같은 정수 % 방식.
+- 줄 버튼 `DevRowParts.NextStep`(의뢰만 있는 줄) · 설계서가 있는 줄은 [⋯] 안 (PC 표 · 휴대폰 카드 같은 부품 — 2026-12-30). 혼용률 글자는 섬유 혼용률(`fiberContent`)과 같은 모양 · 같은 정수 % 방식.
 - 번수 읽기 · 바꾸기는 `utils/yarnCount.js` 한 곳 (분석표 · 설계안 · 실측 — 다음에 원사 라이브러리 번수 칸에도 쓸 수 있게).
 
 ### 파일
@@ -699,8 +703,8 @@ a. 설계안 3개까지 나란히 (안 1 · 2 · 3 — 이름 · 메모, 분석�
 ## 파일
 | 역할 | 파일 |
 |---|---|
-| 순수 함수 | `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · 아이템 여럿 `liveSheetsOfDev` · `devItemNo` · `devDocAfterItems` (2026-12-18 위 절) · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` · 납기 연장 `dueKindOfRow` · `extendTargetsOf` · `extendDueError` · `extensionsOfRow` · `extensionLine` |
-| 화면 | `pages/DevStatusPage.jsx` (`sampleRows` · 담당자 거르기 · 숫자 칸 5개 · 자체개발 Drop 사유 창 · 단계별 칸 `rowsBySection` · 칸 접기 `folded` · 옮긴 줄 `movedFrom`) · `components/dashboard/DevStageBar.jsx`(단계 바로 가기 줄) · `DevExtendDueModal.jsx`(납기 연장 창) · `DevSampleProgress.jsx` · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
+| 순수 함수 | `utils/devRowModel.js` — 목록 한 줄의 납기 · 급한 정도 · 며칠째 · 정렬 · 찾기 · 거르기 (2026-12-30) / `utils/devFlowModel.js` — `productionStateOf` · `sampleRowDeadline` · `isSampleOrderDone` · `replyWaitOf` · `liveSheetOfDev` · 아이템 여럿 `liveSheetsOfDev` · `devItemNo` · `devDocAfterItems` (2026-12-18 위 절) · `devOutcomeOf` · `devLeadDays` · `buildDevStats` · `devChangePlan` · `daysBetween` · 단계별 칸 `DEV_STAGE_SECTIONS` · `devStageOf` · `devStageCounts` · `devStageMeta` · `isSheetWithoutOrder` · 납기 연장 `dueKindOfRow` · `extendTargetsOf` · `extendDueError` · `extensionsOfRow` · `extensionLine` |
+| 화면 | `pages/DevStatusPage.jsx` (줄 모으기 · 거르기 · 자체개발 Drop 사유 창 · 칸 접기 `folded` · 옮긴 줄 · 줄에서 할 수 있는 일 `act`) · `components/dashboard/DevList.jsx`(목록 — 단계 칸 여섯) · `DevRowParts.jsx`(한 줄의 부품) · `DevStageBar.jsx`(단계 줄) · `DevExtendDueModal.jsx`(납기 연장 창) · `DevStatsPanel.jsx` · `DevArchiveModal.jsx`(아이템화 카드 · `productionStateOf` 공용) · 3단계 파일은 위 표 |
 | 훅 | `useDesignSheet.js` (`markDevArticled` · `reopenDevFromArticled` · `applyDevDeadlineToSheet` · 칸 사유(`specReasonAsk` · `fieldFirst` — 2026-11-30, 확인칸 대신) · 폭 확인) · `useDevRequest.js` · `useMainDetail.js` · `useYarn.js` |
 | 연결 | `apps/App.jsx` — `handleSaveDevRequestSynced`, `extendDevDeadline`(납기 연장), `useMainDetail(…, saveBatchToCloud)`, `useYarn(…, tempDesignSheets)` |
 
@@ -742,3 +746,94 @@ a. 설계안 3개까지 나란히 (안 1 · 2 · 3 — 이름 · 메모, 분석�
 - 정해 둔 장면 15가지 + 고치기 전 문제 6가지 재현 → 해결
 - 화면(DEV): 다른 PC가 GSM을 고친 뒤 저장 · 사유 창이 떠 있는 동안 또 고침 · 지워진 설계서 저장([취소] · [확인]) · 단계 바 · 저장하고 나가기 — 콘솔 오류 없음
 - 실제 Firestore로 두 PC에서 동시에 저장하는 것은 확인하지 못함
+
+---
+
+## 세 화면을 고객 상담처럼 한눈에 — 개발/설계 현황 · 원단 관리 · 원사 라이브러리 (대표님 요청 2026-12-30)
+
+> 대표님: "개발에 개발/설계 현황, 원단 관리, 원사라이브러리도 UI/UX 리뷰해서 적용해줘" (견적서와 같은 목표 — '보기 쉽고 직관적인거') → 그림 · 브리핑 →
+> **"세 화면 모두 — 모양과 오류를 다 고치고, 보관함 창 두 개의 작은 글자도 키워요"**
+
+### 정한 것 (세 화면 공통)
+
+| 무엇 | 어떻게 |
+|---|---|
+| 목록 | 한 건 = **한 줄** (고객 상담 · 견적서와 같은 줄 높이 · 연한 격자). **줄을 누르면 고치는 창**, 줄 앞 ▸ 를 누르면 그 자리에서 나머지를 보기만 |
+| 제목 줄 | 제목 + 건수 · [새 ○○] · 거르기 · 정렬 · 찾기 · [글자 크기] · [더보기 ▾]를 한 줄에. 거르고 있는 칸은 남색 + [지우기] |
+| 버튼 | 자리만 옮기고 **없앤 것 없음** — 줄에는 다음 할 일 하나, 나머지는 줄 끝 [⋯] / 가끔 쓰는 도구는 [더보기 ▾] |
+| 좁은 PC · [글자 크기] '크게' | 덜 급한 칸을 빼서 단가 · 버튼이 안 잘림 (뺀 값은 이름 뒤 작은 글자나 ▸ 안에) |
+| 휴대폰 카드 | 예전 높이의 절반보다 작게 (원단 · 원사는 3분의 1) — 누르는 것은 PC와 같은 것 |
+| 안 바꾼 것 | 원가 계산 · 단계 순서 · 칸 접기 · 납기 연장 규칙 · 찾기/거르기/정렬 규칙 · 저장 모양 |
+
+모양 규칙(줄 높이 · 글자 크기 · 칸 줄이기)은 `docs/ui-guide.md` §5-F '컴팩트 목록으로 바꿀 때'.
+
+### 개발/설계 현황
+
+| 예전 | 지금 |
+|---|---|
+| '개발 의뢰 현황' · '샘플 진행' 표 둘, 한 건이 두세 줄 (첫 화면에 2 ~ 3건) | 목록 하나 — 단계 이름 줄로 나눔 (의뢰 접수 → 분석 중 → 대기 중 → 개발 확정 → 설계서 작성 → 샘플 진행). 첫 화면에 17건쯤 (1440×900) |
+| 위쪽 큰 숫자 칸 5개 + 단계 바로 가기 줄 | **단계 줄** 하나 — 왼쪽 단계마다 건수(누르면 그 칸으로) · 오른쪽 [지연] [임박] [오늘 신규] (누르면 그것만) |
+| 줄마다 버튼 여러 개 | **다음 할 일 하나** — 의뢰 [분석 시작] · [분석 완료] · [개발 확정] · [설계 시작] / 설계서 EZ-TEX 번호 [등록] / 샘플 [생산 현황 열기]. [연장]은 지연 · 임박 줄의 납기 칸에만. 설계서 열기 · 의뢰 수정 · 아이템 · 인쇄 · 의뢰 연결 · Drop · 삭제는 [⋯] |
+| 개발 통계 · 단계 안내 띠가 접혀 있어도 목록 위에 두 줄 | [더보기 ▾]에서 열고 닫음. 분석표 · 보관함은 제목 줄 버튼 그대로 |
+
+- **▸ 펼친 줄**: 의뢰 · 원하는 스펙 · 요청/메모 · 설계서 · 기계 확인 · 단계 기록(며칠에 넘어왔는지) · 납기 · 연장 기록 · L/D (적은 것만).
+- 고친 것: 의뢰서 인쇄 메뉴가 잘려 '내부 전달용'이 안 보이던 것 · 아이템이 둘인 의뢰에서 인쇄 메뉴가 두 개 열리던 것 · '개발 확정' 의뢰가 단계 막대에 '대기중'으로 보이던 것 · 휴대폰 카드에 납기 날짜가 없던 것 · 연장 횟수가 좁은 화면에서 옆 칸으로 넘치던 것.
+- 낱말: '개발투입확정'이라고 쓴 곳도 **'개발 확정'**.
+
+### 원단 관리
+
+- **한 줄**: Article · 원단명 · 설계서 · 바이어 · 폭 · GSM · 사용 원사 · MOQ · MCQ · 영업 기준원가 네 구간(3,000YD 강조) · ✎ 🗑. 첫 화면에 6개 → 24개쯤 (1440×900). 한 쪽 30개 (예전 20개), 쪽을 넘기면 맨 위로.
+- **▸ 펼친 줄**: 설계서 띠([설계서 열기] · [설계서 만들기]) · 사용 원사 + 섬유 혼용률 · 스펙 · 편직 · 가공 · 원단 비고 · 변경 이력 / 구간별 원가 표 · 생산 조건 표.
+- **[더보기 ▾]**: DROP 보관함 · 원가 설정 · EZ-TEX TAG 가져오기 · 엑셀로 한꺼번에 등록 · 백업.
+- 고친 것: 외폭이나 GSM이 없으면 '실제 G/YD'가 NaN으로 보이던 것.
+
+### 원사 라이브러리
+
+- **한 줄**: 분류 · 원사명 · 섬유 조성 · 대표 공급처 · 단가 · 관세 · 운반비 · 내수 단가 · 단가 수정일 · 메모 · ✎ 🗑. 이름순(처음) / 단가 수정 최근순.
+- **▸ 펼친 줄**: 공급처 모두(단가 · 관세 · 운반비 · 내수 단가 · 단가 기록) — 예전엔 대표가 아닌 공급처 단가는 고치는 창을 열어야 보였음. 수입 국가 kg 구간 · 섬유 조성 · 메모.
+- **찾기**: 이름 · 분류 · 공급처 · 섬유 · 메모 + **번수**('75D' · '30수' · '2/48Nm' — 원사 고르는 창과 같은 규칙, 가까운 굵기 순).
+- **원사 창** (`YarnEditModal`): 공급처마다 내수 단가가 바로 보임 · 업체 고르는 목록이 창에 안 잘림 · 고친 채 닫으면 '저장할까요?'.
+- **[더보기 ▾]**: 업체별 일괄변경 · 수입 운반비 · 업체 관리 · 분류 관리 · 엑셀로 한꺼번에 등록 · 백업.
+- 낱말: 화면의 '카테고리' → **'분류'**.
+
+**두 사람이 같은 원사를 고칠 때** (예전엔 창을 열어 둔 사이 다른 곳에서 바뀐 단가 · 운반비가, 메모만 고쳐 저장해도 옛 값으로 되돌아갔음 — 원사 단가는 모든 원단 원가에 바로 들어가는 값)
+
+| 경우 | 지금 |
+|---|---|
+| 이 창에서 안 고친 칸 | 저장소 값(그 사이 바뀐 것) 그대로 — 알림에 '그 사이 다른 곳에서 고친 값도 그대로 남겼어요' |
+| 공급처 | **한 줄씩** 합침 — 한쪽이 A 단가, 다른 쪽이 B 단가를 고치거나 줄을 더해도 둘 다 남음 |
+| 같은 곳을 둘 다 고침 | 저장 전에 **물어봄** ('그 사이 다른 곳에서도 이 원사의 같은 곳을 고쳤어요: ○○') — 다른 문서는 나중에 저장한 쪽이지만 단가는 원가에 바로 들어가서 |
+| 다른 곳에서 지운 원사 | '다시 저장할까요?' |
+| 단가 기록 | 저장소의 지금 단가와 비교해서 바뀐 공급처만 한 줄 |
+
+- 그 밖에 고친 것: 업체로 거른 채 그 업체의 마지막 원사를 옮기면 '전체'로 보이는데 0개이던 것 · 분류 이름을 바꾸면 거르기가 옛 이름에 걸려 있던 것 · 국내 원사도 '수입단가'라고 나오던 것.
+
+### 보관함 창 두 개 (개발의뢰 보관함 · DROP 보관함)
+
+9 ~ 10px 글자를 11 ~ 12px로, 옅은 회색은 진하게. 혼용률이 30글자에서 잘리던 것도 다 보임. DROP 보관함 [복원]은 그림만 있던 단추 → 글자 있는 버튼 (개발의뢰 보관함과 같은 모양).
+
+### 파일
+
+| 화면 | 파일 |
+|---|---|
+| 공통 | `hooks/useWideBox.js`(목록 상자 폭) · `common/FilterSelect`(거르기 칸) · `common/ExpandRow`(펼친 칸 한 줄) · `common/DropMenu`(⋯ · 더보기) · `counsel/counselTableStyle.js`(줄 · 격자) |
+| 개발/설계 현황 | `pages/DevStatusPage` · `dashboard/DevList` · `DevRowParts` · `devTableStyle.js` · `DevStageBar` · `DevGuidePanel` · `utils/devRowModel.js` |
+| 원단 관리 | `pages/FabricListPage` · `fabric/FabricList` · `FabricExpand` · `fabricTableStyle.js` · `fabricRowModel.js`(`fabricCostOf`) |
+| 원사 라이브러리 | `pages/YarnLibraryPage` · `yarn/YarnList` · `YarnExpand` · `YarnParts` · `yarnTableStyle.js` · `YarnEditModal` · `YarnBulkModal` · `YarnFiberEditor` · `yarnRowModel.js` · `utils/yarnDocModel.js` · `utils/mergeDocs.mergeRows` · `common/SearchPickField` |
+| 바꾸면서 지운 것 | `DevSampleProgress` · `DevReqSummaryCard` · `PendingProgressBar` · `DesktopFabricRow` · `MobileFabricCard` · `FabricSheetParts` · `YarnLibraryRow` · `MobileYarnCard` (하던 일은 위 파일로 옮김) |
+
+### 확인한 것 (2026-12-30 — 고치기 전 화면과 나란히 돌려 비교)
+
+- **개발/설계 현황**: 보이는 값 37,830개 · 거르기 조합 504가지 · 줄 버튼 348번 · 휴대폰 카드 = PC 줄 288번 — 다른 것은 샘플 진행 칸에서 **번호를 안 적은 의뢰**가 '자체'로 보이던 것 → '—'뿐 (다른 단계 칸과 같게 — '자체'는 의뢰 없이 쓴 설계서만)
+- **원단 관리**: 값 4,394개 · 거르기 조합 4,320가지 · 버튼 250번 — 고친 곳(위 NaN) 말고 다른 것 없음
+- **원사 라이브러리**: 값 3,278개 · 거르기 396가지 · 저장 360번 · 버튼 90번 · 원사 고르는 창 찾기 43,200번 · 휴대폰 카드 180번 — 다른 것 없음
+- 두 PC 합치기: 원사 83,848가지 확인 통과 · 견적서(같은 함수로 옮김) 8,000번 결과 같음
+- 화면: 1440 · 1040 · 휴대폰 375 폭, [글자 크기] 세 단계에서 줄 높이 · 넘침 확인. `eslint` · `vite build` 통과
+- 확인하지 못한 것: 실제 저장소 자료 · 실제 휴대폰 (미리보기 샘플로만) · [백업] 엑셀 파일 내용 (같은 함수를 부르는 것만 확인)
+
+### 남긴 것 (필요하면 말씀)
+
+- 설계서 창 '정보' 탭의 샘플 오더 칸에 9px 글자 · 'Today'가 남아 있음
+- 다른 화면(시험성적서 · LAB-DIP · PI 등)의 검색 고르기 칸(`SearchableSelect`)은 예전 그대로 — 스크롤되는 창 아래쪽에서 목록이 잘릴 수 있음
+- 엑셀로 한꺼번에 등록하는 창 두 개(원단 · 원사)는 예전 모양
+- 좁은 PC(1040)에서 맨 위 메뉴 줄이 옆으로 조금 넘침 (이번 화면들과 상관없이 예전부터)

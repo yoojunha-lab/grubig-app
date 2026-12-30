@@ -43,7 +43,7 @@ export const supplierPriceInfo = (sup, exchangeRates, costSettings) => {
 };
 
 /** 단가 수정일 — 대표 공급처 단가 기록의 맨 앞(최신), 없으면 원사를 저장한 날 */
-export const yarnPriceDate = (y) => defaultSupplierOf(y)?.history?.[0]?.date || y?.updatedAt || '';
+const yarnPriceDate = (y) => defaultSupplierOf(y)?.history?.[0]?.date || y?.updatedAt || '';
 
 /**
  * 원사 한 줄 — 대표 공급처 기준 (목록)
