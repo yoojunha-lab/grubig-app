@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Copy, Trash2, Save, X, Loader2, Info } from 'lucide-react';
-import { useScreenActive, useUnsavedMark } from '../../hooks/useScreen';
+import { useScreenActive } from '../../hooks/useScreen';
 import {
   KNIT_MAKERS, SPANDEX_OPTIONS, buildBlocks, makeBlankMachine, makeBlankCylinder, estimateNeedles, isKnownType, UNGROUPED_FAMILY, typeTone,
   feedersInNote, stripFeederFromNote,
@@ -12,7 +12,7 @@ import {
 //  · 기계 줄: 대수 · 피더 · 지금 가마 · 침수 · 스판장치 · 제조사 · 메모 — 줄 추가 · 복사 · 지우기 (피더는 기계마다, 가마에는 없음)
 //  · 보유 가마: 게이지 · 개수(꽂힌 것 포함) · 침수 · 메모 — 추가 · 지우기 · '18, 22, 24' 한 번에
 //  · [+ 종류 · 인치 추가] 새 카드 · [저장] 한 번에 저장(확인일 오늘) · [취소] 버림 — 저장 줄은 맨 위 (내려가면 위 메뉴 밑에 떠 있음)
-//  · 화면을 나가기 전에 저장 안 한 변경이 있으면 묻는 건 KnitFactoryDetail · KnitFactoryPage
+//  · 나가기 전 '저장할까요?'(화면 탭 ● 까지)는 KnitFactoryPage 의 useLeaveGuard — 여기서는 저장 안 한 변경이 있는지(onDirtyChange)와 저장 함수(saveRef)만 알려 줌
 // ============================================================
 
 const cell = 'w-full bg-white border border-slate-200 rounded px-1.5 py-1 text-xs outline-none focus:ring-2 ring-violet-200 focus:border-violet-300';
@@ -61,8 +61,11 @@ export const KnitEquipmentEditor = ({
   config,
   knitFactories = [],   // 제조사 자동 완성
   onSave,               // ({ machines, cylinders }) => 저장했으면 true
-  onCancel,
+  onClose,              // 수정 칸 닫기 (저장한 뒤 · [취소])
   onDirtyChange,        // (true/false) — 나갈 때 묻기
+  saveRef,              // 저장 함수를 거는 자리 — '저장할까요?'의 [저장하고 나가기]
+  onLeave,              // (할 일) => 저장 안 한 변경이 있으면 먼저 묻고 함
+  showToast,            // 저장이 막힌 까닭 — '저장할까요?' 창이 떠 있으면 저장 줄이 가려져서 위 알림으로도
 }) => {
   const [baseline] = useState(() => toDraft(factory, config));
   const [draft, setDraft] = useState(baseline);
@@ -100,9 +103,8 @@ export const KnitEquipmentEditor = ({
   const makerList = useMemo(() => [...new Set([...KNIT_MAKERS, ...knitFactories.flatMap(f => (f.machines || []).map(m => String(m.maker || '').trim()))].filter(Boolean))], [knitFactories]);
 
   const dirty = JSON.stringify(draftToEquipment(draft)) !== JSON.stringify(draftToEquipment(baseline));
-  // 바깥(상세 · 편직처 화면)에 알림 — 나갈 때 '버릴까요?'
-  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
-  useUnsavedMark(dirty); // 화면 탭 ●
+  // 바깥(편직처 화면)에 알림 — 나갈 때 '저장할까요?' · 닫히면 '변경 없음'으로
+  useEffect(() => { onDirtyChange?.(dirty); return () => onDirtyChange?.(false); }, [dirty, onDirtyChange]);
 
   const setBlock = (b, fields) => setDraft(prev => prev.map(x => (x.bid === b ? { ...x, ...fields } : x)));
   const setRow = (b, key, id, fields) => setDraft(prev => prev.map(x => (x.bid === b ? { ...x, [key]: x[key].map(r => (r.id === id ? { ...r, ...fields } : r)) } : x)));
@@ -147,23 +149,32 @@ export const KnitEquipmentEditor = ({
     setError('');
   };
 
+  // 저장 — 반환: 저장했으면 true (막히거나 실패하면 false — 고친 값은 그대로)
   const save = async () => {
-    if (busyRef.current) return;
-    if (draft.some(b => !b.type)) { setError('종류를 고르지 않은 카드가 있어요.'); return; }
+    if (busyRef.current) return false;
+    if (draft.some(b => !b.type)) {
+      const why = '종류를 고르지 않은 카드가 있어요.';
+      setError(why);
+      showToast?.(why, 'error');
+      return false;
+    }
     setError('');
     busyRef.current = true;
     setBusy(true);
     try {
-      if (await onSave(draftToEquipment(draft))) onCancel();
+      return !!(await onSave(draftToEquipment(draft)));
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   };
-  const cancel = () => {
-    if (dirty && !window.confirm('저장 안 한 기계 수정이 있어요. 버릴까요?')) return;
-    onCancel();
-  };
+  useEffect(() => {
+    if (!saveRef) return undefined;
+    saveRef.current = save;
+    return () => { saveRef.current = null; };
+  });
+  const saveAndClose = async () => { if (await save()) onClose(); };
+  const cancel = () => { if (onLeave) onLeave(onClose); else onClose(); };
 
   // 저장 줄 (맨 위 · 떠 있는 것 같이 씀)
   const saveBar = (extra) => (
@@ -176,7 +187,7 @@ export const KnitEquipmentEditor = ({
       </span>
       <span className="flex gap-2">
         <button type="button" onClick={cancel} className="bg-white border border-slate-300 text-slate-600 px-4 py-1.5 rounded-lg hover:bg-slate-50 text-sm font-bold">취소</button>
-        <button type="button" onClick={save} disabled={busy || !dirty}
+        <button type="button" onClick={saveAndClose} disabled={busy || !dirty}
           className="bg-violet-600 text-white px-5 py-1.5 rounded-lg hover:bg-violet-700 text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-40">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} 저장
         </button>

@@ -16,6 +16,7 @@
 //               rows, createdAt, createdBy, updatedAt, updatedBy }
 //   rows — stripe: [{ id, name, qty, yarns: [{ id, color, pct }] }] / melange: [{ id, label, qty }]
 //   화면 입력 칸은 글자 그대로 들고 있다가, 저장할 때 숫자로 정리 (cleanCalcForSave)
+import { mergeRows, sameValue, takeUntouched } from './mergeDocs';
 
 export const CALC_KINDS = [
   { key: 'stripe', label: '스트라이프 선염', hint: '오더 컬러 → 원사 컬러별 수량·혼용율' },
@@ -202,6 +203,41 @@ export const cleanCalcForSave = (calc) => {
     memo: String(calc?.memo || '').trim(),
     rows,
   };
+};
+
+/**
+ * 계산을 연 사이 다른 창 · 다른 PC가 고친 칸은 그대로 두고, 여기서 고친 칸만 (2026-12-30 — 견적서 · 고객 상담과 같은 방식, utils/mergeDocs)
+ *  O/D 가 서로 다르면 줄을 섞지 않고 O/D · ARTICLE · 줄을 한 묶음으로 (다른 오더의 컬러가 한 계산에 섞이지 않게)
+ * @param mine 이 화면의 계산  @param before 불러왔을 때 모양 (cleanCalcForSave)  @param stored 저장소 계산
+ * @returns {{ calc, took: boolean, clashes: string[] }}
+ */
+export const mergeCalc = (mine, before, stored) => {
+  const m = cleanCalcForSave(mine);
+  const values = normalizeCalc(stored);
+  const s = cleanCalcForSave(values);
+  const calc = { ...mine };
+  const clashes = [];
+  let took = false;
+  const takeGroup = (keys, label) => {
+    if (takeUntouched(calc, [keys], { mine: m, before, stored: s, values })) { took = true; return; }
+    const differs = (x, y) => keys.some(k => !sameValue(x?.[k], y?.[k]));
+    if (differs(m, before) && differs(s, before) && differs(m, s)) clashes.push(label);
+  };
+  takeGroup(['unit'], '수량 단위');
+  takeGroup(['memo'], '메모');
+  const ORDER = ['orderId', 'orderNumber'];
+  const FABRIC = ['fabricId', 'articleNo', 'baseYarnName'];
+  if (!ORDER.every(k => m[k] === s[k])) {
+    takeGroup([...ORDER, ...FABRIC, 'rows'], 'O/D · 계산 줄');
+    return { calc, took, clashes };
+  }
+  takeGroup(FABRIC, 'ARTICLE');
+  const isEmpty = m.kind === 'melange' ? isEmptyMelangeRow : isEmptyStripeRow;
+  const filled = (rows) => (rows || []).filter(r => !isEmpty(r));
+  const merged = mergeRows(r => r.id, { mine: m.rows, before: before?.rows || [], stored: s.rows, mineRows: filled(mine.rows), storedRows: filled(values.rows) });
+  if (merged.took) { calc.rows = [...merged.rows, ...(mine.rows || []).filter(isEmpty)]; took = true; }
+  if (merged.clashRows.length > 0) clashes.push('계산 줄');
+  return { calc, took, clashes };
 };
 
 /** 넣은 값이 하나라도 있는지 (오더를 불러올 때 지금 줄을 바꿀지 물어볼지) */

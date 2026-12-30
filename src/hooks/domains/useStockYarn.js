@@ -5,6 +5,7 @@ import {
   stockLinksOf, applyStockToOrder, unlinkStockFromOrder, stockLabel, mergeStock,
 } from '../../utils/stockYarnModel';
 import { YARN_ORDER_STATUSES } from '../../constants/production';
+import { clashQuestion, TOOK_NOTE } from '../../utils/mergeDocs';
 
 // ============================================================
 // 비축사 (생산 ▾ 비축사 — 대표님 요청 2026-12-20) — Firestore 컬렉션 stockYarns
@@ -43,10 +44,7 @@ export const useStockYarn = ({ stockYarns = [], orders = [], orderActions, saveD
     const clean = cleanStockYarnForSave(stock);
     const problem = validateStockYarn(clean);
     if (problem) { showToast?.(problem, 'error'); return null; }
-    if (clashes.length > 0 && !window.confirm(
-      `그 사이 ${existing.updatedBy ? `${existing.updatedBy} 님도` : '다른 곳에서도'} 이 비축사의 같은 칸을 고쳤어요: ${clashes.join(' · ')}\n\n`
-      + '[확인] 지금 화면 값으로 저장 (그쪽에서 고친 값은 없어져요)\n[취소] 저장하지 않고 그대로 두기'
-    )) return null;
+    if (clashes.length > 0 && !window.confirm(clashQuestion('비축사', clashes, existing.updatedBy))) return null;
     const now = new Date().toISOString();
     const who = userName();
     const toSave = {
@@ -64,7 +62,7 @@ export const useStockYarn = ({ stockYarns = [], orders = [], orderActions, saveD
       if (ok === false) return null;
       remember(toSave);
       const synced = await syncOrders(toSave);
-      showToast?.(message || `${existing ? '비축사를 저장했어요' : '새 비축사를 저장했어요'}${synced ? ` — 연결된 오더 ${synced}개도 따라왔어요` : ''}.${took ? ' (그 사이 다른 곳에서 고친 칸도 그대로 남겼어요)' : ''}`, 'success');
+      showToast?.(message || `${existing ? '비축사를 저장했어요' : '새 비축사를 저장했어요'}${synced ? ` — 연결된 오더 ${synced}개도 따라왔어요` : ''}.${took ? TOOK_NOTE : ''}`, 'success');
       return toSave;
     } finally {
       savingRef.current = false;

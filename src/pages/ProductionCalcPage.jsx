@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Calculator, Plus, Save, Trash2, X, Copy, FilePlus, Search, AlertTriangle } from 'lucide-react';
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
-import { useUnsavedMark } from '../hooks/useScreen';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { formatMonthDay, compareArticle } from '../utils/helpers';
 import {
   CALC_KINDS, CALC_UNITS, calcKindLabel, unitLabel, calcFromOrder, calcHasData,
@@ -61,32 +61,18 @@ export const ProductionCalcPage = ({
   const isStripe = calc.kind !== 'melange';
   const unit = unitLabel(calc.unit);
   const [search, setSearch] = useState('');
-  const [pending, setPending] = useState(null);   // '저장할까요?' 뒤에 할 일
   const [busy, setBusy] = useState(false);
 
   const editingDoc = editingDyeCalcId ? calcs.find(c => c.id === editingDyeCalcId) || null : null;
   const stripe = useMemo(() => (isStripe ? computeStripe(calc) : null), [isStripe, calc]);
   const melange = useMemo(() => (!isStripe ? computeMelange(calc) : null), [isStripe, calc]);
 
-  // ── 저장 안 한 변경 확인 (다른 계산·새 계산·탭 전환·다른 메뉴) ──
-  const guard = (action) => { if (dyeCalcDirty) setPending(() => action); else action(); };
-  useUnsavedMark(dyeCalcDirty); // 화면 탭 ●
-  // 화면 탭을 닫을 때도 (hooks/useScreenTabs가 이 가드를 거침) — 매 렌더 최신 값으로 다시 등록
-  useEffect(() => {
-    if (!navGuardRef) return undefined;
-    navGuardRef.current = (proceed) => { if (dyeCalcDirty) setPending(() => proceed); else proceed(); };
-    return () => { navGuardRef.current = null; };
-  });
-  const keepEditing = () => setPending(null);
-  // [저장 안 함] — 변경을 버리고 진행 (계산은 App에 남아 있어서, 버리지 않으면 다음에 나갈 때마다 또 물어봄)
-  const leaveWithoutSave = () => { const act = pending; setPending(null); discardDyeCalc(); if (act) act(); };
-  const saveAndLeave = async () => {
-    const ok = await saveDyeCalc();
-    if (!ok) return; // 저장 못 하면 그대로 (입력값 보존)
-    const act = pending;
-    setPending(null);
-    if (act) act();
+  const handleSave = async () => {
+    setBusy(true);
+    try { return await saveDyeCalc(); } finally { setBusy(false); }
   };
+  // ── 저장 안 한 변경 확인 (다른 계산·새 계산·탭 전환·화면 탭 닫기) — 견적서 · 고객 상담과 같은 훅 (2026-12-30, 예전엔 이 화면만 따로 만든 것) ──
+  const { guard, dialog: leaveDialog } = useLeaveGuard({ dirty: dyeCalcDirty, save: handleSave, discard: discardDyeCalc, busy, navGuardRef });
 
   // ── 목록 ──
   const listItems = useMemo(() => {
@@ -98,11 +84,6 @@ export const ProductionCalcPage = ({
   const openCalc = (doc) => { if (doc.id !== editingDyeCalcId) guard(() => loadDyeCalc(doc)); };
   const startNew = (kind = calc.kind) => guard(() => newDyeCalc(kind));
   const switchKind = (kind) => { if (kind !== calc.kind) guard(() => newDyeCalc(kind)); };
-
-  const handleSave = async () => {
-    setBusy(true);
-    try { await saveDyeCalc(); } finally { setBusy(false); }
-  };
 
   // ── 입력 ──
   const patch = (fields) => setDyeCalcInput(prev => ({ ...prev, ...fields }));
@@ -339,13 +320,7 @@ export const ProductionCalcPage = ({
     </div>
 
     {/* 팝업은 화면의 space-y 칸 밖에 (팝업 규약) */}
-    <UnsavedChangesDialog
-      open={!!pending}
-      message="선염 계산에 저장하지 않은 변경사항이 있어요. 저장할까요?"
-      onSave={saveAndLeave}
-      onDiscard={leaveWithoutSave}
-      onKeepEditing={keepEditing}
-    />
+    <UnsavedChangesDialog {...leaveDialog} message="선염 계산에 저장하지 않은 변경사항이 있어요. 저장할까요?" />
     </>
   );
 };

@@ -14,6 +14,8 @@ import {
   familyTotals, familyTone, sameFactoryName, daysSince, UNGROUPED_FAMILY,
 } from '../utils/knitFactoryModel';
 import { todayLocalISO } from '../utils/helpers';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
+import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 
 // ============================================================
 // 개발 ▾ 편직처 기계 현황 (대표님 요청 2026-11-23 — 예전 '편직처..xls' 엑셀을 옮김, 2차 개편 같은 날)
@@ -60,6 +62,7 @@ export const KnitFactoryPage = ({
   onOpenSheet,              // (설계서) => 설계서 열기
   navGuardRef,              // 화면 탭을 닫을 때(휴대폰은 다른 메뉴로 갈 때) 묻기 (기계 수정 중 저장 안 한 변경)
   onAlignSheets,            // (맞출 안 목록) => [설계서 맞추기] 저장
+  showToast,
   savedFabrics = [],        // 원단 — 생산 오더 → 원단 → 설계서 (편직 중 기계 찾기)
 }) => {
   const today = todayLocalISO();
@@ -88,18 +91,12 @@ export const KnitFactoryPage = ({
   const sheetAlarmCount = useMemo(() => designSheets.filter(s => sheetKnitAlarm(s.knitting, knitFactories, knitConfig)).length, [designSheets, knitFactories, knitConfig]);
   const listScrollRef = useRef(0);
   const restoreScrollRef = useRef(false);
-  const equipDirtyRef = useRef(false);   // 상세 [기계 수정] 중 저장 안 한 변경
-  // 기계 수정 중에 다른 곳으로 가려 하면 한 번 묻기 (왼쪽 목록 · ← · 위 보기 단추 · 위 메뉴)
-  const canLeave = () => {
-    if (!equipDirtyRef.current) return true;
-    if (!window.confirm('저장 안 한 기계 수정이 있어요. 버리고 나갈까요?')) return false;
-    equipDirtyRef.current = false;
-    return true;
-  };
-  useEffect(() => {
-    if (!navGuardRef) return undefined;
-    navGuardRef.current = (proceed) => { if (canLeave()) proceed(); };
-    return () => { if (navGuardRef) navGuardRef.current = null; };
+  // 상세 [기계 수정] 중에 다른 곳으로 가려 하면 '저장할까요?' (왼쪽 목록 · ← · 위 보기 단추 · 화면 탭 닫기 · [취소])
+  //  견적서 · 고객 상담과 같은 훅 (2026-12-30 — 예전엔 버릴지만 물어서 저장하려면 취소하고 다시 눌러야 했음)
+  const [equipDirty, setEquipDirty] = useState(false);   // 기계 수정 칸이 알려 줌 (KnitEquipmentEditor)
+  const equipSaveRef = useRef(null);                     // 기계 수정 칸의 저장 함수
+  const { guard, dialog: leaveDialog } = useLeaveGuard({
+    dirty: equipDirty, save: () => equipSaveRef.current?.(), discard: () => setEquipDirty(false), navGuardRef,
   });
   const selectedRowRef = useRef(null);   // 상세 왼쪽 목록에서 고른 줄
   const listBoxRef = useRef(null);       // 상세 왼쪽 목록 스크롤 칸
@@ -152,14 +149,14 @@ export const KnitFactoryPage = ({
   const rowKnitting = rows.reduce((sum, f) => sum + (jobsByFactory[f.id] || []).filter(j => j.state === 'knitting').length, 0);
 
   // 상세 열기 · 목록으로 (목록에서 보던 자리 그대로)
-  const openDetail = (id) => {
-    if (id !== detailId && !canLeave()) return;
+  const showDetail = (id) => {
     if (view === 'list' && !detailId) listScrollRef.current = window.scrollY;
     setDetailId(id);
     setView('list');
     window.scrollTo(0, 0);
   };
-  const backToList = () => { if (!canLeave()) return; restoreScrollRef.current = true; setDetailId(null); };
+  const openDetail = (id) => { if (id === detailId) showDetail(id); else guard(() => showDetail(id)); };
+  const backToList = () => guard(() => { restoreScrollRef.current = true; setDetailId(null); });
   useLayoutEffect(() => {
     if (!detailId && restoreScrollRef.current) {
       restoreScrollRef.current = false;
@@ -176,7 +173,7 @@ export const KnitFactoryPage = ({
       box.scrollTop = Math.max(0, top - box.clientHeight / 2 + row.offsetHeight / 2);
     }
   }, [detailId]);
-  const switchView = (v) => { if (!canLeave()) return; setView(v); setDetailId(null); if (v !== 'map') setMapFocusId(null); };
+  const switchView = (v) => guard(() => { setView(v); setDetailId(null); if (v !== 'map') setMapFocusId(null); });
   const openEditor = (id = null) => setEditor({ id, key: `${id || 'new'}_${Date.now()}` });
 
   return (
@@ -321,8 +318,11 @@ export const KnitFactoryPage = ({
               onSaveEquipment={(equip) => saveEquipment(detail.id, equip)}
               jobs={jobsByFactory[detail.id] || []}
               knitFactories={knitFactories}
-              onEquipDirtyChange={(d) => { equipDirtyRef.current = d; }}
-              onShowOnMap={() => { if (!canLeave()) return; setMapFocusId(detail.id); setDetailId(null); setView('map'); }}
+              onEquipDirtyChange={setEquipDirty}
+              equipSaveRef={equipSaveRef}
+              onLeaveEquip={guard}
+              showToast={showToast}
+              onShowOnMap={() => guard(() => { setMapFocusId(detail.id); setDetailId(null); setView('map'); })}
               onOpenSheet={onOpenSheet}
             />
           </section>
@@ -439,6 +439,7 @@ export const KnitFactoryPage = ({
           onClose={() => setTypeSettingsOpen(false)}
         />
       )}
+      <UnsavedChangesDialog {...leaveDialog} message="저장하지 않은 기계 수정이 있어요. 저장할까요?" />
     </>
   );
 };

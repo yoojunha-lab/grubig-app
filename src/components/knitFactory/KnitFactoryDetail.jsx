@@ -135,6 +135,9 @@ export const KnitFactoryDetail = ({
   onSaveEquipment,      // ({ machines, cylinders }) => 저장했으면 true — [기계 수정]
   knitFactories = [],   // 제조사 자동 완성
   onEquipDirtyChange,   // (편집 중 저장 안 한 변경 있음) — 편직처 화면이 나갈 때 묻기
+  equipSaveRef,         // 기계 수정 칸의 저장 함수를 거는 자리 ('저장할까요?'의 [저장하고 나가기])
+  onLeaveEquip,         // (할 일) => 저장 안 한 변경이 있으면 먼저 묻고 — [취소]
+  showToast,
   jobs = [],            // 이 편직처의 편직 중 · 대기 오더 (knitJobsFor — 생산 현황 연결)
   onShowOnMap,          // 지도 화면에서 이 편직처 보기
   onOpenSheet,          // (설계서) => 설계서 열기
@@ -153,7 +156,7 @@ export const KnitFactoryDetail = ({
   const changeLog = Array.isArray(factory.changeLog) ? factory.changeLog : [];
   const unplacedJobs = jobs.filter(j => !j.blockKey);
   const totals = factoryTotals(factory, config);
-  const closeEquipEditor = () => { setEditingEquip(false); onEquipDirtyChange?.(false); };
+  const closeEquipEditor = () => setEditingEquip(false);
   const st = checkState(factory, today);
 
   const sheets = useMemo(() => designSheets
@@ -273,7 +276,7 @@ export const KnitFactoryDetail = ({
         )}>
         {editingEquip
           ? <KnitEquipmentEditor factory={factory} config={config} knitFactories={knitFactories}
-              onSave={onSaveEquipment} onCancel={closeEquipEditor} onDirtyChange={onEquipDirtyChange} />
+              onSave={onSaveEquipment} onClose={closeEquipEditor} onDirtyChange={onEquipDirtyChange} saveRef={equipSaveRef} onLeave={onLeaveEquip} showToast={showToast} />
           : (
             <>
               {unplacedJobs.length > 0 && (

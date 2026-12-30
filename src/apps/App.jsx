@@ -960,7 +960,7 @@ const App = () => {
 
   // ⚓️ PI/거래확인서(영업) 훅
   const {
-    piInput, setPIInput, editingPIId,
+    piInput, setPIInput, editingPIId, piDirty,
     resetPIForm, handlePIChange, setMarketType,
     handleNewPI, handleRegeneratePINo,
     addPIItem, removePIItem, handleItemChange, addItemFromFabric,
@@ -1689,6 +1689,7 @@ const App = () => {
             <ProformaInvoicePage
               piInput={piInput}
               setPIInput={setPIInput}
+              piDirty={piDirty}
               editingPIId={editingPIId}
               handlePIChange={handlePIChange}
               setMarketType={setMarketType}
@@ -2060,6 +2061,7 @@ const App = () => {
               savedFabrics={savedFabrics}
               {...knitFactoryHook}
               onOpenSheet={openSavedSheet}
+              showToast={showToast}
             />
           </ScreenPane>
         )}

@@ -1,5 +1,6 @@
 // ============================================================
-// 두 PC가 같은 문서를 고칠 때 합치기 — 공용 (고객 상담 counselModel.mergeCounsel · LAB-DIP labdipModel.mergeLabdip · 견적서 quoteDocModel.mergeQuote · 원사 yarnDocModel.mergeYarn, 2026-12-30)
+// 두 PC가 같은 문서를 고칠 때 합치기 — 공용 (고객 상담 counselModel.mergeCounsel · LAB-DIP labdipModel.mergeLabdip · 견적서 quoteDocModel.mergeQuote · 원사 yarnDocModel.mergeYarn
+//   · 비축사 stockYarnModel.mergeStock · PI piDocModel.mergePI · 선염 계산기 yarnDyeCalc.mergeCalc, 2026-12-30)
 //  문서를 통째로 덮어쓰는 저장이라, 열어 둔 화면에서 안 고친 칸은 저장소 값(다른 PC가 그 사이 고친 것)을 그대로 둬야 함
 //  세 가지를 비교: before(불러왔을 때) · mine(지금 화면) · stored(저장소) — 모두 '저장할 모양'으로
 // ============================================================
@@ -19,6 +20,17 @@ export const takeUntouched = (out, groups, { mine, before, stored, values }) => 
   taken.flat().forEach(k => { out[k] = values[k]; });
   return taken.length > 0;
 };
+
+/**
+ * 같은 곳을 둘 다 고쳤을 때 묻는 글 (window.confirm — 견적서 · 원사 · 비축사 · PI · 선염 계산기)
+ * @param what 문서 이름 ('견적서')  @param by 그 사이 저장한 사람 이름 (모르면 비움)
+ */
+export const clashQuestion = (what, clashes, by = '') => (
+  `그 사이 ${by ? `${by} 님도` : '다른 곳에서도'} 이 ${what}의 같은 곳을 고쳤어요: ${clashes.join(' · ')}\n\n`
+  + '[확인] 지금 화면 값으로 저장 (그쪽에서 고친 값은 없어져요)\n[취소] 저장하지 않고 그대로 두기'
+);
+/** 저장 알림 뒤에 붙이는 말 — 다른 곳에서 고친 칸을 같이 남겼을 때 */
+export const TOOK_NOTE = ' (그 사이 다른 곳에서 고친 칸도 그대로 남겼어요)';
 
 // 줄 이름표 — 예전 문서에는 같은 이름표가 두 줄이거나 id가 없을 수 있어서 몇 번째인지도 붙임
 const rowKeys = (rows, keyOf) => {

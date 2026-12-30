@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLiveDocs } from '../useLiveDocs';
+import { clashQuestion, TOOK_NOTE } from '../../utils/mergeDocs';
 import { clampNum, todayLocalISO, cleanYarnName, checkYarnNameDuplicate, describeYarn } from '../../utils/helpers';
 import { isImportSupplier, findImportCountry, defaultSupplierOf } from '../../utils/costModel';
 import { normalizeFibers, fibersError } from '../../utils/fiberContent';
@@ -101,10 +102,7 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
       return false;
     }
 
-    if (clashes.length > 0 && !window.confirm(
-      `그 사이 다른 곳에서도 이 원사의 같은 곳을 고쳤어요: ${clashes.join(' · ')}\n\n` +
-      '[확인] 지금 화면 값으로 저장 (그쪽에서 고친 값은 없어져요)\n[취소] 저장하지 않고 그대로 두기'
-    )) return false;
+    if (clashes.length > 0 && !window.confirm(clashQuestion('원사', clashes))) return false;
 
     // 수입 체크 · 관세 · 화폐를 잘못 넣은 것 같으면 물어보고 저장 (막지는 않음 — utils/yarnPriceCheck, 2026-12-29)
     const priceWarnings = yarnSaveWarnings(toCheck.suppliers);
@@ -140,7 +138,7 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
       const ok = await saveDocToCloud('yarns', itemToSave);
       if (ok === false) return false;
       remember(itemToSave);
-      showToast(`원사를 저장했어요.${took ? ' (그 사이 다른 곳에서 고친 값도 그대로 남겼어요)' : ''}`, 'success');
+      showToast(`원사를 저장했어요.${took ? TOOK_NOTE : ''}`, 'success');
       return true;
     } finally {
       savingRef.current = false;

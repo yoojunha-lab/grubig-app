@@ -17,6 +17,7 @@ import {
   normalizeSmallOrder, validateSmallOrder, smallLotRowPricing, smallLotMinWarning, smallOrderTierKey, isSmallLotRow,
 } from '../../utils/quoteModel';
 import { mergeQuote, quoteCompareShape, sortQuoteItems } from '../../utils/quoteDocModel';
+import { clashQuestion, TOOK_NOTE } from '../../utils/mergeDocs';
 import { fabricsFromPastedText } from '../../utils/counselModel';
 import { smallLotOf, smallLotExact, priceTierForQty, convertSmallLotSnap, convertSmallCalc } from '../../utils/surchargeModel';
 
@@ -981,10 +982,7 @@ export const useQuotation = (savedQuotes, savedFabrics, calculateCost, saveDocTo
     const existing = editingQuoteId ? findDoc(editingQuoteId) : null;
     if (editingQuoteId && !existing && !window.confirm('이 견적서는 다른 곳에서 지워졌어요.\n지금 화면 내용으로 다시 저장할까요?')) return null;
     const { quote: merged, took, clashes } = existing ? mergeQuote(src, before, existing) : { quote: src, took: false, clashes: [] };
-    if (clashes.length > 0 && !window.confirm(
-      `그 사이 ${existing.updatedBy ? `${existing.updatedBy} 님도` : '다른 PC에서도'} 이 견적서의 같은 곳을 고쳤어요: ${clashes.join(' · ')}\n\n` +
-      '[확인] 지금 화면 값으로 저장 (그쪽에서 고친 값은 없어져요)\n[취소] 저장하지 않고 그대로 두기'
-    )) return null;
+    if (clashes.length > 0 && !window.confirm(clashQuestion('견적서', clashes, existing.updatedBy))) return null;
 
     const who = user?.displayName || user?.email?.split('@')[0] || 'Unknown';
     const now = new Date().toISOString();
@@ -1009,7 +1007,7 @@ export const useQuotation = (savedQuotes, savedFabrics, calculateCost, saveDocTo
       const ok = await saveDocToCloud(COLLECTION, toSave);
       if (ok === false) return null; // 실패 알림은 saveDocToCloud가 띄움
       remember(toSave);
-      const savedText = `견적서를 저장했어요.${took ? ' (그 사이 다른 곳에서 고친 칸도 그대로 남겼어요)' : ''}`;
+      const savedText = `견적서를 저장했어요.${took ? TOOK_NOTE : ''}`;
       // 저장을 기다리는 동안 다른 견적을 열었으면 그 화면은 건드리지 않음
       if (screenRef.current !== screen) { showToast(savedText, 'success'); return toSave; }
       const stored = normalizeQuote(toSave);

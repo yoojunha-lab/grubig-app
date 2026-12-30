@@ -1,6 +1,13 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useMemo } from 'react';
+import { useLiveDocs } from '../useLiveDocs';
 import { PI_DEFAULT_TERMS } from '../../constants/proformaInvoice';
 import { todayLocalISO } from '../../utils/helpers';
+import { isPIItemFilled, mergePI, piCompareShape } from '../../utils/piDocModel';
+import { clashQuestion, TOOK_NOTE } from '../../utils/mergeDocs';
+
+const snapshotOf = (pi) => JSON.stringify(piCompareShape(pi));
+const GONE = '이 문서는 다른 곳에서 지워졌어요. 목록을 다시 확인해 주세요.';
+const SAVING = '저장하는 중이에요. 잠시만 기다려 주세요.';
 
 // 품목 임시 id 생성용 (모듈 로드 시 1회 세션값 + 증가 카운터 → render 중 Date.now/Math.random 호출 회피)
 const PI_ITEM_SESSION = Date.now().toString(36);
@@ -12,6 +19,7 @@ let piItemSeq = 0;
 //  - 문서번호 연도별 자동 채번(GB-PI-YYYY-###) + 저장 시 중복 검사
 //  - 수출/내수(marketType) 문서마다 선택 → 통화·거래조건 기본값 자동 전환
 //  - 품목(items)은 원단 리스트에서 불러오거나 수동 행추가 (게이지 칸 없음)
+//  - 저장 안 한 변경(piDirty) · 두 곳에서 같은 문서를 고칠 때 합치기는 견적서 · 고객 상담과 같음 (utils/piDocModel, 2026-12-30)
 //  useCollection / useQuotation 패턴을 그대로 따름
 // ============================================================
 export const useProformaInvoice = (proformaInvoices, saveDocToCloud, deleteDocFromCloud, showToast, user) => {
@@ -86,11 +94,21 @@ export const useProformaInvoice = (proformaInvoices, saveDocToCloud, deleteDocFr
   };
 
   const [piInput, setPIInput] = useState(getInitialPIInput('export'));
+  // 마지막으로 불러오거나 저장했을 때의 모양 — 지금 값과 다르면 '저장 안 한 변경'
+  const [baseline, setBaseline] = useState(() => snapshotOf(piInput));
+  const piDirty = useMemo(() => snapshotOf(piInput) !== baseline, [piInput, baseline]);
+  const screenRef = useRef(0);     // 화면에 띄운 문서가 바뀔 때마다 +1 — 저장을 기다리는 동안 다른 문서를 열었는지 (고객 상담과 같음)
+  const { listDocs, findDoc, remember, forget } = useLiveDocs(proformaInvoices); // 늘 지금 저장소 값으로
 
-  const resetPIForm = () => {
-    setPIInput(getInitialPIInput('export'));
-    setEditingPIId(null);
+  // 화면에 문서를 띄우고 그 모양을 기준으로 (base: 복제처럼 아직 저장 안 한 새 문서면 빈 양식)
+  const show = (pi, id, base = pi) => {
+    screenRef.current += 1;
+    setPIInput(pi);
+    setEditingPIId(id);
+    setBaseline(snapshotOf(base));
   };
+
+  const resetPIForm = () => show(getInitialPIInput('export'), null);
 
   const handlePIChange = (e) => {
     const { name, value } = e.target;
@@ -146,8 +164,7 @@ export const useProformaInvoice = (proformaInvoices, saveDocToCloud, deleteDocFr
   const handleNewPI = (marketType = 'export') => {
     const fresh = getInitialPIInput(marketType);
     fresh.piNo = generatePINo(fresh.date);
-    setPIInput(fresh);
-    setEditingPIId(null);
+    show(fresh, null);
   };
 
   // 문서번호만 다시 채번 — 작성 중인 나머지 입력값은 그대로 유지
@@ -196,92 +213,106 @@ export const useProformaInvoice = (proformaInvoices, saveDocToCloud, deleteDocFr
     });
   };
 
-  // ── 저장 (중복 문서번호 검사) ───────────────────────────────
+  // ── 저장 (중복 문서번호 검사) — 반환: 저장된 문서 id (확인에 막히거나 실패하면 false — 입력값은 그대로) ──
   const handleSavePI = async () => {
-    if (savingRef.current) return false; // 저장 진행 중이면 무시 (빠른 더블클릭 중복 방지)
-    const piNo = String(piInput.piNo || '').trim();
+    if (savingRef.current) { showToast(SAVING, 'info'); return false; }
+    const src = piInput;
+    const screen = screenRef.current;
+    const existing = editingPIId ? findDoc(editingPIId) : null;
+    if (editingPIId && !existing && !window.confirm('이 문서는 다른 곳에서 지워졌어요.\n지금 화면 내용으로 다시 저장할까요?')) return false;
+    // [두 곳에서] 문서를 연 사이 다른 창 · 다른 PC가 고친 칸은 그대로 두고, 여기서 고친 칸만 — 아래 확인은 모두 '저장될 값'으로
+    const { pi: merged, took, clashes } = existing ? mergePI(src, JSON.parse(baseline), openShape(existing)) : { pi: src, took: false, clashes: [] };
+
+    const piNo = String(merged.piNo || '').trim();
     if (!piNo) { showToast('문서번호를 입력하거나 자동 채번해주세요.', 'error'); return false; }
-    if (!String(piInput.buyerCompany || '').trim()) { showToast('매수인(바이어) 상호를 입력해주세요.', 'error'); return false; }
-
-    const validItems = (piInput.items || []).filter(it =>
-      String(it.article).trim() || String(it.description).trim() || Number(it.qty) > 0
-    );
+    if (!String(merged.buyerCompany || '').trim()) { showToast('매수인(바이어) 상호를 입력해주세요.', 'error'); return false; }
+    const validItems = (merged.items || []).filter(isPIItemFilled);
     if (validItems.length === 0) { showToast('품목을 최소 1개 이상 입력해주세요.', 'error'); return false; }
-
     // 중복 문서번호 검사 (자기 자신 제외)
-    const dup = (proformaInvoices || []).find(pi =>
-      String(pi.piNo || '').trim().toUpperCase() === piNo.toUpperCase() && pi.id !== editingPIId
-    );
+    const dup = listDocs().find(pi => String(pi.piNo || '').trim().toUpperCase() === piNo.toUpperCase() && pi.id !== editingPIId);
     if (dup) {
       showToast(`문서번호 '${piNo}'가 이미 존재합니다. 다른 번호를 사용해주세요.`, 'error');
       return false;
     }
+    if (clashes.length > 0 && !window.confirm(clashQuestion('문서', clashes, existing.updatedBy))) return false;
+
+    const who = user?.displayName || user?.email?.split('@')[0] || '';
+    const now = new Date().toISOString();
+    const toSave = {
+      // 화면에 없는 칸(예전 문서의 칸 · 나중에 생길 칸)은 저장소 값 유지 (저장 규약 §3)
+      ...(existing || {}),
+      ...merged,
+      id: editingPIId || `pi_${Date.now()}`,
+      piNo,
+      items: validItems,
+      authorName: existing?.authorName || src.authorName || user?.displayName || user?.email || '',
+      createdAt: existing?.createdAt || src.createdAt || now,
+      updatedAt: now,
+      updatedBy: who,
+    };
 
     savingRef.current = true; // 검증 통과 → 저장 시작 (가드 잠금)
     try {
-      const idToSave = editingPIId || `pi_${Date.now()}`;
-      const dataToSave = {
-        ...piInput,
-        id: idToSave,
-        piNo,
-        items: validItems,
-        authorName: piInput.authorName || user?.displayName || user?.email || '',
-        createdAt: piInput.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      const ok = await saveDocToCloud('proformaInvoices', dataToSave);
-      if (ok === false) return false;
-      showToast(editingPIId ? '문서가 수정되었습니다.' : `새 문서(${piNo})가 저장되었습니다.`, 'success');
-      setEditingPIId(idToSave);
-      setPIInput(dataToSave);
-      return idToSave;
+      const ok = await saveDocToCloud('proformaInvoices', toSave);
+      if (ok === false) return false; // 실패 알림은 saveDocToCloud가 띄움
+      remember(toSave);
+      showToast(`${editingPIId ? '문서가 수정되었습니다.' : `새 문서(${piNo})가 저장되었습니다.`}${took ? TOOK_NOTE : ''}`, 'success');
+      // 저장을 기다리는 동안 다른 문서를 열었으면 그 화면은 건드리지 않음 — 예전엔 앞 문서 값으로 덮였음
+      if (screenRef.current !== screen) return toSave.id;
+      // 저장을 기다리는 동안 더 고친 값은 그대로 두고 (번호 · 작성자 + 다른 곳에서 고친 칸만 채움), 저장할 때 뺀 빈 품목 줄은 화면에서도 뺌
+      const sent = piCompareShape(src);
+      const dropped = new Set((src.items || []).filter(it => !isPIItemFilled(it)).map(it => it.id));
+      setPIInput(prev => {
+        const { pi: next } = mergePI(prev, sent, toSave);
+        return {
+          ...next, id: toSave.id, authorName: toSave.authorName, createdAt: toSave.createdAt, updatedAt: now, updatedBy: who,
+          items: (next.items || []).filter(it => isPIItemFilled(it) || !dropped.has(it.id)),
+        };
+      });
+      setEditingPIId(toSave.id);
+      setBaseline(snapshotOf(toSave));
+      return toSave.id;
     } finally {
       savingRef.current = false;
     }
   };
 
+  // 저장된 문서 → 화면에 여는 모양 (예전 문서에 없는 칸은 기본값) — 열 때도, 저장하며 합칠 때도 같은 모양이어야 빈 칸을 '다른 곳에서 고친 것'으로 안 셈
+  function openShape(pi) {
+    return { ...getInitialPIInput(pi.marketType || 'export'), ...pi, items: (pi.items && pi.items.length) ? pi.items : [makeEmptyItem()] };
+  }
+
+  /** 저장된 문서 열기 — 반환: 열었으면 true (다른 곳에서 지웠으면 false) */
   const handleEditPI = (id) => {
-    const pi = (proformaInvoices || []).find(p => p.id === id);
-    if (!pi) return;
-    setPIInput({ ...getInitialPIInput(pi.marketType || 'export'), ...pi, items: (pi.items && pi.items.length) ? pi.items : [makeEmptyItem()] });
-    setEditingPIId(id);
+    const pi = findDoc(id);
+    if (!pi) { showToast(GONE, 'error'); return false; }
+    show(openShape(pi), id);
+    return true;
   };
 
-  // 복제 (새 문서번호로)
+  /** 복제 (새 문서번호로) — 아직 저장 안 한 새 문서라 빈 양식이 기준 → 저장 전에 나가면 물어봄. 반환: 복제했으면 true */
   const handleDuplicatePI = (id) => {
-    const pi = (proformaInvoices || []).find(p => p.id === id);
-    if (!pi) return;
-    const copy = {
-      ...getInitialPIInput(pi.marketType || 'export'),
-      ...pi,
-      id: undefined,
-      piNo: generatePINo(today()),
-      date: today(),
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    delete copy.id;
-    setPIInput(copy);
-    setEditingPIId(null);
+    const pi = findDoc(id);
+    if (!pi) { showToast(GONE, 'error'); return false; }
+    const { id: _id, updatedBy: _updatedBy, ...rest } = pi;
+    const blank = getInitialPIInput(pi.marketType || 'export');
+    show({ ...blank, ...rest, piNo: generatePINo(today()), date: today(), createdAt: blank.createdAt, updatedAt: blank.updatedAt }, null, blank);
     showToast('문서를 복제했습니다. (새 번호 발급) 저장을 눌러 보관하세요.', 'info');
+    return true;
   };
 
   const handleDeletePI = async (id) => {
-    const pi = (proformaInvoices || []).find(p => p.id === id);
-    const label = pi?.piNo || '문서';
+    const label = findDoc(id)?.piNo || '문서';
     if (!window.confirm(`'${label}' 문서를 삭제하시겠습니까?`)) return;
-    try {
-      await deleteDocFromCloud('proformaInvoices', id);
-      if (editingPIId === id) resetPIForm();
-      showToast('문서가 삭제되었습니다.', 'success');
-    } catch {
-      // deleteDocFromCloud 내부에서 이미 에러 토스트 처리됨
-    }
+    const ok = await deleteDocFromCloud('proformaInvoices', id);
+    if (ok === false) return; // 실패 알림은 deleteDocFromCloud가 띄움 (예전엔 실패해도 '삭제되었습니다'가 떴음)
+    forget(id);
+    if (editingPIId === id) resetPIForm();
+    showToast('문서가 삭제되었습니다.', 'success');
   };
 
   return {
-    piInput, setPIInput, editingPIId,
+    piInput, setPIInput, editingPIId, piDirty,
     resetPIForm, handlePIChange, setMarketType,
     handleNewPI, handleRegeneratePINo,
     addPIItem, removePIItem, handleItemChange, addItemFromFabric,
