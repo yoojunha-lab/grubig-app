@@ -13,6 +13,7 @@
 // ============================================================
 import { YARN_ORDER_STATUSES } from '../constants/production';
 import { todayYmd, diffDaysYmd, round1, fmtKg } from './orderCalculations';
+import { mergeRows, sameValue, takeUntouched } from './mergeDocs';
 
 export const STOCK_COLLECTION = 'stockYarns';
 const str = (v) => (v === null || v === undefined ? '' : String(v));
@@ -165,6 +166,41 @@ export const validateStockYarn = (clean) => {
 export const stockSnapshot = (s) => {
   const clean = cleanStockYarnForSave(s);
   return JSON.stringify({ ...clean, events: clean.events.map(e => [e.status, e.date]), arrivals: clean.arrivals.map(a => [a.date, a.kg, a.memo]) });
+};
+
+// ── 창을 열어 둔 사이 다른 곳에서 바뀐 비축사와 합치기 (2026-12-30 — 고객 상담 · 견적서 · LAB-DIP · 원사와 같은 방식, utils/mergeDocs) ──
+//  예전엔 비축사 창을 연 채 홈에서 상태를 바꾸고 돌아와 저장하면 창의 옛 상태로 되돌아갔음 (연결된 오더까지)
+const MERGE_FIELDS = [
+  [['name', 'yarnId'], '사종'], [['color'], '컬러 · 로트'], [['vendor'], '원사처'], [['orderKg'], '발주 kg'], [['orderDate'], '발주일'],
+  [['expectedDate'], '입고 예정일'], [['events'], '상태'], [['purpose'], '용도'], [['notes'], '메모'],
+];
+//  비교할 모양 — 상태 기록은 상태 · 날짜만 (id 는 자동으로 붙어서 다를 수 있음). 저절로 붙는 기록(입고완료)은 넣지 않음 (저장할 때 다시 계산)
+const mergeShape = (s) => ({
+  name: str(s?.name).trim(), yarnId: str(s?.yarnId), color: str(s?.color).trim().toUpperCase(), vendor: str(s?.vendor).trim(),
+  orderKg: kgOrNull(s?.orderKg), orderDate: str(s?.orderDate), expectedDate: str(s?.expectedDate),
+  events: cleanEvents(s?.events).map(e => [e.status, e.date]), purpose: str(s?.purpose).trim(), notes: str(s?.notes).trim(),
+  arrivals: (s?.arrivals || []).map(a => ({ id: str(a?.id), date: str(a?.date), kg: kgOrNull(a?.kg), memo: str(a?.memo).trim() })),
+});
+/**
+ * 이 창에서 안 고친 칸은 저장소 값(그 사이 다른 곳에서 고친 것) 그대로 — 입고 기록은 한 줄씩. 입고 예정 연장 기록은 늘 저장소 것
+ * @param mine 창의 값  @param before 창이 기준으로 삼은 값 (normalizeStockYarn)  @param stored 저장소 비축사 (normalizeStockYarn)
+ * @returns {{ stock, took: boolean, clashes: string[] }} took = 다른 곳에서 고친 값을 받음 · clashes = 둘 다 고친 칸 (stock 에는 창의 값)
+ */
+export const mergeStock = (mine, before, stored) => {
+  const [m, b, s] = [mine, before, stored].map(mergeShape);
+  const stock = { ...mine, expectHistory: stored?.expectHistory || [] };
+  const clashes = [];
+  let took = false;
+  MERGE_FIELDS.forEach(([keys, label]) => {
+    if (takeUntouched(stock, [keys], { mine: m, before: b, stored: s, values: stored })) { took = true; return; }
+    const differs = (x, y) => keys.some(k => !sameValue(x[k], y[k]));
+    if (differs(m, b) && differs(s, b) && differs(m, s)) clashes.push(label);
+  });
+  const rows = mergeRows(a => a.id, { mine: m.arrivals, before: b.arrivals, stored: s.arrivals, mineRows: mine.arrivals || [], storedRows: stored.arrivals || [] });
+  stock.arrivals = rows.rows;
+  if (rows.took) took = true;
+  if (rows.clashRows.length > 0) clashes.push('입고 기록');
+  return { stock, took, clashes };
 };
 
 /** 상태 바꾸기 (그날 날짜로 기록 한 줄 — 지금 상태와 같으면 그대로) */

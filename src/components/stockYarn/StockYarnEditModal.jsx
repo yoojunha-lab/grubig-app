@@ -2,13 +2,15 @@ import React, { useId, useMemo, useState } from 'react';
 import { X, Plus, Trash2, Save, Link2Off, PackageCheck } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
-import { useUnsavedGuard } from '../../hooks/useUnsavedGuard';
+import { useGuardedModal } from '../../hooks/useGuardedModal';
+import { isWideScreen } from '../../hooks/useWideScreen';
 import { StatusSelect } from '../order/common/StatusSelect';
 import { YARN_ORDER_STATUSES } from '../../constants/production';
 import { extensionLine } from '../../utils/devFlowModel';
 import { shortDate, todayYmd, fmtKg } from '../../utils/orderCalculations';
 import {
-  makeArrival, stockStatusOf, stockArrivedKg, isStockPartial, withStockStatus, stockLinksOf, stockAllocation, stockSnapshot,
+  makeArrival, makeBlankStockYarn, normalizeStockYarn, mergeStock, stockEditOptions,
+  stockStatusOf, stockArrivedKg, isStockPartial, withStockStatus, stockLinksOf, stockAllocation, stockSnapshot,
 } from '../../utils/stockYarnModel';
 
 // ============================================================
@@ -17,22 +19,45 @@ import {
 //  + 입고 기록 (부분 입고 — 합이 발주 kg 이상이면 저장할 때 입고완료)
 //  + 연결된 오더 (오더 원사 창 [비축사에서 가져오기]로 연결 · 여기서는 보기 · 연결 풀기)
 //  + 지난 연장 (입고 예정)
-//  팝업 규약: ModalBackdrop · 닫을 때 '저장할까요?' (useUnsavedGuard + UnsavedChangesDialog)
+//  stockId: 비축사 id (없으면 새 비축사) — 홈과 비축사 화면이 같은 것만 넘기면 됨 (저장 · 삭제 · 풀기 · 제안 목록은 여기서, 2026-12-30)
+//  · 창을 연 사이 다른 곳(홈 상태 드롭다운 · 연장 · 다른 PC)에서 바뀐 칸은 창에도 바로 들어옴 — 여기서 고친 칸은 그대로 (stockYarnModel.mergeStock)
+//    같은 칸을 둘 다 고쳤으면 저장할 때 물음
+//  · 연결된 order# 누르기: PC 는 창을 그대로 두고 감 (화면 탭으로 돌아오면 적던 그대로) · 휴대폰은 저장 안 한 변경을 먼저 물음
+//  팝업 규약: ModalBackdrop · 닫을 때 '저장할까요?' (useGuardedModal + UnsavedChangesDialog)
 // ============================================================
 const inputCls = 'w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white outline-none focus:ring-2 focus:ring-teal-500';
 const labelCls = 'block text-xs font-bold text-slate-600 mb-1';
 const cellCls = 'w-full border border-slate-200 rounded px-2 py-1 text-sm bg-white outline-none focus:ring-2 focus:ring-teal-500';
 
 export const StockYarnEditModal = ({
-  initial, isNew = false, orders = [], yarnNameOptions = [], vendorOptions = [],
-  onSave, onDelete, onUnlinkOrder, onOpenOrder, onClose,
+  stockId = null, stockYarns = [], orders = [], yarnLibrary = [], yarnSuppliers = [], stockActions, onOpenOrder, onClose,
 }) => {
   const uid = useId();
-  const [draft, setDraft] = useState(initial);
-  const [leavePending, setLeavePending] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const guard = useUnsavedGuard(stockSnapshot(draft), true, { initial: stockSnapshot(initial) });
   const today = todayYmd();
+  const isNew = !stockId;
+  const stored = isNew ? null : stockYarns.find(s => String(s.id) === String(stockId)) || null;
+  const [draft, setDraft] = useState(() => (stored ? normalizeStockYarn(stored) : makeBlankStockYarn(today)));
+  const [base, setBase] = useState(draft);     // 이 창이 기준으로 삼은 저장소 값
+  const [seen, setSeen] = useState(stored);    // 마지막으로 본 저장소 문서
+  if (stored && stored !== seen) {
+    setSeen(stored);
+    const now = normalizeStockYarn(stored);
+    const { stock, clashes } = mergeStock(draft, base, now);
+    if (clashes.length === 0) { setDraft(stock); setBase(now); } // 같은 칸을 둘 다 고쳤으면 그대로 두고 저장할 때 물음
+  }
+  const [busy, setBusy] = useState(false);
+  const { doSave, requestClose, requestLeave, dialogProps } = useGuardedModal(stockSnapshot(draft), {
+    base: () => stockSnapshot(base),
+    onSave: async () => {
+      setBusy(true);
+      try { return await stockActions?.saveStock?.(draft, { before: base }); } finally { setBusy(false); }
+    },
+    onClose,
+  });
+  const { yarnNameOptions, vendorOptions } = useMemo(
+    () => stockEditOptions({ yarnLibrary, yarnSuppliers, stockYarns }),
+    [yarnLibrary, yarnSuppliers, stockYarns],
+  );
 
   const status = stockStatusOf(draft);
   const arrived = stockArrivedKg(draft);
@@ -45,17 +70,12 @@ export const StockYarnEditModal = ({
   const addArrival = () => set({ arrivals: [...draft.arrivals, makeArrival(today)] });
   const removeArrival = (id) => set({ arrivals: draft.arrivals.filter(a => a.id !== id) });
 
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const saved = await onSave?.(draft);
-      if (saved) onClose?.();
-    } finally {
-      setBusy(false);
-    }
+  const save = async () => { if (await doSave()) onClose(); };
+  const remove = async () => { if (await stockActions?.deleteStock?.(draft.id)) onClose(); };
+  const openOrder = (orderNumber) => {
+    if (isWideScreen()) onOpenOrder?.(orderNumber);
+    else requestLeave(() => onOpenOrder?.(orderNumber));
   };
-  const requestClose = () => { if (guard.isDirty()) setLeavePending(true); else onClose?.(); };
 
   const nameList = `${uid}-names`;
   const vendorList = `${uid}-vendors`;
@@ -183,11 +203,11 @@ export const StockYarnEditModal = ({
                   <ul className="rounded-lg border border-slate-200 divide-y divide-slate-100">
                     {links.map(l => (
                       <li key={`${l.order.id}_${l.row.id}`} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-                        <button type="button" onClick={() => onOpenOrder?.(l.order.orderNumber)} className="font-mono font-extrabold text-slate-800 hover:text-blue-700 hover:underline">{l.order.orderNumber}</button>
+                        <button type="button" onClick={() => openOrder(l.order.orderNumber)} className="font-mono font-extrabold text-slate-800 hover:text-blue-700 hover:underline">{l.order.orderNumber}</button>
                         <span className="font-mono text-xs font-bold text-emerald-700">{l.order.articleNo}</span>
                         <span className="text-xs text-slate-500 truncate">{l.order.customer}</span>
                         <span className="ml-auto font-mono text-xs font-bold text-slate-700">{l.kg ? `${fmtKg(l.kg)}kg` : 'kg 미정'}</span>
-                        <button type="button" onClick={() => onUnlinkOrder?.(l.order.id)} className="flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50" title="이 오더 연결 풀기 (사종 줄은 지금 값 그대로)">
+                        <button type="button" onClick={() => stockActions?.unlinkOrder?.(draft.id, l.order.id)} className="flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50" title="이 오더 연결 풀기 (사종 줄은 지금 값 그대로)">
                           <Link2Off className="w-3.5 h-3.5" /> 풀기
                         </button>
                       </li>
@@ -215,7 +235,7 @@ export const StockYarnEditModal = ({
 
           <div className="px-4 py-3 border-t border-slate-200 flex items-center gap-2 shrink-0">
             {!isNew && (
-              <button type="button" onClick={async () => { if (await onDelete?.(draft.id)) onClose?.(); }}
+              <button type="button" onClick={remove}
                 className="flex items-center gap-1 px-3 py-2 text-xs font-bold text-red-600 bg-white border border-red-200 rounded-lg hover:bg-red-50">
                 <Trash2 className="w-3.5 h-3.5" /> 삭제
               </button>
@@ -231,13 +251,7 @@ export const StockYarnEditModal = ({
         </div>
       </ModalBackdrop>
 
-      <UnsavedChangesDialog
-        open={leavePending}
-        message="저장하지 않은 변경이 있어요. 저장할까요?"
-        onSave={() => { setLeavePending(false); save(); }}
-        onDiscard={onClose}
-        onKeepEditing={() => setLeavePending(false)}
-      />
+      <UnsavedChangesDialog {...dialogProps} message="저장하지 않은 변경이 있어요. 저장할까요?" />
     </>
   );
 };

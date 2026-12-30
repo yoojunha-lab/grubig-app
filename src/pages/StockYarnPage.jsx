@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PackageCheck, Plus, Search, X, CalendarClock } from 'lucide-react';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
@@ -9,8 +9,8 @@ import { DEV_T } from '../components/dashboard/devTableStyle';
 import { YARN_ORDER_STATUSES } from '../constants/production';
 import { shortDate, todayYmd, fmtKg } from '../utils/orderCalculations';
 import {
-  STOCK_TABS, makeBlankStockYarn, normalizeStockYarn, stockStatusOf, stockStatusDate, stockArrivedKg, isStockPartial,
-  isStockLate, stockLateDays, stockLinksOf, stockAllocation, stockLabel, stockSearchText, stockEditOptions,
+  STOCK_TABS, normalizeStockYarn, stockStatusOf, stockStatusDate, stockArrivedKg, isStockPartial,
+  isStockLate, stockLateDays, stockLinksOf, stockAllocation, stockLabel, stockSearchText,
 } from '../utils/stockYarnModel';
 
 // ============================================================
@@ -35,26 +35,13 @@ const COLS = [
 
 export const StockYarnPage = ({
   stockYarns = [], orders = [], yarnLibrary = [], yarnSuppliers = [], stockActions, onOpenOrder,
-  openRequest = null, onOpenHandled,
 }) => {
   const today = todayYmd();
   const [tab, setTab] = useState('open');
   const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState(null);   // { draft, isNew }
+  const [editingId, setEditingId] = useState(null);   // 비축사 id | 'new'
   const [extending, setExtending] = useState(null); // 비축사 문서
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.stockYarn.zoom', 'large');
-
-  // 홈 대시보드에서 넘어온 '이 비축사 열기' · '새 비축사' (처음 한 번)
-  useEffect(() => {
-    if (!openRequest) return;
-    if (openRequest.id === 'new') setEditing({ draft: makeBlankStockYarn(today), isNew: true });
-    else {
-      const found = stockYarns.find(s => String(s.id) === String(openRequest.id));
-      if (found) setEditing({ draft: normalizeStockYarn(found), isNew: false });
-    }
-    onOpenHandled?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openRequest]);
 
   const items = useMemo(() => (stockYarns || []).map(raw => {
     const s = normalizeStockYarn(raw);
@@ -69,13 +56,7 @@ export const StockYarnPage = ({
     (b.late - a.late) || String(a.s.expectedDate || '9999').localeCompare(String(b.s.expectedDate || '9999')) || a.s.name.localeCompare(b.s.name)
   ));
 
-  // 입력 창 제안 목록 (원사 이름 · 원사처) — 홈 대시보드와 같은 함수
-  const { yarnNameOptions, vendorOptions } = useMemo(
-    () => stockEditOptions({ yarnLibrary, yarnSuppliers, stockYarns }),
-    [yarnLibrary, yarnSuppliers, stockYarns],
-  );
-
-  const openItem = (s) => setEditing({ draft: normalizeStockYarn(stockYarns.find(x => x.id === s.id) || s), isNew: false });
+  const openItem = (s) => setEditingId(s.id);
 
   return (
     <div className="max-w-[1600px] mx-auto px-2 md:px-4 py-3 space-y-3">
@@ -96,7 +77,7 @@ export const StockYarnPage = ({
             )}
           </div>
           <ZoomToggle value={zoomKey} onChange={setZoomKey} where="비축사 표" />
-          <button type="button" onClick={() => setEditing({ draft: makeBlankStockYarn(today), isNew: true })}
+          <button type="button" onClick={() => setEditingId('new')}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-sm font-bold shadow-sm hover:from-teal-700 hover:to-cyan-700">
             <Plus className="w-4 h-4" /> 새 비축사
           </button>
@@ -202,19 +183,17 @@ export const StockYarnPage = ({
         ))}
       </div>
 
-      {editing && (
+      {editingId && (
         <StockYarnEditModal
-          key={editing.draft.id || 'new'}
-          initial={editing.draft}
-          isNew={editing.isNew}
+          key={editingId}
+          stockId={editingId === 'new' ? null : editingId}
+          stockYarns={stockYarns}
           orders={orders}
-          yarnNameOptions={yarnNameOptions}
-          vendorOptions={vendorOptions}
-          onSave={(draft) => stockActions?.saveStock?.(draft)}
-          onDelete={(id) => stockActions?.deleteStock?.(id)}
-          onUnlinkOrder={(orderId) => stockActions?.unlinkOrder?.(editing.draft.id, orderId)}
-          onOpenOrder={onOpenOrder} // 창은 그대로 두고 감 — 화면 탭으로 돌아오면 적던 그대로 (2026-12-30, 예전엔 고친 내용을 묻지 않고 버렸음)
-          onClose={() => setEditing(null)}
+          yarnLibrary={yarnLibrary}
+          yarnSuppliers={yarnSuppliers}
+          stockActions={stockActions}
+          onOpenOrder={onOpenOrder}
+          onClose={() => setEditingId(null)}
         />
       )}
       {extending && (

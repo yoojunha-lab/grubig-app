@@ -878,17 +878,12 @@ const App = () => {
     const order = productionOrders.find(o => o.orderNumber === orderNumber);
     openProductionScreen(screenKeyOfOrder(order), { search: orderNumber });
   };
-  // 홈 대시보드 → 생산 현황 [마무리 안 됨] · LAB-DIP 그 L/D · 비축사 (2026-12-20)
+  // 홈 대시보드 → 생산 현황 [마무리 안 됨] · LAB-DIP 그 L/D (2026-12-20)
   const openProductionClosing = (screenKey) => openProductionScreen(screenKey, { closing: true });
   const [labdipFocus, setLabdipFocus] = useState(null);   // { id, nonce }
-  const [stockFocus, setStockFocus] = useState(null);     // { id | 'new', nonce }
   const openLabdipFromHome = (id) => {
     setLabdipFocus({ id, nonce: Date.now() });
     openScreen('labdip');
-  };
-  const openStockFromHome = (id) => {
-    setStockFocus({ id, nonce: Date.now() });
-    openScreen('stockYarn');
   };
 
   // 개발 의뢰 + 설계서(+ 생산 현황 샘플 오더) 같이 Drop — Drop 사유 창의 [Drop 처리] (대표님 결정 2026-10-10)
@@ -1818,7 +1813,6 @@ const App = () => {
               labdipActions={labdipHook}
               onOpenOrder={openProductionOrder}
               onOpenLabdip={openLabdipFromHome}
-              onOpenStock={openStockFromHome}
               onOpenClosing={openProductionClosing}
               onMakeTestRequest={openTestRequestFromOrder}
               user={user}
@@ -1837,8 +1831,6 @@ const App = () => {
               yarnSuppliers={yarnSuppliers}
               stockActions={stockHook}
               onOpenOrder={openProductionOrder}
-              openRequest={stockFocus}
-              onOpenHandled={() => setStockFocus(null)}
             />
           </ScreenPane>
         )}

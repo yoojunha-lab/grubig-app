@@ -15,7 +15,7 @@ import {
 } from '../utils/dashboardModel';
 import { applyOrderExtension, orderTargetDate, targetKey } from '../utils/dueExtension';
 import { normalizeLabdip, currentRound } from '../utils/labdipModel';
-import { normalizeStockYarn, stockLabel, makeBlankStockYarn, stockEditOptions } from '../utils/stockYarnModel';
+import { normalizeStockYarn, stockLabel } from '../utils/stockYarnModel';
 import { todayYmd } from '../utils/orderCalculations';
 import { TEST_PASSED_STATUSES } from '../constants/production';
 
@@ -75,7 +75,7 @@ export const DashboardPage = ({
   designSheets = [], savedFabrics = [], yarnLibrary = [],
   masters = {},              // { knittingFactories, dyeingFactories, yarnSuppliers } — 입력 창 외주처 제안 (생산 현황과 같은 값)
   orderActions, stockActions, labdipActions,
-  onOpenOrder, onOpenLabdip, onOpenStock, onOpenClosing,
+  onOpenOrder, onOpenLabdip, onOpenClosing,
   onMakeTestRequest = null,  // (order, color, track) — 컨펌 · 성적서 창 [시험 의뢰서 만들기] → 시험성적서 화면
   user, showToast,
 }) => {
@@ -90,13 +90,9 @@ export const DashboardPage = ({
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.dashboard.panelZoom', 'normal');
   const [extendRow, setExtendRow] = useState(null);
   const [editTarget, setEditTarget] = useState(null);   // 오더 줄 입력 창 { kind, orderId, stepKey?, colorId?, anchorRect }
-  const [stockEditing, setStockEditing] = useState(null); // 비축사 입력 창 { draft, isNew }
+  const [stockEditingId, setStockEditingId] = useState(null); // 비축사 입력 창 — 비축사 id | 'new'
   // 입력 창 보조 값 — 생산 현황과 같은 훅 (원사 창 제안 · 염색소 · 검사처 · 외주처 · 예상 YD 스펙)
   const editHelpers = useOrderEditHelpers({ orders, designSheets, savedFabrics, yarnLibrary, stockYarns, masters });
-  const stockOptions = useMemo(
-    () => stockEditOptions({ yarnLibrary, yarnSuppliers: masters?.yarnSuppliers, stockYarns }),
-    [yarnLibrary, masters?.yarnSuppliers, stockYarns],
-  );
   const userName = user?.displayName || user?.email?.split('@')[0] || '';
 
   const setTypeFilter = (k) => { setTypeFilterState(k); savePref(LS_TYPE, k); };
@@ -120,7 +116,7 @@ export const DashboardPage = ({
   const shownCount = laneKey ? rowsOf(laneKey).length : filtered.length;
   const clearFilter = () => { setLaneKey(''); setChipKey(''); };
   const pickChip = (chip) => { setChipKey(chip); setLaneKey(''); };
-  const addStock = () => setStockEditing({ draft: makeBlankStockYarn(today), isNew: true });
+  const addStock = () => setStockEditingId('new');
   // [확인할 것] 카드 (PC · 휴대폰 같은 값)
   const alertProps = { counts: flagCounts, chipKey, closing: dash.closing, onHold: dash.onHold, onPick: pickChip, onOpenClosing };
   // 거르기 중 표시 (PC · 휴대폰 같은 값)
@@ -135,11 +131,7 @@ export const DashboardPage = ({
       const cell = e?.target?.closest?.('td');
       setEditTarget({ ...target, anchorRect: cell ? cell.getBoundingClientRect() : null });
     } else if (r.open?.kind === 'labdip') onOpenLabdip?.(r.open.id);
-    else if (r.open?.kind === 'stock') {
-      const raw = stockYarns.find(s => s.id === r.open.id);
-      if (raw) setStockEditing({ draft: normalizeStockYarn(raw), isNew: false });
-      else onOpenStock?.(r.open.id);
-    }
+    else if (r.open?.kind === 'stock') setStockEditingId(r.open.id);
   };
   // order# → 생산 현황 (그 오더)
   const openOrderPage = (r) => {
@@ -392,19 +384,17 @@ export const DashboardPage = ({
           onMakeTestRequest={onMakeTestRequest}
         />
       )}
-      {stockEditing && (
+      {stockEditingId && (
         <StockYarnEditModal
-          key={stockEditing.draft.id || 'new'}
-          initial={stockEditing.draft}
-          isNew={stockEditing.isNew}
+          key={stockEditingId}
+          stockId={stockEditingId === 'new' ? null : stockEditingId}
+          stockYarns={stockYarns}
           orders={orders}
-          yarnNameOptions={stockOptions.yarnNameOptions}
-          vendorOptions={stockOptions.vendorOptions}
-          onSave={(draft) => stockActions?.saveStock?.(draft)}
-          onDelete={(id) => stockActions?.deleteStock?.(id)}
-          onUnlinkOrder={(orderId) => stockActions?.unlinkOrder?.(stockEditing.draft.id, orderId)}
-          onOpenOrder={(no) => { setStockEditing(null); onOpenOrder?.(no); }}
-          onClose={() => setStockEditing(null)}
+          yarnLibrary={yarnLibrary}
+          yarnSuppliers={masters?.yarnSuppliers}
+          stockActions={stockActions}
+          onOpenOrder={onOpenOrder}
+          onClose={() => setStockEditingId(null)}
         />
       )}
       {extendProps && (
