@@ -9,14 +9,14 @@ import { historyValueText } from '../../utils/sheetHistory';
 //  설계서 창 · 원단 관리 ▸ 펼친 칸(fabric/FabricExpand)이 같이 씀
 // ============================================================
 
-export const HistoryFieldLine = ({ fieldKey, oldValue, entry, size = 'sm' }) => {
+/** className: 글자 크기 — 놓이는 곳에 맞춤 (원단 관리 ▸ · DROP 보관함은 11px) */
+export const HistoryFieldLine = ({ fieldKey, oldValue, entry, className = 'text-[10px]' }) => {
   const hasTo = !!entry?.to && Object.prototype.hasOwnProperty.call(entry.to, fieldKey);
-  const text = size === 'xs' ? 'text-[9px]' : 'text-[10px]';
   // 칸마다 사유 (2026-11-30 — 스펙 칸은 저장할 때 칸마다 사유). 빈 칸에 처음 쓴 칸은 '처음 씀'
   const reason = entry?.reasons ? String(entry.reasons[fieldKey] || '').trim() : '';
   const first = !!entry?.reasons && !String(oldValue ?? '').trim();
   return (
-    <div className={`flex flex-wrap items-baseline gap-1 ${text}`}>
+    <div className={`flex flex-wrap items-baseline gap-1 ${className}`}>
       <span className="font-bold text-slate-500 shrink-0">{fieldLabel(fieldKey)}:</span>
       <span className="text-red-400 line-through break-all">{historyValueText(fieldKey, oldValue)}</span>
       <span className="text-slate-300">→</span>

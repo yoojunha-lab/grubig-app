@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Archive, Search } from 'lucide-react';
+import { ModalBackdrop } from '../common/ModalBackdrop';
 import { MobileSheetCard } from './MobileSheetCard';
 
 export const DropSheetModal = ({
@@ -25,12 +26,10 @@ export const DropSheetModal = ({
   });
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
-      {/* 백그라운드 오버레이 */}
-      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose} />
-      
+    // 배경을 눌렀다가 배경에서 뗐을 때만 닫힘 (팝업 규약 — 개발의뢰 보관함과 같음)
+    <ModalBackdrop className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-sm" onClose={onClose}>
       {/* 모달 창 */}
-      <div className="relative w-full max-w-3xl bg-slate-50 rounded-xl shadow-2xl flex flex-col max-h-[90vh] border border-slate-200 overflow-hidden">
+      <div role="dialog" aria-label="DROP 보관함" className="relative w-full max-w-3xl bg-slate-50 rounded-xl shadow-2xl flex flex-col max-h-[90vh] border border-slate-200 overflow-hidden">
         
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-white">
@@ -40,12 +39,12 @@ export const DropSheetModal = ({
              </div>
              <div>
                <h2 className="text-lg font-extrabold text-slate-800 tracking-tight">DROP 보관함</h2>
-               <p className="text-[11px] text-slate-500 flex items-center gap-2">
+               <p className="text-[11px] text-slate-500">
                  총 <span className="font-bold text-red-600">{droppedSheets?.length || 0}</span>건 보관 중
                </p>
              </div>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
+          <button type="button" onClick={onClose} aria-label="닫기" title="닫기" className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -88,6 +87,6 @@ export const DropSheetModal = ({
           )}
         </div>
       </div>
-    </div>
+    </ModalBackdrop>
   );
 };

@@ -45,22 +45,22 @@ export const MobileSheetCard = ({
           <div className="flex flex-col gap-1 items-start">
             <div className="flex items-center gap-1.5">
               {!isDropped && <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${stageInfo.bg} ${stageInfo.text} ${stageInfo.border}`}>{stageInfo.label}</span>}
-              {isDropped && <span className="text-[10px] font-bold text-red-500 bg-red-50 border border-red-200 px-1 py-0.5 rounded">DROP</span>}
+              {isDropped && <span className="text-[11px] leading-4 font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-px rounded">DROP</span>}
               
               {(sheet.articleNo || sheet.eztexOrderNo) && (
-                <span className={`text-[10px] font-mono font-black border px-1.5 py-0.5 rounded ${isDropped ? 'text-violet-700 bg-violet-50 border-violet-100' : 'text-emerald-700 bg-emerald-50 border-emerald-100'}`}>
+                <span className={`text-xs leading-4 font-mono font-black border px-1.5 py-px rounded ${isDropped ? 'text-violet-700 bg-violet-50 border-violet-100' : 'text-emerald-700 bg-emerald-50 border-emerald-100'}`}>
                   {isDropped ? (sheet.eztexOrderNo || 'EZ-TEX 없음') : (sheet.articleNo || sheet.eztexOrderNo)}
                 </span>
               )}
             </div>
-            <span className="text-[10px] font-bold text-slate-500 truncate max-w-[150px]">{sheet.devOrderNo || '자체설계'}</span>
+            <span className="text-xs font-bold text-slate-600 break-all">{sheet.devOrderNo || '자체설계'}</span>
           </div>
 
           <div className="flex items-center gap-1">
              {(isDropped && restoreFromDrop) && (
-               <button onClick={(e) => { e.stopPropagation(); restoreFromDrop(sheet.id); }}
-                 className="p-1 text-emerald-600 bg-emerald-50 rounded hover:bg-emerald-100 mr-1" title="복원">
-                 <RotateCcw className="w-3.5 h-3.5" />
+               <button type="button" onClick={(e) => { e.stopPropagation(); restoreFromDrop(sheet.id); }} title="이 설계서를 되살려요"
+                 className="flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-bold rounded border border-blue-200 whitespace-nowrap mr-1">
+                 <RotateCcw className="w-3 h-3" /> 복원
                </button>
              )}
              {!isDropped && (
@@ -72,8 +72,8 @@ export const MobileSheetCard = ({
              {/* 🗑 는 아이템화 전 설계서에서만 (아이템화된 설계서는 지울 수 없음 — 2026-11-24) */}
              {sheet.stage !== 'articled' && handleDeleteSheet && (
                <button onClick={(e) => { e.stopPropagation(); handleDeleteSheet(sheet.id); }}
-                 className="p-1 text-red-500 hover:bg-red-50 rounded transition-colors mr-1" title="삭제">
-                 <Trash2 className="w-3.5 h-3.5" />
+                 className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors mr-1" aria-label={`${sheet.fabricName || '설계서'} 삭제`} title="삭제">
+                 <Trash2 className="w-4 h-4" />
                </button>
              )}
              <div className="p-1 text-slate-400 bg-slate-50 rounded">
@@ -85,16 +85,16 @@ export const MobileSheetCard = ({
         <div>
           <h4 className="text-sm font-extrabold text-slate-800 break-words pr-2">{sheet.fabricName || '원단명 미입력'}</h4>
           {isDropped && dropInfo && (
-            <div className="flex flex-wrap items-center gap-1 mt-1 text-[10px]">
-              <span className="text-slate-400">Drop {dropInfo.at ? new Date(dropInfo.at).toLocaleDateString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric' }) : '-'}</span>
+            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px]">
+              <span className="text-slate-500">Drop {dropInfo.at ? new Date(dropInfo.at).toLocaleDateString('ko-KR', { year: '2-digit', month: 'numeric', day: 'numeric' }) : '-'}</span>
               {dropInfo.reason
                 ? <span className={`font-bold px-1.5 py-0.5 rounded border ${dropInfo.reason.cls}`} title={dropInfo.viaDev ? '같이 Drop된 개발 의뢰의 사유' : 'Drop 사유'}>{dropInfo.reason.label}{dropInfo.viaDev ? ' (의뢰)' : ''}</span>
-                : <span className="text-slate-300">사유 없음</span>}
-              {dropInfo.memo && <span className="text-slate-500 break-words">📝 {dropInfo.memo}</span>}
+                : <span className="text-slate-500">사유 없음</span>}
+              {dropInfo.memo && <span className="text-slate-700 break-words">📝 {dropInfo.memo}</span>}
             </div>
           )}
           <div className="flex justify-between items-end mt-1 text-[11px]">
-            <div className="text-slate-500 line-clamp-2 w-[60%] leading-tight break-words">
+            <div className={`text-slate-600 line-clamp-2 leading-snug break-words ${isDropped ? '' : 'w-[60%]'}`}>
               {getCompositionText(sheet.yarns) || '혼용률 없음'}
             </div>
             {!isDropped && (
@@ -111,13 +111,13 @@ export const MobileSheetCard = ({
 
       {/* 아코디언 상세 내역 */}
       {isExpanded && (
-        <div className="border-t border-slate-100 bg-slate-50/50 p-3 text-[11px] space-y-3">
+        <div className="border-t border-slate-100 bg-slate-50/50 p-3 text-xs space-y-3">
            <div className="grid grid-cols-2 gap-y-2 gap-x-3 text-slate-700 bg-white p-2.5 rounded border border-slate-100">
-             <div><span className="text-[10px] text-slate-400 block mb-0.5">편직처 / 기종</span> <span className="font-bold">{sheet.knitting?.factory || '-'}</span> <span className="text-slate-500">({sheet.knitting?.machineType || '-'})</span>
+             <div><span className="text-[11px] text-slate-500 block mb-0.5">편직처 / 기종</span> <span className="font-bold">{sheet.knitting?.factory || '-'}</span> <span className="text-slate-500">({sheet.knitting?.machineType || '-'})</span>
                {knitAlarm && <p title={knitAlarm} className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1 py-px rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">⚠ 기계 현황에 없음</p>}</div>
-             <div><span className="text-[10px] text-slate-400 block mb-0.5">염가공 / 후가공</span> <span className="font-bold">{sheet.dyeing?.factory || '-'}</span> <span className="text-slate-500">({sheet.finishing?.type || '-'})</span></div>
-             <div><span className="text-[10px] text-slate-400 block mb-0.5">내폭 / 외폭</span> <span className="font-mono font-medium">"{sheet.costInput?.widthCut||'-'}" / "{sheet.costInput?.widthFull||'-'}"</span></div>
-             <div><span className="text-[10px] text-slate-400 block mb-0.5">중량(GSM)</span> <span className="font-mono font-medium">{sheet.costInput?.gsm||'-'}g ({sheet.costInput?.costGYd||'-'}g/y)</span></div>
+             <div><span className="text-[11px] text-slate-500 block mb-0.5">염가공 / 후가공</span> <span className="font-bold">{sheet.dyeing?.factory || '-'}</span> <span className="text-slate-500">({sheet.finishing?.type || '-'})</span></div>
+             <div><span className="text-[11px] text-slate-500 block mb-0.5">내폭 / 외폭</span> <span className="font-mono font-medium">"{sheet.costInput?.widthCut||'-'}" / "{sheet.costInput?.widthFull||'-'}"</span></div>
+             <div><span className="text-[11px] text-slate-500 block mb-0.5">중량(GSM)</span> <span className="font-mono font-medium">{sheet.costInput?.gsm||'-'}g ({sheet.costInput?.costGYd||'-'}g/y)</span></div>
            </div>
 
            {/* 모바일용 단가 카드 */}
@@ -145,8 +145,8 @@ export const MobileSheetCard = ({
                 <button
                   onClick={(e) => { e.stopPropagation(); setShowHistory(!showHistory); }}
                   className="w-full flex items-center justify-between px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 transition-colors">
-                  <span className="text-[10px] font-extrabold text-amber-700 flex items-center gap-1">
-                    <History className="w-2.5 h-2.5" /> 이력 ({history.length})
+                  <span className="text-[11px] font-extrabold text-amber-800 flex items-center gap-1">
+                    <History className="w-3 h-3" /> 이력 ({history.length})
                   </span>
                   {showHistory ? <ChevronUp className="w-3 h-3 text-amber-600" /> : <ChevronDown className="w-3 h-3 text-amber-600" />}
                 </button>
@@ -155,14 +155,14 @@ export const MobileSheetCard = ({
                     {history.map((entry, idx) => (
                       <div key={idx} className="relative pl-3 border-l-2 border-amber-300 mb-2 last:mb-0">
                         <div className="absolute -left-[5px] top-1 w-2 h-2 rounded-full bg-amber-400" />
-                        <p className="text-[10px] font-bold text-amber-600 mb-0.5">
+                        <p className="text-[11px] font-bold text-amber-700 mb-0.5">
                           {new Date(entry.date).toLocaleString('ko-KR', { month: 'short', day: 'numeric' })}
                           <HistoryWho entry={entry} />
                         </p>
-                        {entry.reason && <p className="text-[10px] text-slate-600 bg-amber-50/50 px-1 py-0.5 rounded inline-block mb-1 italic">{historyReasonLabel(entry)}: {entry.reason}</p>}
+                        {entry.reason && <p className="text-[11px] text-slate-700 bg-amber-50/50 px-1 py-0.5 rounded inline-block mb-1 italic">{historyReasonLabel(entry)}: {entry.reason}</p>}
                         <div className="space-y-0.5">
                            {Object.entries(entry.fields || {}).map(([fieldKey, oldValue]) => (
-                             <HistoryFieldLine key={fieldKey} fieldKey={fieldKey} oldValue={oldValue} entry={entry} size="xs" />
+                             <HistoryFieldLine key={fieldKey} fieldKey={fieldKey} oldValue={oldValue} entry={entry} className="text-[11px]" />
                            ))}
                         </div>
                       </div>

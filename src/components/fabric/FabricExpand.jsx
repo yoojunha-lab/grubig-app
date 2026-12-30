@@ -42,7 +42,7 @@ const SheetHistory = ({ history }) => {
               </p>
               {entry.reason && <p className="text-slate-600 bg-amber-50 px-1.5 rounded inline-block border border-amber-100">{historyReasonLabel(entry)}: {entry.reason}</p>}
               {Object.entries(entry.fields || {}).map(([fieldKey, oldValue]) => (
-                <HistoryFieldLine key={fieldKey} fieldKey={fieldKey} oldValue={oldValue} entry={entry} />
+                <HistoryFieldLine key={fieldKey} fieldKey={fieldKey} oldValue={oldValue} entry={entry} className="text-[11px]" />
               ))}
             </div>
           ))}

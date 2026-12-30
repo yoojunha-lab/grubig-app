@@ -24,6 +24,9 @@ const TABS = [
   { key: 'articled',  label: '아이템화 완료',   icon: Award,  color: 'text-emerald-600 bg-emerald-100', accent: 'emerald' }
 ];
 
+// 카드 배지 글자 (2026-12-30 대표님 '보관함 창 두 개의 작은 글자도 키워요' — 예전 9px)
+const TAG = 'text-[11px] leading-4 font-bold px-1.5 py-px rounded border whitespace-nowrap';
+
 export const DevArchiveModal = ({
   isOpen,
   onClose,
@@ -109,7 +112,7 @@ export const DevArchiveModal = ({
   const dropChips = [
     { key: 'all', label: '전체', cls: 'bg-white text-slate-600 border-slate-300' },
     ...DEV_DROP_REASONS.map(r => ({ key: r.key, label: r.label, cls: r.cls })),
-    ...(dropCounts.none > 0 || dropFilter === 'none' ? [{ key: 'none', label: '사유 없음', cls: 'bg-white text-slate-400 border-slate-200' }] : []),
+    ...(dropCounts.none > 0 || dropFilter === 'none' ? [{ key: 'none', label: '사유 없음', cls: 'bg-white text-slate-500 border-slate-200' }] : []),
   ];
 
   return (
@@ -117,7 +120,7 @@ export const DevArchiveModal = ({
     <ModalBackdrop className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-sm" onClose={onClose}>
 
       {/* 모달 창 */}
-      <div className="relative w-full max-w-4xl bg-slate-50 rounded-xl shadow-2xl flex flex-col max-h-[90vh] border border-slate-200 overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-label="개발의뢰 보관함" className="relative w-full max-w-4xl bg-slate-50 rounded-xl shadow-2xl flex flex-col max-h-[90vh] border border-slate-200 overflow-hidden" onClick={e => e.stopPropagation()}>
 
         {/* 헤더 */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-white">
@@ -127,12 +130,12 @@ export const DevArchiveModal = ({
             </div>
             <div>
               <h2 className="text-lg font-extrabold text-slate-800 tracking-tight">개발의뢰 보관함</h2>
-              <p className="text-[11px] text-slate-500 flex items-center gap-2">
+              <p className="text-[11px] text-slate-500">
                 총 <span className="font-bold text-slate-700">{total}</span>건 (Drop {counts.rejected} / 샘플 진행 {counts.inProgress} / 아이템화 {counts.articled})
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
+          <button type="button" onClick={onClose} aria-label="닫기" title="닫기" className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -154,7 +157,7 @@ export const DevArchiveModal = ({
               >
                 <Icon className="w-3.5 h-3.5" />
                 {tab.label}
-                <span className={`px-1.5 py-0.5 rounded text-[10px] ${isActive ? tab.color : 'bg-slate-100 text-slate-500'}`}>
+                <span className={`px-1.5 py-0.5 rounded text-[11px] ${isActive ? tab.color : 'bg-slate-100 text-slate-500'}`}>
                   {counts[tab.key]}
                 </span>
               </button>
@@ -174,12 +177,12 @@ export const DevArchiveModal = ({
           {/* Drop 사유로 걸러 보기 (예: 가격 때문에 Drop된 건만) */}
           {activeTab === 'rejected' && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-bold text-slate-400 mr-0.5">Drop 사유</span>
+              <span className="text-[11px] font-bold text-slate-500 mr-0.5">Drop 사유</span>
               {dropChips.map(c => {
                 const on = dropFilter === c.key;
                 return (
                   <button key={c.key} type="button" onClick={() => setDropFilter(c.key)} aria-pressed={on}
-                    className={`text-[10px] font-extrabold px-2 py-1 rounded-full border transition-all ${c.cls} ${on ? 'ring-2 ring-offset-1 ring-slate-400' : 'opacity-70 hover:opacity-100'}`}>
+                    className={`text-[11px] font-extrabold px-2 py-1 rounded-full border transition-all ${c.cls} ${on ? 'ring-2 ring-offset-1 ring-slate-400' : 'opacity-70 hover:opacity-100'}`}>
                     {c.label} {dropCounts[c.key] ?? 0}
                   </button>
                 );
@@ -206,31 +209,31 @@ export const DevArchiveModal = ({
                     <div key={d.id} className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
                       <div className="flex items-center justify-between mb-1.5 gap-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-rose-50 text-rose-700 border-rose-200">Drop</span>
+                          <span className={`${TAG} bg-rose-50 text-rose-700 border-rose-200`}>Drop</span>
                           {reason
-                            ? <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border ${reason.cls}`} title={reason.desc}>{reason.label}</span>
-                            : <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-white text-slate-400 border-slate-200">사유 없음</span>}
+                            ? <span className={`${TAG} ${reason.cls}`} title={reason.desc}>{reason.label}</span>
+                            : <span className={`${TAG} bg-white text-slate-500 border-slate-200`}>사유 없음</span>}
                         </div>
-                        <span className="text-xs font-mono font-extrabold text-violet-600">{d.devOrderNo}</span>
+                        <span className="text-[13px] font-mono font-extrabold text-violet-700">{d.devOrderNo}</span>
                       </div>
-                      <p className="text-xs font-bold text-slate-800">{d.buyerName}</p>
-                      <div className="flex gap-1.5 text-[10px] text-slate-500 mt-1 flex-wrap">
+                      <p className="text-sm font-bold text-slate-800">{d.buyerName}</p>
+                      <div className="flex gap-1.5 text-[11px] text-slate-600 mt-1 flex-wrap">
                         {d.devItem && <span className="bg-slate-100 px-1 py-0.5 rounded">{d.devItem}</span>}
-                        {d.targetSpec?.composition && <span>{d.targetSpec.composition.substring(0,30)}</span>}
+                        {d.targetSpec?.composition && <span className="min-w-0 break-words">{d.targetSpec.composition}</span>}
                       </div>
                       {/* 바이어 타겟 단가 (원가 견적 · 견적가 배지는 2026-11-29 원가 견적을 없애면서 뺌) */}
                       {targetPrice && (
-                        <div className="flex gap-1.5 text-[10px] mt-1.5 flex-wrap">
+                        <div className="flex gap-1.5 text-[11px] mt-1.5 flex-wrap">
                           <span className="inline-flex items-center gap-1 font-bold px-1.5 py-0.5 rounded border bg-amber-50 text-amber-800 border-amber-200">
-                            <Target className="w-2.5 h-2.5" /> 타겟 {targetPrice}
+                            <Target className="w-3 h-3" /> 타겟 {targetPrice}
                           </span>
                         </div>
                       )}
                       {d.dropMemo && (
-                        <p className="text-[10px] text-slate-600 bg-slate-50 border border-slate-100 rounded px-1.5 py-1 mt-1.5 break-words">📝 {d.dropMemo}</p>
+                        <p className="text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded px-2 py-1 mt-1.5 break-words">📝 {d.dropMemo}</p>
                       )}
                       {droppedSheet && (
-                        <p className="flex items-center gap-1 text-[10px] font-bold text-indigo-700 mt-1.5 min-w-0" title="이 의뢰와 같이 Drop된 설계서 — [복원]하면 같이 돌아와요">
+                        <p className="flex items-center gap-1 text-[11px] font-bold text-indigo-700 mt-1.5 min-w-0" title="이 의뢰와 같이 Drop된 설계서 — [복원]하면 같이 돌아와요">
                           <FileText className="w-3 h-3 shrink-0" />
                           <span className="truncate">
                             {droppedSheets.length > 1 ? `설계서 ${droppedSheets.length}개도 같이 Drop · ` : '설계서도 같이 Drop · '}
@@ -239,8 +242,8 @@ export const DevArchiveModal = ({
                         </p>
                       )}
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
-                        <span className="flex items-center gap-1 text-[9px] text-slate-400">
-                          <Calendar className="w-2.5 h-2.5" />
+                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                          <Calendar className="w-3 h-3" />
                           Drop: {formatDate(d.statusEnteredAt?.rejected || d.updatedAt) || '-'}
                           {d.droppedBy && <span> · {String(d.droppedBy).split('@')[0]}</span>}
                         </span>
@@ -248,7 +251,7 @@ export const DevArchiveModal = ({
                           title={droppedSheet
                             ? "의뢰·설계서(·생산 현황 샘플 오더)를 같이 되살려요 — 의뢰는 '개발 확정'으로"
                             : "의뢰를 '의뢰 접수'로 되살려요 (Drop 사유는 지워져요)"}
-                          className="flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 text-[10px] font-bold rounded border border-blue-200">
+                          className="flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-bold rounded border border-blue-200">
                           <RotateCcw className="w-3 h-3" /> 복원
                         </button>
                       </div>
@@ -276,10 +279,10 @@ export const DevArchiveModal = ({
                       onClick={() => shown.length === 1 && sheet && handleEditSheet?.(sheet)}
                       className={`bg-white rounded-xl border border-slate-200 p-3 shadow-sm transition-all ${shown.length === 1 ? 'hover:border-violet-300 cursor-pointer' : ''}`}>
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-violet-50 text-violet-700 border-violet-200">샘플 진행 (생산 현황)</span>
-                        <span className="text-xs font-mono font-extrabold text-violet-600">{d.devOrderNo}</span>
+                        <span className={`${TAG} bg-violet-50 text-violet-700 border-violet-200`}>샘플 진행 (생산 현황)</span>
+                        <span className="text-[13px] font-mono font-extrabold text-violet-700">{d.devOrderNo}</span>
                       </div>
-                      <p className="text-xs font-bold text-slate-800">{d.buyerName}</p>
+                      <p className="text-sm font-bold text-slate-800">{d.buyerName}</p>
                       {shown.map(s => {
                         const stageLabel = {
                           draft: '설계서 작성', sampling: '샘플 진행', articled: '아이템화'
@@ -294,12 +297,12 @@ export const DevArchiveModal = ({
                             className={shown.length > 1 ? 'mt-1.5 pt-1.5 border-t border-dashed border-slate-200 rounded hover:bg-violet-50/40 cursor-pointer' : ''}
                             title={shown.length > 1 ? '눌러서 이 아이템의 설계서 열기' : undefined}>
                             {(s.fabricName || item) && (
-                              <p className="text-[11px] text-slate-600 font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                {item && <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded border bg-teal-50 text-teal-700 border-teal-200">{devItemLabel(item)}</span>}
+                              <p className="text-xs text-slate-700 font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                {item && <span className={`${TAG} bg-teal-50 text-teal-700 border-teal-200`}>{devItemLabel(item)}</span>}
                                 {s.fabricName}
                               </p>
                             )}
-                            <div className="flex gap-1.5 text-[10px] mt-1.5 flex-wrap items-center">
+                            <div className="flex gap-1.5 text-[11px] mt-1.5 flex-wrap items-center">
                               <span className="bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded font-bold">{stageLabel}</span>
                               {s.eztexOrderNo && <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">{s.eztexOrderNo}</span>}
                               {prodState && (
@@ -322,12 +325,12 @@ export const DevArchiveModal = ({
                         );
                       })}
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
-                        <span className="flex items-center gap-1 text-[9px] text-slate-400">
-                          <Calendar className="w-2.5 h-2.5" />
+                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                          <Calendar className="w-3 h-3" />
                           현재단계 진입: {formatDate(sheet?.stageEnteredAt?.[sheet?.stage] || sheet?.updatedAt) || '-'}
                         </span>
                         {shown.length === 1 && (
-                          <span className="flex items-center gap-0.5 text-[10px] text-violet-600 font-bold">
+                          <span className="flex items-center gap-0.5 text-[11px] text-violet-700 font-bold">
                             설계서 열기 <ArrowRight className="w-3 h-3" />
                           </span>
                         )}
@@ -356,25 +359,25 @@ export const DevArchiveModal = ({
                     onClick={() => handleEditSheet?.(s)}
                     className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm hover:border-emerald-300 cursor-pointer transition-all">
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border bg-emerald-50 text-emerald-700 border-emerald-200">아이템화</span>
+                      <span className={`${TAG} bg-emerald-50 text-emerald-700 border-emerald-200`}>아이템화</span>
                       <span className="flex items-center gap-1.5">
-                        {item && <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded border bg-teal-50 text-teal-700 border-teal-200">{devItemLabel(item)}</span>}
-                        <span className="text-xs font-mono font-extrabold text-violet-600">{s.devOrderNo || '자체'}</span>
+                        {item && <span className={`${TAG} bg-teal-50 text-teal-700 border-teal-200`}>{devItemLabel(item)}</span>}
+                        <span className="text-[13px] font-mono font-extrabold text-violet-700">{s.devOrderNo || '자체'}</span>
                       </span>
                     </div>
                     <p className="text-sm font-extrabold text-slate-800 uppercase">{s.fabricName || '원단명 미입력'}</p>
-                    {dev?.buyerName && <p className="text-[11px] font-bold text-slate-600">{dev.buyerName}</p>}
-                    <div className="flex gap-1.5 text-[10px] mt-1.5 flex-wrap">
+                    {dev?.buyerName && <p className="text-xs font-bold text-slate-600">{dev.buyerName}</p>}
+                    <div className="flex gap-1.5 text-[11px] mt-1.5 flex-wrap">
                       {s.articleNo && <span className="font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded font-bold">{s.articleNo}</span>}
                       {s.eztexOrderNo && <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">{s.eztexOrderNo}</span>}
                       {lead != null && <span className="bg-slate-50 text-slate-600 border border-slate-200 px-1.5 py-0.5 rounded font-bold" title="의뢰 일자부터 아이템화까지">의뢰 → 아이템화 {lead}일</span>}
                     </div>
                     <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
-                      <span className="flex items-center gap-1 text-[9px] text-slate-400">
-                        <Calendar className="w-2.5 h-2.5" />
+                      <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                        <Calendar className="w-3 h-3" />
                         아이템화: {formatDate(s.stageEnteredAt?.articled || s.updatedAt) || '-'}
                       </span>
-                      <span className="flex items-center gap-0.5 text-[10px] text-emerald-600 font-bold">
+                      <span className="flex items-center gap-0.5 text-[11px] text-emerald-700 font-bold">
                         설계서 열기 <ArrowRight className="w-3 h-3" />
                       </span>
                     </div>
