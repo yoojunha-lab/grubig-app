@@ -1883,7 +1883,7 @@ const App = () => {
         {/* TAB: 설계서 작성 (팝업 모달 형태) */}
         {isDesignSheetModalOpen && (
           // onClose 를 안 줌 — 바깥을 눌러도 안 닫힘 ([닫기]로만). 원단 관리 · 보관함에서 열면 그 창 위에
-          <ModalBackdrop className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-4 md:p-8 overflow-x-hidden">
+          <ModalBackdrop className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-2 md:p-8 overflow-x-hidden">
             <div className="w-full max-w-[1800px] relative bg-transparent mx-auto" onClick={e => e.stopPropagation()}>
               <DesignSheetPage
                 mainDetails={mainDetails}

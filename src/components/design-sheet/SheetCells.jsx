@@ -5,7 +5,7 @@ import { AUTO_FILL, AUTO_GAP_TEXT, AUTO_LABEL, AUTO_LABEL_TITLE, AUTO_LEGEND_TEX
 // ============================================================
 // 설계서 서식 칸 — 이름 칸 · 값 칸 · 묶음 머리 줄 · 입력 칸 · 칸 묶음 제목 (공용 — 2026-12-20)
 //  예전엔 DesignSheetPage 안에만 있었음 → 분석표(components/analysis)도 같은 칸 모양을 쓰려고 옮김 (CLAUDE.md §8 통일)
-//  칸 폭 규칙: 한 줄 '이름 | 값' 4쌍 (PC grid-cols-8 · 휴대폰 grid-cols-4) — index.css .sheet-cell + --span · --span-sm
+//  칸 폭 규칙: 한 줄 '이름 | 값' 4쌍 (PC 8칸 · 휴대폰 4칸 — sheetCellStyle.SHEET_CELL_GRID) — index.css .sheet-cell + --span · --span-sm
 //  (docs/terminology.md §5-C '입력 서식 칸')
 // ============================================================
 
@@ -13,7 +13,7 @@ import { AUTO_FILL, AUTO_GAP_TEXT, AUTO_LABEL, AUTO_LABEL_TITLE, AUTO_LEGEND_TEX
 //  auto: 자동으로 나오는 칸의 이름 칸 — 늘 파랑 (common/autoCellStyle AUTO_LABEL — 대표님 2026-12-20 '뭐가 자동으로 나올 수 있는지 알 수 있게')
 export const Th = ({ children, className = "", span = 1, sm, title, auto = false }) => (
   <div title={title || (auto ? AUTO_LABEL_TITLE : undefined)}
-    className={`sheet-cell ${auto ? AUTO_LABEL : 'bg-slate-50 text-slate-700'} border-r border-b border-slate-200 px-2 py-2 font-bold text-[11px] tracking-tight flex items-center ${className}`} style={cellSpan(span, sm)}>
+    className={`sheet-cell ${auto ? AUTO_LABEL : 'bg-slate-50 text-slate-700'} border-r border-b border-slate-200 px-2 py-2 font-bold text-[11px] tracking-tight break-keep flex items-center ${className}`} style={cellSpan(span, sm)}>
     {children}
   </div>
 );

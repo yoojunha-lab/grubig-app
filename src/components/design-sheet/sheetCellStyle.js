@@ -12,6 +12,10 @@ const TEXT_SIZE_CLS = /(^|\s)text-(xs|sm|base|lg|xl|\[\d+px\])(?=\s|$)/;
 const FONT_WEIGHT_CLS = /(^|\s)font-(normal|medium|semibold|bold|extrabold|black)(?=\s|$)/;
 export const valueText = (cls = '') => `${TEXT_SIZE_CLS.test(cls) ? '' : 'text-xs'} ${FONT_WEIGHT_CLS.test(cls) ? '' : 'font-semibold'}`;
 
+// 설계서 '이름 | 값' 칸 묶음 — PC 4쌍(8칸 똑같은 폭) · 휴대폰 2쌍 (이름 칸은 좁게 해서 값 칸을 넓게 — 날짜 · '고르기'가 안 잘리게.
+//  고객 상담 COUNSEL_INFO_GRID · 견적서 QUOTE_INFO_GRID 와 같은 휴대폰 규칙, 2026-12-30)
+export const SHEET_CELL_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,68px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,68px_minmax(0,1fr))] lg:[grid-template-columns:repeat(8,minmax(0,1fr))]';
+
 // 칸 묶음 제목 — 왼쪽 색 막대 + 한국어 제목 + 회색 영어 (설계서 · 단가 탭 · 분석표 같은 모양)
 //  묶음 사이를 조금 띄움 (mt-4 — 맨 처음 제목은 0, 2026-12-18 가독성)
 export const SECTION_TITLE = 'text-sm font-extrabold text-slate-800 mt-4 first:mt-0 mb-2 flex items-center gap-2 flex-wrap';

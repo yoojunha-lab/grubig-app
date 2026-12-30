@@ -23,7 +23,8 @@ const SHEET_TABS = [
 export const SheetTabs = ({ tab, onChange, badges = {} }) => {
   const cur = SHEET_TABS.find(t => t.key === tab) || SHEET_TABS[0];
   return (
-    <div className="flex flex-wrap md:flex-nowrap items-center gap-x-3 gap-y-1 min-w-0 flex-1 print:hidden">
+    // md:min-w — 폭이 모자라면(태블릿) [글자 크기] · 단계 바가 다음 줄로. 예전엔 '정보' 탭 위에 겹쳤음 (2026-12-30)
+    <div className="flex items-center gap-x-3 min-w-0 md:min-w-[340px] flex-1 print:hidden">
       <div className="flex shrink-0 rounded-xl border border-slate-200 bg-white p-1 gap-1 shadow-sm" role="tablist" aria-label="설계서 탭">
         {SHEET_TABS.map(t => {
           const on = t.key === cur.key;
@@ -39,8 +40,9 @@ export const SheetTabs = ({ tab, onChange, badges = {} }) => {
           );
         })}
       </div>
-      {/* 안내 한 줄 — PC는 넘치면 '…' (옆 [글자 크기] · 단계 바가 다음 줄로 안 밀리게 — 2026-12-18), 마우스를 올리면 전체 */}
-      <span title={cur.hint} className="text-[11px] text-slate-500 min-w-0 md:truncate">{cur.hint}</span>
+      {/* 안내 한 줄 — PC만. 넘치면 '…' (옆 [글자 크기] · 단계 바가 다음 줄로 안 밀리게 — 2026-12-18), 마우스를 올리면 전체
+          휴대폰은 안 보임 — 머리판을 두 줄로 줄여서 늘 위에 붙여 두려고 (2026-12-30) */}
+      <span title={cur.hint} className="hidden md:block text-[11px] text-slate-500 min-w-0 truncate">{cur.hint}</span>
     </div>
   );
 };
