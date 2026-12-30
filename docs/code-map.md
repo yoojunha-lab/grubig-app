@@ -51,6 +51,7 @@ GRUBIG-APP/
 │   │   ├── useFitToViewport.js         # 스크롤 상자 높이를 화면에 남은 높이로 (생산 현황 현황표·간트 — 가로 스크롤바 늘 화면 맨 아래)
 │   │   ├── useOrderEditHelpers.js      # 생산 현황 입력 창 보조 값 (원사 창 제안·염색소·검사처·외주처·예상 YD 스펙 yieldSpecOf · 설계서/원단 찾기) — 생산 현황 · 홈 공용 (2026-12-20)
 │   │   ├── useColWidths.js             # 표 칸 폭 끌어서 조절 + 이 컴퓨터에 기억 (손잡이는 common/ColResizeHandle — 생산 현황 현황표)
+│   │   ├── useListWorkspace.js         # 목록 ↔ 작성이 한 화면인 곳의 움직임 (열기 · 이전/다음 · 페이지 따라가기 · 나가기 확인 · 두 칸 높이 — 고객 상담 · 견적서)
 │   │   ├── useOpenRows.js              # 목록 줄 ▸ 펼치기 — 펼친 줄 기억 · 모두 펼치기 (고객 상담 · 견적서)
 │   │   ├── useCurrentRowInView.js      # 왼쪽 목록에서 지금 연 줄이 보이게 스크롤 (고객 상담 · 견적서)
 │   │   ├── useZoomPref.js              # [글자 크기] 보통·크게·아주 크게 고르기 + 이 컴퓨터에 기억 (생산 현황·개발/설계 현황·원단 관리·설계서 창 설계서·단가 탭 — 버튼은 common/ZoomToggle)
@@ -118,6 +119,7 @@ GRUBIG-APP/
 │   │   ├── orderCalculations.js # 생산 화면 날짜·수량 헬퍼 (달력 기준)
 │   │   ├── auditLog.js          # 오더 변경 기록 changeLog 한 줄 만들기 (내용 요약은 orderModel.summarizeOrderChange)
 │   │   ├── quoteModel.js        # 견적 계산 (기준 견적 판가 / 별도 견적 / 외관검사·시험성적서 제외 / 예전 견적 정규화 / 출력 전 확인 / 견적 방식(구간·소량 견적 방식)·거래 구분·서차지 7절·소량 견적 7-A절 · kg 견적서 6-A절 · 단일단가 6-B절(원단기타견적만))
+│   │   ├── quoteScreen.js       # 견적서 화면 세 칸(기본 정보 · 기준 · 별도)이 같이 쓰는 판단 · 글자 (아주 옛날 견적인지 · 단가 글자 · M 설명 · 정액 $ 환산) — 계산은 quoteModel
 │   │   ├── quoteDocModel.js     # 견적서 목록 · 저장 규칙 (찾기 · 거르기 · 정렬 · 비교 모양 · 두 PC 합치기 mergeQuote · 바이어 → 담당자 자동 quoteBuyerPatch) — 단가 계산은 quoteModel
 │   │   ├── surchargeModel.js    # 소량 견적 서차지 (원단 MOQ 자동(생지 로트) · MCQ 100kg 기준 autoMcqYd · 직접 넣은 값 fabricMcqInfo · MOQ·MCQ 서차지 원가 · 견적서 서차지 올림 · 정확한 수량 smallLotExact) — 원가 엔진 결과만 읽음
 │   │   ├── etcQuoteModel.js     # 고객 상담 원단기타견적 (견적 줄 — 아티클·새 스펙·예전 가설계서 · 직접 넣는 조건 applyEtcAdjust · 스펙 바꾸면 자동 되돌리기 settleEtcLine · 단가 고정 priceEtcLine·repriceEtcQuote · 단일단가 etcSingleSpec → 견적서 모양 buildEtcQuote — 견적서 계산·PDF·엑셀 그대로 · 바꾼 것 etcChanges · 쓰는 곳 etcLinesOfCounsels)
@@ -219,6 +221,7 @@ GRUBIG-APP/
 - 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침)
 - 제목 줄로 접는 칸 여러 개(개수 · 상태 · 요약 · 버튼) `counsel/CounselParts.CounselSection`
 - 목록 줄 ▸ 버튼 `common/ExpandButton` + 펼친 줄 `hooks/useOpenRows`(`openIds` · `toggle` · `setAll`) · 왼쪽 목록이 연 줄 따라가기 `hooks/useCurrentRowInView` · 거르기 칸 모양 `counselTableStyle.filterCls` (고객 상담 · 견적서)
+- 표 머리 '모두 고르기' 체크칸(일부만 고르면 –) `common/CheckAllBox`
 - 버튼 여러 개 → 드롭다운 하나 `common/DropMenu`
 - 긴 목록을 페이지로 `common/Pager` + 계산 `utils/paging`(`pageSlice` · `clampPage` · `pageOfIndex` — 찾기 · 거르기는 전체에서, 바꾸면 1페이지로)
 - 창 머리판 · 머리 버튼 · 칸 묶음 제목 모양(`docs/ui-guide.md` §5-C — 설계서 창 `HEAD_BTN` · `SECTION_TITLE`)
@@ -231,6 +234,7 @@ GRUBIG-APP/
 
 - 팝업 `ModalBackdrop` · `useUnsavedGuard` · `useGuardedModal`
 - 목록과 작성이 한 화면일 때 떠나기 전 '저장할까요?' `useLeaveGuard`(`guard` · `dialog` — 고객 상담 · LAB-DIP · 견적서)
+- 목록 ↔ 작성 화면을 새로 만들 때는 `hooks/useListWorkspace` 하나로 (위 '저장할까요?' · 이전/다음 · 페이지 · 두 칸 높이까지 — 고객 상담 · 견적서)
 - 작은 입력 창 틀(제목 · '저장할까요?' · ESC · 저장 중 잠금) `labdip/LabdipDialogShell` + `hooks/useDialogForm` · 창 안 버튼으로 다른 창에 갈 때 `leave(go)`
 - 저장소의 지금 문서에 한 줄 붙이기(두 사람이 같이 적어도 안 사라짐) `services/db.mutateDocument`
 - LAB-DIP 시료 재고 `labdipSampleModel.sampleInfoOf` · 칩 `LabdipSampleParts.SampleStockChip`
@@ -265,6 +269,7 @@ GRUBIG-APP/
 - 저장 동기화 `costFields.syncItemCostFields`
 - 견적서 ↔ 원단기타견적 서차지 줄 `QuoteParts.SurchargeLine`
 - [서차지 표 넣기] · [외관검사 제외] · [시험성적서 제외] `QuoteParts.ToggleButton`
+- 견적 작은 표시(확인할 것 노랑 · 원가 확인 빨강 · 따로 고친 것 하늘) `QuoteParts.QuoteTag tone` · 이익율 % 칸 `QuoteParts.RateInput` · 아주 옛날 견적인지 `quoteModel.isLegacyQuote` (견적서 · 원단기타견적)
 - 견적 표시(M · 6구간 · 도매) `QuoteParts.QuoteBadges` · 견적 [PDF · 엑셀 ▾] `quote/QuoteExportMenu` · 구간 값 한 줄 요약('20' / '30 · 25 · 20 · 20') `quoteModel.tierValuesText`
 - 견적 열기 · 저장 · 삭제 · 복제 `useQuotation`(`openQuote` · `saveQuote` · `deleteQuote` · `duplicateQuote` — 저장소에서 된 것을 보고 알림)
 - 서차지 계산 `utils/surchargeModel.js`(`smallLotBrackets` — 위험마진·시험성적서 포함까지)

@@ -2,20 +2,20 @@ import React, { useState } from 'react';
 import { AlertTriangle, Layers, Pencil, Plus, Trash2, Warehouse, X } from 'lucide-react';
 import { CounselSection } from '../counsel/CounselParts';
 import { CT, MINI_BTN, MINI_MAIN, MINI_PLAIN } from '../counsel/counselTableStyle';
+import { CheckAllBox } from '../common/CheckAllBox';
 import { DropMenu } from '../common/DropMenu';
 import { ExpandButton } from '../common/ExpandButton';
 import { CostWarningBadge, COST_WARNING_TITLE } from '../cost/CostWarnings';
 import { QuoteExportMenu } from './QuoteExportMenu';
-import { QUOTE_TAG } from './quoteTableStyle';
-import { ArticlePaste, DevSourceBadge, GreigeRunningBadge, RunningGreigeBadge, SmallLotBadge, ToggleButton } from './QuoteParts';
+import { ArticlePaste, DevSourceBadge, GreigeRunningBadge, QuoteTag, RunningGreigeBadge, SmallLotBadge, ToggleButton } from './QuoteParts';
 import { useOpenRows } from '../../hooks/useOpenRows';
-import { num, roundUsd, usd } from '../../utils/helpers';
+import { num, usd } from '../../utils/helpers';
 import { DEV_QUOTE_SOURCE, MOQ_BASE_TIER_KEY } from '../../constants/quote';
 import {
-  calcCustomQuotePrice, calcUnitAmount, formatColorSplit, formatQuotePrice, formatUnitPrice, fromUnitQty, getCustomRowAddRaw, getCustomRowRate, getItemTierRate, getMarginAddCurrency,
-  getTierAddRaw, isGreigeRunningItem, isMoqQuote, isNewMarginModel, isSmallLotRow, isWholesaleQuote, normalizeRunning, quoteUnit, rowUnitQty, rowUnitSplit, smallLotMinWarning,
-  smallLotRowPricing, toQuoteCurrencyAdd, toUnitBreak, toUnitMcq, toUnitQty,
+  calcCustomQuotePrice, calcUnitAmount, formatColorSplit, formatQuotePrice, fromUnitQty, getCustomRowAddRaw, getCustomRowRate, getItemTierRate, getTierAddRaw,
+  isGreigeRunningItem, isSmallLotRow, normalizeRunning, rowUnitQty, rowUnitSplit, smallLotMinWarning, smallLotRowPricing, toUnitBreak, toUnitMcq, toUnitQty,
 } from '../../utils/quoteModel';
+import { quoteScreen } from '../../utils/quoteScreen';
 
 // ============================================================
 // 견적서 — '별도 견적' 칸 (2026-12-30 기준 견적과 같은 모양으로 — 예전 QuotationPage의 별도 견적 칸)
@@ -35,19 +35,7 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
   const [selected, setSelected] = useState([]);   // 체크한 줄 id
 
   const list = quote.customItems || [];
-  const currency = quote.currency;
-  const isUsd = currency === 'USD';
-  const isLegacy = (quote.items || []).length > 0 && !isNewMarginModel(quote);
-  const isMoq = isMoqQuote(quote);
-  const isWholesale = isWholesaleQuote(quote);
-  const unit = quoteUnit(quote);
-  const isM = unit === 'M';
-  const unitPrice = (yd) => formatUnitPrice(yd, quote, currency);
-  const money = (v) => (isEmpty(v) ? '—' : isUsd ? `$${usd(v)}` : `￦${num(v)}`);
-  const ydHint = (yd, what) => (isM && !isEmpty(yd) ? `YD ${what} ${formatQuotePrice(yd, currency)} × 1.0936 (1M = 1.0936YD)` : '');
-  const addBasis = getMarginAddCurrency(quote);
-  const showAddUsd = isUsd && addBasis === 'KRW';
-  const addInUsd = (v) => `≈ $${usd(roundUsd(toQuoteCurrencyAdd(v, { ...quote, exchangeRate: quoteRate || quote.exchangeRate })))}`;
+  const { currency, isUsd, unit, isM, isLegacy, isMoq, isWholesale, unitPrice, ydHint, addSym, addText, addInUsd } = quoteScreen(quote, quoteRate);
 
   // ── 줄 (PC 표 · 휴대폰 카드가 같이 씀) ──
   const rows = list.map((row, i) => {
@@ -94,7 +82,6 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
       : `컬러당 생지 ${num(dye.perColorKg)}kg → ${num(dye.minKg)}kg로 청구`);
 
   // ── 줄 부품 ──
-  const amber = `${QUOTE_TAG} bg-amber-50 border-amber-200 text-amber-800`;
   const flags = (r) => (
     <>
       {r.row.sourceType === DEV_QUOTE_SOURCE && <DevSourceBadge />}
@@ -102,9 +89,9 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
       {r.small && <SmallLotBadge />}
       {r.greige && <GreigeRunningBadge />}
       <CostWarningBadge warnings={r.row.costWarnings} className="!py-0.5" />
-      {r.underMcq && <span className={amber} title={`원단 MCQ ${num(r.mcq)}${unit}/컬러 — 이보다 적어요`}>{r.underMcq}</span>}
-      {r.smallWarn && <span className={amber} title={r.smallWarn}><AlertTriangle className="w-3 h-3" /> 소량 최소 미달</span>}
-      {r.row.dye?.minApplied && <span className={`${QUOTE_TAG} bg-rose-50 border-rose-200 text-rose-700`} title={`염색 최소 청구가 원가에 들어 있어요 — ${dyeText(r.row.dye)}`}>염색 최소 청구</span>}
+      {r.underMcq && <QuoteTag title={`원단 MCQ ${num(r.mcq)}${unit}/컬러 — 이보다 적어요`}>{r.underMcq}</QuoteTag>}
+      {r.smallWarn && <QuoteTag icon={AlertTriangle} title={r.smallWarn}>소량 최소 미달</QuoteTag>}
+      {r.row.dye?.minApplied && <QuoteTag tone="rose" title={`염색 최소 청구가 원가에 들어 있어요 — ${dyeText(r.row.dye)}`}>염색 최소 청구</QuoteTag>}
     </>
   );
   // M 견적서는 M로 넣은 값을 YD로 바꿔 저장 (1,000M → 1,094YD)
@@ -129,8 +116,8 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
   // 도매상 견적은 정액 없음 — 칸 잠금 (넣어 둔 값은 남아 있어서 브랜드 직거래로 바꾸면 다시 씀)
   const addField = (r) => (
     <input type="number" step="any" value={isWholesale ? '' : (r.row.marginAdd ?? '')} disabled={isWholesale} onChange={e => handleCustomItemChange(r.id, { marginAdd: e.target.value })} aria-label={`${r.row.article} 정액`}
-      placeholder={isWholesale ? '안 더함' : addBasis === 'USD' ? usd(r.addDefault) : num(r.addDefault)}
-      title={isWholesale ? '도매상 견적 — YD당 정액은 안 더해요' : `${r.small ? '비워 두면 그 단가 구간의 정액 (서차지에는 안 붙음)' : '비워 두면 0'}${showAddUsd && Number(r.row.marginAdd) > 0 ? ` · ${addInUsd(r.row.marginAdd)}` : ''}`}
+      placeholder={isWholesale ? '안 더함' : addText(r.addDefault)}
+      title={isWholesale ? '도매상 견적 — YD당 정액은 안 더해요' : `${r.small ? '비워 두면 그 단가 구간의 정액 (서차지에는 안 붙음)' : '비워 두면 0'}${Number(r.row.marginAdd) > 0 && addInUsd(r.row.marginAdd) ? ` · ${addInUsd(r.row.marginAdd)}` : ''}`}
       className={`${numInput} border-slate-200 text-slate-700 focus:border-indigo-400 placeholder-slate-400 disabled:bg-slate-100 disabled:cursor-not-allowed`} />
   );
   const showBox = (r) => (
@@ -186,7 +173,7 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
 
   return (
     <CounselSection fold={fold} title="별도 견적" count={list.length} summary={summary}
-      status={warnN > 0 ? <span className={`${QUOTE_TAG} bg-red-50 border-red-200 text-red-600`}>원가 확인 {warnN}</span> : null}
+      status={warnN > 0 ? <QuoteTag tone="red">원가 확인 {warnN}</QuoteTag> : null}
       actions={(
         <>
           {!isLegacy && <DropMenu items={addItems} title="별도 견적 넣기" width={300} className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 견적 넣기</DropMenu>}
@@ -238,7 +225,7 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
                   </div>
                   <div className="flex items-center gap-2 text-[11px] text-slate-600">
                     <span>판매가 <b className="font-mono text-xs text-emerald-800">{r.priceText}</b>/{unit}</span>
-                    <span>총액 <b className="font-mono">{money(r.amount)}</b></span>
+                    <span>총액 <b className="font-mono">{formatQuotePrice(r.amount, currency)}</b></span>
                     <label className="ml-auto flex items-center gap-1 font-bold">{showBox(r)} 견적서</label>
                   </div>
                   {open && detail(r)}
@@ -251,9 +238,7 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
               <thead>
                 <tr className={CT.headRow}>
                   <th className="p-0 w-[26px]">
-                    <label className="flex items-center justify-center py-1 cursor-pointer" title="모두 고르기">
-                      <input type="checkbox" checked={allSel} onChange={() => setSelected(allSel ? [] : ids)} aria-label="모두 고르기" ref={el => { if (el) el.indeterminate = sel.length > 0 && !allSel; }} className="w-3.5 h-3.5 accent-amber-600 cursor-pointer" />
-                    </label>
+                    <CheckAllBox all={allSel} some={sel.length > 0} onChange={() => setSelected(allSel ? [] : ids)} accent="accent-amber-600" />
                   </th>
                   <th className="p-0 w-[26px] text-center"><ExpandButton open={allOpen} name="모든 줄" hint="모두 펼치기 — 컬러별 수량 · 원가" onClick={() => setAll(allOpen ? [] : ids)} /></th>
                   <th className="px-1.5 py-1 w-[112px]">ARTICLE</th>
@@ -261,7 +246,7 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
                   <th className="px-1.5 py-1 w-[84px] text-right whitespace-nowrap" title={isM ? '수량은 M로 넣어요 (원가는 YD로 바꿔서 계산)' : undefined}>수량 ({unit})</th>
                   <th className="px-1.5 py-1 w-[50px] text-right">컬러</th>
                   <th className="px-1.5 py-1 w-[64px] text-right whitespace-nowrap">이익율 %</th>
-                  <th className="px-1.5 py-1 w-[80px] text-right whitespace-nowrap" title={`YD당 정액${isWholesale ? ' — 도매상 견적은 안 더해요' : ''}`}>정액 ({addBasis === 'USD' ? '$' : '₩'})</th>
+                  <th className="px-1.5 py-1 w-[80px] text-right whitespace-nowrap" title={`YD당 정액${isWholesale ? ' — 도매상 견적은 안 더해요' : ''}`}>정액 ({addSym})</th>
                   <th className="px-1.5 py-1 w-[124px] text-right whitespace-nowrap">판매가 / {unit}</th>
                   <th className="px-1.5 py-1 w-[100px] text-right" title="판매가 × 수량 — 우리 화면에서만 보여요">총액</th>
                   <th className="px-1 py-1 w-[46px] text-center" title="체크한 줄만 바이어 견적서에 나가요">견적서</th>
@@ -283,7 +268,7 @@ export const QuoteCustomSection = ({ quotation, fold, quoteRate, onOpenPicker, o
                         <td className="px-1 py-0.5 text-right">{rateField(r)}</td>
                         <td className="px-1 py-0.5 text-right">{addField(r)}</td>
                         <td className={`${CT.td} text-right font-mono font-extrabold text-xs text-emerald-800 whitespace-nowrap`} title={priceTitle(r)}>{r.priceText}</td>
-                        <td className={`${CT.td} ${CT.mono} text-right`}>{money(r.amount)}</td>
+                        <td className={`${CT.td} ${CT.mono} text-right`}>{formatQuotePrice(r.amount, currency)}</td>
                         <td className="p-0 text-center">{showBox(r)}</td>
                         <td className="px-1 py-0 text-right">{actions(r)}</td>
                       </tr>

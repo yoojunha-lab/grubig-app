@@ -169,6 +169,9 @@ export const isNewMarginModel = (quote) =>
   quote?.marginAdd !== undefined ||
   (quote?.items || []).some(it => it && it.marginRate !== undefined);
 
+/** 아주 옛날(추가 마크업) 견적 — 품목은 있는데 지금 마진 방식 값이 없음. 보낸 단가 그대로 두려고 고치기 · 다시 계산을 막음 (견적서 화면 · useQuotation 공용) */
+export const isLegacyQuote = (quote) => (quote?.items || []).length > 0 && !isNewMarginModel(quote);
+
 // ----------------------------------------------------------------------
 // 1-A. 견적마다 구간 — 예전 800YD 견적 보존 (대표님 결정 2026-10-21)
 //  · 800YD → 700YD로 바뀜. 예전 견적(800YD 값이 있고 700YD 값은 없는 견적)은 바이어에게 보낸 그대로

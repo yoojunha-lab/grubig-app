@@ -1,5 +1,6 @@
 import React from 'react';
 import { Home, Globe, Paperclip, Star, Trash2 } from 'lucide-react';
+import { CheckAllBox } from '../common/CheckAllBox';
 import { FoldHead } from '../common/FoldHead';
 import { SectionBar } from '../design-sheet/SheetCells';
 import { formatMonthDay } from '../../utils/helpers';
@@ -123,10 +124,7 @@ const FabricRowsHalf = ({ rows, from, fabricMap, onRemove, check, second = false
           {check && (
             <th className="p-0 w-8 text-center">
               {!second && (
-                <label className="flex items-center justify-center py-1 cursor-pointer" title={check.title}>
-                  <input type="checkbox" checked={check.all} onChange={check.onToggleAll} aria-label="모두 고르기"
-                    ref={el => { if (el) el.indeterminate = check.some && !check.all; }} className="w-3.5 h-3.5 accent-amber-600 cursor-pointer" />
-                </label>
+                <CheckAllBox all={check.all} some={check.some} onChange={check.onToggleAll} title={check.title} accent="accent-amber-600" />
               )}
             </th>
           )}

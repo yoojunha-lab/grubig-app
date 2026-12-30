@@ -7,7 +7,7 @@ import {
   PRICE_MODEL_MOQ, PRICE_MODEL_TIERS, SALES_CHANNEL_BRAND, MOQ_QUOTE_TIERS, GREIGE_RUNNING_START_QTY,
 } from '../../constants/quote';
 import {
-  normalizeQuote, isNewMarginModel, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
+  normalizeQuote, isNewMarginModel, isLegacyQuote, convertMarginAdd, convertAmount, convertBasePrice, convertCostParts,
   makeDefaultTierRates, makeDefaultTierAdds, toQuoteTierRate, defaultTierRate, computeBaseFromParts, partsFromCost,
   getBasePrice, getShownTiers, getCustomExclude, describeTierDefaults, getMarginAddCurrency, quoteMarket,
   normalizeRunning, customRowCostOpts, sumColorQtys, validateRunning, calcCustomQuotePrice,
@@ -411,7 +411,7 @@ export const useQuotation = (savedQuotes, savedFabrics, calculateCost, saveDocTo
     const hasItems = items.length > 0 || rows.length > 0;
     const convertAdd = getMarginAddCurrency(quoteInput) === 'USD' && value !== 'export';
     const hasAdd = convertAdd && (getQuoteTierKeys(quoteInput).some(t => Number(quoteInput.marginAdd?.[t]) > 0) || rows.some(r => Number(r.marginAdd) > 0));
-    if (items.length > 0 && !isNewMarginModel(quoteInput)) {
+    if (isLegacyQuote(quoteInput)) {
       showToast('아주 옛날 방식(추가 마크업) 견적이라 시장 구분을 바꿀 수 없어요. 새 견적으로 작성해 주세요.', 'error');
       return;
     }
@@ -464,7 +464,7 @@ export const useQuotation = (savedQuotes, savedFabrics, calculateCost, saveDocTo
     const rows = quoteInput.customItems || [];
     const total = items.length + rows.length;
     if (total === 0) { showToast('다시 계산할 품목이 없습니다.', 'error'); return; }
-    if (items.length > 0 && !isNewMarginModel(quoteInput)) {
+    if (isLegacyQuote(quoteInput)) {
       showToast('아주 옛날 방식(추가 마크업) 견적이라 다시 계산할 수 없어요. 새 견적으로 작성해 주세요.', 'error');
       return;
     }
@@ -595,9 +595,8 @@ export const useQuotation = (savedQuotes, savedFabrics, calculateCost, saveDocTo
   };
 
   // 아주 옛날(추가 마크업 extraMargin) 견적인지 — 원단을 더 넣으면 기존 품목 단가가 새 방식으로 바뀌므로 추가를 막음
-  const isLegacyQuote = () => (quoteInput.items || []).length > 0 && !isNewMarginModel(quoteInput);
   const blockLegacyAdd = () => {
-    if (!isLegacyQuote()) return false;
+    if (!isLegacyQuote(quoteInput)) return false;
     showToast('아주 옛날 방식(추가 마크업) 견적이라 원단을 더 넣을 수 없어요. 새 견적으로 작성해 주세요.', 'error');
     return true;
   };

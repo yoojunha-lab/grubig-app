@@ -3,7 +3,7 @@ import { Plus, FilePlus, ListChecks, Archive, RefreshCw, Pencil, Copy, Trash2, A
 import { FabricPickerModal } from '../quote/FabricPickerModal';
 import { DropMenu } from '../common/DropMenu';
 import { Th, Td, TInput, TTextarea, TSelect } from '../design-sheet/SheetCells';
-import { ExportButtons, SurchargeLine, ToggleButton, GreigeRunningBadge } from '../quote/QuoteParts';
+import { ExportButtons, SurchargeLine, ToggleButton, GreigeRunningBadge, QuoteTag } from '../quote/QuoteParts';
 import { COST_WARNING_TITLE } from '../cost/CostWarnings';
 import { QUOTE_VALIDITY_OPTIONS, num, rateForMarket, rateLabel, todayLocalISO } from '../../utils/helpers';
 import { MOQ_BASE_TIER_KEY, MOQ_QUOTE_TIERS, SALES_CHANNELS, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
@@ -39,7 +39,6 @@ import { EtcChangeChips } from './EtcQuoteParts';
 
 const UNIT_LABELS = { YD: 'YD', M: 'M (PDF · 엑셀만)', KG: 'KG (kg당 단가 하나)' };
 const tierName = (t) => (t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : t.label);
-const tag = 'shrink-0 inline-flex items-center gap-0.5 rounded border px-1 text-[10px] leading-4 font-bold whitespace-nowrap';
 const MOQ_KEYS = MOQ_QUOTE_TIERS.map(t => t.key);
 
 export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, yarnLibrary = [], exchangeRates, costSettings, tempDesignSheets = [], onExport, showToast = () => {} }) => {
@@ -136,10 +135,10 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
   const lineFlags = ({ line, item, changes, inversion, warnings }) => (
     <>
       {isGreigeRunningItem(item) && <GreigeRunningBadge />}
-      {line.fabricId && !fabricMap.has(line.fabricId) && <span className={`${tag} bg-red-50 border-red-200 text-red-600`} title="원단 관리에서 지워진 원단 — 이 견적은 불러온 값으로 그대로 계산돼요">원단 없음</span>}
-      {warnings.length > 0 && <span className={`${tag} bg-red-50 border-red-200 text-red-600`} title={`${COST_WARNING_TITLE}: ${warnings.join(' / ')}`}><AlertTriangle className="w-3 h-3" /> 원가 확인</span>}
-      {inversion && <span className={`${tag} bg-amber-50 border-amber-200 text-amber-800`} title={`수량이 많은데 더 비싸요: ${inversion}`}><AlertTriangle className="w-3 h-3" /> 단가 뒤집힘</span>}
-      {changes.length > 0 && <span className={`${tag} bg-sky-50 border-sky-200 text-sky-800`} title={changes.map(ch => `${ch.label}: ${ch.from} → ${ch.to}`).join('\n')}>바꾼 것 {changes.length}</span>}
+      {line.fabricId && !fabricMap.has(line.fabricId) && <QuoteTag tone="red" title="원단 관리에서 지워진 원단 — 이 견적은 불러온 값으로 그대로 계산돼요">원단 없음</QuoteTag>}
+      {warnings.length > 0 && <QuoteTag tone="red" icon={AlertTriangle} title={`${COST_WARNING_TITLE}: ${warnings.join(' / ')}`}>원가 확인</QuoteTag>}
+      {inversion && <QuoteTag icon={AlertTriangle} title={`수량이 많은데 더 비싸요: ${inversion}`}>단가 뒤집힘</QuoteTag>}
+      {changes.length > 0 && <QuoteTag tone="sky" title={changes.map(ch => `${ch.label}: ${ch.from} → ${ch.to}`).join('\n')}>바꾼 것 {changes.length}</QuoteTag>}
     </>
   );
   // 이익율 · 정액 · 견적서에 넣는 구간 — 품목마다 (펼친 줄에)
@@ -200,8 +199,8 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
   const status = (
     <>
       {hasEtcQuote(q) && (q.done ? <span className="text-[11px] font-bold text-slate-500">완료</span> : <span className="text-[11px] font-extrabold text-amber-600">미완료</span>)}
-      {stale.length > 0 && <span className={`${tag} bg-amber-50 border-amber-200 text-amber-800`}>다시 계산 필요 {stale.length}</span>}
-      {warnN > 0 && <span className={`${tag} bg-red-50 border-red-200 text-red-600`}>원가 확인 {warnN}</span>}
+      {stale.length > 0 && <QuoteTag>다시 계산 필요 {stale.length}</QuoteTag>}
+      {warnN > 0 && <QuoteTag tone="red">원가 확인 {warnN}</QuoteTag>}
     </>
   );
   const summary = rows.map(({ item, cells }) => {

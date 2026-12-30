@@ -12,7 +12,7 @@ import { num } from '../../utils/helpers';
 import { quoteRowCounts } from '../../utils/quoteDocModel';
 import {
   calcCustomQuotePrice, calcQuotePrice, formatColorSplit, formatQuotePrice, formatUnitPrice, getShownTiers, isGreigeRunningItem, isMoqQuote, isSmallLotRow,
-  itemTierCells, normalizeRunning, quoteMarket, quoteUnit, rowUnitQty, smallLotRowPricing, tierScreenName, toUnitBreak, toUnitMcq,
+  itemTierCells, normalizeRunning, quoteMarket, quoteUnit, rowUnitQty, smallLotRowPricing, tierUnitLabel, toUnitBreak, toUnitMcq,
 } from '../../utils/quoteModel';
 
 // ============================================================
@@ -47,7 +47,7 @@ const pTh = 'px-1.5 py-1 whitespace-nowrap';
 const pTd = 'px-1.5 py-1 whitespace-nowrap';
 const PREVIEW_TABLE = `w-full text-left border-collapse bg-white ${COUNSEL_GRID}`;
 
-// 기준 견적 — 바이어 견적서에 나간 판매가 그대로 (calcQuotePrice = 기준원가 + 이익율 + 정액 · M 견적서는 M 단가)
+// 기준 견적 — 바이어 견적서에 나간 판매가 · 칸 이름 그대로 (calcQuotePrice = 기준원가 + 이익율 + 정액 · M 견적서는 M 단가 · 기본 단가 칸은 견적서처럼 'MOQ –')
 const StdPreview = ({ q }) => {
   const tiers = getShownTiers(q);
   const moq = isMoqQuote(q);
@@ -60,7 +60,7 @@ const StdPreview = ({ q }) => {
             <th className={pTh}>ARTICLE</th><th className={pTh}>원단명</th>
             {moq && <th className={`${pTh} text-right`}>MOQ ({unit})</th>}
             <th className={`${pTh} text-right`}>MCQ ({unit})</th>
-            {tiers.map(t => <th key={t.key} className={`${pTh} text-right`}>{tierScreenName(t, q)}</th>)}
+            {tiers.map(t => <th key={t.key} className={`${pTh} text-right`}>{tierUnitLabel(t, q)}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -119,6 +119,9 @@ const CustomPreview = ({ q }) => {
   );
 };
 
+// 2026년 6월 전 견적에만 있는 바이어 구분 (지금은 '거래 구분' — 브랜드 직거래 / 도매상)
+const OLD_BUYER_TYPES = { converter: '컨버터', brand: '브랜드' };
+
 /** 펼친 내용 — 보기만 (고치기는 줄을 눌러 견적서에서). narrow: 견적서 왼쪽 좁은 목록 (들여쓰기 줄임) */
 const QuoteExpand = ({ q, narrow = false }) => {
   const { std, custom } = quoteRowCounts(q);
@@ -140,7 +143,8 @@ const QuoteExpand = ({ q, narrow = false }) => {
         )}
       </div>
       <div className="text-[11px] text-slate-600 leading-relaxed">
-        {q.exchangeRate ? <span>견적 환율 <b className="font-mono">₩{num(q.exchangeRate)}</b></span> : null}
+        {q.exchangeRate ? <span className="mr-3">견적 환율 <b className="font-mono">₩{num(q.exchangeRate)}</b></span> : null}
+        {q.buyerType && <span>바이어 구분 <b>{OLD_BUYER_TYPES[q.buyerType] || q.buyerType}</b></span>}
         {q.remarks && <div className="whitespace-pre-line break-words"><b className="text-slate-500">비고</b> {q.remarks}</div>}
       </div>
     </div>

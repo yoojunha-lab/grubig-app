@@ -1,14 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MessagesSquare, FilePlus, Search, FilterX, Settings2 } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
-import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
-import { useFitToViewport } from '../hooks/useFitToViewport';
+import { useListWorkspace } from '../hooks/useListWorkspace';
 import { CounselForm } from '../components/counsel/CounselForm';
 import { Pager } from '../components/common/Pager';
 import { COUNSEL_PAGE_SIZE, filterCls } from '../components/counsel/counselTableStyle';
-import { clampPage, pageOfIndex, pageSlice } from '../utils/paging';
 import { CounselKindSettingsModal } from '../components/counsel/CounselKindSettingsModal';
 import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
 import {
@@ -25,6 +23,7 @@ import {
 //    상세 = 왼쪽 상담 목록 + 오른쪽 상세 (대표님 '옆에 목록도 띄워줘' — EZ-TEX 모양, PC lg~). 위 거르기 줄도 그대로 · 두 칸이 따로 스크롤
 //    화면이 좁으면(휴대폰 · 태블릿) 상세만 — [‹ 목록] · 이전/다음 (지금 거른 목록 순서)
 //  - 저장 안 한 변경이 있으면 다른 상담 · 목록 · 다른 메뉴로 갈 때 '저장할까요?' (navGuardRef)
+//  - 목록 ↔ 상세 움직임(열기 · 이전/다음 · 페이지 · 나가기 확인)은 hooks/useListWorkspace (견적서와 공용)
 // ============================================================
 
 export const CounselPage = ({
@@ -35,25 +34,10 @@ export const CounselPage = ({
   counselInput, setCounselInput, editingCounselId, counselDirty, favoriteKey,
   newCounsel, openCounsel, duplicateCounsel, discardCounsel, saveCounsel, deleteCounsel, toggleFavorite, loadAttachment, attachTotal,
 }) => {
-  const [view, setView] = useState('list');      // 'list' | 'form'
   const [filters, setFilters] = useState(blankCounselFilters);
-  const [page, setPage] = useState(1);           // 목록 페이지 (30개씩 — 거르기 · 찾기를 바꾸면 1페이지)
-  const [followed, setFollowed] = useState('');  // 왼쪽 목록이 이미 따라간 상담 (아래 '페이지' 참고)
-  const [busy, setBusy] = useState(false);
-  const [formKey, setFormKey] = useState(0);
   const [kindSettings, setKindSettings] = useState(false);   // [구분 설정] 창
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.counsel.zoom', 'normal');
   const me = user?.displayName || user?.email?.split('@')[0] || '';
-  const setF = (p) => { setFilters(prev => ({ ...prev, ...p })); setPage(1); };
-
-  const handleSave = async () => {
-    setBusy(true);
-    try { return await saveCounsel(); } finally { setBusy(false); }
-  };
-
-  // ── 저장 안 한 변경 확인 (다른 상담 · 새 상담 · 목록 · 다른 메뉴) ──
-  const formDirty = view === 'form' && counselDirty;
-  const { guard, dialog: leaveDialog } = useLeaveGuard({ dirty: formDirty, save: handleSave, discard: discardCounsel, busy, navGuardRef });
 
   // ── 목록 ──
   const fabricMap = useMemo(() => fabricMapOf(savedFabrics), [savedFabrics]);
@@ -71,44 +55,16 @@ export const CounselPage = ({
   const nextNo = nextCounselNo(counsels, counselInput.counselDate);
   const isFav = (c) => (c.favoriteBy || []).includes(favoriteKey);
 
-  // ── 화면 전환 ──
-  //  formKey: 다른 상담으로 넘어가면 작성 화면을 새로 띄움 (붙여넣기 결과 · 펼친 견적 줄 같은 화면 안 상태가 앞 상담 것으로 남지 않게)
-  const showForm = () => { setFormKey(k => k + 1); setView('form'); };
-  const openNew = () => guard(() => { newCounsel(); showForm(); });
-  const openEdit = (id) => {
-    if (view === 'form' && String(id) === String(editingCounselId)) return;
-    guard(() => { if (openCounsel(id)) showForm(); });
-  };
-  const backToList = () => guard(() => setView('list'));
-  const duplicate = (id) => guard(() => { if (duplicateCounsel(id)) showForm(); });
-  const remove = async (id) => {
-    if (await deleteCounsel(id)) setView('list');
-  };
-  // 이전 · 다음 — 지금 목록(거른 것) 순서. 새 상담이거나 거른 목록에 없으면 안 보임
-  const at = editingCounselId ? shown.findIndex(it => String(it.id) === String(editingCounselId)) : -1;
-  const nav = at < 0 ? null : {
-    at: at + 1, total: shown.length,
-    onPrev: at > 0 ? () => openEdit(shown[at - 1].id) : null,
-    onNext: at < shown.length - 1 ? () => openEdit(shown[at + 1].id) : null,
-  };
-
-  // ── 페이지 (30개씩) ── 거르기 · 찾기 · 이전/다음은 전체에서, 보이는 것만 나눔
-  //  다른 상담을 열거나(이전 · 다음 포함) 새로 저장하거나 상담일을 바꿔 자리가 옮겨지면 그 상담이 있는 페이지로. 손으로 넘긴 페이지는 그대로 둠
-  const opened = view === 'form' && editingCounselId ? items.find(it => String(it.id) === String(editingCounselId)) : null;
-  const followKey = opened ? `${opened.id}@${opened.c.counselDate}` : '';
-  if (followKey !== followed) {
-    setFollowed(followKey);
-    if (at >= 0 && followKey) setPage(pageOfIndex(at, COUNSEL_PAGE_SIZE));
-  }
-  const pageNow = clampPage(page, shown.length, COUNSEL_PAGE_SIZE);
-  const pageItems = pageSlice(shown, pageNow, COUNSEL_PAGE_SIZE);
-  const pager = (props) => <Pager page={pageNow} total={shown.length} size={COUNSEL_PAGE_SIZE} onPage={setPage} label="상담 목록" {...props} />;
-
-  // 상세 왼쪽 목록 — 두 칸 높이를 화면에 남은 높이로 (페이지는 안 움직이고 칸마다 스크롤)
-  const splitRef = useRef(null);
-  const splitHeight = useFitToViewport(splitRef, { active: view === 'form', gap: 32 });   // 32 = 본문 아래 여백
-  const paneRef = useRef(null);
-  useEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [editingCounselId, view]);  // 다른 상담을 열면 위에서부터
+  // ── 목록 ↔ 상세 ── (견적서와 같은 훅)
+  const {
+    view, busy, formKey, leaveDialog, nav, handleSave, openNew, openEdit, backToList, duplicate, remove,
+    page, setPage, pageItems, splitRef, splitHeight, paneRef,
+  } = useListWorkspace({
+    items, shown, currentId: editingCounselId, dirty: counselDirty, dateOf: it => it.c.counselDate, pageSize: COUNSEL_PAGE_SIZE, navGuardRef,
+    create: newCounsel, open: openCounsel, duplicate: duplicateCounsel, discard: discardCounsel, save: saveCounsel, remove: deleteCounsel,
+  });
+  const setF = (p) => { setFilters(prev => ({ ...prev, ...p })); setPage(1); };   // 거르기 · 찾기를 바꾸면 1페이지
+  const pager = (props) => <Pager page={page} total={shown.length} size={COUNSEL_PAGE_SIZE} onPage={setPage} label="상담 목록" {...props} />;
   const sideList = items.length > 0;   // 첫 상담을 만드는 중이면 목록 없이
 
   // ════════════════════════════════════════════════════════
@@ -236,7 +192,7 @@ export const CounselPage = ({
                 <aside aria-label="상담 목록" className="hidden lg:block h-[var(--cs-h)] bg-white rounded-lg border border-slate-200 overflow-hidden">
                   {shown.length === 0
                     ? <div className="py-10 text-center text-slate-400 text-sm">찾는 상담이 없어요.</div>
-                    : <CounselSideList items={pageItems} currentId={editingCounselId} page={pageNow} footer={pager({ slots: 5, className: 'border-t border-slate-200 py-1 shrink-0' })} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} zoom={zoom} />}
+                    : <CounselSideList items={pageItems} currentId={editingCounselId} page={page} footer={pager({ slots: 5, className: 'border-t border-slate-200 py-1 shrink-0' })} fabricMap={fabricMap} isFav={isFav} onToggleFavorite={toggleFavorite} onOpen={openEdit} zoom={zoom} />}
                 </aside>
               )}
               <div ref={paneRef} className={sideList ? 'min-w-0 lg:max-h-[var(--cs-h)] lg:overflow-y-auto' : ''}>

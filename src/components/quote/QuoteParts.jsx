@@ -35,6 +35,28 @@ export const DraftNumberInput = ({ value, onValue, ...rest }) => {
   );
 };
 
+// 이익율(%) 칸 — 오른쪽에 % (단가 조건 · 품목마다)
+export const RateInput = (props) => (
+  <div className="relative">
+    <DraftNumberInput step="any" placeholder="0" {...props}
+      className="w-full h-6 bg-white border border-indigo-200 rounded pl-1 pr-4 text-right text-[11px] font-mono font-bold text-indigo-700 outline-none focus:border-indigo-500" />
+    <span className="absolute right-1 top-1 text-[10px] text-slate-400 font-bold pointer-events-none">%</span>
+  </div>
+);
+
+// 작은 표시 (접혀 있어도 보이는 경고 · 바꾼 것) — tone: amber 확인할 것 · red 원가 확인 / 없는 원단 · rose 더 청구되는 것 · sky 따로 고친 것
+const TAG_TONES = {
+  amber: 'bg-amber-50 border-amber-200 text-amber-800',
+  red: 'bg-red-50 border-red-200 text-red-600',
+  rose: 'bg-rose-50 border-rose-200 text-rose-700',
+  sky: 'bg-sky-50 border-sky-200 text-sky-800',
+};
+export const QuoteTag = ({ tone = 'amber', icon: Icon, title, children }) => (
+  <span className={`shrink-0 inline-flex items-center gap-0.5 rounded border px-1 text-[10px] leading-4 font-bold whitespace-nowrap ${TAG_TONES[tone]}`} title={title}>
+    {Icon && <Icon className="w-3 h-3" />}{children}
+  </span>
+);
+
 // M 견적서 표시 (2026-11-16) — 버튼·견적 목록에서 'M'로 나가는 견적서인지 보이게
 export const MeterUnitBadge = ({ className = 'bg-teal-50 text-teal-700 border-teal-200' }) => (
   <span

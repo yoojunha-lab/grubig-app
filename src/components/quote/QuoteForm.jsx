@@ -7,14 +7,15 @@ import { MINI_BTN, MINI_PLAIN, NO_LIST_ARROW } from '../counsel/counselTableStyl
 import { FabricPickerModal } from './FabricPickerModal';
 import { SmallLotModal } from './SmallLotModal';
 import { RunningGreigeModal } from './RunningGreigeModal';
-import { QuoteBadges } from './QuoteParts';
+import { QuoteBadges, QuoteTag } from './QuoteParts';
 import { QuoteStdSection } from './QuoteStdSection';
 import { QuoteCustomSection } from './QuoteCustomSection';
-import { QUOTE_FOLD_KEYS, QUOTE_INFO_GRID, QUOTE_TAG } from './quoteTableStyle';
+import { QUOTE_FOLD_KEYS, QUOTE_INFO_GRID } from './quoteTableStyle';
 import { useFoldPref } from '../../hooks/useFoldPref';
 import { num, QUOTE_VALIDITY_OPTIONS, rateForMarket, rateLabel } from '../../utils/helpers';
 import { SALES_CHANNELS } from '../../constants/quote';
-import { isMoqQuote, isNewMarginModel, isWholesaleQuote, quoteMarket, quoteUnit } from '../../utils/quoteModel';
+import { quoteMarket } from '../../utils/quoteModel';
+import { quoteScreen } from '../../utils/quoteScreen';
 import { buyerInfoOptions, buyerNameOptions, noteRows, partnerDraftOf, quoteValidUntilText } from '../../utils/counselModel';
 import { quoteBuyerPatch, typedQuoteBuyerPatch } from '../../utils/quoteDocModel';
 
@@ -54,10 +55,8 @@ export const QuoteForm = ({
   const market = quoteMarket(q);
   const nowRate = rateForMarket(exchangeRates, market);
   const quoteRate = Number(q.exchangeRate) || nowRate;
-  const isLegacy = items.length > 0 && !isNewMarginModel(q);   // 아주 옛날(추가 마크업) 견적 — 다시 계산이 안 되니 환율이 달라도 알리지 않음
-  const rateDiffers = !isLegacy && !!q.exchangeRate && Number(q.exchangeRate) !== nowRate;
-  const unit = quoteUnit(q);
-  const wholesale = isWholesaleQuote(q);
+  const { isLegacy, isMoq, isM, isWholesale, unit } = quoteScreen(q, quoteRate);
+  const rateDiffers = !isLegacy && !!q.exchangeRate && Number(q.exchangeRate) !== nowRate;   // 아주 옛날 견적은 다시 계산이 안 되니 환율이 달라도 알리지 않음
   const validUntil = quoteValidUntilText(q);
   const validLabel = QUOTE_VALIDITY_OPTIONS.find(o => o.value === (q.validityOption || '2weeks'))?.label || '';
 
@@ -67,8 +66,8 @@ export const QuoteForm = ({
   const contactOptions = useMemo(() => [...new Set(buyerInfoOptions(history, q.buyerName, partners, 'contact').map(n => n.toUpperCase()))], [history, q.buyerName, partners]);
 
   const openCustomOn = (ok) => { if (ok) setCustomOpen(true); return ok; };   // 넣었으면 그 칸을 펼쳐서 바로 보이게
-  const unitTitle = `YD: YD당 단가 · M: 견적서와 이 화면의 단가 · 중량 · MOQ · MCQ · 수량이 모두 M로 (1M = 1.0936YD)${isMoqQuote(q) ? ' — MOQ · MCQ는 50M 단위로 올려요' : ''}. 원가 계산은 YD로 해요`;
-  const infoSummary = [q.attention && `담당 ${q.attention}`, q.date, validLabel, wholesale && '도매상', unit === 'M' && 'M 견적서', `환율 ₩${num(quoteRate)}`, String(q.remarks || '').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
+  const unitTitle = `YD: YD당 단가 · M: 견적서와 이 화면의 단가 · 중량 · MOQ · MCQ · 수량이 모두 M로 (1M = 1.0936YD)${isMoq ? ' — MOQ · MCQ는 50M 단위로 올려요' : ''}. 원가 계산은 YD로 해요`;
+  const infoSummary = [q.attention && `담당 ${q.attention}`, q.date, validLabel, isWholesale && '도매상', isM && 'M 견적서', `환율 ₩${num(quoteRate)}`, String(q.remarks || '').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ');
 
   return (
     <>
@@ -105,7 +104,7 @@ export const QuoteForm = ({
 
         {/* ── 기본 정보 ── */}
         <CounselSection fold={infoFold} title="기본 정보" summary={infoSummary}
-          status={rateDiffers ? <span className={`${QUOTE_TAG} bg-amber-50 border-amber-200 text-amber-800`} title={`견적 환율 ₩${num(quoteRate)} · 지금 ${rateLabel(market)} ₩${num(nowRate)}`}>환율 바뀜</span> : null}>
+          status={rateDiffers ? <QuoteTag title={`견적 환율 ₩${num(quoteRate)} · 지금 ${rateLabel(market)} ₩${num(nowRate)}`}>환율 바뀜</QuoteTag> : null}>
           <div className={QUOTE_INFO_GRID}>
             <Th>바이어<span className="text-red-500 ml-0.5">*</span></Th>
             <Td span={3}>
@@ -135,13 +134,13 @@ export const QuoteForm = ({
             </Td>
             <Th>거래 구분</Th>
             <Td>
-              <TSelect value={wholesale ? 'wholesale' : 'brand'} onChange={e => handleQuoteSettingChange('salesChannel', e.target.value)} aria-label="거래 구분" title={SALES_CHANNELS.map(c => `${c.label}: ${c.hint}`).join(' · ')} className={wholesale ? 'font-bold text-orange-600' : ''}>
+              <TSelect value={isWholesale ? 'wholesale' : 'brand'} onChange={e => handleQuoteSettingChange('salesChannel', e.target.value)} aria-label="거래 구분" title={SALES_CHANNELS.map(c => `${c.label}: ${c.hint}`).join(' · ')} className={isWholesale ? 'font-bold text-orange-600' : ''}>
                 {SALES_CHANNELS.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
               </TSelect>
             </Td>
             <Th title={unitTitle}>단위</Th>
             <Td>
-              <TSelect value={unit} onChange={e => handleQuoteSettingChange('priceUnit', e.target.value)} aria-label="견적서 단위" title={unitTitle} className={unit === 'M' ? 'font-bold text-teal-700' : ''}>
+              <TSelect value={unit} onChange={e => handleQuoteSettingChange('priceUnit', e.target.value)} aria-label="견적서 단위" title={unitTitle} className={isM ? 'font-bold text-teal-700' : ''}>
                 <option value="YD">YD</option><option value="M">M</option>
               </TSelect>
             </Td>

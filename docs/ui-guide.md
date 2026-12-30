@@ -25,7 +25,7 @@
 |---|---|---|---|
 | 건이 많은 목록 | 한 건 = 한 줄 · 연한 격자 · ▸ 펼치기 · 30개씩 페이지 | `counsel/counselTableStyle.js` · `common/ExpandButton` · `hooks/useOpenRows` · `common/Pager` · `utils/paging` — 고객 상담 · 견적서 목록 | 5-C · 5-F |
 | 목록 위 제목 · 거르기 | 제목 · [새 ○○] · 드롭다운 · 찾기를 한 줄에 (32px) | `pages/CounselPage.jsx` | 5-F |
-| 목록과 상세를 오가는 화면 | 넓은 PC는 왼쪽 목록 + 오른쪽 상세 | `CounselSideList` · `hooks/useFitToViewport` | 5-C |
+| 목록과 상세를 오가는 화면 | 넓은 PC는 왼쪽 목록 + 오른쪽 상세 | `hooks/useListWorkspace` · `CounselSideList` — 고객 상담 · 견적서 | 5-C |
 | 칸이 여러 개인 상세 화면 | 칸마다 제목 줄로 접음 | `counsel/CounselParts.CounselSection` · `hooks/useFoldPref` | 5-C |
 | 긴 칸 하나 | 접어 두고 요약 한 줄 | `common/FoldHead` | 5-C |
 | '이름 \| 값' 입력 서식 | 한 줄에 4쌍 (휴대폰 2쌍) | `design-sheet/SheetCells` | 5-C |

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FileText, FilePlus, Search, FilterX } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
@@ -7,10 +7,8 @@ import { filterCls } from '../components/counsel/counselTableStyle';
 import { QUOTE_PAGE_SIZE } from '../components/quote/quoteTableStyle';
 import { QuoteCards, QuoteSideList, QuoteTable } from '../components/quote/QuoteList';
 import { QuoteForm } from '../components/quote/QuoteForm';
-import { useLeaveGuard } from '../hooks/useLeaveGuard';
+import { useListWorkspace } from '../hooks/useListWorkspace';
 import { useZoomPref } from '../hooks/useZoomPref';
-import { useFitToViewport } from '../hooks/useFitToViewport';
-import { clampPage, pageOfIndex, pageSlice } from '../utils/paging';
 import { blankQuoteFilters, filterQuotes, hasQuoteFilters, quoteAuthors, quoteSearchText, sortQuotes } from '../utils/quoteDocModel';
 
 // ============================================================
@@ -19,6 +17,7 @@ import { blankQuoteFilters, filterQuotes, hasQuoteFilters, quoteAuthors, quoteSe
 //          견적 하나 = 한 줄, 줄을 누르면 견적서가 열림 (▸는 단가만 펼쳐 보기 — components/quote/QuoteList)
 //  - 견적서 = 왼쪽 견적 목록 + 오른쪽 견적서 (PC lg~, 두 칸이 따로 스크롤). 좁으면 견적서만 — [‹ 목록] · 이전/다음 (지금 거른 목록 순서)
 //  - 저장 안 한 변경이 있으면 다른 견적 · 목록 · 다른 메뉴로 갈 때 '저장할까요?' (navGuardRef)
+//  목록 ↔ 견적서 움직임(열기 · 이전/다음 · 페이지 · 나가기 확인)은 hooks/useListWorkspace (고객 상담과 공용)
 //  quotation: hooks/domains/useQuotation 결과 그대로 (열기 · 저장 · 삭제 · 단가 계산)
 // ============================================================
 
@@ -27,22 +26,8 @@ export const QuotationWorkspacePage = ({
   partners = [], savePartner, deletePartner, makeEmptyPartner, navGuardRef,
 }) => {
   const { editingQuoteId, quoteDirty, newQuote, openQuote, duplicateQuote, discardQuote, saveQuote, deleteQuote } = quotation;
-  const [view, setView] = useState('list');      // 'list' | 'form'
   const [filters, setFilters] = useState(blankQuoteFilters);
-  const [page, setPage] = useState(1);           // 목록 페이지 (30개씩 — 거르기 · 찾기를 바꾸면 1페이지)
-  const [followed, setFollowed] = useState('');  // 왼쪽 목록이 이미 따라간 견적 (아래 '페이지' 참고)
-  const [busy, setBusy] = useState(false);
-  const [formKey, setFormKey] = useState(0);
   const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.quote.zoom', 'normal');
-  const setF = (p) => { setFilters(prev => ({ ...prev, ...p })); setPage(1); };
-
-  const handleSave = async () => {
-    setBusy(true);
-    try { return await saveQuote(); } finally { setBusy(false); }
-  };
-
-  // ── 저장 안 한 변경 확인 (다른 견적 · 새 견적 · 목록 · 다른 메뉴) ──
-  const { guard, dialog: leaveDialog } = useLeaveGuard({ dirty: view === 'form' && quoteDirty, save: handleSave, discard: discardQuote, busy, navGuardRef });
 
   // ── 목록 ── 저장된 값 그대로 보여 줌 (예전 방식 견적도 보낸 단가 그대로) · raw: PDF · 엑셀에 넘기는 문서
   const items = useMemo(() => (quotes || []).map(raw => {
@@ -53,42 +38,16 @@ export const QuotationWorkspacePage = ({
   const shown = useMemo(() => sortQuotes(filterQuotes(items, filters)), [items, filters]);
   const filtered = hasQuoteFilters(filters);
 
-  // ── 화면 전환 ──
-  //  formKey: 다른 견적으로 넘어가면 작성 화면을 새로 띄움 (체크한 줄 · 펼친 줄이 앞 견적 것으로 남지 않게)
-  const showForm = () => { setFormKey(k => k + 1); setView('form'); };
-  const openNew = () => guard(() => { newQuote(); showForm(); });
-  // 이미 열려 있는 견적을 목록에서 다시 누르면 그대로 (다시 불러오면 고친 내용이 사라짐)
-  const openEdit = (id) => {
-    if (view === 'form' && String(id) === String(editingQuoteId)) return;
-    guard(() => { if (openQuote(id)) showForm(); });
-  };
-  const backToList = () => guard(() => setView('list'));
-  const duplicate = (id) => guard(() => { if (duplicateQuote(id)) showForm(); });
-  const remove = async (id) => { if (await deleteQuote(id)) setView('list'); };
-  // 이전 · 다음 — 지금 목록(거른 것) 순서. 새 견적이거나 거른 목록에 없으면 안 보임
-  const at = editingQuoteId ? shown.findIndex(it => String(it.id) === String(editingQuoteId)) : -1;
-  const nav = at < 0 ? null : {
-    at: at + 1, total: shown.length,
-    onPrev: at > 0 ? () => openEdit(shown[at - 1].id) : null,
-    onNext: at < shown.length - 1 ? () => openEdit(shown[at + 1].id) : null,
-  };
-
-  // ── 페이지 (30개씩) ── 다른 견적을 열거나 새로 저장하거나 견적일을 바꿔 자리가 옮겨지면 그 견적이 있는 페이지로 (고객 상담과 같음)
-  const opened = view === 'form' && editingQuoteId ? items.find(it => String(it.id) === String(editingQuoteId)) : null;
-  const followKey = opened ? `${opened.id}@${opened.q.date}` : '';
-  if (followKey !== followed) {
-    setFollowed(followKey);
-    if (at >= 0 && followKey) setPage(pageOfIndex(at, QUOTE_PAGE_SIZE));
-  }
-  const pageNow = clampPage(page, shown.length, QUOTE_PAGE_SIZE);
-  const pageItems = pageSlice(shown, pageNow, QUOTE_PAGE_SIZE);
-  const pager = (props) => <Pager page={pageNow} total={shown.length} size={QUOTE_PAGE_SIZE} onPage={setPage} label="견적 목록" {...props} />;
-
-  // 왼쪽 목록 · 오른쪽 견적서 — 두 칸 높이를 화면에 남은 높이로 (페이지는 안 움직이고 칸마다 스크롤)
-  const splitRef = useRef(null);
-  const splitHeight = useFitToViewport(splitRef, { active: view === 'form', gap: 32 });   // 32 = 본문 아래 여백
-  const paneRef = useRef(null);
-  useEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [formKey, view]);  // 다른 견적을 열면 위에서부터
+  // ── 목록 ↔ 견적서 ── (고객 상담과 같은 훅)
+  const {
+    view, busy, formKey, leaveDialog, nav, handleSave, openNew, openEdit, backToList, duplicate, remove,
+    page, setPage, pageItems, splitRef, splitHeight, paneRef,
+  } = useListWorkspace({
+    items, shown, currentId: editingQuoteId, dirty: quoteDirty, dateOf: it => it.q.date, pageSize: QUOTE_PAGE_SIZE, navGuardRef,
+    create: newQuote, open: openQuote, duplicate: duplicateQuote, discard: discardQuote, save: saveQuote, remove: deleteQuote,
+  });
+  const setF = (p) => { setFilters(prev => ({ ...prev, ...p })); setPage(1); };   // 거르기 · 찾기를 바꾸면 1페이지
+  const pager = (props) => <Pager page={page} total={shown.length} size={QUOTE_PAGE_SIZE} onPage={setPage} label="견적 목록" {...props} />;
   const sideList = items.length > 0;   // 첫 견적을 만드는 중이면 목록 없이
 
   // ════════════════════════════════════════════════════════
@@ -178,7 +137,7 @@ export const QuotationWorkspacePage = ({
               {sideList && (
                 <aside aria-label="견적 목록" className="hidden lg:block h-[var(--cs-h)] bg-white rounded-lg border border-slate-200 overflow-hidden">
                   {shown.length === 0 ? noMatch
-                    : <QuoteSideList items={pageItems} currentId={editingQuoteId} page={pageNow} footer={pager({ slots: 5, className: 'border-t border-slate-200 py-1 shrink-0' })} onOpen={openEdit} zoom={zoom} />}
+                    : <QuoteSideList items={pageItems} currentId={editingQuoteId} page={page} footer={pager({ slots: 5, className: 'border-t border-slate-200 py-1 shrink-0' })} onOpen={openEdit} zoom={zoom} />}
                 </aside>
               )}
               <div ref={paneRef} className={sideList ? 'min-w-0 lg:max-h-[var(--cs-h)] lg:overflow-y-auto' : ''}>

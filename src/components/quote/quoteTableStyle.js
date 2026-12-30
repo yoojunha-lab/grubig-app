@@ -25,9 +25,6 @@ export const QUOTE_TABLE_CLS = `w-full table-fixed text-left border-collapse min
 // 기본 정보 '이름 | 값' 칸 — PC 4쌍 · 휴대폰 2쌍. 넷째 칸이 날짜(견적일)라 조금 넓게 (고객 상담 INFO_GRID와 같은 폭 규칙)
 export const QUOTE_INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))] lg:[grid-template-columns:repeat(3,64px_minmax(0,1fr))_64px_minmax(126px,1fr)] xl:[grid-template-columns:repeat(3,84px_minmax(0,1fr))_84px_minmax(136px,1fr)]';
 
-// 작은 표시 (접혀 있어도 보이는 경고 · 바꾼 것)
-export const QUOTE_TAG = 'shrink-0 inline-flex items-center gap-0.5 rounded border px-1 text-[10px] leading-4 font-bold whitespace-nowrap';
-
 // 견적서 화면 접는 칸 — 펼침 · 접힘은 이 컴퓨터에 기억 (hooks/useFoldPref). 별도 견적은 줄이 있으면 펼치고 없으면 접음 (기억 안 함)
 export const QUOTE_FOLD_KEYS = {
   info: 'grubig.quote.info.open',
