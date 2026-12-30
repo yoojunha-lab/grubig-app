@@ -30,9 +30,7 @@ GRUBIG-APP/
 │   │   ├── MainDetailPage.jsx          # 메인/QC 디테일 시트
 │   │   ├── FabricListPage.jsx          # 개발 ▾ 원단 관리 — 원단 + 설계서 보관함 합침 (원단 하나에 한 줄 · 설계서 칩/설계서 없음 · [+ 새 원단 ▾] 설계서로 시작/아이템으로 바로 등록 · ✎ · [설계서 만들기] = 늘 설계서 창 · 찾기·편직처/기종/게이지·정렬 · DROP 보관함 · [글자 크기] — 2026-12-13, 원가 계산기 창은 2026-12-18 없앰)
 │   │   ├── YarnLibraryPage.jsx         # 원사 라이브러리
-│   │   ├── QuotationPage.jsx           # 견적서 작성
-│   │   ├── QuoteHistoryPage.jsx        # 견적 이력
-│   │   ├── QuotationWorkspacePage.jsx  # 영업 ▾ 견적서 — 견적서 작성 + 견적 이력을 한 메뉴로 (목록 ↔ 작성, '저장할까요?')
+│   │   ├── QuotationWorkspacePage.jsx  # 영업 ▾ 견적서 — 목록 한 줄 표 ▸ 펼치기 ↔ 왼쪽 견적 목록 + 견적서 · 이전/다음 · '저장할까요?' (2026-12-30 고객 상담 관리와 같은 짜임 — 예전 QuotationPage · QuoteHistoryPage를 합침, 화면 조각은 components/quote)
 │   │   ├── ProformaInvoicePage.jsx     # 영업 ▾ PI(수출 Proforma Invoice) · 거래확인서(내수) 작성
 │   │   ├── CollectionPage.jsx          # 영업 ▾ 컬렉션 관리 (시즌·전시회·바이어별 아티클 묶음 — 인쇄·엑셀)
 │   │   ├── ProductionCalcPage.jsx      # 생산 ▾ 계산기 (선염 — 스트라이프 원사 배분·멜란지 수량 비율, 저장 목록)
@@ -53,6 +51,8 @@ GRUBIG-APP/
 │   │   ├── useFitToViewport.js         # 스크롤 상자 높이를 화면에 남은 높이로 (생산 현황 현황표·간트 — 가로 스크롤바 늘 화면 맨 아래)
 │   │   ├── useOrderEditHelpers.js      # 생산 현황 입력 창 보조 값 (원사 창 제안·염색소·검사처·외주처·예상 YD 스펙 yieldSpecOf · 설계서/원단 찾기) — 생산 현황 · 홈 공용 (2026-12-20)
 │   │   ├── useColWidths.js             # 표 칸 폭 끌어서 조절 + 이 컴퓨터에 기억 (손잡이는 common/ColResizeHandle — 생산 현황 현황표)
+│   │   ├── useOpenRows.js              # 목록 줄 ▸ 펼치기 — 펼친 줄 기억 · 모두 펼치기 (고객 상담 · 견적서)
+│   │   ├── useCurrentRowInView.js      # 왼쪽 목록에서 지금 연 줄이 보이게 스크롤 (고객 상담 · 견적서)
 │   │   ├── useZoomPref.js              # [글자 크기] 보통·크게·아주 크게 고르기 + 이 컴퓨터에 기억 (생산 현황·개발/설계 현황·원단 관리·설계서 창 설계서·단가 탭 — 버튼은 common/ZoomToggle)
 │   │   ├── useFoldPref.js              # 칸 펼침·접힘 + 이 컴퓨터에 기억 (원가 표 ③ 구간별 산출·소량 견적 칸 — 머리는 common/FoldHead)
 │   │   ├── useSheetPrint.js            # A4 종이 인쇄 (body.printing-sheet — KOTITI 의뢰서·FDS, 시험성적서 화면·설계서 성적서 칸 공용)
@@ -96,7 +96,7 @@ GRUBIG-APP/
 │   │   ├── design-sheet/        # 설계서 전용 (SheetCells(설계서 서식 칸 Th·Td·GroupRow·NoteCell·TInput·TTextarea·TSelect·SectionBar·SectionEn — 분석표도 같이) + sheetCellStyle.js(cellSpan·valueText·SECTION_TITLE·HEAD_BTN), SheetTabs(설계서 창 탭 — 설계서 · 단가 · 정보), MobileSheetCard, DropSheetModal(원단 관리 [DROP 보관함]), SheetTemplatePickerModal(설계서 불러오기 — 고르는 창), DesignSheetPrintSheet(편직처용·염색소용 인쇄), SheetSampleOrderPanel(샘플 오더 칸·실측 vs 설계), SheetTestFdsPanel(아이템화된 설계서 '성적서 · FDS' 칸 — 성적서 목록·올리기·FDS 상태·'다름'·바이어 전달 기록), HistoryFieldLine(변경 이력 옛 값→새 값·칸 사유), SpecReasonDialog(저장할 때 바꾼 칸 사유 창), FieldHistoryButton(칸 오른쪽 위 🕘 칸 이력)) · PendingProgressBar(의뢰 + 설계서 단계 작은 막대 — 개발/설계 현황)
 │   │   ├── fabric/              # 원단 관리 행/카드 (+ fabricRowModel: 행·카드 공통 계산·원단 ↔ 설계서 findLinkedSheet·목록 줄 buildFabricRows·찾기 · FabricLotQty: 원단 MOQ·MCQ 칸(PC)·한 줄(모바일) · FabricLotQtyInputs: MOQ·MCQ 직접 넣는 칸(설계서 단가 탭·원단기타견적 창) + [생지 러닝 아이템] 체크(설계서만 — 2026-12-18) · FabricSheetParts: 설계서 칸·펼친 줄 설계서 띠·[+ 새 원단 ▾]) · DesktopFabricRow(목록 PC 한 줄·펼친 구간 표) · MobileFabricCard(휴대폰 카드)
 │   │   ├── yarn/                # 원사 행/카드 (+ yarnRowModel: 행·카드 공통 계산·섬유 조성 한 줄 YarnFiberLine) · YarnFiberEditor(원사 창 '섬유 조성' 칸 · [이름에서 채우기]) · YarnLibraryRow(PC 한 줄) · MobileYarnCard(휴대폰 카드) · YarnPickerModal(원사 고르는 창 + 칸 YarnPickField)
-│   │   ├── quote/               # PDFRenderer (견적서 PDF — 소량 견적 방식 MOQ 칸·서차지 표·소량 견적 컬러별 표), QuoteParts (견적서 화면 공용 부품 — 서차지 줄 SurchargeLine·[서차지 표 넣기] SurchargeTableToggle·MOQ/도매/소량 배지, 고객 상담 원단기타견적도 같이), FabricPickerModal(원단 추가 창 — 줄마다 [추가] · 20개씩 페이지 · Enter/[찾기] · 고객 상담도 같이), RunningGreigeModal (러닝 생지 견적 창), SmallLotModal (소량 견적 창 — 컬러별 수량 → 컬러마다 기본 단가 + MOQ·MCQ 서차지)
+│   │   ├── quote/               # PDFRenderer (견적서 PDF — 소량 견적 방식 MOQ 칸·서차지 표·소량 견적 컬러별 표), QuoteList(견적 목록 — 표 · 왼쪽 목록 · 휴대폰 카드), QuoteForm(견적서 작성 화면 — 머리 줄 · 기본 정보 · 창들), QuoteStdSection('기준 견적' 칸 — 단가 조건 한 줄 · 품목 한 줄 표), QuoteCustomSection('별도 견적' 칸), QuoteExportMenu([PDF · 엑셀 ▾]), quoteTableStyle.js(칸 폭 · 접는 칸 키), QuoteParts (견적서 화면 공용 부품 — 서차지 줄 SurchargeLine · Article 붙여넣기 칸 ArticlePaste · 켜고 끄는 버튼 ToggleButton · 견적 표시 QuoteBadges · 배지들, 고객 상담 원단기타견적도 같이), FabricPickerModal(원단 추가 창 — 줄마다 [추가] · 20개씩 페이지 · Enter/[찾기] · 고객 상담도 같이), RunningGreigeModal (러닝 생지 견적 창), SmallLotModal (소량 견적 창 — 컬러별 수량 → 컬러마다 기본 단가 + MOQ·MCQ 서차지)
 │   │   ├── cost/                # 원가 표·원가 설정·'원가 확인 필요' 경고 (CostBreakdownTable, CostSettingsModal + costSettingsForm·CostSettingsParts, CostWarnings)
 │   │   ├── sticker/             # 헹거 스티커 — StickerEditModal(입력 창: 아이템·ART·아래 설명 — CATEGORY·CONTENT·TYPE·WIDTH/WEIGHT·CARE·QR은 아이템 값 잠금), StickerPreview(엑셀 칸 크기 그대로 미리보기), StickerSettingsModal(TAG 목록 설정 — CATEGORY·WEIGHT 구분·CARE·FUNCTION)
 │   │   ├── tag/                 # TAG · 부가 정보 — TagInfoFields('TAG · 부가 정보' 칸 — 설계서 정보 탭, QR 그림 올리기), TagImportModal(원단 관리 [EZ-TEX TAG 가져오기] — 정리본 .json + EZ-TEX TAG 엑셀 QR · 채움/다름 미리보기)
@@ -118,6 +118,7 @@ GRUBIG-APP/
 │   │   ├── orderCalculations.js # 생산 화면 날짜·수량 헬퍼 (달력 기준)
 │   │   ├── auditLog.js          # 오더 변경 기록 changeLog 한 줄 만들기 (내용 요약은 orderModel.summarizeOrderChange)
 │   │   ├── quoteModel.js        # 견적 계산 (기준 견적 판가 / 별도 견적 / 외관검사·시험성적서 제외 / 예전 견적 정규화 / 출력 전 확인 / 견적 방식(구간·소량 견적 방식)·거래 구분·서차지 7절·소량 견적 7-A절 · kg 견적서 6-A절 · 단일단가 6-B절(원단기타견적만))
+│   │   ├── quoteDocModel.js     # 견적서 목록 · 저장 규칙 (찾기 · 거르기 · 정렬 · 비교 모양 · 두 PC 합치기 mergeQuote · 바이어 → 담당자 자동 quoteBuyerPatch) — 단가 계산은 quoteModel
 │   │   ├── surchargeModel.js    # 소량 견적 서차지 (원단 MOQ 자동(생지 로트) · MCQ 100kg 기준 autoMcqYd · 직접 넣은 값 fabricMcqInfo · MOQ·MCQ 서차지 원가 · 견적서 서차지 올림 · 정확한 수량 smallLotExact) — 원가 엔진 결과만 읽음
 │   │   ├── etcQuoteModel.js     # 고객 상담 원단기타견적 (견적 줄 — 아티클·새 스펙·예전 가설계서 · 직접 넣는 조건 applyEtcAdjust · 스펙 바꾸면 자동 되돌리기 settleEtcLine · 단가 고정 priceEtcLine·repriceEtcQuote · 단일단가 etcSingleSpec → 견적서 모양 buildEtcQuote — 견적서 계산·PDF·엑셀 그대로 · 바꾼 것 etcChanges · 쓰는 곳 etcLinesOfCounsels)
 │   │   ├── excelIO.js           # 엑셀 업로드 칸 읽기 (숫자·%·예/아니오·통화)
@@ -139,7 +140,7 @@ GRUBIG-APP/
 │   │   ├── knitFactoryModel.js  # 편직처 기계 현황 (문서 모양·종류/계열 설정·종류+인치 묶음·침수 계산·기계로 찾기·설계서에 넣을 값·카카오 링크·정리본 읽기)
 │   │   ├── kakaoMap.js          # 카카오맵 SDK 불러오기 · 편직처 주소 → 좌표 (브라우저 전용)
 │   │   ├── counselModel.js      # 고객 상담 계산 (빈 상담·저장 모양·비교 모양·상담 번호·원단 줄 담기/빼기/지금 값·스와치 보낸 날 → 완료·상태·찾기·거르기·정렬·복제)
-│   │   ├── mergeDocs.js         # 두 PC가 같은 문서를 고칠 때 합치기 — 안 고친 칸은 저장소 값 (고객 상담 · LAB-DIP · 설계서 sheetForm)
+│   │   ├── mergeDocs.js         # 두 PC가 같은 문서를 고칠 때 합치기 — 안 고친 칸은 저장소 값 (고객 상담 · LAB-DIP · 설계서 sheetForm · 견적서 quoteDocModel)
 │   │   ├── sheetForm.js         # 설계서 창 값 — 저장된 설계서 → 창 모양 sheetFormOf · 두 PC가 고칠 때 합치기 mergeSheetForm (2026-12-30)
 │   │   ├── paging.js            # 긴 목록 페이지 나누기 (페이지 수·자르기·'1 … 8 9 10 … 20' — 버튼은 common/Pager)
 │   │   ├── attachFiles.js       # 작은 첨부파일 규칙 (받는 종류·한 개 3MB·모두 500MB·사진 줄이기·900KB씩 나누기·저장 뒤 목록) — 고객 상담
@@ -167,6 +168,7 @@ GRUBIG-APP/
 │   │   ├── proformaInvoice.js   # PI·거래확인서 상수 (공급자·은행·약관 기본값·금액 영문 표기)
 │   │   ├── devSamples.js        # [DEV 확인 전용] 미리보기 샘플 데이터 (실제 Firestore에는 안 들어감)
 │   │   ├── devSamplesStock.js   # [DEV 확인 전용] 비축사 샘플
+│   │   ├── devSamplesQuote.js   # [DEV 확인 전용] 견적서 샘플 (지금 방식 · M 견적서 · 예전 6구간 · 800YD · 아주 옛날 견적)
 │   │   └── quote.js             # 견적 구간(300~5,000YD)·기본 이익율/정액·기본 표시 구간 · 소량 견적 방식 구간(1k·2k·3k·5k)·견적 방식·거래 구분
 │   │
 │   ├── assets/                  # 정적 자산 (hanger-sticker-template.xlsx = 헹거 스티커 양식 — 대표님 TAG.xlsx 첫 시트 · swatch-tag-template.xlsx = SWATCH TAG 양식 — EZ-TEX AT2001_TAG.xlsx · buyer-forms/ = 바이어 시험 의뢰서 양식 원본(kolon-sport-test-request.xlsx))
@@ -216,6 +218,7 @@ GRUBIG-APP/
 - 표 칸 폭 끌기 `hooks/useColWidths` + `common/ColResizeHandle`
 - 접는 칸 `common/FoldHead` + `hooks/useFoldPref` (인쇄는 늘 펼침)
 - 제목 줄로 접는 칸 여러 개(개수 · 상태 · 요약 · 버튼) `counsel/CounselParts.CounselSection`
+- 목록 줄 ▸ 버튼 `common/ExpandButton` + 펼친 줄 `hooks/useOpenRows`(`openIds` · `toggle` · `setAll`) · 왼쪽 목록이 연 줄 따라가기 `hooks/useCurrentRowInView` · 거르기 칸 모양 `counselTableStyle.filterCls` (고객 상담 · 견적서)
 - 버튼 여러 개 → 드롭다운 하나 `common/DropMenu`
 - 긴 목록을 페이지로 `common/Pager` + 계산 `utils/paging`(`pageSlice` · `clampPage` · `pageOfIndex` — 찾기 · 거르기는 전체에서, 바꾸면 1페이지로)
 - 창 머리판 · 머리 버튼 · 칸 묶음 제목 모양(`docs/ui-guide.md` §5-C — 설계서 창 `HEAD_BTN` · `SECTION_TITLE`)
@@ -227,18 +230,18 @@ GRUBIG-APP/
 ### 팝업 · 입력 · 고르기
 
 - 팝업 `ModalBackdrop` · `useUnsavedGuard` · `useGuardedModal`
-- 목록과 작성이 한 화면일 때 떠나기 전 '저장할까요?' `useLeaveGuard`(`guard` · `dialog` — 고객 상담 · LAB-DIP)
+- 목록과 작성이 한 화면일 때 떠나기 전 '저장할까요?' `useLeaveGuard`(`guard` · `dialog` — 고객 상담 · LAB-DIP · 견적서)
 - 작은 입력 창 틀(제목 · '저장할까요?' · ESC · 저장 중 잠금) `labdip/LabdipDialogShell` + `hooks/useDialogForm` · 창 안 버튼으로 다른 창에 갈 때 `leave(go)`
 - 저장소의 지금 문서에 한 줄 붙이기(두 사람이 같이 적어도 안 사라짐) `services/db.mutateDocument`
 - LAB-DIP 시료 재고 `labdipSampleModel.sampleInfoOf` · 칩 `LabdipSampleParts.SampleStockChip`
 - 작은 첨부파일 칸 `common/AttachField` + 규칙 `utils/attachFiles`(3MB · 모두 500MB) · 저장 `App fileCloud`(`services/db.js` saveFileDocuments)
 - 파일 내려받기 `templateFile.saveBlobFile`
 - 거래처 칸에 직접 적기(일회성) `common/PartnerSelectField onTyped`
-- 복사한 Article 여러 개 → 원단 `counselModel.fabricsFromPastedText` + 붙여넣기 칸 `QuoteParts.ArticleQuickAdd`
+- 복사한 Article 여러 개 → 원단 `counselModel.fabricsFromPastedText` + 붙여넣기 칸 `QuoteParts.ArticlePaste`(못 찾은 Article을 칸 아래에 — `onAdd`가 돌려준 목록)
 - 원단 추가 창(줄마다 [추가] · 추가됨 · [찾은 것 모두 추가]) `quote/FabricPickerModal` (견적서 · 고객 상담)
 - 체크해서 담는 창 `collection/AddArticleModal` (컬렉션 관리만)
 - 원사 고르는 창 `yarn/YarnPickerModal`(`YarnPickerModal` · 칸 `YarnPickField` — 번수 바꿔보기 · 설계서 원사 칸)
-- 켜고 끄는 버튼(작게 · 초록) `QuoteParts.ToggleButton compact · tone`
+- 켜고 끄는 버튼(빼기 빨강 · 넣기 청록) `QuoteParts.ToggleButton tone`
 
 ### 설계서 · 원단
 
@@ -261,7 +264,9 @@ GRUBIG-APP/
 - 원가 칸 옮기기(원단 ↔ 설계서 · 원단기타견적 줄) `costFields.pickItemCostFields`
 - 저장 동기화 `costFields.syncItemCostFields`
 - 견적서 ↔ 원단기타견적 서차지 줄 `QuoteParts.SurchargeLine`
-- [서차지 표 넣기] `QuoteParts.SurchargeTableToggle`
+- [서차지 표 넣기] · [외관검사 제외] · [시험성적서 제외] `QuoteParts.ToggleButton`
+- 견적 표시(M · 6구간 · 도매) `QuoteParts.QuoteBadges` · 견적 [PDF · 엑셀 ▾] `quote/QuoteExportMenu` · 구간 값 한 줄 요약('20' / '30 · 25 · 20 · 20') `quoteModel.tierValuesText`
+- 견적 열기 · 저장 · 삭제 · 복제 `useQuotation`(`openQuote` · `saveQuote` · `deleteQuote` · `duplicateQuote` — 저장소에서 된 것을 보고 알림)
 - 서차지 계산 `utils/surchargeModel.js`(`smallLotBrackets` — 위험마진·시험성적서 포함까지)
 - 서차지 표 넣을지 `quoteModel.hasSurchargeTable`
 - 바이어 견적서 구간 이름(PDF · 엑셀 · 견적 이력 — 'MOQ –' · '2,000 YD') `quoteModel.tierUnitLabel` · 화면 구간 이름('기본 단가' / '2,000 M' — 화면 표 머리 · 소량 견적 창 · 확인 문구) `tierScreenName`
@@ -370,7 +375,7 @@ GRUBIG-APP/
 - 원단 표 줄 체크 `CounselParts.FabricRowsTable check`
 - 고객 상담 원단기타견적 계산 `utils/etcQuoteModel`(견적서와 같은 엔진 · 판매가 — 원가 엔진은 안 고치고 설정만 바꿔 넘김 `applyEtcAdjust`)
 - 견적 줄을 대표하는 단가 하나(견적서에 나가는 첫 구간) `etcQuoteModel.etcHeadPrice` · 견적에 쓸 환율 `etcQuoteRate` · 아직 견적에 없는 원단 `fabricsNotInQuote`
-- 두 PC가 같은 문서를 고칠 때 안 고친 칸은 저장소 값으로 `utils/mergeDocs.takeUntouched` — 상담 `counselModel.mergeCounsel` · LAB-DIP `labdipModel.mergeLabdip` · 설계서 `sheetForm.mergeSheetForm`(쓰는 법은 `useCounsel.saveCounsel` · `useLabdip.saveLabdip` · `useDesignSheet.saveSheetNow`)
+- 두 PC가 같은 문서를 고칠 때 안 고친 칸은 저장소 값으로 `utils/mergeDocs.takeUntouched` — 상담 `counselModel.mergeCounsel` · LAB-DIP `labdipModel.mergeLabdip` · 설계서 `sheetForm.mergeSheetForm` · 견적서 `quoteDocModel.mergeQuote`(쓰는 법은 `useCounsel.saveCounsel` · `useLabdip.saveLabdip` · `useDesignSheet.saveSheetNow`)
 - 저장소 문서를 늘 지금 것으로 찾기(방금 저장한 것 포함) `hooks/useLiveDocs`(`findDoc` · `listDocs` · `remember` · `forget`)
 - 견적 줄 고치기 창 `counsel/EtcLineModal`
 - 견적 줄 여러 개 넣기(앞 품목 조건 이어받기) `etcQuoteModel.appendEtcLines`
@@ -385,7 +390,7 @@ GRUBIG-APP/
 - 같은 일은 같은 함수 한 곳에서 — 같은 목록 두 개는 같은 정렬 함수 · 같은 정렬 칸 (예: 개발 의뢰 현황 · 샘플 진행 = `sortDevRows`), Article 순서는 `docs/terminology.md` §3-A.
 - **같은 값이 두 곳에 있으면 기준(원본) 하나** — 나머지는 따라오고(저장 · 연결 때), 따라오는 칸은 잠그고, 이미 다른 것은 '다름 N' + [맞추기] (확인 창에 옛 값 → 새 값).
   예: 설계서 → 생산 현황 샘플 오더 article# · detail · 폭 · GSM (`docs/production-schedule-plan.md` '설계서 → 샘플 오더' 절).
-- 견적서 · 고객 상담 원단기타견적은 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, [서차지 표 넣기] 띠 `SurchargeTableToggle`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
+- 견적서 · 고객 상담 원단기타견적은 같은 계산(`quoteModel`) · 같은 출력(`PDFRenderer` · `handleDownloadQuoteExcel`) · 같은 부품(`components/quote/QuoteParts` — 서차지 줄 `SurchargeLine`, 켜고 끄는 버튼 `ToggleButton`, 배지 `TiersQuoteBadge` · `WholesaleBadge` · `SmallLotBadge`) — 한쪽만 고치지 말 것 (2026-12-13). 빈 2,000YD = 3,000YD 값은 `quoteModel.twoKFollowsThreeK` 한 곳 (견적서 방식 바꾸기), 소량 견적 줄 단가 구간은 `quoteModel.smallOrderTierKey` 한 곳 (M 견적서는 M 합계).
 - 원단 MOQ · MCQ는 원가 엔진 한 곳(`calc.smallLot` · `calc.mcq` — `surchargeModel.fabricMcqInfo`)에서만 정함 — 견적서 · 원단기타견적 · 원가 표 · 원단 목록(`components/fabric/FabricLotQty`)이 같은 값. 직접 넣은 값은 '직접', 자동은 '자동' (2026-12-13).
   직접 넣는 칸은 `components/fabric/FabricLotQtyInputs` 하나 — 설계서 '단가' 탭 · 원단기타견적 고치기 창 (원가 계산기는 2026-12-18 없앰 · `compact` 모양도 그때 하나로 합침). [생지 러닝 아이템] 체크도 여기 (설계서만 — 원단기타견적은 2026-12-29부터 생지 러닝을 안 씀).
 - 원단 ↔ 설계서 연결은 `fabricRowModel.findLinkedSheet` · 여러 개면 `linkedSheetLookup` 한 곳 (원단 관리 목록 · 원단 없음 알림 · 원단 저장 · 삭제 · [설계서 만들기] · 설계서 '기존 원단에서 연결' — 원단 `linkedSheetId` · 설계서 `linkedFabricId` 둘 다 보되, 설계서가 다른 원단을 가리키면 원단 쪽 연결은 예전 것이라 안 씀 — 2026-12-13).

@@ -9,7 +9,7 @@ import { QUOTE_VALIDITY_OPTIONS, num, rateForMarket, rateLabel, todayLocalISO } 
 import { MOQ_BASE_TIER_KEY, MOQ_QUOTE_TIERS, SALES_CHANNELS, SALES_CHANNEL_WHOLESALE } from '../../constants/quote';
 import {
   chemIncludedParts, formatQuotePrice, formatUnitPrice, getKgRate, getSingleRate, getTierAddRaw, isGreigeRunningItem, isSinglePriceQuote, itemSurcharges, quoteTestFeePerColor, quoteUnit,
-  tierPriceInversion, toUnitQty,
+  tierPriceInversion, tierValuesText, toUnitQty,
 } from '../../utils/quoteModel';
 import { noteRows, quoteValidUntilText } from '../../utils/counselModel';
 import {
@@ -40,11 +40,7 @@ import { EtcChangeChips } from './EtcQuoteParts';
 const UNIT_LABELS = { YD: 'YD', M: 'M (PDF · 엑셀만)', KG: 'KG (kg당 단가 하나)' };
 const tierName = (t) => (t.key === MOQ_BASE_TIER_KEY ? '기본 단가' : t.label);
 const tag = 'shrink-0 inline-flex items-center gap-0.5 rounded border px-1 text-[10px] leading-4 font-bold whitespace-nowrap';
-// 구간마다 같으면 하나로 ('25%'), 다르면 이어서 ('30 · 25 · 20 · 20%')
-const tierValues = (map, fmt = (v) => v) => {
-  const list = MOQ_QUOTE_TIERS.map(t => Number(map[t.key]) || 0);
-  return list.every(v => v === list[0]) ? `${fmt(list[0])}` : list.map(fmt).join(' · ');
-};
+const MOQ_KEYS = MOQ_QUOTE_TIERS.map(t => t.key);
 
 export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, yarnLibrary = [], exchangeRates, costSettings, tempDesignSheets = [], onExport, showToast = () => {} }) => {
   const [picker, setPicker] = useState(null);     // 'fabric' | 'temp'
@@ -151,8 +147,8 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
   const oneAdd = (line, own, tierKey) => (wholesale ? '정액 없음 (도매상)' : `정액 YD당 ₩${num(own === '' ? getTierAddRaw({ marginAdd: line.marginAdd }, tierKey || MOQ_BASE_TIER_KEY) : own)}`);
   const condText = (line, item) => (isKg ? [`이익율 ${getKgRate(item, quote)}%`, oneAdd(line, line.kgAdd, item.kg?.tierKey)]
     : isSingle ? [`이익율 ${getSingleRate(item, quote)}%`, oneAdd(line, line.single.add, item.single?.tierKey)] : [
-    `이익율 ${tierValues(line.marginRate)}%`,
-    wholesale ? '정액 없음 (도매상)' : `정액 ${tierValues(line.marginAdd, v => `₩${num(v)}`)}`,
+    `이익율 ${tierValuesText(line.marginRate, MOQ_KEYS)}%`,
+    wholesale ? '정액 없음 (도매상)' : `정액 ${tierValuesText(line.marginAdd, MOQ_KEYS, v => `₩${num(v)}`)}`,
     line.shownTiers.length < MOQ_QUOTE_TIERS.length && `견적서에는 ${MOQ_QUOTE_TIERS.filter(t => line.shownTiers.includes(t.key)).map(tierName).join(' · ')}만`,
   ]).filter(Boolean).join(' · ');
   // 펼친 내용
@@ -232,7 +228,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
             <input type="checkbox" checked={q.done} onChange={e => patchQ({ done: e.target.checked, ...(e.target.checked && !q.date ? { date: todayLocalISO() } : {}) })} className="w-3.5 h-3.5 accent-indigo-600" /> 견적서 보냄
           </label>
           <DropMenu items={addItems} title="견적 넣기" width={300} className={`${MINI_BTN} ${MINI_MAIN}`}><Plus className="w-3 h-3" /> 견적 넣기</DropMenu>
-          {hasLines && onExport && <ExportButtons compact label="견적서" unit={q.priceUnit} onPdf={() => doExport('pdf')} onExcel={() => doExport('excel')} />}
+          {hasLines && onExport && <ExportButtons label="견적서" unit={q.priceUnit} onPdf={() => doExport('pdf')} onExcel={() => doExport('excel')} />}
         </>
       )}>
       {/* 견적 정보 */}
@@ -273,11 +269,11 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
         <Td span={3}>
           <div className="w-full min-h-[32px] px-1.5 py-1 flex flex-wrap items-center gap-1">
             {!isOne && (
-              <ToggleButton compact tone="teal" on={q.showSurchargeTable} onClick={() => patchQ({ showSurchargeTable: !q.showSurchargeTable })}
+              <ToggleButton tone="teal" on={q.showSurchargeTable} onClick={() => patchQ({ showSurchargeTable: !q.showSurchargeTable })}
                 title={q.showSurchargeTable ? '견적서에 품목마다 MOQ · MCQ 서차지 표와 예시 줄이 나가요' : "끄면 견적서에는 '소량은 요청 시 서차지로 견적' 한 줄만 — 바이어가 물어보면 켜고 다시 뽑아요"}>서차지 표 넣기</ToggleButton>
             )}
-            <ToggleButton compact on={q.excludeVisual} onClick={() => patchQ({ excludeVisual: !q.excludeVisual })} title="누르면 원가에서 외관검사 비용을 빼고, 견적서에 '미포함' 한 줄이 나가요">외관검사 제외</ToggleButton>
-            <ToggleButton compact on={q.excludeChem} onClick={() => patchQ({ excludeChem: !q.excludeChem })} title={testTitle}>시험성적서 제외</ToggleButton>
+            <ToggleButton on={q.excludeVisual} onClick={() => patchQ({ excludeVisual: !q.excludeVisual })} title="누르면 원가에서 외관검사 비용을 빼고, 견적서에 '미포함' 한 줄이 나가요">외관검사 제외</ToggleButton>
+            <ToggleButton on={q.excludeChem} onClick={() => patchQ({ excludeChem: !q.excludeChem })} title={testTitle}>시험성적서 제외</ToggleButton>
           </div>
         </Td>
       </div>

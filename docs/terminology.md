@@ -46,7 +46,7 @@
     예전 수출 견적은 $로 적혀 있어 그대로 씀.
   - 고객 상담 원단기타견적(품목마다 `items[].marginAdd`)도 원화로 적고, 수출이면 견적 환율로 나눠 $로 더함.
 - **공식**: 판매가 = 영업 기준원가 ÷ (1 − 매출이익율%) + YD당 정액
-- **사용 위치**: `src/pages/QuotationPage.jsx`, `src/hooks/domains/useQuotation.js`
+- **사용 위치**: 견적서 '단가 조건' 칸 `src/components/quote/QuoteStdSection.jsx`, `src/hooks/domains/useQuotation.js`
 - **고객 상담 원단기타견적** (2026-12-28 — 가설계서 판매가 시뮬레이션 대신): 이익율 · 정액 4구간을 **품목마다** (2026-12-29 — 예전엔 견적 하나에 하나). 새 품목은 앞 품목 값을 이어받음. 계산은 견적서와 같은 `quoteModel.calcQuotePrice` — `utils/etcQuoteModel.js`, `docs/counsel.md` §8.
 
 > ⚠️ **원가모델 참고**: `calculateCost`의 `priceConverter`/`priceBrand`는 판매가가 아니라 **`finalCostYd`(영업 기준원가) 별칭**이다.
@@ -138,7 +138,9 @@
 | **별도 견적** | 수량·컬러수·제외 항목을 바꿔 원가부터 다시 계산한 단가. 바이어에게 **별도 견적서**로 따로 보냄 | 견적 `customItems`, 출력 kind `special` |
 | **견적서 표시** | 바이어 견적서에 나갈 구간(기준) / 줄(별도) 체크 | `shownTiers` / `row.show` |
 | **외관검사 제외 · 시험성적서 제외** | 그 비용을 기준원가에서 뺌 (시험성적서 = 이화학검사). 칸마다 전체에 적용하는 버튼 ('기준 견적 전체' / '별도 견적 전체') | `excludeVisual`·`excludeChem` / `customExcludeVisual`·`customExcludeChem` |
-| **원단 검색·추가** | 두 칸 공통 원단 추가 버튼 (팝업에서 그 칸에 이미 있는 원단은 '추가됨'). 표 아래 Article 입력·엑셀 세로 복붙도 같음 | QuotationPage `AddFromListButton` · `ArticleQuickAdd` |
+| **[+ 원단 추가]** · **[+ 견적 넣기 ▾]** | 기준 견적 원단 추가 창 / 별도 견적에 넣는 방법 고르기 (원단 고르기 · 소량 견적 · 러닝 생지 견적) — 예전 '원단 검색·추가' (2026-12-30). 표 위 **Article 붙여넣기** 칸도 같음 | `QuoteStdSection` · `QuoteCustomSection` · `QuoteParts.ArticlePaste` |
+| **단가 조건** | 모든 품목에 똑같이 쓰는 것 — 구간별 이익율 · YD당 정액 · 견적서에 넣을 구간 · 서차지 표 · 외관검사/시험성적서 제외. 접혀 있어도 지금 값이 보임. 한 원단만 다르게는 그 줄을 눌러서 (줄에 '이익율 따로') (2026-12-30) | `QuoteStdSection` |
+| **다시 계산 필요** · **단가 뒤집힘** · **환율 바뀜** | 단가가 빈 구간이 있는 품목 · 수량이 많은데 더 비싼 품목 · 견적 환율이 지금 공통 환율과 다름 | `getBasePrice` 없음 · `tierPriceInversion` · 견적 `exchangeRate` |
 | **별도 견적으로 복사** | 기준 견적에서 체크한 원단을 별도 견적 줄로 (300YD · 2컬러로 시작) | 기준 견적 도구줄 버튼 |
 | **러닝 생지 견적** | 미리 짜 둔 생지(러닝 생지)로 받는 소량·여러 컬러 오더의 별도 견적 줄 — 원사·편직은 생지 짠 수량 원가, 염색은 컬러별 실제 수량 (실비). 표에 '러닝 생지' 배지 (2026-10-07) | 별도 견적 줄 `running`, 창 `RunningGreigeModal` |
 | **생지 짠 수량** | 생지를 미리 짠 양 (YD — 원가 표 수량과 같은 가공지 기준). 편직 정액·편직 LOSS·수입 원사 운반비를 이 수량 기준으로 | `running.greigeQty` |
@@ -523,7 +525,7 @@
 | **첨부파일** · [파일 추가] · 저장 전 (고객 상담, 2026-12-29) | 작은 파일만 — 한 개 3MB까지. '저장 전' = 아직 안 올라감([저장]하면 올라감). 목록의 📎 숫자 = 첨부 개수 | `attachments`, `common/AttachField`, `utils/attachFiles` |
 | **[찾기]** (원단 추가 창) | 글자를 적고 Enter 또는 [찾기]를 눌러야 찾음 (적는 동안 표가 안 바뀜 — 2026-12-30). 20개씩 페이지 | `quote/FabricPickerModal` |
 | **[추가] · 추가됨 · [찾은 것 모두 추가] · [완료]** (원단 추가 창) | 줄마다 눌러 바로 담기 · 담긴 표시(다시 누르면 빠짐) · 찾은 원단 한 번에 · 창 닫기 | `quote/FabricPickerModal` |
-| **Article 붙여넣기** | 복사한 Article 여러 개를 한 번에 담기 (스와치 발송 · 상담 원단) — 원단 관리에 없는 것은 칸 아래에 알려 줌 | `fabricsFromPastedText`, `QuoteParts.ArticleQuickAdd` |
+| **Article 붙여넣기** | 복사한 Article 여러 개를 한 번에 담기 (스와치 발송 · 상담 원단 · 견적서 기준/별도 견적) — 원단 관리에 없는 것은 칸 아래에 알려 줌 | `fabricsFromPastedText`, `QuoteParts.ArticlePaste` |
 | **담당자** (2026-12-29) | **고객사 쪽** 담당자 — 고객사를 고르면 거래처에 적힌 담당자가 자동으로. 견적서 받는 사람(ATTN)을 비우면 이 이름. **상담자**(상담한 우리 쪽 사람)와 다름 | `contact`, `counselModel.buyerPatch` · `etcQuoteModel.etcAttention` |
 | **[원단 추가 ▾] · [담기 ▾] · [견적 넣기 ▾]** | 담는 방법을 고르는 드롭다운 (2026-12-29 — 예전 버튼 3~4개) | `common/DropMenu` |
 | **견적서에 넣기** | 품목마다 견적서에 나갈 가격 구간 체크 (1개 이상) — 안 고른 구간은 견적서에 '—' (2026-12-29) | `line.shownTiers`, `EtcQuoteParts.EtcShownRow` |

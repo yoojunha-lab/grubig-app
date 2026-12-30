@@ -51,6 +51,9 @@ export const COUNSEL_INFO_GRID = 'border-t border-l border-slate-200 grid [grid-
 export const NO_LIST_ARROW = '[&::-webkit-calendar-picker-indicator]:!hidden';
 export const INFO_GRID = 'border-t border-l border-slate-200 grid [grid-template-columns:repeat(2,62px_minmax(0,1fr))] md:[grid-template-columns:repeat(4,84px_minmax(0,1fr))] lg:[grid-template-columns:64px_minmax(126px,1fr)_repeat(3,64px_minmax(0,1fr))] xl:[grid-template-columns:84px_minmax(136px,1fr)_repeat(3,84px_minmax(0,1fr))]';
 
+// 목록 위 거르기 칸 (고객 상담 · 견적서) — 거른 칸은 남색 (무엇으로 걸렀는지 한눈에)
+export const filterCls = (on) => `h-8 border rounded-md px-1.5 text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none ${on ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600'}`;
+
 // 칸 제목 줄의 작은 버튼 (높이 24px)
 export const MINI_BTN = 'h-6 px-2 rounded text-[11px] font-bold border flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 export const MINI_PLAIN = 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50';

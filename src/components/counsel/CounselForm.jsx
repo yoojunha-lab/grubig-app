@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Save, Copy, Trash2, Plus, Boxes, Tag, Printer, ListChecks, Send, Calculator, ChevronLeft, ChevronRight, FilePlus, X } from 'lucide-react';
 import { PartnerSelectField } from '../common/PartnerSelectField';
-import { ArticleQuickAdd } from '../quote/QuoteParts';
+import { ArticlePaste } from '../quote/QuoteParts';
 import { DropMenu } from '../common/DropMenu';
 import { AttachField } from '../common/AttachField';
 import { FabricPickerModal } from '../quote/FabricPickerModal';
@@ -51,8 +51,6 @@ export const CounselForm = ({
   const swatchFold = useFoldPref(COUNSEL_FOLD_KEYS.swatch);
   const quoteFold = useFoldPref(COUNSEL_FOLD_KEYS.quote);
   const [legacyOpen, setLegacyOpen] = useState(false);
-  // 붙여넣었는데 원단 관리에 없던 Article — 칸 아래에 보여 줌 (상담을 바꾸면 이 화면이 새로 떠서 비워짐)
-  const [missed, setMissed] = useState({ counsel: [], swatch: [] });
   const patch = (p) => setC(prev => ({ ...prev, ...p }));
   const patchSwatch = (p) => setC(prev => ({ ...prev, swatch: withSwatchPatch(prev.swatch, p) }));
   // 첨부파일 — 화면에만 넣고 빼고, [저장]할 때 올리고 지움 (useCounsel.saveCounsel)
@@ -122,28 +120,15 @@ export const CounselForm = ({
       ? `${targetLabel(target)}에 ${added}개 담았어요.${skipped ? ` (이미 있는 ${skipped}개는 빼고)` : ''}`
       : '이미 다 담겨 있어요.', added ? 'success' : 'info');
   };
-  // Article 붙여넣기 · 하나 적고 Enter — 원단 관리에 있는 것만 담고 없는 것은 칸 아래에
+  // Article 붙여넣기 · 하나 적고 Enter — 원단 관리에 있는 것만 담고 없는 것은 돌려줌 (칸 아래에 보임)
   const pasteTo = (target, text) => {
     const { fabrics, notFound } = fabricsFromPastedText(text, savedFabrics);
-    setMissed(prev => ({ ...prev, [target]: notFound }));
     if (fabrics.length) addTo(target, fabrics);
     else if (notFound.length) showToast(`원단 관리에 없는 Article이라 담지 못했어요. (${notFound.length}개)`, 'error');
     else showToast('붙여넣은 글에 Article이 없어요.', 'error');
+    return notFound;
   };
-  const pasteRow = (target) => (
-    <div className="mb-1.5">
-      <div className="max-w-[460px]">
-        <ArticleQuickAdd compact onAdd={text => pasteTo(target, text)} ariaLabel={`${targetLabel(target)} Article 붙여넣기`}
-          placeholder="Article 여러 개를 복사해서 붙여넣기 (하나는 적고 Enter)" />
-      </div>
-      {missed[target].length > 0 && (
-        <p className="mt-1 text-[11px] text-amber-800 leading-snug">
-          <b>원단 관리에 없어서 못 담았어요 ({missed[target].length}개)</b> <span className="font-mono font-bold">{missed[target].join(' · ')}</span>
-          <button type="button" onClick={() => setMissed(prev => ({ ...prev, [target]: [] }))} className="ml-1.5 font-bold text-slate-500 underline hover:text-slate-700">지우기</button>
-        </p>
-      )}
-    </div>
-  );
+  const pasteRow = (target) => <ArticlePaste onAdd={text => pasteTo(target, text)} ariaLabel={`${targetLabel(target)} Article 붙여넣기`} className="mb-1.5 max-w-[460px]" />;
   const removeFrom = (target, row) => {
     uncheck(target, row.fabricId);   // 다시 담아도 체크는 새로
     setC(prev => (target === 'swatch'

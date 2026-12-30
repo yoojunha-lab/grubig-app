@@ -14,6 +14,7 @@ import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '..
 import { getStepDefs, normalizeCustomSteps } from '../constants/production';
 import { DEV_SAMPLE_STOCK_YARNS } from '../constants/devSamplesStock';
 import { DEV_SAMPLE_LABDIP_SAMPLES } from '../constants/devSamplesLabdipSample';
+import { DEV_SAMPLE_QUOTES } from '../constants/devSamplesQuote';
 import { DEV_SAMPLE_FABRICS, DEV_SAMPLE_YARNS, DEV_SAMPLE_DEV_REQUESTS, DEV_SAMPLE_DESIGN_SHEETS, DEV_SAMPLE_ORDERS, DEV_SAMPLE_LABDIPS, DEV_SAMPLE_DYEING_FACTORIES, DEV_SAMPLE_COUNSELS, DEV_SAMPLE_TEMP_SHEETS, DEV_SAMPLE_ANALYSES } from '../constants/devSamples';
 import { useXLSX } from '../hooks/useExternalScripts';
 
@@ -215,11 +216,6 @@ const App = () => {
   const [yarnFilterSupplier, setYarnFilterSupplier] = useState('All');
   const [yarnPage, setYarnPage] = useState(0); // 원사 목록 페이지네이션 (0-base)
 
-  const [quoteAuthorFilter, setQuoteAuthorFilter] = useState('All');
-  const [quoteBuyerFilter, setQuoteBuyerFilter] = useState('');
-  const [quoteDateFilter, setQuoteDateFilter] = useState('');
-  const [quoteMarketFilter, setQuoteMarketFilter] = useState('All');
-
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [isYarnBulkModalOpen, setIsYarnBulkModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -275,6 +271,7 @@ const App = () => {
       setOrders(DEV_SAMPLE_ORDERS);            // 생산 현황 v8 샘플 (옛 형식 1건 포함)
       setLabdips(DEV_SAMPLE_LABDIPS);          // LAB-DIP 샘플 (예전 기록 1건 포함)
       setCounsels(DEV_SAMPLE_COUNSELS);        // 고객 상담 샘플 (스와치 미발송 · 보냄 · 견적 미완료)
+      setSavedQuotes(DEV_SAMPLE_QUOTES);       // 견적서 샘플 (지금 방식 · M 견적서 · 예전 방식 셋)
       setTempDesignSheets(DEV_SAMPLE_TEMP_SHEETS); // 예전 가설계서 샘플 (고객 상담 원단기타견적 [예전 가설계서에서])
       setSwatchAnalyses(DEV_SAMPLE_ANALYSES);  // 분석표 샘플 (F-26D012 바이어 스와치 · 참고 스와치)
       setDyeingFactories(DEV_SAMPLE_DYEING_FACTORIES);
@@ -640,17 +637,9 @@ const App = () => {
     handleAddSupplier, handleRemoveSupplier, handleSupplierChange, handleDeleteHistoryItem
   } = useYarn(yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFromCloud, showToast, designSheets, costSettings, counsels);
 
-  const {
-    quoteInput, setQuoteInput, handleQuoteSettingChange, handleRecalcQuote, createQuoteItem,
-    handleQuoteMarginChange, handleBulkMarginRateChange, handleQuoteItemMarginChange,
-    handleToggleShownTier, handleResetTierDefaults, handleQuoteExcludeChange,
-    handleAddFabricToQuote, handleGridPaste,
-    handleRemoveItemFromQuote, handleRemoveItemsFromQuote,
-    handleCopyToCustom, handleAddCustomFabric, handleCustomItemChange, handleRemoveCustomItems, handleCustomExcludeChange,
-    previewRunningRow, handleSaveRunningRow, handleReleaseRunningRow,
-    previewSmallLotRow, handleSaveSmallLotRow, handleReleaseSmallLotRow,
-    handleNewQuote, handleSaveQuote, handleDeleteQuote, handleDuplicateQuote
-  } = useQuotation(savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty);
+  // 견적서 — 열기 · 저장 · 삭제 · 단가 계산 (화면은 pages/QuotationWorkspacePage가 이 묶음을 그대로 받아 씀)
+  const quotation = useQuotation(savedQuotes, savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty);
+  const { quoteInput } = quotation;
 
   // ⚓️ 설계서 시스템 훅
   const {
@@ -1440,8 +1429,6 @@ const App = () => {
   };
 
 
-  const [selectedFabricIdForQuote, setSelectedFabricIdForQuote] = useState('');
-
   const [editingCategoryOld, setEditingCategoryOld] = useState(null);
   const [editingCategoryNew, setEditingCategoryNew] = useState('');
 
@@ -1578,7 +1565,7 @@ const App = () => {
     useQuoteExport({ quoteInput, isXlsxReady, showToast });
 
   // [R1] 견적 판매가·표기(calcQuotePrice / formatQuotePrice 등)는 utils/quoteModel.js 에 있음.
-  //   각 자식 컴포넌트(PDFRenderer/QuotationPage/QuoteHistoryPage)가 직접 import해서 사용
+  //   각 자식 컴포넌트(PDFRenderer · components/quote의 견적서 화면)가 직접 import해서 사용
 
   const uniqueSuppliers = ['All', ...new Set(yarnLibrary.flatMap(y => (y.suppliers || []).map(s => String(s.name).toUpperCase())).filter(Boolean))];
   const dynamicCategories = [...new Set([...(categories || [])])].filter(Boolean);
@@ -1589,15 +1576,6 @@ const App = () => {
     const matchSearch = String(y.name || '').toLowerCase().includes(String(yarnSearchTerm || '').toLowerCase()) ||
       String(y.remarks || '').toLowerCase().includes(String(yarnSearchTerm || '').toLowerCase());
     return matchCategory && matchSupplier && matchSearch;
-  });
-
-  const uniqueAuthors = ['All', ...new Set(savedQuotes.map(q => String(q.authorName || 'Unknown')))];
-  const filteredQuotesList = savedQuotes.filter(q => {
-    const matchAuthor = quoteAuthorFilter === 'All' || String(q.authorName || 'Unknown') === quoteAuthorFilter;
-    const matchBuyer = quoteBuyerFilter === '' || String(q.buyerName || '').toLowerCase().includes(String(quoteBuyerFilter || '').toLowerCase());
-    const matchDate = quoteDateFilter === '' || q.date === quoteDateFilter;
-    const matchMarket = quoteMarketFilter === 'All' || q.marketType === quoteMarketFilter;
-    return matchAuthor && matchBuyer && matchDate && matchMarket;
   });
 
   const yarnSelectOptions = yarnLibrary.map(y => {
@@ -1702,64 +1680,16 @@ const App = () => {
         )}
 
         {/* QUOTATION */}
-        {/* TAB: 견적서 (작성 + 히스토리 병합 워크스페이스) */}
+        {/* TAB: 견적서 (목록 + 작성) */}
         {(activeTab === 'quotation' || activeTab === 'quoteHistory') && (
           <QuotationWorkspacePage
             navGuardRef={navGuardRef}
-            // ── 작성 폼(QuotationPage)용 ──
-            quoteInput={quoteInput}
-            setQuoteInput={setQuoteInput}
-            handleSaveQuote={handleSaveQuote}
-            savedQuotes={savedQuotes}
-            setSavedQuotes={setSavedQuotes}
+            quotation={quotation}
+            quotes={savedQuotes}
+            savedFabrics={savedFabrics}
+            exchangeRates={exchangeRates}
             handleDownloadPDF={handleDownloadPDF}
             handleDownloadQuoteExcel={handleDownloadQuoteExcel}
-            handleNewQuote={handleNewQuote}
-            handleQuoteSettingChange={handleQuoteSettingChange}
-            handleRecalcQuote={handleRecalcQuote}
-            handleQuoteMarginChange={handleQuoteMarginChange}
-            handleBulkMarginRateChange={handleBulkMarginRateChange}
-            handleQuoteItemMarginChange={handleQuoteItemMarginChange}
-            handleToggleShownTier={handleToggleShownTier}
-            handleResetTierDefaults={handleResetTierDefaults}
-            handleQuoteExcludeChange={handleQuoteExcludeChange}
-            handleRemoveItemsFromQuote={handleRemoveItemsFromQuote}
-            handleCopyToCustom={handleCopyToCustom}
-            handleAddCustomFabric={handleAddCustomFabric}
-            handleCustomItemChange={handleCustomItemChange}
-            handleRemoveCustomItems={handleRemoveCustomItems}
-            handleCustomExcludeChange={handleCustomExcludeChange}
-            previewRunningRow={previewRunningRow}
-            handleSaveRunningRow={handleSaveRunningRow}
-            handleReleaseRunningRow={handleReleaseRunningRow}
-            previewSmallLotRow={previewSmallLotRow}
-            handleSaveSmallLotRow={handleSaveSmallLotRow}
-            handleReleaseSmallLotRow={handleReleaseSmallLotRow}
-            selectedFabricIdForQuote={selectedFabricIdForQuote}
-            setSelectedFabricIdForQuote={setSelectedFabricIdForQuote}
-            savedFabrics={savedFabrics}
-            handleAddFabricToQuote={handleAddFabricToQuote}
-            handleRemoveItemFromQuote={handleRemoveItemFromQuote}
-            createQuoteItem={createQuoteItem}
-            showToast={showToast}
-            handleGridPaste={handleGridPaste}
-            exchangeRates={exchangeRates}
-            buyers={buyers}
-            setIsBuyerModalOpen={setIsBuyerModalOpen}
-            // ── 히스토리 목록(QuoteHistoryPage)용 ──
-            quoteBuyerFilter={quoteBuyerFilter}
-            setQuoteBuyerFilter={setQuoteBuyerFilter}
-            quoteDateFilter={quoteDateFilter}
-            setQuoteDateFilter={setQuoteDateFilter}
-            quoteMarketFilter={quoteMarketFilter}
-            setQuoteMarketFilter={setQuoteMarketFilter}
-            quoteAuthorFilter={quoteAuthorFilter}
-            setQuoteAuthorFilter={setQuoteAuthorFilter}
-            uniqueAuthors={uniqueAuthors}
-            filteredQuotesList={filteredQuotesList}
-            setActiveTab={setActiveTab}
-            handleDeleteQuote={handleDeleteQuote}
-            handleDuplicateQuote={handleDuplicateQuote}
             {...partnerBag}
           />
         )}

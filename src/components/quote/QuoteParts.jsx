@@ -1,12 +1,12 @@
 import React, { useState, useRef } from 'react';
-import { Download, ClipboardPaste, FileSpreadsheet, Search, ChevronDown, ChevronRight, Square, CheckSquare, AlertTriangle } from 'lucide-react';
+import { Download, FileSpreadsheet, Square, CheckSquare, AlertTriangle } from 'lucide-react';
 import { num } from '../../utils/helpers';
-import { surchargeRangeLabel } from '../../utils/quoteModel';
+import { isMeterQuote, isMoqQuote, isWholesaleQuote, surchargeRangeLabel } from '../../utils/quoteModel';
 import { GREIGE_RUNNING_HELP, GREIGE_RUNNING_START_QTY, GREIGE_RUNNING_TEST_SEPARATE_MAX } from '../../constants/quote';
 import { formatSurcharge } from '../../utils/surchargeModel';
 
 // ============================================================
-// 견적서 화면 공용 부품 — 기준 견적·별도 견적 칸이 같이 씀 (QuotationPage.jsx에서 옮김, 2026-10-06)
+// 견적서 화면 공용 부품 — 견적 목록 · 기준 견적 · 별도 견적 칸 · 고객 상담 원단기타견적이 같이 씀
 // ============================================================
 
 // 숫자 칸 — 지우고 새로 칠 수 있게. 칠 때마다 숫자면 바로 반영(가격도 바로 바뀜),
@@ -32,29 +32,6 @@ export const DraftNumberInput = ({ value, onValue, ...rest }) => {
         setDraft(null);
       }}
     />
-  );
-};
-
-// 접고 펴는 칸 — 머리줄(아이콘·제목·개수) + 오른쪽 버튼
-export const QuoteSection = ({ icon: Icon, title, count, desc, tone = 'blue', open, onToggle, actions, children }) => {
-  const head = tone === 'amber'
-    ? 'bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200'
-    : 'bg-gradient-to-r from-sky-50 to-blue-50 border-sky-200';
-  const iconColor = tone === 'amber' ? 'text-amber-600' : 'text-sky-700';
-  return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-      <div className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b ${head}`}>
-        <button type="button" onClick={onToggle} className="flex items-center gap-2 text-left min-w-0" title={open ? '접기' : '펼치기'}>
-          {open ? <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />}
-          <Icon className={`w-5 h-5 shrink-0 ${iconColor}`} />
-          <span className="text-base font-extrabold text-slate-800">{title}</span>
-          <span className="text-xs font-bold text-slate-400">({count})</span>
-          {desc && <span className="hidden lg:inline text-[11px] text-slate-500 font-medium truncate">{desc}</span>}
-        </button>
-        <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
-      </div>
-      {open && <div className="p-4 space-y-3">{children}</div>}
-    </div>
   );
 };
 
@@ -87,11 +64,19 @@ export const WholesaleBadge = () => (
   </span>
 );
 
-// 칸 머리줄의 PDF·엑셀 버튼 — unit 'M'이면 버튼에 'M' 표시 (M 견적서로 나감)
-//  compact: 칸 제목 줄에 들어가는 작은 버튼 (고객 상담 원단기타견적 — 2026-12-29)
-export const ExportButtons = ({ onPdf, onExcel, label, unit = 'YD', compact = false }) => {
+// 견적 표시 묶음 — M 견적서 · 예전 6구간 · 도매상 (견적 목록 · 견적서 머리 줄이 같이 씀 — 2026-12-30)
+export const QuoteBadges = ({ q }) => (
+  <>
+    {isMeterQuote(q) && <MeterUnitBadge />}
+    {!isMoqQuote(q) && <TiersQuoteBadge />}
+    {isWholesaleQuote(q) && <WholesaleBadge />}
+  </>
+);
+
+// 칸 제목 줄의 PDF·엑셀 버튼 (고객 상담 원단기타견적) — unit 'M'이면 버튼에 'M' 표시 (M 견적서로 나감). 영업 ▾ 견적서는 QuoteExportMenu
+export const ExportButtons = ({ onPdf, onExcel, label, unit = 'YD' }) => {
   const isM = unit === 'M';
-  const size = compact ? 'h-6 px-2 rounded gap-1 text-[11px]' : 'px-3 py-1.5 rounded-lg gap-1.5 text-xs shadow-sm';
+  const size = 'h-6 px-2 rounded gap-1 text-[11px]';
   const badge = isM ? <MeterUnitBadge className="bg-white/20 text-white border-white/40" /> : null;
   return (
     <>
@@ -105,25 +90,15 @@ export const ExportButtons = ({ onPdf, onExcel, label, unit = 'YD', compact = fa
   );
 };
 
-// 외관검사·시험성적서 제외 — 칸 전체에 적용하는 켜고 끄는 버튼 (켜지면 빨간색)
-//  compact: 작은 버튼 (고객 상담 원단기타견적 — 높이 24px) · tone 'teal': 빼는 것이 아니라 넣는 것 (서차지 표 넣기 · 모든 품목에 똑같이)
-export const ToggleButton = ({ on, onClick, compact = false, tone = 'rose', title, children }) => (
+// 켜고 끄는 작은 버튼 — 외관검사 · 시험성적서 제외 (켜지면 빨강) · tone 'teal': 빼는 것이 아니라 넣는 것 (서차지 표 넣기 · 모든 품목에 똑같이)
+//  견적서 기준 · 별도 견적 · 고객 상담 원단기타견적 공용
+export const ToggleButton = ({ on, onClick, tone = 'rose', title, children }) => (
   <button type="button" onClick={onClick} aria-pressed={on} title={title}
-    className={`inline-flex items-center border font-bold transition-colors ${compact ? 'gap-1 h-6 px-2 rounded text-[11px] whitespace-nowrap' : 'gap-1.5 px-3 py-1.5 rounded-lg text-xs'} ${on
+    className={`inline-flex items-center border font-bold transition-colors gap-1 h-6 px-2 rounded text-[11px] whitespace-nowrap ${on
       ? (tone === 'teal' ? 'bg-teal-600 text-white border-teal-600 hover:bg-teal-700' : 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700')
       : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
     {on ? <CheckSquare className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5 text-slate-400" />} {children}
   </button>
-);
-
-//  기준 견적 · 별도 견적 · 고객 상담 원단기타견적 공용 (시험성적서는 두 방식 모두 버튼 — 기본 포함, 2026-12-13 2차)
-export const ExcludeToggles = ({ label, visual, chem, onChange, note }) => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs">
-    <span className="font-extrabold text-slate-600">{label}</span>
-    <ToggleButton on={visual} onClick={() => onChange('excludeVisual', !visual)}>외관검사 제외</ToggleButton>
-    <ToggleButton on={chem} onClick={() => onChange('excludeChem', !chem)}>시험성적서(이화학) 제외</ToggleButton>
-    <span className="text-[10px] text-slate-400">{note}</span>
-  </div>
 );
 
 // 예전 개발 의뢰 원가 견적에서 온 품목 표시 (원단 리스트에 없는 개발 품목 — Article = 개발번호)
@@ -168,46 +143,40 @@ export const SmallLotBadge = () => (
   </span>
 );
 
-// 표 아래 Article 입력(Enter)·엑셀 세로 복붙 칸 — 기준·별도 견적 · 고객 상담 원단/스와치 공통
-//  compact: 표 위에 붙는 낮은 칸 (고객 상담 — 2026-12-29) · placeholder: 안내 글
-export const ArticleQuickAdd = ({ onAdd, tone = 'indigo', compact = false, placeholder = 'Article 입력 후 Enter 또는 엑셀(세로) 복붙...', ariaLabel }) => (
-  <input
-    type="text"
-    placeholder={placeholder}
-    aria-label={ariaLabel}
-    className={`w-full border rounded ${compact ? 'h-7 px-2 placeholder:font-semibold' : 'px-3 py-2'} outline-none focus:ring-2 text-xs font-bold shadow-sm uppercase ${tone === 'amber' ? 'bg-amber-50 border-amber-200 text-amber-800 focus:ring-amber-400' : 'bg-indigo-50 border-indigo-200 text-indigo-800 focus:ring-indigo-400'}`}
-    onKeyDown={(e) => {
-      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-        e.preventDefault();
-        const art = String(e.target.value).trim().toUpperCase();
-        if (!art) return;
-        onAdd(art);
-        e.target.value = '';
-      }
-    }}
-    onPaste={(e) => {
-      e.preventDefault();
-      onAdd(e.clipboardData.getData('text'));
-      e.target.value = '';
-    }}
-  />
-);
-
-export const PasteHint = () => (
-  <div className="flex items-center gap-1 whitespace-nowrap">
-    <ClipboardPaste className="w-3.5 h-3.5 text-indigo-400 shrink-0" /> <span className="hidden sm:inline">왼쪽 칸을 클릭하고</span> 엑셀 Article(원단명) 열을 복사 후 붙여넣어 보세요.
-  </div>
-);
-
-// [원단 검색·추가] 버튼 — 기준·별도 견적 공통
-export const AddFromListButton = ({ onClick, tone = 'indigo' }) => (
-  <button
-    onClick={onClick}
-    className={`w-full sm:w-max px-3 py-1.5 rounded-lg font-bold text-sm border flex items-center justify-center gap-1.5 shrink-0 ${tone === 'amber' ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 border-amber-200' : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border-indigo-200'}`}
-  >
-    <Search className="w-4 h-4" /> 원단 검색·추가 (목록에서 선택)
-  </button>
-);
+/**
+ * Article 붙여넣기 칸 (엑셀 · 카톡에서 복사한 여러 개 · 하나는 적고 Enter) — 견적서 기준 · 별도 견적 · 고객 상담 원단 · 스와치 공용
+ *  onAdd(글자) → 못 넣은 Article들(원단 관리에 없는 것)을 돌려주면 칸 아래에 보여 줌
+ */
+export const ArticlePaste = ({ onAdd, ariaLabel, className = 'w-full sm:w-[380px] xl:w-[460px]' }) => {
+  const [missed, setMissed] = useState([]);
+  const add = (text) => setMissed(onAdd(text) || []);
+  return (
+    <div className={className}>
+      <input type="text" placeholder="Article 여러 개를 복사해서 붙여넣기 (하나는 적고 Enter)" aria-label={ariaLabel}
+        className="w-full border rounded h-7 px-2 placeholder:font-semibold placeholder:normal-case outline-none focus:ring-2 text-xs font-bold shadow-sm uppercase bg-indigo-50 border-indigo-200 text-indigo-800 focus:ring-indigo-400"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            const art = String(e.target.value).trim().toUpperCase();
+            if (!art) return;
+            add(art);
+            e.target.value = '';
+          }
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          add(e.clipboardData.getData('text'));
+          e.target.value = '';
+        }} />
+      {missed.length > 0 && (
+        <p className="mt-1 text-[11px] text-amber-800 leading-snug">
+          <b>원단 관리에 없어서 못 담았어요 ({missed.length}개)</b> <span className="font-mono font-bold">{missed.join(' · ')}</span>
+          <button type="button" onClick={() => setMissed([])} className="ml-1.5 font-bold text-slate-500 underline hover:text-slate-700">지우기</button>
+        </p>
+      )}
+    </div>
+  );
+};
 
 /**
  * 품목 아래 서차지 줄 (소량 견적 방식 — 내부 화면에는 늘 보임, 2026-12-13) — 견적서 기준 견적 · 고객 상담 원단기타견적 공용
@@ -253,39 +222,3 @@ export const SurchargeLine = ({ sur, currency, unit, warnings = [], testSeparate
   );
 };
 
-/**
- * [서차지 표 넣기] 띠 + 시험성적서 안내 (소량 견적 방식 — 2026-12-13) — 견적서 기준 견적 · 고객 상담 원단기타견적 공용
- *  checked: 바이어 견적서(가견적서)에 서차지 표를 넣을지 · testFee: quoteModel.quoteTestFeePerColor 결과 (없으면 안내)
- *  chemIncluded: 시험성적서를 단가에 넣는 견적 (기본 — [시험성적서 제외]를 안 누름) · chemParts: quoteModel.chemIncludedParts 글자
- *   ('기본 단가 2컬러까지, 2,000 / 3,000YD 4컬러까지 …') — 직원용 안내. 바이어 견적서에는 포함이면 아무 말 없음, 제외면 '시험성적서 비용 미포함' 한 줄만 (2026-12-13)
- */
-const feeText = (fee) => (fee.currency === 'USD' ? `$${num(fee.amount)}` : `₩${num(fee.amount)}`);
-export const SurchargeTableToggle = ({ checked, onChange, testFee, chemIncluded = true, chemParts = '', docLabel = '바이어 견적서' }) => (
-  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 bg-teal-50/60 border border-teal-200 rounded-lg px-3 py-2 text-xs">
-    <label className="inline-flex items-center gap-1.5 font-bold text-teal-800 cursor-pointer select-none">
-      <input type="checkbox" className="w-4 h-4 accent-teal-600" checked={checked === true} onChange={(e) => onChange(e.target.checked)} />
-      서차지 표 넣기
-    </label>
-    <span className="text-[11px] text-slate-500">
-      {checked === true
-        ? `${docLabel}에 품목마다 MOQ·MCQ 서차지 표와 예시 줄이 나가요.`
-        : `끄면 ${docLabel}에는 '소량은 요청 시 서차지로 견적' 한 줄만 — 바이어가 물어보면 켜고 다시 뽑아요.`}
-    </span>
-    <span className="text-[11px] text-slate-600 sm:ml-auto">
-      시험성적서:{' '}
-      {!testFee && <span className="text-slate-400">품목을 넣으면 나와요</span>}
-      {testFee && chemIncluded && (
-        <>
-          <b className="text-teal-800">단가 포함</b>{chemParts ? ` (${chemParts})` : ''} · 추가 컬러는 컬러당 <b className="font-mono text-teal-800">{feeText(testFee)}</b>
-          <span className="text-slate-400"> — {docLabel}에는 안 나가요</span>
-        </>
-      )}
-      {testFee && !chemIncluded && (
-        <>
-          <b className="text-teal-800">단가에서 뺌</b> (컬러당 <span className="font-mono">{feeText(testFee)}</span>) — {docLabel}에는 '시험성적서 비용 미포함' 한 줄만
-        </>
-      )}
-      {testFee && testFee.currency === 'USD' && <span className="text-slate-400"> (₩{num(testFee.krw)} ÷ 견적 환율, $1 올림)</span>}
-    </span>
-  </div>
-);

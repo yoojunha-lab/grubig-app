@@ -1,5 +1,6 @@
-import { useState, useRef } from 'react';
-import { num, todayLocalISO, rateForMarket, rateLabel, compareArticle } from '../../utils/helpers';
+import { useState, useRef, useMemo } from 'react';
+import { useLiveDocs } from '../useLiveDocs';
+import { num, todayLocalISO, rateForMarket, rateLabel } from '../../utils/helpers';
 import { MCQ_MIN_YD } from '../../constants/costing';
 import {
   QUOTE_TIERS, DEFAULT_SHOWN_TIERS, DEFAULT_CUSTOM_QTY, DEFAULT_CUSTOM_COLORS, DEV_QUOTE_SOURCE,
@@ -15,6 +16,8 @@ import {
   quotePriceModel, isMoqQuote, withPriceModel,
   normalizeSmallOrder, validateSmallOrder, smallLotRowPricing, smallLotMinWarning, smallOrderTierKey, isSmallLotRow,
 } from '../../utils/quoteModel';
+import { mergeQuote, quoteCompareShape, sortQuoteItems } from '../../utils/quoteDocModel';
+import { fabricsFromPastedText } from '../../utils/counselModel';
 import { smallLotOf, smallLotExact, priceTierForQty, convertSmallLotSnap, convertSmallCalc } from '../../utils/surchargeModel';
 
 // GRUBIG ERP - 견적서(Quotation) 도메인 로직 및 훅
@@ -51,6 +54,14 @@ import { smallLotOf, smallLotExact, priceTierForQty, convertSmallLotSnap, conver
 //    (previewSmallLotRow·handleSaveSmallLotRow·handleReleaseSmallLotRow). 시험성적서를 넣으면 실제 컬러수 × 1컬러 검사비 ÷ 총수량을
 //    기본 단가 원가에 (모든 컬러 같은 금액). [현재 원가로 다시 계산]은 방식 그대로
 //    · 거래 구분 quote.salesChannel 'brand'(기본)/'wholesale'(도매상 — YD당 정액 없음) · quote.showSurchargeTable (기본 끔)
+//  · [열기 · 저장 · 삭제 — 2026-12-30, 고객 상담 useCounsel과 같은 방식] 화면에 띄운 견적(editingQuoteId)과 저장 안 한 변경(quoteDirty)을 이 훅이 들고 있음
+//    — 두 PC가 같은 견적을 고치면 안 고친 칸 · 줄은 저장소 값 그대로 (quoteDocModel.mergeQuote), 같은 곳을 둘 다 고쳤으면 물어봄
+//    — 삭제 · 저장은 저장소에서 된 것을 보고 나서 알림 (예전엔 삭제가 안 돼도 목록에서 사라지고 '삭제되었습니다'가 떴음)
+
+const COLLECTION = 'quotes';
+const GONE = '견적서를 찾을 수 없어요. 다른 곳에서 지웠을 수 있어요.';
+const SAVING = '저장하는 중이에요. 잠시만 기다려 주세요.';
+const snapshotOf = (q) => JSON.stringify(quoteCompareShape(q));
 
 // 빈 견적서 초기 상태 (신규 작성 / "새 견적서" 초기화 공용 팩토리)
 // validityOption 기본값 '2weeks' = 작성일로부터 2주
@@ -108,14 +119,29 @@ const TO_MOQ_ASK = '소량 견적 방식으로 바꿔요 — 단가는 기본(MO
 //  · [2026-10-07] 공통 환율이 내수 환율·수출 환율 두 칸 → 견적 환율은 그 견적 시장의 환율로 정함
 //    (내수 견적 = 내수 환율, 수출 견적 = 수출 환율. 시장 구분을 바꾸면 바꾼 시장의 지금 환율로 다시 계산)
 //  exchangeRates: 화면 위 공통 환율 두 칸 { domestic, export }
-export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty) => {
+//  savedQuotes: 저장소 견적들 — 열기 · 복제 · 저장할 때 합치기
+export const useQuotation = (savedQuotes, savedFabrics, calculateCost, saveDocToCloud, deleteDocFromCloud, showToast, user, exchangeRates, calculateCostAtQty) => {
   const [quoteInput, setQuoteInput] = useState(makeBlankQuote);
-  const savingRef = useRef(false); // 저장 in-flight 가드 (빠른 더블클릭 중복 방지)
+  const [editingQuoteId, setEditingQuoteId] = useState(null);   // 저장된 견적을 열었으면 그 id (새 견적 · 복제본은 null)
+  // 마지막으로 불러오거나 저장했을 때의 모양 — 지금 값과 다르면 '저장 안 한 변경'
+  const [baseline, setBaseline] = useState(() => snapshotOf(makeBlankQuote()));
+  const savingRef = useRef(false); // 저장 · 삭제 중 잠금 (빠르게 두 번 눌러도 한 번만)
+  const screenRef = useRef(0);     // 화면에 띄운 견적이 바뀔 때마다 +1 — 저장을 기다리는 동안 다른 견적을 열었는지
+  const quoteDirty = useMemo(() => snapshotOf(quoteInput) !== baseline, [quoteInput, baseline]);
+
+  // 저장소 견적 — 늘 지금 것으로 (저장 · '저장할까요?'를 기다리는 동안 바뀐 것까지)
+  const { findDoc, remember, forget } = useLiveDocs(savedQuotes);
+
+  // 화면에 견적을 띄우고 그 모양을 기준으로 (base: 비교 기준이 따로 있을 때 — 복제본은 빈 양식)
+  const show = (q, id, base = q) => {
+    screenRef.current += 1;
+    setQuoteInput(q);
+    setEditingQuoteId(id);
+    setBaseline(snapshotOf(base));
+  };
 
   // 품목의 원단 찾기 — 없으면 undefined (삭제된 품목 · 예전 개발 의뢰 원가 견적 품목)
   const findFabric = (fabricId) => savedFabrics.find(f => String(f.id) === String(fabricId)) || undefined;
-  // Article로 원단 찾기 (표 아래 Article 입력·엑셀 복붙용) — 없으면 null
-  const findByArticle = (art) => savedFabrics.find(f => String(f.article).toUpperCase() === art) || null;
   // 다시 계산하지 못한 품목 글자 — '삭제된 원단 1개' · '예전 개발 품목 2개' (원가 견적 품목은 의뢰가 있어도 원단 리스트에 없음 — 2026-11-29)
   const missingLabel = (rows) => {
     const gone = (rows || []).filter(r => r && !findFabric(r.fabricId));
@@ -576,19 +602,14 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     return true;
   };
 
-  const handleAddFabricToQuote = (selectedFabricIdForQuote, setSelectedFabricIdForQuote) => {
-    if (!selectedFabricIdForQuote) { showToast("견적서에 추가할 원단을 선택해주세요.", 'error'); return; }
+  const handleAddFabricToQuote = (fabricId) => {
     if (blockLegacyAdd()) return;
 
     // [기획 요구사항 2] 중복 추가 방어 로직
-    const isDuplicate = (quoteInput.items || []).some(item => String(item.fabricId) === String(selectedFabricIdForQuote));
-    if (isDuplicate) {
-      showToast("이미 추가된 품목입니다. 기존 항목을 확인해 주세요.", 'error');
-      setSelectedFabricIdForQuote('');
-      return;
-    }
+    const isDuplicate = (quoteInput.items || []).some(item => String(item.fabricId) === String(fabricId));
+    if (isDuplicate) { showToast("이미 추가된 품목입니다. 기존 항목을 확인해 주세요.", 'error'); return; }
 
-    const fabric = findFabric(selectedFabricIdForQuote);
+    const fabric = findFabric(fabricId);
     if (!fabric) return;
     // 추가 항목은 견적의 기존 환율(있으면)로 계산 → 한 견적 안 항목들의 환율 일관성 유지(옛 견적에 추가해도 혼재 방지)
     //  처음 넣는 품목이면 그 시장의 지금 환율 (내수 환율 / 수출 환율)
@@ -596,64 +617,45 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     // 구간은 그 견적의 구간 (예전 800YD 견적이면 800YD도 계산 — 견적 안 품목 구간을 같게)
     const newItem = createQuoteItem(fabric, { rate, marketType: quoteInput.marketType, marginRate: quoteInput.bulkMarginRate, ...excludeOf(quoteInput), tiers: getQuoteTiers(quoteInput), priceModel: quotePriceModel(quoteInput) });
     setQuoteInput(prev => ({ ...prev, exchangeRate: prev.exchangeRate || rate, items: [...(prev.items || []), newItem] }));
-    setSelectedFabricIdForQuote('');
     const warns = newItem.costWarnings || [];
     if (warns.length > 0) showToast(`원단이 추가되었습니다. ⚠ 원가 확인 필요 — ${warns[0]}`, 'error');
     else showToast(`원단이 추가되었습니다.`, 'success');
   };
 
-  // Article 입력(Enter)·엑셀 세로 복붙 — 여러 줄이면 일괄 추가. target: 'standard' 기준 견적 / 'custom' 별도 견적
+  // Article 입력(Enter) · 복사해서 붙여넣기 — 여러 개면 한꺼번에. target: 'standard' 기준 견적 / 'custom' 별도 견적
+  //  글에서 Article을 읽는 규칙은 고객 상담과 같음 (엑셀 세로 · 가로 · 여러 칸 · 쉼표 — counselModel.fabricsFromPastedText)
+  //  반환: 원단 관리에 없어서 못 넣은 Article들 — 화면이 붙여넣기 칸 아래에 보여 줌
   const handleGridPaste = (text, target = 'standard') => {
-    if (blockLegacyAdd()) return;
-    const articles = String(text).split('\n').map(a => String(a).trim().toUpperCase()).filter(a => a);
-    if (target === 'custom') {
-      const fabrics = [];
-      const notFoundCustom = [];
-      articles.forEach(art => {
-        const fabric = findByArticle(art);
-        if (fabric) fabrics.push(fabric); else notFoundCustom.push(art);
-      });
-      const { rows, duplicates, blocked } = addCustomRows(fabrics);
-      if (blocked) return;
-      toastCustomAdded(rows, duplicates);
-      if (notFoundCustom.length > 0) alert(`다음 Article은 리스트에 없습니다:\n\n${notFoundCustom.join('\n')}`);
-      return;
+    if (blockLegacyAdd()) return [];
+    const { fabrics, notFound } = fabricsFromPastedText(text, savedFabrics);
+    if (fabrics.length === 0) {
+      if (notFound.length > 0) showToast(`원단 관리에 없는 Article이라 넣지 못했어요. (${notFound.length}개)`, 'error');
+      else showToast('붙여넣은 글에 Article이 없어요.', 'error');
+      return notFound;
     }
+    if (target === 'custom') {
+      const { rows, duplicates } = addCustomRows(fabrics);
+      toastCustomAdded(rows, duplicates);
+      return notFound;
+    }
+    // 같은 원단은 한 줄만 — 이미 담긴 원단은 건너뜀
+    const existing = new Set((quoteInput.items || []).map(it => String(it.article).toUpperCase()));
+    const fresh = fabrics.filter(f => !existing.has(String(f.article).toUpperCase()));
+    const duplicates = fabrics.length - fresh.length;
+    if (fresh.length === 0) { showToast(`이미 추가된 품목입니다. (중복 제외됨: ${duplicates}건)`, 'error'); return notFound; }
     // 추가 항목은 견적의 기존 환율(있으면)로 계산 → 환율 일관성 유지 (처음이면 그 시장의 지금 환율)
     //  구간도 그 견적의 구간 (예전 800YD 견적이면 800YD)
     const rate = quoteRateOf(quoteInput);
     const tiers = getQuoteTiers(quoteInput);
-    let newItems = [];
-    let notFound = [];
-    let duplicates = 0;
-
-    articles.forEach(art => {
-      // [기획 요구사항 2] 엑셀 복붙 시에도 기존 리스트 및 현재 추가 중인 리스트와 중복 비교 방어
-      const isAlreadyInCurrentList = (quoteInput.items || []).some(item => String(item.article).toUpperCase() === art);
-      const isAlreadyInNewItems = newItems.some(item => String(item.article).toUpperCase() === art);
-      if (isAlreadyInCurrentList || isAlreadyInNewItems) {
-        duplicates++;
-        return;
-      }
-
-      const fabric = findByArticle(art);
-      if (fabric) { newItems.push(createQuoteItem(fabric, { rate, marketType: quoteInput.marketType, marginRate: quoteInput.bulkMarginRate, ...excludeOf(quoteInput), tiers, priceModel: quotePriceModel(quoteInput) })); }
-      else { notFound.push(art); }
-    });
-
-    if (newItems.length > 0) {
-      setQuoteInput(prev => ({ ...prev, exchangeRate: prev.exchangeRate || rate, items: [...(prev.items || []), ...newItems] }));
-      const warned = newItems.filter(it => (it.costWarnings || []).length > 0).length;
-      const head = newItems.length === 1 ? `${newItems[0].article} 추가 완료` : `${newItems.length}개의 원단이 일괄 추가되었습니다.`;
-      showToast(
-        `${head}${duplicates > 0 ? ` (중복 제외됨: ${duplicates}건)` : ''}${warned > 0 ? ` ⚠ 원가 확인 필요 ${warned}개 — 표의 빨간 배지 확인` : ''}`,
-        warned > 0 ? 'error' : 'success'
-      );
-    } else if (duplicates > 0) {
-      showToast(`이미 추가된 품목입니다. (중복 제외됨: ${duplicates}건)`, 'error');
-    }
-
-    if (notFound.length > 0) alert(`다음 Article은 리스트에 없습니다:\n\n${notFound.join('\n')}`);
+    const newItems = fresh.map(fabric => createQuoteItem(fabric, { rate, marketType: quoteInput.marketType, marginRate: quoteInput.bulkMarginRate, ...excludeOf(quoteInput), tiers, priceModel: quotePriceModel(quoteInput) }));
+    setQuoteInput(prev => ({ ...prev, exchangeRate: prev.exchangeRate || rate, items: [...(prev.items || []), ...newItems] }));
+    const warned = newItems.filter(it => (it.costWarnings || []).length > 0).length;
+    const head = newItems.length === 1 ? `${newItems[0].article} 추가 완료` : `${newItems.length}개의 원단이 일괄 추가되었습니다.`;
+    showToast(
+      `${head}${duplicates > 0 ? ` (중복 제외됨: ${duplicates}건)` : ''}${warned > 0 ? ` ⚠ 원가 확인 필요 ${warned}개 — 표의 빨간 배지 확인` : ''}`,
+      warned > 0 ? 'error' : 'success'
+    );
+    return notFound;
   };
 
   const handleRemoveItemFromQuote = (index) => {
@@ -945,72 +947,123 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     return true;
   };
 
-  // [신규] 현재 작성 중인 견적서를 비우고 새 견적서 시작
-  // 작성 중 내용이 있으면 확인 후 초기화 (수정/복제 모드의 id·createdAt 도 함께 제거됨 → 신규 저장으로 동작)
-  // skipConfirm=true : 워크스페이스의 변경사항 가드가 이미 처리했을 때 훅 자체 confirm 생략
-  const handleNewQuote = (skipConfirm = false) => {
-    const hasContent =
-      (quoteInput.items && quoteInput.items.length > 0) ||
-      (quoteInput.customItems && quoteInput.customItems.length > 0) ||
-      quoteInput.buyerName || quoteInput.attention || quoteInput.remarks;
-    if (!skipConfirm && hasContent && !window.confirm("현재 작성 중인 견적서를 비우고 새 견적서를 시작할까요?\n저장하지 않은 내용은 사라집니다.")) return;
-    setQuoteInput(makeBlankQuote());
-    showToast("새 견적서를 시작합니다.", 'success');
+  // ── 열기 · 새로 · 저장 · 삭제 (2026-12-30 — 고객 상담 useCounsel과 같은 방식) ──
+
+  /** 새 견적서 */
+  const newQuote = () => { const blank = makeBlankQuote(); show(blank, null); };
+
+  /** 저장된 견적 열기 — 반환: 열었으면 true */
+  const openQuote = (id) => {
+    const found = findDoc(id);
+    if (!found) return false;
+    show(normalizeQuote(found), found.id);
+    return true;
   };
 
-  // 저장: 클라우드 저장 성공 시 itemToSave.id 반환, 검증 실패/중복호출/저장실패 시 false.
-  //  - async로 saveDocToCloud 결과를 관찰 → 실패 시 성공 토스트/로컬 목록 반영 안 함(거짓 성공 방지)
-  //  - savingRef로 빠른 더블클릭 중복 저장 차단
-  const handleSaveQuote = async (savedQuotesCallback) => {
-    if (savingRef.current) return false; // 저장 진행 중이면 무시
-    if (!quoteInput.buyerName) { showToast("바이어 이름을 입력해주세요.", 'error'); return false; }
+  /** 저장 안 한 변경 버리기 ('저장할까요?'의 [저장 안 함]) — 저장된 견적이면 저장된 모양으로, 새 견적이면 빈 양식으로 */
+  const discardQuote = () => {
+    if (editingQuoteId && openQuote(editingQuoteId)) return;
+    newQuote();
+  };
+
+  /**
+   * 저장 — 반환: 저장된 문서 (확인에 막히거나 실패하면 null — 입력값은 그대로)
+   *  exchangeRate: 이 견적의 단가를 계산할 때 적용된 환율 (품목을 넣거나 다시 계산할 때 기록됨). 환율을 안 적은 예전 견적은 지금 환율을 억지로 찍지 않고 null로 둠
+   */
+  const saveQuote = async () => {
+    if (savingRef.current) { showToast(SAVING, 'info'); return null; }
+    if (!String(quoteInput.buyerName || '').trim()) { showToast('바이어를 적거나 골라 주세요.', 'error'); return null; }
     const itemCount = (quoteInput.items || []).length + (quoteInput.customItems || []).length;
-    if (itemCount === 0) { showToast("기준 견적이나 별도 견적에 원단을 추가해주세요.", 'error'); return false; }
+    if (itemCount === 0) { showToast('기준 견적이나 별도 견적에 원단을 넣어 주세요.', 'error'); return null; }
 
-    // [기획 요구사항 3] 저장(Save) 시 자동 정렬 (Article 순서 — 숫자는 크기대로, 원단 목록과 같은 규칙) — 기준 견적만. 별도 견적은 넣은 순서 그대로
-    const sortedItems = [...(quoteInput.items || [])].sort((a, b) => compareArticle(a.article, b.article));
+    const src = quoteInput;
+    const screen = screenRef.current;
+    const before = JSON.parse(baseline);
+    const existing = editingQuoteId ? findDoc(editingQuoteId) : null;
+    if (editingQuoteId && !existing && !window.confirm('이 견적서는 다른 곳에서 지워졌어요.\n지금 화면 내용으로 다시 저장할까요?')) return null;
+    const { quote: merged, took, clashes } = existing ? mergeQuote(src, before, existing) : { quote: src, took: false, clashes: [] };
+    if (clashes.length > 0 && !window.confirm(
+      `그 사이 ${existing.updatedBy ? `${existing.updatedBy} 님도` : '다른 PC에서도'} 이 견적서의 같은 곳을 고쳤어요: ${clashes.join(' · ')}\n\n` +
+      '[확인] 지금 화면 값으로 저장 (그쪽에서 고친 값은 없어져요)\n[취소] 저장하지 않고 그대로 두기'
+    )) return null;
 
-    const authorName = user?.displayName || user?.email?.split('@')[0] || 'Unknown';
-    // 기존 id가 있으면 유지(수정 모드) → 중복 생성 방지, 없으면 새 ID 부여 (스냅샷 정렬 배열 포함)
-    // exchangeRate: 이 견적의 단가(원가)를 계산할 때 적용된 환율.
-    //   항목을 추가/재계산할 때 quoteInput.exchangeRate가 설정됨(add 경로/재계산/시장전환).
-    //   그런 변경 없이 저장하면 작성 당시 환율을 그대로 보존 → 기록(record)이 어긋나지 않음.
-    //   레거시 견적(환율 미기록)은 현재 환율을 억지로 찍지 않고 null(미상)로 둠 → 잘못된 기록 방지.
-    const savedRate = quoteInput.exchangeRate ?? null;
-    const itemToSave = { id: quoteInput.id || Date.now(), createdAt: quoteInput.createdAt || new Date().toLocaleString(), authorName, ...quoteInput, items: sortedItems, customItems: quoteInput.customItems || [], exchangeRate: savedRate };
-
-    // id/생성일/환율/정렬을 즉시 반영 → 다시 Save 눌러도 같은 문서를 덮어써 중복 저장 방지(저장 실패해도 id는 고정)
-    setQuoteInput(prev => ({ ...prev, id: itemToSave.id, createdAt: itemToSave.createdAt, exchangeRate: savedRate, items: sortedItems }));
+    const who = user?.displayName || user?.email?.split('@')[0] || 'Unknown';
+    const now = new Date().toISOString();
+    const toSave = {
+      // 화면에 없는 칸(나중에 생길 칸)은 저장소 값 유지 (저장 규약 §3)
+      ...(existing || {}),
+      ...merged,
+      id: src.id || Date.now(),
+      createdAt: existing?.createdAt || src.createdAt || new Date().toLocaleString(),
+      authorName: existing?.authorName || src.authorName || who,
+      updatedAt: now,
+      updatedBy: who,
+      exchangeRate: merged.exchangeRate ?? null,
+      items: sortQuoteItems(merged.items),   // Article 순 (별도 견적은 넣은 순서 그대로)
+      customItems: merged.customItems || [],
+    };
+    // 번호는 저장하기 전에 붙여 둠 — 저장이 안 돼서 다시 눌러도 같은 견적으로
+    if (!src.id) setQuoteInput(prev => ({ ...prev, id: toSave.id, createdAt: toSave.createdAt }));
 
     savingRef.current = true;
     try {
-      const ok = await saveDocToCloud('quotes', itemToSave);
-      if (ok === false) return false; // 클라우드 저장 실패 → 성공 토스트/로컬 목록 반영 안 함(saveDocToCloud가 실패 토스트 표시)
-      if (savedQuotesCallback) savedQuotesCallback(itemToSave);
-      showToast("견적 관리: 품목 코드(가나다) 순으로 자동 정렬되어 저장되었습니다.", 'success');
-      return itemToSave.id;
+      const ok = await saveDocToCloud(COLLECTION, toSave);
+      if (ok === false) return null; // 실패 알림은 saveDocToCloud가 띄움
+      remember(toSave);
+      const savedText = `견적서를 저장했어요.${took ? ' (그 사이 다른 곳에서 고친 칸도 그대로 남겼어요)' : ''}`;
+      // 저장을 기다리는 동안 다른 견적을 열었으면 그 화면은 건드리지 않음
+      if (screenRef.current !== screen) { showToast(savedText, 'success'); return toSave; }
+      const stored = normalizeQuote(toSave);
+      const sent = quoteCompareShape(src);
+      // 화면 입력은 그대로 — 저장을 기다리는 동안 더 고친 값이 사라지지 않게 (번호 · 작성자 + 다른 곳에서 고친 칸만 채움)
+      setQuoteInput(prev => {
+        const { quote: next } = mergeQuote(prev, sent, stored);
+        return {
+          ...next, id: toSave.id, createdAt: toSave.createdAt, authorName: toSave.authorName, updatedAt: now, updatedBy: who,
+          exchangeRate: next.exchangeRate ?? null, items: sortQuoteItems(next.items), customItems: next.customItems || [],
+        };
+      });
+      setEditingQuoteId(toSave.id);
+      setBaseline(snapshotOf(stored));
+      showToast(savedText, 'success');
+      return toSave;
     } finally {
       savingRef.current = false;
     }
   };
 
-  const handleDeleteQuote = async (id, syncQuoteCallback) => {
-    if (!window.confirm("이 견적 히스토리를 정말 삭제하시겠습니까?")) return;
-    if(syncQuoteCallback) syncQuoteCallback(id);
+  /** 삭제 — 되돌릴 수 없음 확인 후. 저장소에서 지워진 것을 보고 나서 알림. 반환: 화면에 띄운 견적을 지워서 닫았으면 true */
+  const deleteQuote = async (id) => {
+    const target = findDoc(id);
+    if (!target) { showToast(GONE, 'error'); return false; }
+    if (savingRef.current) { showToast(SAVING, 'info'); return false; }
+    const label = [target.buyerName, target.date].filter(Boolean).join(' · ') || '이 견적서';
+    if (!window.confirm(`견적서 '${label}'을(를) 삭제할까요?\n삭제하면 되돌릴 수 없어요.`)) return false;
+    const screen = screenRef.current;
+    savingRef.current = true;
     try {
-      await deleteDocFromCloud('quotes', id);
-      showToast('견적 히스토리가 삭제되었습니다.', 'success');
-    } catch {
-      // deleteDocFromCloud 내부에서 이미 에러 토스트 처리됨
+      const ok = await deleteDocFromCloud(COLLECTION, id);
+      if (!ok) return false; // 실패 알림은 deleteDocFromCloud가 띄움 — 견적은 목록에 그대로
+      forget(id);
+      showToast(`견적서 '${label}' 삭제했어요.`, 'success');
+      // 지우는 동안 다른 견적을 열었으면 그 화면은 그대로
+      if (String(editingQuoteId) !== String(id) || screenRef.current !== screen) return false;
+      newQuote();
+      return true;
+    } finally {
+      savingRef.current = false;
     }
   };
 
-  const handleDuplicateQuote = (quoteToCopy, navigateCallback) => {
+  /** 복제 — 저장된 견적으로 새 견적. 저장하기 전에는 목록에 없음 (저장 안 하고 나가면 물어봄). 반환: 복제했으면 true */
+  const duplicateQuote = (id) => {
+    const quoteToCopy = findDoc(id);
+    if (!quoteToCopy) { showToast(GONE, 'error'); return false; }
     // [U2] ID와 Date를 갱신하여 복제본 생성. 이미 "(Copy)"로 끝나면 추가하지 않아 누적 방지
     const rawName = String(quoteToCopy.buyerName || '');
     const buyerName = / \(Copy\)$/.test(rawName) ? rawName : `${rawName} (Copy)`;
     // 복제본은 새 견적 — 작성자·작성일은 저장하는 사람·시점으로 (원본 값은 빼고 복사)
-    const { authorName: _authorName, createdAt: _createdAt, ...rest } = quoteToCopy;
+    const { authorName: _authorName, createdAt: _createdAt, updatedAt: _updatedAt, updatedBy: _updatedBy, ...rest } = quoteToCopy;
     let duplicatedQuote = normalizeQuote({
       ...rest,
       id: Date.now(),
@@ -1055,19 +1108,20 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
         itemsMissing = rebuilt.missing;
       }
     }
-    setQuoteInput(duplicatedQuote);
-    if(navigateCallback) navigateCallback();
+    show(duplicatedQuote, null, makeBlankQuote());
     const upgraded = recalculated ? tierUpgrade : '';   // 다시 계산했을 때만 예전 구간을 바꿈
     // 원단이 삭제된 기준 견적 품목은 다시 계산할 수 없어 새 구간 단가가 없음 → '—' (소량 견적 방식은 2,000YD)
     const noNewTier = movedToMoq && itemsMissing > 0 ? '기준 견적 품목은 2,000YD 단가가 없어 \'—\'' : tierUpgradeMissing(upgraded, itemsMissing);
     const movedNote = movedToMoq ? ' 소량 견적 방식으로 바꿨어요.' : '';
     if (missing > 0) showToast(`복제했어요. ${missingLabel([...(duplicatedQuote.items || []), ...(duplicatedQuote.customItems || [])])}는 원본 단가 그대로예요.${noNewTier ? ` (${noNewTier})` : ''}${tierUpgradeDone(upgraded)}${movedNote}`, 'error');
     else showToast(recalculated ? `견적서를 복제하고 단가를 지금 원가로 다시 계산했어요.${tierUpgradeDone(upgraded)}${movedNote}` : '견적서를 복제했어요. (단가는 원본 견적 그대로)', 'success');
+    return true;
   };
 
   return {
-    quoteInput, setQuoteInput,
-    handleQuoteSettingChange, handleRecalcQuote, createQuoteItem,
+    quoteInput, setQuoteInput, editingQuoteId, quoteDirty,
+    newQuote, openQuote, duplicateQuote, discardQuote, saveQuote, deleteQuote,
+    handleQuoteSettingChange, handleRecalcQuote,
     handleQuoteMarginChange, handleBulkMarginRateChange, handleQuoteItemMarginChange,
     handleToggleShownTier, handleResetTierDefaults, handleQuoteExcludeChange,
     handleAddFabricToQuote, handleGridPaste,
@@ -1075,6 +1129,5 @@ export const useQuotation = (savedFabrics, calculateCost, saveDocToCloud, delete
     handleCopyToCustom, handleAddCustomFabric, handleCustomItemChange, handleRemoveCustomItems, handleCustomExcludeChange,
     previewRunningRow, handleSaveRunningRow, handleReleaseRunningRow,
     previewSmallLotRow, handleSaveSmallLotRow, handleReleaseSmallLotRow,
-    handleNewQuote, handleSaveQuote, handleDeleteQuote, handleDuplicateQuote,
   };
 };

@@ -330,7 +330,7 @@ export const EtcLineModal = ({ initial, isNew, counsel, q, rate, ctx, runningFab
                 <button type="button" onClick={() => (one ? one.set({ rate: '', add: '' }) : set({ marginRate: defaultEtcCond().marginRate, marginAdd: defaultEtcCond().marginAdd }))}
                   title={one ? '이익율 · 정액을 비워 그 수량 구간 값으로' : '매출이익율 · YD당 정액을 견적서 기본값으로'} className={`${MINI_BTN} ${MINI_PLAIN}`}><RotateCcw className="w-3 h-3" /> 기본값으로</button>
                 {others > 0 && (
-                  <ToggleButton compact tone="teal" on={toAll} onClick={() => setToAll(v => !v)} title={isSingle ? '켜고 [견적에 넣기]를 누르면 이 품목의 MOQ · MCQ · 컬러 수 · 이익율 · 정액을 다른 품목에도 똑같이 넣고, 다른 품목 단가도 지금 원가로 다시 계산해요'
+                  <ToggleButton tone="teal" on={toAll} onClick={() => setToAll(v => !v)} title={isSingle ? '켜고 [견적에 넣기]를 누르면 이 품목의 MOQ · MCQ · 컬러 수 · 이익율 · 정액을 다른 품목에도 똑같이 넣고, 다른 품목 단가도 지금 원가로 다시 계산해요'
                     : '켜고 [견적에 넣기]를 누르면 이 품목의 이익율 · 정액 · 견적서에 넣을 구간을 다른 품목에도 똑같이 넣어요 (원가는 품목마다 그대로)'}>
                     모든 품목에 똑같이 ({others + 1}개)
                   </ToggleButton>

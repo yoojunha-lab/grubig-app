@@ -444,6 +444,12 @@ export const calcQuotePrice = (item, tierKey, quote, currency) => {
   return smartRound(applyGrossMargin(base, getItemTierRate(item, quote, tier)) + getTierAdd(quote, tier, item), currency);
 };
 
+/** 구간 값 이어 쓰기 — 모두 같으면 하나로 ('20'), 다르면 이어서 ('30 · 25 · 20 · 20') (견적서 '단가 조건' 요약 · 고객 상담 원단기타견적 공용) */
+export const tierValuesText = (map, keys, fmt = (v) => v) => {
+  const list = (keys || []).map(k => Number(map?.[k]) || 0);
+  return list.every(v => v === list[0]) ? `${fmt(list[0] ?? 0)}` : list.map(fmt).join(' · ');
+};
+
 /** 견적 가격 표기 (￦/$). null 이면 '—' */
 export const formatQuotePrice = (price, currency) => {
   if (price === null || price === undefined) return '—';

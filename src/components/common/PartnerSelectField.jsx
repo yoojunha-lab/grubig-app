@@ -37,9 +37,9 @@ export const PartnerSelectField = ({
             title="거래처에 있는 이름이면 담당자가 자동으로 들어와요. 없는 이름은 이 문서에만 적혀요 (거래처에 등록 안 함)"
             className="min-w-0 flex-1 h-full min-h-[32px] px-2 text-xs font-bold uppercase text-slate-800 bg-transparent outline-none focus:bg-blue-50 focus:ring-1 ring-inset ring-blue-500 placeholder-slate-400 placeholder:font-normal" />
           <datalist id="partner-name-suggestions">{suggestions.map(n => <option key={n} value={n} />)}</datalist>
-          {oneOff && <span className={`shrink-0 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1 py-px whitespace-nowrap ${registerDraft ? 'hidden 2xl:inline' : ''}`} title="거래처에 없는 이름이에요 — 이 상담에만 적혀요">직접 적음</span>}
+          {oneOff && <span className={`shrink-0 text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1 py-px whitespace-nowrap ${registerDraft ? 'hidden 2xl:inline' : ''}`} title="거래처에 없는 이름이에요 — 이 문서에만 적혀요">직접 적음</span>}
           {oneOff && registerDraft && !disabled && (
-            <button type="button" onClick={() => setOpen('register')} aria-label="거래처로 등록" title="거래처에 없는 이름이에요 (직접 적음 — 이 상담에만). 누르면 적어 둔 담당자 · 연락처 그대로 거래처에 등록해요"
+            <button type="button" onClick={() => setOpen('register')} aria-label="거래처로 등록" title="거래처에 없는 이름이에요 (직접 적음 — 이 문서에만). 누르면 적어 둔 담당자 · 연락처 그대로 거래처에 등록해요"
               className="shrink-0 h-6 px-1.5 text-[11px] font-bold rounded border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 whitespace-nowrap"><span className="hidden xl:inline">거래처로 </span>등록</button>
           )}
           {!disabled && (

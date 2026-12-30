@@ -7,7 +7,7 @@ import { useZoomPref } from '../hooks/useZoomPref';
 import { useFitToViewport } from '../hooks/useFitToViewport';
 import { CounselForm } from '../components/counsel/CounselForm';
 import { Pager } from '../components/common/Pager';
-import { COUNSEL_PAGE_SIZE } from '../components/counsel/counselTableStyle';
+import { COUNSEL_PAGE_SIZE, filterCls } from '../components/counsel/counselTableStyle';
 import { clampPage, pageOfIndex, pageSlice } from '../utils/paging';
 import { CounselKindSettingsModal } from '../components/counsel/CounselKindSettingsModal';
 import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
@@ -26,9 +26,6 @@ import {
 //    화면이 좁으면(휴대폰 · 태블릿) 상세만 — [‹ 목록] · 이전/다음 (지금 거른 목록 순서)
 //  - 저장 안 한 변경이 있으면 다른 상담 · 목록 · 다른 메뉴로 갈 때 '저장할까요?' (navGuardRef)
 // ============================================================
-
-// 거르기 칸 — 거른 칸은 남색 (무엇으로 걸렀는지 한눈에)
-const fCls = (on) => `h-8 border rounded-md px-1.5 text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none ${on ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600'}`;
 
 export const CounselPage = ({
   counsels = [], counselKinds, onSaveKinds, savedFabrics = [], yarnLibrary = [], collections = [], quotes = [],
@@ -136,40 +133,40 @@ export const CounselPage = ({
       {items.length === 0 && <span className="flex items-center gap-1 text-xs font-bold text-slate-600">{kindSettingsButton} 구분 설정</span>}
       {items.length > 0 && (
         <>
-          <select value={counselWhoValue(filters)} onChange={e => setF(counselWhoPatch(e.target.value))} className={fCls(counselWhoValue(filters) !== 'all')} aria-label="누구 상담" title={`내 상담 = 상담자가 나(${me || '-'})인 상담 · 즐겨찾기는 나만`}>
+          <select value={counselWhoValue(filters)} onChange={e => setF(counselWhoPatch(e.target.value))} className={filterCls(counselWhoValue(filters) !== 'all')} aria-label="누구 상담" title={`내 상담 = 상담자가 나(${me || '-'})인 상담 · 즐겨찾기는 나만`}>
             <option value="all">전체 상담</option>
             <option value="mine">내 상담</option>
             <option value="favorite">★ 즐겨찾기</option>
             {counselors.length > 0 && <optgroup label="상담자">{counselors.map(n => <option key={n} value={`by:${n}`}>{n}</option>)}</optgroup>}
           </select>
           <span className="flex items-center gap-0.5">
-            <select value={filters.kind} onChange={e => setF({ kind: e.target.value })} className={fCls(filters.kind !== 'all')} aria-label="구분">
+            <select value={filters.kind} onChange={e => setF({ kind: e.target.value })} className={filterCls(filters.kind !== 'all')} aria-label="구분">
               <option value="all">구분 전체</option>
               {counselKindOptions(counselKinds, [...kindCounts.keys(), filters.kind]).map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
             </select>
             {kindSettingsButton}
           </span>
-          <select value={filters.market} onChange={e => setF({ market: e.target.value })} className={fCls(filters.market !== 'all')} aria-label="내수/수출">
+          <select value={filters.market} onChange={e => setF({ market: e.target.value })} className={filterCls(filters.market !== 'all')} aria-label="내수/수출">
             <option value="all">내수 · 수출</option><option value="domestic">내수</option><option value="export">수출</option>
           </select>
-          <select value={filters.swatch} onChange={e => setF({ swatch: e.target.value })} className={fCls(filters.swatch !== 'all')} aria-label="스와치">
+          <select value={filters.swatch} onChange={e => setF({ swatch: e.target.value })} className={filterCls(filters.swatch !== 'all')} aria-label="스와치">
             <option value="all">스와치 전체</option><option value="has">스와치 있음</option>
             <option value="waiting">스와치 미발송 ({waitingSwatch})</option><option value="sent">스와치 보냄</option>
           </select>
-          <select value={filters.quote} onChange={e => setF({ quote: e.target.value })} className={fCls(filters.quote !== 'all')} aria-label="견적">
+          <select value={filters.quote} onChange={e => setF({ quote: e.target.value })} className={filterCls(filters.quote !== 'all')} aria-label="견적">
             <option value="all">견적 전체</option><option value="has">견적 있음</option>
             <option value="waiting">견적 미완료 ({waitingQuote})</option><option value="done">견적 완료</option>
           </select>
           <span className="flex items-center gap-1">
-            <input type="date" value={filters.from} onChange={e => setF({ from: e.target.value })} className={`${fCls(!!filters.from)} font-mono w-[118px]`} aria-label="상담일 시작" title="상담일 — 이날부터" />
+            <input type="date" value={filters.from} onChange={e => setF({ from: e.target.value })} className={`${filterCls(!!filters.from)} font-mono w-[118px]`} aria-label="상담일 시작" title="상담일 — 이날부터" />
             <span className="text-slate-400 text-xs">~</span>
-            <input type="date" value={filters.to} onChange={e => setF({ to: e.target.value })} className={`${fCls(!!filters.to)} font-mono w-[118px]`} aria-label="상담일 끝" title="상담일 — 이날까지" />
+            <input type="date" value={filters.to} onChange={e => setF({ to: e.target.value })} className={`${filterCls(!!filters.to)} font-mono w-[118px]`} aria-label="상담일 끝" title="상담일 — 이날까지" />
           </span>
           <span className="flex items-center gap-1">
             <input value={filters.article} onChange={e => setF({ article: e.target.value })} placeholder="Article"
-              className={`${fCls(!!filters.article)} w-[84px] font-mono uppercase placeholder:normal-case placeholder-slate-400`} aria-label="Article로 찾기" />
+              className={`${filterCls(!!filters.article)} w-[84px] font-mono uppercase placeholder:normal-case placeholder-slate-400`} aria-label="Article로 찾기" />
             {filters.article && (
-              <select value={filters.articleIn} onChange={e => setF({ articleIn: e.target.value })} className={fCls(filters.articleIn !== 'any')} aria-label="Article 찾을 곳">
+              <select value={filters.articleIn} onChange={e => setF({ articleIn: e.target.value })} className={filterCls(filters.articleIn !== 'any')} aria-label="Article 찾을 곳">
                 {COUNSEL_ART_SCOPES.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
             )}

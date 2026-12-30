@@ -1,209 +1,202 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Plus, Home, Globe, Save, LogOut, X } from 'lucide-react';
-import { QuotationPage } from './QuotationPage';
-import { QuoteHistoryPage } from './QuoteHistoryPage';
-import { normalizeQuote, isMeterQuote } from '../utils/quoteModel';
-import { ModalBackdrop } from '../components/common/ModalBackdrop';
-import { MeterUnitBadge } from '../components/quote/QuoteParts';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FileText, FilePlus, Search, FilterX } from 'lucide-react';
+import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { ZoomToggle } from '../components/common/ZoomToggle';
+import { Pager } from '../components/common/Pager';
+import { filterCls } from '../components/counsel/counselTableStyle';
+import { QUOTE_PAGE_SIZE } from '../components/quote/quoteTableStyle';
+import { QuoteCards, QuoteSideList, QuoteTable } from '../components/quote/QuoteList';
+import { QuoteForm } from '../components/quote/QuoteForm';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
+import { useZoomPref } from '../hooks/useZoomPref';
+import { useFitToViewport } from '../hooks/useFitToViewport';
+import { clampPage, pageOfIndex, pageSlice } from '../utils/paging';
+import { blankQuoteFilters, filterQuotes, hasQuoteFilters, quoteAuthors, quoteSearchText, sortQuotes } from '../utils/quoteDocModel';
 
 // ============================================================
-// 견적서 워크스페이스 — '견적서 작성' + '견적 히스토리'를 한 메뉴로 병합
-//  - 기본(list) : 견적 히스토리(전체 표) + [새 견적서]
-//  - 작성/편집(form) : 좌측 견적 목록 + 우측 작성 폼 (좌측 클릭 시 즉시 로드)
-//  - 편집 중 변경사항이 있으면 나갈 때 "저장할까요?" 확인, 변경 없으면 조용히 이동
+// GRUBIG ERP (GRP) - 영업 ▾ 견적서 (2026-12-30 고객 상담 관리와 같은 짜임으로 — 대표님 '보기 쉽고 직관적으로')
+//  - 목록: 견적일 최신순. 찾기(바이어 · 담당자 · 비고 · 작성자 · Article · 원단명) + 거르기(내수 · 수출 / 작성자 / 기간)
+//          견적 하나 = 한 줄, 줄을 누르면 견적서가 열림 (▸는 단가만 펼쳐 보기 — components/quote/QuoteList)
+//  - 견적서 = 왼쪽 견적 목록 + 오른쪽 견적서 (PC lg~, 두 칸이 따로 스크롤). 좁으면 견적서만 — [‹ 목록] · 이전/다음 (지금 거른 목록 순서)
+//  - 저장 안 한 변경이 있으면 다른 견적 · 목록 · 다른 메뉴로 갈 때 '저장할까요?' (navGuardRef)
+//  quotation: hooks/domains/useQuotation 결과 그대로 (열기 · 저장 · 삭제 · 단가 계산)
 // ============================================================
-export const QuotationWorkspacePage = (props) => {
-  const {
-    quoteInput, setQuoteInput, handleNewQuote, handleSaveQuote,
-    savedQuotes = [], setSavedQuotes, setActiveTab, showToast,
-    navGuardRef,
-  } = props;
 
-  // 늘 목록부터 (개발 의뢰 [견적서 만들기]로 작성 화면부터 열던 initialMode 는 2026-11-29 원가 견적을 없애면서 뺌)
-  const [mode, setMode] = useState('list');
+export const QuotationWorkspacePage = ({
+  quotation, quotes = [], savedFabrics = [], exchangeRates, handleDownloadPDF, handleDownloadQuoteExcel,
+  partners = [], savePartner, deletePartner, makeEmptyPartner, navGuardRef,
+}) => {
+  const { editingQuoteId, quoteDirty, newQuote, openQuote, duplicateQuote, discardQuote, saveQuote, deleteQuote } = quotation;
+  const [view, setView] = useState('list');      // 'list' | 'form'
+  const [filters, setFilters] = useState(blankQuoteFilters);
+  const [page, setPage] = useState(1);           // 목록 페이지 (30개씩 — 거르기 · 찾기를 바꾸면 1페이지)
+  const [followed, setFollowed] = useState('');  // 왼쪽 목록이 이미 따라간 견적 (아래 '페이지' 참고)
+  const [busy, setBusy] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const { zoomKey, zoom, setZoomKey } = useZoomPref('grubig.quote.zoom', 'normal');
+  const setF = (p) => { setFilters(prev => ({ ...prev, ...p })); setPage(1); };
 
-  // ── 변경사항(dirty) 감지용 기준 스냅샷 ──
-  //  loadNonce 가 바뀔 때(폼 진입/견적 로드/새 견적/저장 직후)만 기준을 다시 캡처.
-  //  이후 사용자의 편집은 nonce를 안 바꾸므로 기준은 로드시점 상태로 고정 → 현재 상태와 비교해 dirty 판정.
-  const baselineRef = useRef(JSON.stringify(quoteInput));
-  const [loadNonce, setLoadNonce] = useState(0);
-  // 의도적으로 loadNonce만 — 편집할 때마다 기준이 바뀌면 변경 감지가 안 됨 (FabricWorkspacePage와 같은 방식)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { baselineRef.current = JSON.stringify(quoteInput); }, [loadNonce]);
-  const captureBaseline = () => setLoadNonce(n => n + 1);
-  // 한 번도 저장 안 된 견적(새 견적·복제본)에 품목이 있으면 늘 '변경사항 있음'
-  //  — 복제본은 열리자마자 기준이 잡혀서, 저장 안 하고 나가도 묻지 않고 사라지던 문제
-  const isUnsavedWithRows = () =>
-    !savedQuotes.some(q => String(q.id) === String(quoteInput.id)) &&
-    ((quoteInput.items || []).length + (quoteInput.customItems || []).length) > 0;
-  const isDirty = () => JSON.stringify(quoteInput) !== baselineRef.current || isUnsavedWithRows();
-
-  const [pendingLeave, setPendingLeave] = useState(null); // 나가기 대기 액션 (dirty일 때)
-
-  const enterForm = () => { setMode('form'); captureBaseline(); };
-
-  // 실제 저장 (QuotationPage의 Save와 동일한 후처리). 클라우드 저장 성공 여부(boolean) 반환.
-  const persistQuote = async () => {
-    const savedId = await handleSaveQuote((item) => {
-      if (item.id && savedQuotes.some(q => q.id === item.id)) setSavedQuotes(savedQuotes.map(q => q.id === item.id ? item : q));
-      else setSavedQuotes([item, ...savedQuotes]);
-    });
-    if (savedId) captureBaseline();   // 성공 시에만 기준 스냅샷 갱신
-    return !!savedId;
-  };
-  // QuotationPage에 넘길 저장 핸들러: 저장 성공 후에만 기준 스냅샷 갱신(저장 직후 나가면 재확인 안 뜨게)
-  const guardedSave = async (cb) => {
-    const savedId = await handleSaveQuote(cb);
-    if (savedId) captureBaseline();
+  const handleSave = async () => {
+    setBusy(true);
+    try { return await saveQuote(); } finally { setBusy(false); }
   };
 
-  // 나가기/이동 가드: 폼에서 변경사항이 있으면 확인 모달, 없으면 즉시 실행
-  const guard = (action) => {
-    if (mode === 'form' && isDirty()) setPendingLeave(() => action);
-    else action();
+  // ── 저장 안 한 변경 확인 (다른 견적 · 새 견적 · 목록 · 다른 메뉴) ──
+  const { guard, dialog: leaveDialog } = useLeaveGuard({ dirty: view === 'form' && quoteDirty, save: handleSave, discard: discardQuote, busy, navGuardRef });
+
+  // ── 목록 ── 저장된 값 그대로 보여 줌 (예전 방식 견적도 보낸 단가 그대로) · raw: PDF · 엑셀에 넘기는 문서
+  const items = useMemo(() => (quotes || []).map(raw => {
+    const q = { ...raw, items: raw.items || [], customItems: raw.customItems || [] };
+    return { id: raw.id, raw, q, text: quoteSearchText(q) };
+  }), [quotes]);
+  const authors = useMemo(() => quoteAuthors(quotes), [quotes]);
+  const shown = useMemo(() => sortQuotes(filterQuotes(items, filters)), [items, filters]);
+  const filtered = hasQuoteFilters(filters);
+
+  // ── 화면 전환 ──
+  //  formKey: 다른 견적으로 넘어가면 작성 화면을 새로 띄움 (체크한 줄 · 펼친 줄이 앞 견적 것으로 남지 않게)
+  const showForm = () => { setFormKey(k => k + 1); setView('form'); };
+  const openNew = () => guard(() => { newQuote(); showForm(); });
+  // 이미 열려 있는 견적을 목록에서 다시 누르면 그대로 (다시 불러오면 고친 내용이 사라짐)
+  const openEdit = (id) => {
+    if (view === 'form' && String(id) === String(editingQuoteId)) return;
+    guard(() => { if (openQuote(id)) showForm(); });
+  };
+  const backToList = () => guard(() => setView('list'));
+  const duplicate = (id) => guard(() => { if (duplicateQuote(id)) showForm(); });
+  const remove = async (id) => { if (await deleteQuote(id)) setView('list'); };
+  // 이전 · 다음 — 지금 목록(거른 것) 순서. 새 견적이거나 거른 목록에 없으면 안 보임
+  const at = editingQuoteId ? shown.findIndex(it => String(it.id) === String(editingQuoteId)) : -1;
+  const nav = at < 0 ? null : {
+    at: at + 1, total: shown.length,
+    onPrev: at > 0 ? () => openEdit(shown[at - 1].id) : null,
+    onNext: at < shown.length - 1 ? () => openEdit(shown[at + 1].id) : null,
   };
 
-  const backToList = () => guard(() => setMode('list'));
-  const openNew = () => guard(() => { handleNewQuote(true); enterForm(); });
-  // 이미 열려 있는 견적을 목록에서 다시 누르면 아무것도 안 함 — 다시 불러오면 '저장하고 나가기' 뒤에
-  //  저장 전 내용으로 화면이 돌아가 고친 내용이 사라지고, 다음 저장 때 옛 내용으로 덮어쓰던 문제
-  const loadQuote = (quote) => {
-    if (mode === 'form' && quoteInput.id && String(quote.id) === String(quoteInput.id)) return;
-    guard(() => { setQuoteInput(normalizeQuote(quote)); enterForm(); });
-  };
-
-  // 상단 네비 등 화면 밖으로 이탈할 때도 변경사항 확인 (App의 requestSetActiveTab이 이 가드를 통과)
-  //  dep 배열 없음 → 매 렌더마다 최신 mode/quoteInput 클로저로 갱신, 언마운트 시 해제
-  useEffect(() => {
-    if (!navGuardRef) return;
-    navGuardRef.current = (proceed) => {
-      if (mode === 'form' && isDirty()) setPendingLeave(() => proceed);
-      else proceed();
-    };
-    return () => { if (navGuardRef) navGuardRef.current = null; };
-  });
-
-  // 히스토리의 '수정/복제'는 setActiveTab('quotation') 호출 → 폼 진입으로 가로채기(기준 캡처 포함)
-  const historySetActiveTab = (tab) => {
-    if (tab === 'quotation') enterForm();
-    else if (setActiveTab) setActiveTab(tab);
-  };
-
-  // 확인 모달 액션들
-  const closeGuard = () => setPendingLeave(null);
-  const guardSaveAndLeave = async () => {
-    if (!quoteInput.buyerName || !((quoteInput.items || []).length + (quoteInput.customItems || []).length)) {
-      showToast && showToast('바이어 이름과 품목(기준 견적이나 별도 견적)이 있어야 저장할 수 있어요.', 'error');
-      return;
-    }
-    const ok = await persistQuote();
-    if (!ok) return;   // 저장 실패 → 나가지 않고 모달 유지(데이터 유실 방지)
-    const act = pendingLeave;
-    setPendingLeave(null);
-    act && act();
-  };
-  const guardLeaveWithoutSave = () => {
-    const act = pendingLeave;
-    setPendingLeave(null);
-    act && act();
-  };
-
-  // 좌측 좁은 목록용 정렬 (최신순)
-  const sortedQuotes = useMemo(
-    () => [...(savedQuotes || [])].sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0) || (b.id || 0) - (a.id || 0)),
-    [savedQuotes]
-  );
-
-  const marketBadge = (m) =>
-    (m === 'domestic')
-      ? <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700"><Home className="w-3 h-3" /> 내수</span>
-      : <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700"><Globe className="w-3 h-3" /> 수출</span>;
-
-  // ── 변경사항 확인 모달 ──
-  const leaveGuardModal = pendingLeave && (
-    <ModalBackdrop className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4" onClose={closeGuard}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
-        <h3 className="text-lg font-bold text-slate-800 mb-1">변경사항이 있습니다</h3>
-        <p className="text-sm text-slate-500 mb-5">작성 중인 견적서에 저장하지 않은 변경사항이 있어요. 저장할까요?</p>
-        <div className="flex flex-col gap-2">
-          <button onClick={guardSaveAndLeave} className="w-full bg-slate-900 text-white py-2.5 rounded-lg font-bold hover:bg-slate-800 flex items-center justify-center gap-2">
-            <Save className="w-4 h-4" /> 저장하고 나가기
-          </button>
-          <div className="flex gap-2">
-            <button onClick={guardLeaveWithoutSave} className="flex-1 bg-white border border-slate-300 text-slate-600 py-2.5 rounded-lg font-bold hover:bg-slate-50 flex items-center justify-center gap-1.5">
-              <LogOut className="w-4 h-4" /> 저장 안 함
-            </button>
-            <button onClick={closeGuard} className="flex-1 bg-white border border-slate-300 text-slate-600 py-2.5 rounded-lg font-bold hover:bg-slate-50 flex items-center justify-center gap-1.5">
-              <X className="w-4 h-4" /> 계속 편집
-            </button>
-          </div>
-        </div>
-      </div>
-    </ModalBackdrop>
-  );
-
-  // ── 기본: 견적 히스토리 전체 표 ──
-  if (mode === 'list') {
-    return (
-      <>
-        <QuoteHistoryPage
-          {...props}
-          setActiveTab={historySetActiveTab}
-          onNewQuote={openNew}
-        />
-        {leaveGuardModal}
-      </>
-    );
+  // ── 페이지 (30개씩) ── 다른 견적을 열거나 새로 저장하거나 견적일을 바꿔 자리가 옮겨지면 그 견적이 있는 페이지로 (고객 상담과 같음)
+  const opened = view === 'form' && editingQuoteId ? items.find(it => String(it.id) === String(editingQuoteId)) : null;
+  const followKey = opened ? `${opened.id}@${opened.q.date}` : '';
+  if (followKey !== followed) {
+    setFollowed(followKey);
+    if (at >= 0 && followKey) setPage(pageOfIndex(at, QUOTE_PAGE_SIZE));
   }
+  const pageNow = clampPage(page, shown.length, QUOTE_PAGE_SIZE);
+  const pageItems = pageSlice(shown, pageNow, QUOTE_PAGE_SIZE);
+  const pager = (props) => <Pager page={pageNow} total={shown.length} size={QUOTE_PAGE_SIZE} onPage={setPage} label="견적 목록" {...props} />;
 
-  // ── 작성/편집: 좌측 목록 + 우측 작성 폼 ──
-  const compactList = (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full max-h-[calc(100vh-150px)]">
-      <div className="px-3 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
-        <span className="text-xs font-extrabold text-slate-500">견적 목록 ({sortedQuotes.length})</span>
-        <button onClick={openNew} className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5">
-          <Plus className="w-3.5 h-3.5" /> 새로 작성
-        </button>
-      </div>
-      <div className="overflow-y-auto flex-1">
-        {sortedQuotes.length === 0 ? (
-          <div className="py-10 text-center text-slate-400 text-xs">저장된 견적서가 없습니다.</div>
-        ) : sortedQuotes.map(q => (
-          <button key={q.id} onClick={() => loadQuote(q)}
-            className={`w-full text-left px-3 py-2 border-b border-slate-100 hover:bg-indigo-50/60 transition-colors ${String(quoteInput.id) === String(q.id) ? 'bg-indigo-50 border-l-[3px] border-l-indigo-500' : 'border-l-[3px] border-l-transparent'}`}>
-            <div className="flex items-center justify-between gap-2 mb-0.5">
-              <span className="text-[13px] font-bold text-slate-800 truncate uppercase">{q.buyerName || '(바이어 미입력)'}</span>
-              <span className="flex items-center gap-1 shrink-0">
-                {isMeterQuote(q) && <MeterUnitBadge />}{/* M 견적서 (2026-11-16) */}
-                {marketBadge(q.marketType)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-400">
-              <span>{q.date}</span>
-              <span className="text-slate-500">{(q.items || []).length} items{(q.customItems || []).length > 0 ? ` + 별도 ${(q.customItems || []).length}` : ''} · {q.currency}</span>
-            </div>
-          </button>
-        ))}
-      </div>
+  // 왼쪽 목록 · 오른쪽 견적서 — 두 칸 높이를 화면에 남은 높이로 (페이지는 안 움직이고 칸마다 스크롤)
+  const splitRef = useRef(null);
+  const splitHeight = useFitToViewport(splitRef, { active: view === 'form', gap: 32 });   // 32 = 본문 아래 여백
+  const paneRef = useRef(null);
+  useEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [formKey, view]);  // 다른 견적을 열면 위에서부터
+  const sideList = items.length > 0;   // 첫 견적을 만드는 중이면 목록 없이
+
+  // ════════════════════════════════════════════════════════
+  // 제목 · 거르기 한 줄 (좁으면 다음 줄로)
+  const header = (
+    <div className="mb-2 flex flex-wrap items-center gap-1.5">
+      <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-1.5 mr-1 whitespace-nowrap">
+        <FileText className="w-5 h-5 text-indigo-600" /> 견적서
+        <span className="text-xs font-mono font-bold text-slate-500">{filtered ? `${shown.length}/${items.length}` : items.length}</span>
+      </h2>
+      <button type="button" onClick={openNew}
+        className="h-8 bg-indigo-600 text-white px-3 rounded-md hover:bg-indigo-700 flex items-center gap-1 text-xs font-bold whitespace-nowrap mr-1">
+        <FilePlus className="w-3.5 h-3.5" /> 새 견적서
+      </button>
+      {items.length > 0 && (
+        <>
+          <select value={filters.market} onChange={e => setF({ market: e.target.value })} className={filterCls(filters.market !== 'all')} aria-label="내수/수출">
+            <option value="all">내수 · 수출</option><option value="domestic">내수</option><option value="export">수출</option>
+          </select>
+          <select value={filters.author} onChange={e => setF({ author: e.target.value })} className={filterCls(filters.author !== 'all')} aria-label="작성자">
+            <option value="all">작성자 전체</option>
+            {authors.map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
+          <span className="flex items-center gap-1">
+            <input type="date" value={filters.from} onChange={e => setF({ from: e.target.value })} className={`${filterCls(!!filters.from)} font-mono w-[118px]`} aria-label="견적일 시작" title="견적일 — 이날부터" />
+            <span className="text-slate-400 text-xs">~</span>
+            <input type="date" value={filters.to} onChange={e => setF({ to: e.target.value })} className={`${filterCls(!!filters.to)} font-mono w-[118px]`} aria-label="견적일 끝" title="견적일 — 이날까지" />
+          </span>
+          {filtered && (
+            <button type="button" onClick={() => setF(blankQuoteFilters())} title="거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
+              <FilterX className="w-3.5 h-3.5" /> 지우기
+            </button>
+          )}
+          <span className="w-full md:w-auto md:flex-1 md:min-w-[210px] flex items-center justify-end gap-1.5">
+            <span className="relative flex-1 md:max-w-[280px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
+              <input value={filters.term} onChange={e => setF({ term: e.target.value })} placeholder="바이어 · 담당자 · Article · 비고" aria-label="견적 찾기"
+                title="띄어 쓰면 둘 다 들어 있는 견적만 — 예) NIKE GB100"
+                className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
+            </span>
+            <ZoomToggle value={zoomKey} onChange={setZoomKey} where="견적 목록" />
+          </span>
+        </>
+      )}
+    </div>
+  );
+
+  const emptyAll = (
+    <div className="bg-white rounded-lg border border-slate-200 py-12 text-center">
+      <FileText className="w-10 h-10 text-slate-200 mx-auto mb-3" />
+      <p className="text-slate-500 text-sm mb-4">아직 견적서가 없어요. 바이어를 고르고 원단을 넣으면 단가가 바로 계산돼요.</p>
+      <button type="button" onClick={openNew}
+        className="inline-flex items-center gap-1.5 bg-indigo-600 text-white px-5 py-2.5 rounded-lg hover:bg-indigo-700 text-sm font-bold shadow-lg shadow-indigo-200">
+        <FilePlus className="w-4 h-4" /> 첫 견적서 만들기
+      </button>
+    </div>
+  );
+  const noMatch = <div className="py-10 text-center text-slate-500 text-sm">찾는 견적서가 없어요.</div>;
+
+  const list = (
+    <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+      {shown.length === 0 ? noMatch : (
+        <>
+          <div className="hidden md:block [zoom:var(--cs-zoom)]" style={{ '--cs-zoom': zoom }}>
+            <QuoteTable items={pageItems} onOpen={openEdit} onDuplicate={duplicate} onDelete={remove} onPdf={(quote, kind) => handleDownloadPDF(quote, kind)} onExcel={(quote, kind) => handleDownloadQuoteExcel(quote, kind)} />
+          </div>
+          <div className="md:hidden"><QuoteCards items={pageItems} onOpen={openEdit} /></div>
+          {pager({ className: 'border-t border-slate-200 py-1.5', onPage: (p) => { setPage(p); window.scrollTo({ top: 0 }); } })}
+        </>
+      )}
     </div>
   );
 
   return (
-    <div className="max-w-[1600px] mx-auto w-full print:hidden">
-      <div className="flex flex-col lg:flex-row gap-4 items-start">
-        <aside className="w-full lg:w-72 shrink-0">{compactList}</aside>
-        <div className="flex-1 min-w-0 w-full">
-          {/* 견적이 바뀌면 화면 안의 체크 선택·팝업 상태를 새로 (다른 견적에 선택이 남지 않게) */}
-          <QuotationPage
-            key={quoteInput.id || 'new'}
-            {...props}
-            handleNewQuote={openNew}
-            handleSaveQuote={guardedSave}
-            onBackToList={backToList}
-          />
-        </div>
+    <>
+      <div className="max-w-[1600px] mx-auto w-full print:hidden">
+        {view === 'list' ? (
+          <>
+            {header}
+            {items.length === 0 ? emptyAll : list}
+          </>
+        ) : (
+          <>
+            {sideList && <div className="hidden lg:block">{header}</div>}
+            <div ref={splitRef} style={{ '--cs-h': splitHeight ? `${splitHeight}px` : 'calc(100vh - 140px)', '--cs-zoom': zoom }}
+              className={sideList ? 'lg:grid lg:gap-2 lg:items-start lg:[--cs-side:264px] xl:[--cs-side:300px] 2xl:[--cs-side:360px] lg:[grid-template-columns:calc(var(--cs-side)*var(--cs-zoom))_minmax(0,1fr)]' : 'max-w-[1280px] mx-auto w-full'}>
+              {sideList && (
+                <aside aria-label="견적 목록" className="hidden lg:block h-[var(--cs-h)] bg-white rounded-lg border border-slate-200 overflow-hidden">
+                  {shown.length === 0 ? noMatch
+                    : <QuoteSideList items={pageItems} currentId={editingQuoteId} page={pageNow} footer={pager({ slots: 5, className: 'border-t border-slate-200 py-1 shrink-0' })} onOpen={openEdit} zoom={zoom} />}
+                </aside>
+              )}
+              <div ref={paneRef} className={sideList ? 'min-w-0 lg:max-h-[var(--cs-h)] lg:overflow-y-auto' : ''}>
+                <QuoteForm
+                  key={formKey}
+                  quotation={quotation} quotes={quotes} isSaved={!!editingQuoteId} dirty={quoteDirty} busy={busy} nav={nav} sideList={sideList}
+                  savedFabrics={savedFabrics} exchangeRates={exchangeRates}
+                  onSave={handleSave} onClose={backToList} onNew={openNew} onDuplicate={() => duplicate(editingQuoteId)} onDelete={() => remove(editingQuoteId)}
+                  onPdf={kind => handleDownloadPDF(null, kind)} onExcel={kind => handleDownloadQuoteExcel(null, kind)}
+                  partners={partners} savePartner={savePartner} deletePartner={deletePartner} makeEmptyPartner={makeEmptyPartner}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </div>
-      {leaveGuardModal}
-    </div>
+
+      <UnsavedChangesDialog {...leaveDialog} message="저장하지 않은 견적서 변경이 있어요. 저장할까요?" />
+    </>
   );
 };
