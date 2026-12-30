@@ -112,12 +112,15 @@ export const useHangerSticker = (hangerStickers, savedFabrics, stickerOptions, s
       return false;
     }
     const cells = items.map(s => ({ sticker: s, values: stickerCellValues(s, itemOf ? itemOf(s) : fabricOf(s)) }));
+    //  Article 이 아직 없는 설계서에서 받을 때 (SWATCH TAG 와 같은 안내 · 이름 — 2026-12-30, 예전엔 알림이 "'' 스티커를…"로 나왔음)
+    const noArt = items.filter(s => !String(s.art || '').trim());
     const noQr = cells.filter(c => !c.values.qr.trim()).map(c => c.sticker);
     const noSpec = cells.filter(c => !c.values.width.trim() || !c.values.weight.trim()).map(c => c.sticker);
     // CATEGORY · CONTENT · TYPE은 아이템 'TAG · 부가 정보' 값 — 아이템에 아직 안 넣었으면 빈 칸으로 찍힘 (디버깅 2026-12-14 더함)
     const noTag = cells.filter(c => !c.values.title.trim() || !c.values.content.trim() || !c.values.type.trim()).map(c => c.sticker);
     const careOver = cells.filter(c => c.values.care.split('\n').filter(Boolean).length > STICKER_CARE_MAX_LINES).map(c => c.sticker);
     const warnings = [
+      noArt.length && `· Article 번호가 없는 스티커 ${noArt.length}장 — ART 자리를 비워요`,
       noQr.length && `· QR이 없는 스티커 ${noQr.length}장 (${artList(noQr)}) — QR 자리를 비워요`,
       noSpec.length && `· WIDTH·WEIGHT가 빈 스티커 ${noSpec.length}장 (${artList(noSpec)}) — 원단 관리에서 폭·gsm을 넣어 주세요`,
       noTag.length && `· CATEGORY·CONTENT·TYPE 중 빈 칸이 있는 스티커 ${noTag.length}장 (${artList(noTag)}) — 그 원단 'TAG · 부가 정보'에 넣어 주세요`,
@@ -130,7 +133,7 @@ export const useHangerSticker = (hangerStickers, savedFabrics, stickerOptions, s
       const template = await loadTemplateBytes(templateUrl, '스티커');
       saveXlsxFile(buildStickerWorkbook(template, await withQrPngs(cells)), fileNameFor(items));
       showToast(items.length === 1
-        ? `'${items[0].art}' 스티커를 엑셀로 받았어요.`
+        ? `'${items[0].art || '이름 없음'}' 스티커를 엑셀로 받았어요.`
         : `스티커 ${items.length}장을 엑셀로 받았어요. 한 번에 인쇄하려면 엑셀 인쇄 설정에서 '전체 통합 문서 인쇄'를 고르세요.`, 'success');
       return true;
     } catch (e) {
