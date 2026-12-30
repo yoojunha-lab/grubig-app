@@ -144,8 +144,8 @@ export const deleteFileDocuments = async (collectionName, fileId, parts) => {
 };
 
 /**
- * 원사 카테고리 일괄 업데이트 (Batch Update)
- * - 카테고리명 변경 시, 연관된 모든 원사 문서의 카테고리 필드를 수정합니다.
+ * 원사 분류 일괄 업데이트 (Batch Update)
+ * - 분류 이름을 바꾸면 그 분류를 쓰는 모든 원사 문서의 분류(category) 칸을 고칩니다.
  * - 청크별 try/catch로 부분 실패 처리: 실패한 yarn id 목록을 반환해 호출자에서 부분 실패 안내 가능
  *
  * @returns {Promise<{ success: number, failed: string[], totalAttempted: number }>}

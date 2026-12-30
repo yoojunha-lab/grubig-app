@@ -1,7 +1,7 @@
 import { compareArticle } from './helpers';
 import { getQuoteTierKeys, normalizeQuote, quoteMarket } from './quoteModel';
 import { buyerPatch, partnerOfName } from './counselModel';
-import { sameValue, takeUntouched } from './mergeDocs';
+import { mergeRows, sameValue, takeUntouched } from './mergeDocs';
 
 // ============================================================
 // GRUBIG ERP - 견적서 '문서' 규칙 (저장 비교 · 두 PC 합치기 · 찾기 · 거르기 · 정렬 · 바이어 칸) — 2026-12-30
@@ -47,48 +47,6 @@ const sectionKeys = (sec) => [...sec.excludes, ...sec.terms, sec.rows];
 const PRICE_KEYS = [...PRICE_BASE, ...sectionKeys(STD), ...sectionKeys(CUSTOM)];
 const SINGLES = [['date', '견적일'], ['validityOption', '유효기간'], ['remarks', '비고'], ['salesChannel', '거래 구분'], ['showSurchargeTable', '서차지 표 넣기']];
 
-// 줄 이름표 — 예전 견적에는 같은 원단이 두 줄이거나 줄 id가 없을 수 있어서 몇 번째인지도 붙임
-const rowKeys = (rows, keyOf) => {
-  const seen = new Map();
-  return (rows || []).map(r => {
-    const k = String(keyOf(r));
-    const n = seen.get(k) || 0;
-    seen.set(k, n + 1);
-    return `${k}#${n}`;
-  });
-};
-
-// 한 줄씩 합치기 — mine/before/stored는 비교 모양, mineRows/storedRows는 실제로 넣을 줄
-const mergeRows = (keyOf, { mine, before, stored, mineRows, storedRows }) => {
-  const index = (rows) => new Map(rowKeys(rows, keyOf).map((k, i) => [k, rows[i]]));
-  const was = index(before);
-  const theirs = index(stored);
-  const theirRows = new Map(rowKeys(stored, keyOf).map((k, i) => [k, storedRows[i]]));
-  const mineKeys = rowKeys(mine, keyOf);
-  const rows = [];
-  let took = false;
-  let clash = false;
-  mineKeys.forEach((k, i) => {
-    const edited = !sameValue(mine[i], was.get(k));
-    const same = sameValue(mine[i], theirs.get(k));
-    if (edited || same) {
-      // 내가 고친 줄 — 그쪽도 고쳤거나 지웠으면(다른 값이면) 부딪힘
-      if (edited && !same && !sameValue(theirs.get(k), was.get(k))) clash = true;
-      rows.push(mineRows[i]);
-      return;
-    }
-    took = true;                                          // 안 고친 줄 — 그쪽에서 고친 값으로 (지웠으면 빠짐)
-    if (theirRows.has(k)) rows.push(theirRows.get(k));
-  });
-  const have = new Set(mineKeys);
-  theirRows.forEach((row, k) => {
-    if (have.has(k)) return;
-    if (!was.has(k)) { rows.push(row); took = true; }     // 그쪽에서 새로 넣은 줄
-    else if (!sameValue(theirs.get(k), was.get(k))) clash = true;   // 나는 뺐는데 그쪽은 고침
-  });
-  return { rows, took, clash };
-};
-
 /**
  * @param mine   이 화면의 견적  @param before 불러왔을 때 모양 (quoteCompareShape)  @param stored 저장소 견적
  * @returns {{ quote, took: boolean, clashes: string[] }} took = 다른 쪽 값을 받은 칸이 있음 · clashes = 둘 다 고친 곳 (quote에는 이 화면 값)
@@ -124,7 +82,7 @@ export const mergeQuote = (mine, before, stored) => {
     const merged = mergeRows(sec.keyOf, { mine: m[sec.rows], before: before?.[sec.rows] || [], stored: s[sec.rows], mineRows: mine[sec.rows] || [], storedRows: values[sec.rows] || [] });
     quote[sec.rows] = merged.rows;
     if (merged.took) took = true;
-    if (merged.clash) clashes.push(sec.label);
+    if (merged.clashRows.length > 0) clashes.push(sec.label);
   });
   return { quote, took, clashes };
 };

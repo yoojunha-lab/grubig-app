@@ -1,14 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
+import { useLiveDocs } from '../useLiveDocs';
 import { clampNum, todayLocalISO, cleanYarnName, checkYarnNameDuplicate, describeYarn } from '../../utils/helpers';
 import { isImportSupplier, findImportCountry, defaultSupplierOf } from '../../utils/costModel';
 import { normalizeFibers, fibersError } from '../../utils/fiberContent';
 import { etcLinesOfCounsels } from '../../utils/etcQuoteModel';
+import { mergeYarn, withPriceHistory, yarnFormOf } from '../../utils/yarnDocModel';
 import { DEFAULT_SUPPLIER_TARIFF, yarnSaveWarnings } from '../../utils/yarnPriceCheck';
 
 // GRUBIG ERP - 원사(Yarn) 도메인 로직 및 훅
 //  · 공급처 줄 필드: name, currency, price, tariff(%), freight(원/kg, 국내 업체 운반비), history, isDefault
 //    + isImport(수입사 체크) / importCountry(수입 국가 id) — 수입사는 freight 대신 원가 설정의 국가별 kg 구간 운반비
 //    (수입 체크를 풀면 freight 값이 다시 쓰이도록 freight는 지우지 않고 보관)
+//  · 창을 연 사이 다른 곳에서 바뀐 값은 그대로 두고 저장 (utils/yarnDocModel.mergeYarn — 2026-12-30)
 
 // 새 공급처 줄 — 관세 0%에서 시작 (예전 8%는 국내 원사에 그대로 남아 내수 단가가 비싸졌음 — 2026-12-29)
 const newSupplierRow = (isDefault) => ({
@@ -32,8 +35,15 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
   useEffect(() => { latestRef.current = { savedFabrics, designSheets, counsels }; });
 
   const [yarnInput, setYarnInput] = useState(emptyYarnInput);
+  const openedRef = useRef(null);   // 창을 열었을 때 값 — 저장할 때 '여기서 고친 칸'을 알아보는 기준
+  const newIdRef = useRef(null);    // 새 원사 번호 — 저장이 안 돼서 다시 눌러도 같은 원사로
+  const savingRef = useRef(false);  // 저장 중 잠금 (빠르게 두 번 눌러도 한 번만)
+  // 저장소 원사 — 늘 지금 것으로
+  const { findDoc, remember, forget } = useLiveDocs(yarnLibrary);
 
   const resetYarnForm = () => {
+    openedRef.current = null;
+    newIdRef.current = null;
     setEditingYarnId(null);
     setYarnInput(emptyYarnInput());
   };
@@ -52,96 +62,92 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
   };
 
   const handleEditYarn = (yarn) => {
-    const safeSuppliers = yarn.suppliers && yarn.suppliers.length > 0
-      ? yarn.suppliers
-      : [{ id: 'sup_legacy', name: yarn.supplier || '기본업체', currency: yarn.currency || 'KRW', price: yarn.price || 0, tariff: yarn.tariff || 0, freight: yarn.freight || 0, history: yarn.history || [], isDefault: true }];
-    setYarnInput({
-      category: yarn.category || '소모', name: yarn.name || '', remarks: yarn.remarks || '',
-      fibers: normalizeFibers(yarn.fibers).map(f => ({ ...f })),
-      suppliers: safeSuppliers,
-    });
+    const form = yarnFormOf(yarn);
+    openedRef.current = form;
+    setYarnInput(form);
     setEditingYarnId(yarn.id);
   };
 
+  /** 저장 — 성공 true / 막히거나 실패하면 false (입력값은 그대로). 창 닫기 · 비우기는 부르는 쪽에서 */
   const handleSaveYarn = async () => {
-    // 저장 모양: 앞뒤 띄어쓰기 빼고, 여러 칸 띄어쓰기는 한 칸, 대문자 (띄어쓰기만 친 이름도 빈 이름으로 봄)
-    const normalizedName = cleanYarnName(yarnInput.name);
-    if (!normalizedName) {
-      showToast('원사명을 입력해주세요', 'error');
+    if (savingRef.current) { showToast('저장하는 중이에요. 잠시만 기다려 주세요.', 'info'); return false; }
+    if (!cleanYarnName(yarnInput.name)) {
+      showToast('원사명을 적어 주세요', 'error');
       return false;
     }
 
+    // [두 PC] 창을 연 사이 다른 곳에서 바뀐 값은 그대로 두고, 여기서 고친 칸만 얹음 — 아래 확인은 모두 '저장될 값'으로
+    const before = openedRef.current;
+    const existing = editingYarnId ? findDoc(editingYarnId) : null;
+    if (editingYarnId && !existing && !window.confirm('이 원사는 다른 곳에서 지워졌어요.\n지금 화면 내용으로 다시 저장할까요?')) return false;
+    const { yarn: toCheck, took, clashes } = existing ? mergeYarn(yarnInput, before, existing) : { yarn: yarnInput, took: false, clashes: [] };
+    // 저장 모양: 앞뒤 띄어쓰기 빼고, 여러 칸 띄어쓰기는 한 칸, 대문자
+    const normalizedName = cleanYarnName(toCheck.name);
+
     // [중복 이름 막기] 대소문자·띄어쓰기를 무시하고 같은 이름 원사가 있으면 저장 안 함 (수정 중인 자기 자신은 뺌)
     //  예전부터 겹쳐 있던 원사는 이름을 그대로 두면 저장됨 — 대표님 결정 2026-11-16 (helpers.checkYarnNameDuplicate)
-    //  원사명 칸 아래에도 같은 안내가 바로 보임 (YarnLibraryPage)
-    const { others, blocked } = checkYarnNameDuplicate(yarnLibrary, normalizedName, editingYarnId);
+    //  원사명 칸 아래에도 같은 안내가 바로 보임 (YarnEditModal)
+    const { others, blocked } = checkYarnNameDuplicate(yarnLibrary, normalizedName, editingYarnId || newIdRef.current);
     if (blocked) {
       showToast(`같은 이름의 원사가 이미 있어요: ${others.map(describeYarn).join(', ')}`, 'error');
       return false;
     }
 
     // 섬유 조성 — 적었으면 합계 100% · 이름 · 같은 섬유 두 줄 확인 (원사 혼용률과 같은 규칙: 100% 아니면 저장 막기)
-    const fibers = normalizeFibers(yarnInput.fibers);
+    const fibers = normalizeFibers(toCheck.fibers);
     const fiberErr = fibersError(fibers);
     if (fiberErr) {
       showToast(fiberErr, 'error');
       return false;
     }
 
+    if (clashes.length > 0 && !window.confirm(
+      `그 사이 다른 곳에서도 이 원사의 같은 곳을 고쳤어요: ${clashes.join(' · ')}\n\n` +
+      '[확인] 지금 화면 값으로 저장 (그쪽에서 고친 값은 없어져요)\n[취소] 저장하지 않고 그대로 두기'
+    )) return false;
+
     // 수입 체크 · 관세 · 화폐를 잘못 넣은 것 같으면 물어보고 저장 (막지는 않음 — utils/yarnPriceCheck, 2026-12-29)
-    const priceWarnings = yarnSaveWarnings(yarnInput.suppliers);
+    const priceWarnings = yarnSaveWarnings(toCheck.suppliers);
     if (priceWarnings.length > 0
       && !window.confirm(`확인해 주세요.\n\n• ${priceWarnings.join('\n• ')}\n\n그래도 저장할까요?`)) return false;
 
-    // [Step 1] 단가 변경 자동 히스토리 기록 (변경일 = 오늘 날짜)
-    const existingYarn = editingYarnId ? (yarnLibrary || []).find(y => y.id === editingYarnId) : null;
+    // 단가가 바뀐 공급처는 오늘 날짜로 단가 기록에 한 줄 — 저장소의 지금 단가와 비교 (다른 곳에서 지운 원사면 창을 열었을 때 단가와)
     const today = todayLocalISO();
+    const oldSuppliers = (existing ? yarnFormOf(existing) : before)?.suppliers || [];
+    const suppliers = toCheck.suppliers.map(s => withPriceHistory(
+      { ...s, name: String(s.name || '').toUpperCase(), tariff: Number(s.tariff) || 0, freight: Number(s.freight) || 0 },
+      oldSuppliers.find(o => String(o.id) === String(s.id)),
+      today,
+    ));
 
-    const suppliersWithHistory = yarnInput.suppliers.map(s => {
-      const updatedSupplier = { ...s, name: String(s.name).toUpperCase(), history: [...(s.history || [])] };
-      const hasPrice = s.price !== '' && s.price !== undefined && s.price !== null;
-
-      if (existingYarn) {
-        const oldSupplier = (existingYarn.suppliers || []).find(os => os.id === s.id);
-        if (oldSupplier) {
-          // 기존 공급처: 단가가 바뀌었을 때만 히스토리에 새 기록 추가
-          if (hasPrice && Number(oldSupplier.price) !== Number(s.price)) {
-            updatedSupplier.history = [{ date: today, price: Number(s.price) }, ...updatedSupplier.history];
-          }
-        } else {
-          // 수정 중 새로 추가한 공급처: 최초 단가를 히스토리에 기록
-          if (hasPrice && updatedSupplier.history.length === 0) {
-            updatedSupplier.history = [{ date: today, price: Number(s.price) }];
-          }
-        }
-      } else {
-        // 새 원사 등록: 최초 단가를 히스토리에 기록
-        if (hasPrice && updatedSupplier.history.length === 0) {
-          updatedSupplier.history = [{ date: today, price: Number(s.price) }];
-        }
-      }
-      return updatedSupplier;
-    });
-
+    if (!editingYarnId && !newIdRef.current) newIdRef.current = `y${Date.now()}`;
+    // 화면에 없는 칸(나중에 생길 칸)은 저장소 값 유지 (저장 규약 §3) — 공급처 칸이 생기기 전 원사에 있던 단가 칸은 공급처로 옮겼으니 뺌
+    const { supplier: _supplier, currency: _currency, price: _price, tariff: _tariff, freight: _freight, history: _history, ...kept } = existing || {};
     const itemToSave = {
-      id: editingYarnId || `y${Date.now()}`,
-      ...yarnInput,
+      ...kept,
+      id: editingYarnId || newIdRef.current,
       name: normalizedName,
-      category: String(yarnInput.category).toUpperCase(),
+      category: String(toCheck.category).toUpperCase(),
+      remarks: toCheck.remarks,
       fibers,
-      suppliers: suppliersWithHistory,
+      suppliers,
       updatedAt: today // 단가 수정일 표시용(폴백)
     };
 
-    // [저장 규약] await 후 성공(true)일 때만 폼 리셋·성공 토스트. 실패 시 입력값 보존.
-    const ok = await saveDocToCloud('yarns', itemToSave);
-    if (ok === false) return false;
-    resetYarnForm();
-    showToast('원사가 저장되었습니다.', 'success');
-    return true;
+    // [저장 규약] await 후 성공(true)일 때만 알림 · 창 닫기. 실패 시 입력값 보존 (실패 알림은 saveDocToCloud가 띄움)
+    savingRef.current = true;
+    try {
+      const ok = await saveDocToCloud('yarns', itemToSave);
+      if (ok === false) return false;
+      remember(itemToSave);
+      showToast(`원사를 저장했어요.${took ? ' (그 사이 다른 곳에서 고친 값도 그대로 남겼어요)' : ''}`, 'success');
+      return true;
+    } finally {
+      savingRef.current = false;
+    }
   };
 
-  const handleDeleteYarn = async (id, syncYarnLibraryStateCallback) => {
+  const handleDeleteYarn = async (id) => {
     // Y4: 같은 yarn 삭제가 이미 진행 중이면 무시 (빠른 더블클릭 race 방지)
     if (deletingYarnRef.current === id) return;
 
@@ -168,8 +174,8 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
       // deleteDocFromCloud는 실패 시 false (실패 알림은 그쪽에서) → 지워졌을 때만 목록에서 뺌
       const ok = await deleteDocFromCloud('yarns', id);
       if (ok === false) return;
-      if (syncYarnLibraryStateCallback) syncYarnLibraryStateCallback(id);
-      showToast('삭제 완료', 'success');
+      forget(id);
+      showToast('원사를 삭제했어요.', 'success');
     } finally {
       deletingYarnRef.current = null;
     }
@@ -225,10 +231,10 @@ export const useYarn = (yarnLibrary, savedFabrics, saveDocToCloud, deleteDocFrom
         ...prev, suppliers: (prev.suppliers || []).map(s => {
           if (field === 'isDefault' && value === true) return { ...s, isDefault: s.id === supId };
           if (s.id === supId) {
-            // Y2: 음수 차단 (price/tariff/freight) — clampNum으로 0 이상으로 강제
+            // Y2: 음수 차단 (price/tariff/freight) — clampNum으로 0 이상으로 강제. 지운 칸은 빈칸 그대로 (예전엔 0이 바로 들어가 다시 적기 불편했음)
             const numFields = ['price', 'tariff', 'freight'];
             const safeValue = field === 'name' ? String(value).toUpperCase()
-              : numFields.includes(field) ? clampNum(value, 0, Infinity)
+              : numFields.includes(field) ? (value === '' ? '' : clampNum(value, 0, Infinity))
               : value;
             const next = { ...s, [field]: safeValue };
             // 수입 체크 시 국가가 비어 있으면 기본 국가(중국)

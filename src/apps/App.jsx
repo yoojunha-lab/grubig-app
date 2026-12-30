@@ -60,6 +60,7 @@ import { CategoryModal } from '../components/common/CategoryModal';
 // 📄 도메인 뷰 (페이지) 컴포넌트
 import { FabricListPage } from '../pages/FabricListPage';
 import { YarnLibraryPage } from '../pages/YarnLibraryPage';
+import { YARN_VIEW_BLANK } from '../components/yarn/yarnRowModel';
 import { QuotationWorkspacePage } from '../pages/QuotationWorkspacePage';
 import { PDFRenderer } from '../components/quote/PDFRenderer';
 import { DesignSheetPage } from '../pages/DesignSheetPage';
@@ -143,6 +144,7 @@ const App = () => {
   const [savedFabrics, setSavedFabrics] = useState([]);
   const [savedQuotes, setSavedQuotes] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_YARN_CATEGORIES);
+  const yarnCategories = useMemo(() => [...new Set(categories || [])].filter(Boolean), [categories]); // 원사 분류 목록 (겹친 것 · 빈 것 빼고)
   const [buyers, setBuyers] = useState([]);
   const [devRequests, setDevRequests] = useState([]);
   const [designSheets, setDesignSheets] = useState([]);
@@ -212,9 +214,7 @@ const App = () => {
 
   const [notification, setNotification] = useState({ show: false, message: '', type: 'success' });
   const [viewMode, setViewMode] = useState('domestic');
-  const [yarnFilterCategory, setYarnFilterCategory] = useState('All');
-  const [yarnFilterSupplier, setYarnFilterSupplier] = useState('All');
-  const [yarnPage, setYarnPage] = useState(0); // 원사 목록 페이지네이션 (0-base)
+  const [yarnView, setYarnView] = useState(YARN_VIEW_BLANK); // 원사 라이브러리 거르기 · 찾기 · 정렬 · 쪽 — 다른 화면에 다녀와도 그대로
 
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [isYarnBulkModalOpen, setIsYarnBulkModalOpen] = useState(false);
@@ -223,7 +223,6 @@ const App = () => {
   const [activeMasterModal, setActiveMasterModal] = useState(null);
 
   const [fabricSearchTerm, setFabricSearchTerm] = useState('');
-  const [yarnSearchTerm, setYarnSearchTerm] = useState('');
 
   const [isDesignSheetModalOpen, setIsDesignSheetModalOpen] = useState(false);
 
@@ -412,9 +411,6 @@ const App = () => {
     }
     return onSnapshot(collection(db, 'labdipSamples'), (snapshot) => setLabdipSamples(snapshot.docs.map(d => d.data())));
   }, [user]);
-
-  // 원사 검색/필터가 바뀌면 목록을 1페이지로 되돌림
-  useEffect(() => { setYarnPage(0); }, [yarnSearchTerm, yarnFilterCategory, yarnFilterSupplier]);
 
   // 원사 업체(공급처) 마스터 최초 1회 백필: 기존 원사들에 쓰인 공급처 이름을 마스터가 비어있을 때만 자동 등록
   useEffect(() => {
@@ -1440,15 +1436,16 @@ const App = () => {
     handleDownloadYarnTemplate, handleYarnFileUpload,
   } = useExcelIO({
     isXlsxReady, costSettings, showToast, saveBatchToCloud,
-    savedFabrics, yarnLibrary, setYarnLibrary,
+    savedFabrics, yarnLibrary,
     fileInputRef, yarnFileInputRef, setIsBulkModalOpen, setIsYarnBulkModalOpen,
   });
 
   // OLD SUPPLIER LOGICS MOVED TO HOOKS
 
+  // 원사 분류 관리 (더보기 ▾ → 분류 관리) — 이름 바꾸기 · 추가 / 삭제 / 합치기
   const handleSaveCategoryEdit = async (oldName, newName) => {
     const safeNewName = String(newName || '').trim();
-    if (!safeNewName) { alert("카테고리 이름을 입력해주세요."); return; }
+    if (!safeNewName) { alert('분류 이름을 적어 주세요.'); return; }
     const upperNew = safeNewName.toUpperCase();
     const upperOld = oldName ? String(oldName).toUpperCase() : null;
 
@@ -1464,10 +1461,10 @@ const App = () => {
         const result = await updateYarnCategories(yarnsToUpdate, upperNew);
         if (result.failed.length > 0) {
           alert(
-            `⚠️ 카테고리 일괄 변경 중 ${result.failed.length}/${result.totalAttempted}건 실패\n\n` +
+            `⚠️ 원사의 분류를 바꾸다가 ${result.failed.length}/${result.totalAttempted}건을 못 바꿨어요\n\n` +
             `성공: ${result.success}건\n실패: ${result.failed.length}건\n\n` +
             `실패한 원사 ID 일부:\n${result.failed.slice(0, 5).join(', ')}${result.failed.length > 5 ? ` 외 ${result.failed.length - 5}건` : ''}\n\n` +
-            `네트워크 상태 확인 후 다시 시도해주세요. 카테고리 자체는 저장됩니다.`
+            `인터넷 연결을 확인하고 다시 해 주세요. 분류 이름은 저장돼요.`
           );
         }
       } else {
@@ -1475,8 +1472,10 @@ const App = () => {
       }
 
       await writeSettingsList('yarnCategories', { set: [...new Set(updatedCats)] });
+      // 그 분류로 걸러 보고 있었으면 새 이름을 따라감 (예전엔 옛 이름으로 걸린 채 0개로 보였음 — 2026-12-30)
+      if (upperOld) setYarnView(v => (v.category === upperOld ? { ...v, category: upperNew } : v));
       setEditingCategoryOld(null); setEditingCategoryNew(''); setIsCategoryModalOpen(false);
-      setSyncStatus('saved'); showToast('카테고리가 저장되었습니다.', 'success');
+      setSyncStatus('saved'); showToast('분류를 저장했어요.', 'success');
     } catch (e) {
       setSyncStatus('error'); alert(`오류 발생: ${e.message}`);
     }
@@ -1484,24 +1483,25 @@ const App = () => {
 
   const handleDeleteCategory = async (catName) => {
     const isUsed = yarnLibrary.some(y => String(y.category).toUpperCase() === String(catName).toUpperCase());
-    if (isUsed) { alert("🚨 이 카테고리를 사용 중인 원사가 있어서 삭제할 수 없습니다. 원사를 먼저 다른 카테고리로 변경하세요."); return; }
-    if (window.confirm(`'${catName}' 카테고리를 삭제하시겠습니까?`)) {
+    if (isUsed) { alert('🚨 이 분류를 쓰는 원사가 있어서 지울 수 없어요. 그 원사를 먼저 다른 분류로 바꿔 주세요.'); return; }
+    if (window.confirm(`'${catName}' 분류를 지울까요?`)) {
       const newCats = categories.filter(c => String(c).toUpperCase() !== String(catName).toUpperCase());
       await writeSettingsList('yarnCategories', { set: newCats });
-      showToast('카테고리가 삭제되었습니다.', 'success');
+      setYarnView(v => (v.category === String(catName).toUpperCase() ? { ...v, category: '', page: 1 } : v));
+      showToast('분류를 지웠어요.', 'success');
     }
   };
 
-  // 카테고리 합치기: sources(없앨 카테고리들)의 원사를 target(남길 카테고리)으로 일괄 재분류 후 sources 삭제
+  // 분류 합치기: sources(없앨 분류들)의 원사를 target(남길 분류)으로 일괄 재분류 후 sources 삭제
   const handleMergeCategories = async (sources, target) => {
     const upperTarget = String(target || '').trim().toUpperCase();
     const upperSources = [...new Set((sources || []).map(s => String(s).trim().toUpperCase()))]
       .filter(s => s && s !== upperTarget);
-    if (!upperTarget) { alert('남길(대상) 카테고리를 선택해주세요.'); return; }
-    if (upperSources.length === 0) { alert('합칠 카테고리를 1개 이상 선택해주세요.'); return; }
+    if (!upperTarget) { alert('남길 분류를 골라 주세요.'); return; }
+    if (upperSources.length === 0) { alert('합칠 분류를 하나 이상 골라 주세요.'); return; }
     if (!window.confirm(
-      `[${upperSources.join(', ')}] → [${upperTarget}] (으)로 합칩니다.\n\n` +
-      `해당 카테고리의 원사가 모두 '${upperTarget}'(으)로 바뀌고, 합쳐진 카테고리는 목록에서 삭제됩니다.\n계속하시겠습니까?`
+      `[${upperSources.join(', ')}] → [${upperTarget}] (으)로 합쳐요.\n\n` +
+      `그 분류의 원사가 모두 '${upperTarget}'(으)로 바뀌고, 합쳐진 분류는 목록에서 없어져요.\n계속할까요?`
     )) return;
 
     try {
@@ -1511,9 +1511,9 @@ const App = () => {
         const result = await updateYarnCategories(yarnsToUpdate, upperTarget);
         if (result.failed.length > 0) {
           alert(
-            `⚠️ 카테고리 합치기 중 ${result.failed.length}/${result.totalAttempted}건 실패\n\n` +
+            `⚠️ 분류를 합치다가 ${result.failed.length}/${result.totalAttempted}건을 못 바꿨어요\n\n` +
             `성공: ${result.success}건 / 실패: ${result.failed.length}건\n\n` +
-            `네트워크 상태 확인 후 다시 시도해주세요. (카테고리 목록 정리는 진행됩니다)`
+            `인터넷 연결을 확인하고 다시 해 주세요. (분류 목록은 정리돼요)`
           );
         }
       }
@@ -1522,12 +1522,12 @@ const App = () => {
       if (!remaining.map(c => String(c).toUpperCase()).includes(upperTarget)) remaining.push(upperTarget);
       await writeSettingsList('yarnCategories', { set: [...new Set(remaining)] });
 
-      // 현재 보고 있던 필터가 합쳐져 사라진 카테고리면 전체로 되돌림
-      if (upperSources.includes(String(yarnFilterCategory).toUpperCase())) setYarnFilterCategory('All');
+      // 걸러 보고 있던 분류가 합쳐져 없어졌으면 전체로 되돌림
+      setYarnView(v => (upperSources.includes(v.category) ? { ...v, category: '', page: 1 } : v));
 
       setIsCategoryModalOpen(false);
       setSyncStatus('saved');
-      showToast(`${upperSources.length}개 카테고리를 '${upperTarget}'(으)로 합쳤습니다.`, 'success');
+      showToast(`분류 ${upperSources.length}개를 '${upperTarget}'(으)로 합쳤어요.`, 'success');
     } catch (e) {
       setSyncStatus('error'); alert(`오류 발생: ${e.message}`);
     }
@@ -1565,17 +1565,6 @@ const App = () => {
 
   // [R1] 견적 판매가·표기(calcQuotePrice / formatQuotePrice 등)는 utils/quoteModel.js 에 있음.
   //   각 자식 컴포넌트(PDFRenderer · components/quote의 견적서 화면)가 직접 import해서 사용
-
-  const uniqueSuppliers = ['All', ...new Set(yarnLibrary.flatMap(y => (y.suppliers || []).map(s => String(s.name).toUpperCase())).filter(Boolean))];
-  const dynamicCategories = [...new Set([...(categories || [])])].filter(Boolean);
-
-  const filteredYarns = yarnLibrary.filter(y => {
-    const matchCategory = yarnFilterCategory === 'All' || String(y.category || '').toUpperCase() === yarnFilterCategory;
-    const matchSupplier = yarnFilterSupplier === 'All' || (y.suppliers || []).some(s => String(s.name || '').toUpperCase() === yarnFilterSupplier);
-    const matchSearch = String(y.name || '').toLowerCase().includes(String(yarnSearchTerm || '').toLowerCase()) ||
-      String(y.remarks || '').toLowerCase().includes(String(yarnSearchTerm || '').toLowerCase());
-    return matchCategory && matchSupplier && matchSearch;
-  });
 
   const yarnSelectOptions = yarnLibrary.map(y => {
     const defSup = defaultSupplierOf(y) || {};
@@ -1638,37 +1627,28 @@ const App = () => {
         {/* YARNS */}
         {activeTab === 'yarns' && (
           <YarnLibraryPage
-            filteredYarns={filteredYarns}
-            editingYarnId={editingYarnId}
-            resetYarnForm={resetYarnForm}
-            handleBackupYarns={handleBackupYarns}
-            setIsYarnBulkModalOpen={setIsYarnBulkModalOpen}
+            yarnLibrary={yarnLibrary}
+            view={yarnView}
+            setView={setYarnView}
             yarnInput={yarnInput}
             setYarnInput={setYarnInput}
-            dynamicCategories={dynamicCategories}
+            editingYarnId={editingYarnId}
+            resetYarnForm={resetYarnForm}
+            handleEditYarn={handleEditYarn}
+            handleSaveYarn={handleSaveYarn}
+            handleDeleteYarn={handleDeleteYarn}
             handleAddSupplier={handleAddSupplier}
             handleSupplierChange={handleSupplierChange}
-            handleDeleteHistoryItem={handleDeleteHistoryItem}
             handleRemoveSupplier={handleRemoveSupplier}
-            handleSaveYarn={handleSaveYarn}
-            yarnFilterCategory={yarnFilterCategory}
-            setYarnFilterCategory={setYarnFilterCategory}
-            setIsCategoryModalOpen={setIsCategoryModalOpen}
-            yarnSearchTerm={yarnSearchTerm}
-            setYarnSearchTerm={setYarnSearchTerm}
-            yarnFilterSupplier={yarnFilterSupplier}
-            setYarnFilterSupplier={setYarnFilterSupplier}
-            uniqueSuppliers={uniqueSuppliers}
-            handleEditYarn={handleEditYarn}
-            handleDeleteYarn={handleDeleteYarn}
-            yarnLibrary={yarnLibrary}
-            setYarnLibrary={setYarnLibrary}
-            exchangeRates={exchangeRates}
+            handleDeleteHistoryItem={handleDeleteHistoryItem}
+            categories={yarnCategories}
             yarnSuppliers={yarnSuppliers}
-            setActiveMasterModal={setActiveMasterModal}
-            yarnPage={yarnPage}
-            setYarnPage={setYarnPage}
+            exchangeRates={exchangeRates}
             costSettings={costSettings}
+            setActiveMasterModal={setActiveMasterModal}
+            setIsCategoryModalOpen={setIsCategoryModalOpen}
+            setIsYarnBulkModalOpen={setIsYarnBulkModalOpen}
+            handleBackupYarns={handleBackupYarns}
             onOpenCostSettings={openCostSettings}
             saveBatchToCloud={saveBatchToCloud}
           />
@@ -2116,11 +2096,11 @@ const App = () => {
           />
         )}
 
-        {/* 모달 3종 (엑셀 업로드 2 + 카테고리 관리) */}
+        {/* 모달 3종 (엑셀 업로드 2 + 원사 분류 관리) */}
         {isBulkModalOpen && (<div className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4"><div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl p-6 relative"><button onClick={() => setIsBulkModalOpen(false)} className="absolute right-4 top-4 text-slate-400 hover:text-slate-600"><X className="w-6 h-6" /></button><h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2"><FileSpreadsheet className="w-6 h-6 text-emerald-600" /> 원단 엑셀 일괄 등록</h3><div className="space-y-4"><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">1. 양식 다운로드 (원사정보 포함됨)</p><button onClick={handleDownloadTemplate} className="w-full flex justify-center items-center gap-2 bg-white border border-slate-300 py-2 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"><Download className="w-4 h-4" /> 양식 다운로드 (.xlsx)</button><p className="text-[11px] text-slate-500 mt-2 leading-relaxed">외폭(<b>WidthFull</b>) · 내폭(<b>WidthCut</b>) · <b>GSM</b>이 비어 있으면 그 줄은 등록하지 않아요. 염가공료(<b>DyeingFee</b>)나 편직 단가(<b>KnitKgRate</b>)를 비우면 빈칸으로 등록하고 '원가 확인'으로 알려 드려요. 염색이 없으면 0을 넣어 주세요.</p></div><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">2. 파일 업로드</p><label className="w-full flex flex-col items-center justify-center h-32 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer bg-white hover:bg-slate-50 transition-colors"><Upload className="w-8 h-8 text-slate-400 mb-2" /><span className="text-sm text-slate-500 font-medium">클릭하여 엑셀 파일 선택</span><input type="file" className="hidden" accept=".xlsx, .xls" onChange={handleFileUpload} ref={fileInputRef} /></label></div></div></div></div>)}
         {isYarnBulkModalOpen && (<div className="fixed inset-0 bg-black/50 z-[9999] flex items-center justify-center p-4"><div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl p-6 relative"><button onClick={() => setIsYarnBulkModalOpen(false)} className="absolute right-4 top-4 text-slate-400 hover:text-slate-600"><X className="w-6 h-6" /></button><h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2"><FileSpreadsheet className="w-6 h-6 text-emerald-600" /> 원사 엑셀 일괄 등록</h3><div className="space-y-4"><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">1. 양식 다운로드</p><button onClick={handleDownloadYarnTemplate} className="w-full flex justify-center items-center gap-2 bg-white border border-slate-300 py-2 rounded-lg text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors"><Download className="w-4 h-4" /> 원사 양식 다운로드 (.xlsx)</button><p className="text-[11px] text-slate-500 mt-2 leading-relaxed">수입 원사는 <b>Import</b> 열에 <b>Y</b>, <b>ImportCountry</b> 열에 나라 이름(예: 중국)을 넣어 주세요. 나라를 비우면 중국으로 등록돼요. 기본 공급처는 <b>IsDefault</b> 열에 <b>Y</b>.</p><p className="text-[11px] text-slate-500 mt-1 leading-relaxed">이미 있는 원사 이름이면 새로 만들지 않고 그 원사의 공급처를 더하거나 값을 고쳐요 (빈 칸은 그대로, 수입을 끄려면 Import에 <b>N</b>). 원사 백업 파일을 고쳐서 다시 올려도 돼요.</p><p className="text-[11px] text-slate-500 mt-1 leading-relaxed">섬유 조성은 <b>Fibers</b> 열에 <b>Merino Wool 87 / Nylon 13</b>처럼 (합계 100%). 비우면 그대로예요.</p><p className="text-[11px] text-slate-500 mt-1 leading-relaxed">관세(<b>Tariff</b>)를 비우면 새 공급처는 0%로 등록돼요. 수입 원사는 관세를 꼭 확인해 주세요.</p></div><div className="p-4 bg-slate-50 rounded-xl border border-slate-200"><p className="text-sm font-bold text-slate-700 mb-2">2. 파일 업로드</p><label className="w-full flex flex-col items-center justify-center h-32 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer bg-white hover:bg-slate-50 transition-colors"><Upload className="w-8 h-8 text-slate-400 mb-2" /><span className="text-sm text-slate-500 font-medium">클릭하여 엑셀 파일 선택</span><input type="file" className="hidden" accept=".xlsx, .xls" onChange={handleYarnFileUpload} ref={yarnFileInputRef} /></label></div></div></div></div>)}
 
-        {/* Category Manager Modal */}
+        {/* 원사 분류 관리 */}
         <CategoryModal
           isOpen={isCategoryModalOpen}
           onClose={() => setIsCategoryModalOpen(false)}

@@ -11,7 +11,7 @@ import { DEFAULT_SUPPLIER_TARIFF, supplierPriceWarnings } from '../../utils/yarn
 //  · 규칙: docs/costing-model.md §4-A (원사 업로드 = 등록 + 고치기, 원단 업로드 규칙)
 export const useExcelIO = ({
   isXlsxReady, costSettings, showToast, saveBatchToCloud,
-  savedFabrics, yarnLibrary, setYarnLibrary,
+  savedFabrics, yarnLibrary,
   fileInputRef, yarnFileInputRef, setIsBulkModalOpen, setIsYarnBulkModalOpen,
 }) => {
   // 원단 원사 칸의 원사 이름 (엑셀 백업용) — 원사 이름만. 예전엔 '이름 [업체]'로 나가서 그 파일을 다시 올리면 원사를 못 찾았음.
@@ -425,7 +425,7 @@ export const useExcelIO = ({
           sameNameNotes.push(`📎 띄어쓰기·대소문자만 다른 이름은 같은 원사로 보고 기존 원사에 합쳤습니다:\n${[...mergedSpellings].map(([from, to]) => `${from} → ${to}`).join('\n')}`);
         }
         if (usedLibraryDups.size > 0) {
-          sameNameNotes.push(`⚠️ 라이브러리에 같은 이름 원사가 이미 여러 개라 그중 첫 번째 원사에 넣었습니다:\n${[...usedLibraryDups].join(', ')}\n(원사 라이브러리 제목 옆 [같은 이름 원사 · 모아 보기]에서 정리해 주세요)`);
+          sameNameNotes.push(`⚠️ 라이브러리에 같은 이름 원사가 이미 여러 개라 그중 첫 번째 원사에 넣었습니다:\n${[...usedLibraryDups].join(', ')}\n(원사 라이브러리 위쪽 [같은 이름 N개]를 눌러 정리해 주세요)`);
         }
 
         if (badFibers.size > 0) {
@@ -442,13 +442,11 @@ export const useExcelIO = ({
         // 저장 성공 여부 확인 후 UI 후처리
         const ok = await saveBatchToCloud('yarns', toSave);
         if (!ok) return;
-        const savedById = new Map(toSave.map(y => [String(y.id), y]));
-        const newYarns = changedEntries.filter(en => en.isNew).map(en => en.yarn);
-        setYarnLibrary([...newYarns, ...yarnLibrary.map(y => savedById.get(String(y.id)) || y)]);
-        setIsYarnBulkModalOpen(false);
+        setIsYarnBulkModalOpen(false);   // 목록은 저장소 구독이 고침
 
-        const updatedCount = changedEntries.length - newYarns.length;
-        const summary = `새 원사 ${newYarns.length}건 등록${updatedCount > 0 ? ` · 기존 원사 ${updatedCount}건 업데이트 (공급처 추가 ${addedSuppliers} · 값 변경 ${updatedSuppliers})` : ''}`;
+        const newCount = changedEntries.filter(en => en.isNew).length;
+        const updatedCount = changedEntries.length - newCount;
+        const summary = `새 원사 ${newCount}건 등록${updatedCount > 0 ? ` · 기존 원사 ${updatedCount}건 업데이트 (공급처 추가 ${addedSuppliers} · 값 변경 ${updatedSuppliers})` : ''}`;
         const notes = [...sameNameNotes];
         if (unknownCountries.size > 0) {
           notes.push(`⚠️ 원가 설정에 없는 수입 국가는 '${defaultCountry.name}'(으)로 등록했습니다:\n${[...unknownCountries].join(', ')}\n\n국가를 추가하려면 원가 설정 → 8. 수입 원사 운반비에서 [국가 추가] 후 원사의 수입 국가를 바꿔 주세요.`);
