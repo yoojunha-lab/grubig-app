@@ -16,7 +16,8 @@ import { AddOrderMenu } from './common/AddOrderMenu';
 // - 설계서 샘플 오더는 '설계서' 표시 (누르면 설계서 창 — sheetLink.open)
 // - 구분 표시는 보기만 (구분 바꾸기 · 설계서 붙이기는 상세창에서 — 2026-10-19)
 // - closingView: [마무리 안 됨] 보기 — 목록이 비면 '마무리가 남은 오더가 없어요' (새 오더 안내 대신 — 2026-10-19 검토)
-// props: { orders, drafts, onOpen(orderId), onAdd(kind), sheetLink?, closingView? }
+// - kinds: 이 화면(메인 / 샘플)에서 새로 넣을 수 있는 구분 (2026-12-30)
+// props: { orders, drafts, onOpen(orderId), onAdd(kind), kinds?, sheetLink?, closingView? }
 
 // ============================================================
 // 0. 표시 상수
@@ -142,7 +143,7 @@ const OrderCard = ({ order, isDraft = false, onOpen, sheetLink = null }) => {
 // ============================================================
 // 2. 목록 (입력 중인 새 오더를 맨 위에 → 추가 직후 바로 보이도록)
 // ============================================================
-export const MobileOrderList = ({ orders = [], drafts = [], onOpen, onAdd, sheetLink = null, closingView = false }) => {
+export const MobileOrderList = ({ orders = [], drafts = [], onOpen, onAdd, kinds = null, sheetLink = null, closingView = false }) => {
   const savedList = orders || [];
   const draftList = drafts || [];
   const total = savedList.length + draftList.length;
@@ -151,9 +152,10 @@ export const MobileOrderList = ({ orders = [], drafts = [], onOpen, onAdd, sheet
     <div className="space-y-2">
       <AddOrderMenu
         onPick={kind => onAdd?.(kind)}
+        kinds={kinds}
         className="w-full flex items-center justify-center gap-1.5 bg-gradient-to-r from-teal-600 to-cyan-600 text-white py-2.5 rounded-xl text-sm font-bold shadow-sm active:scale-[0.99] transition-transform"
       >
-        <Plus className="w-4 h-4" /> 오더 추가 <ChevronDown className="w-4 h-4 opacity-80" />
+        <Plus className="w-4 h-4" /> 오더 추가 {kinds?.length !== 1 && <ChevronDown className="w-4 h-4 opacity-80" />}
       </AddOrderMenu>
 
       {total === 0 ? (

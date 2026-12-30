@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { readPref } from '../utils/screenPref';
 
 // ============================================================
 // 표 칸 폭 끌어서 조절 + 이 컴퓨터에 기억 (대표님 요청 2026-12-29 '드래그로 가로 사이즈 조정 후 저장')
@@ -22,9 +23,9 @@ export const tableWidthCss = (columns) => sumCss(columns.map(c => c.key));
 
 const clampWidth = (w) => Math.min(COL_MAX_WIDTH, Math.max(COL_MIN_WIDTH, Math.round(w)));
 
-const readWidths = (storageKey) => {
+const readWidths = (storageKey, oldKey) => {
   try {
-    const obj = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    const obj = JSON.parse(readPref(storageKey, oldKey) || '{}');
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
     return Object.fromEntries(Object.entries(obj).filter(([, w]) => Number.isFinite(w) && w > 0).map(([k, w]) => [k, clampWidth(w)]));
   } catch {
@@ -35,17 +36,19 @@ const readWidths = (storageKey) => {
 /**
  * @param {string} storageKey  localStorage 키 (표마다 다르게)
  * @param {number} zoom        표 확대 배율 ([글자 크기]) — 마우스가 움직인 만큼 칸이 따라오게
+ * @param {string} oldKey      화면을 둘로 나누기 전에 같이 쓰던 키 (아직 이 화면에서 폭을 안 바꿨으면 그 값 — utils/screenPref)
  * @returns {{ tableRef, widthVars(columns), handleProps(col), resetAll(), customCount(columns) }}
  */
-export const useColWidths = (storageKey, zoom = 1) => {
-  const [widths, setWidths] = useState(() => readWidths(storageKey));
+export const useColWidths = (storageKey, zoom = 1, oldKey = '') => {
+  const [widths, setWidths] = useState(() => readWidths(storageKey, oldKey));
   const tableRef = useRef(null);
   const dragRef = useRef(null); // 끄는 중 { key, startX, startW, width }
 
   const save = (next) => {
     setWidths(next);
     try {
-      if (Object.keys(next).length) localStorage.setItem(storageKey, JSON.stringify(next));
+      // 모두 처음 폭이면 지움 — 예전 키가 있으면 빈 값으로 남겨 둠 (지우면 다음에 예전 폭이 다시 살아나서)
+      if (Object.keys(next).length || oldKey) localStorage.setItem(storageKey, JSON.stringify(next));
       else localStorage.removeItem(storageKey);
     } catch { /* 저장 못 해도 화면은 그대로 동작 */ }
   };

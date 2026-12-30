@@ -343,6 +343,17 @@ export const ORDER_KINDS = [
 ];
 export const SAMPLE_KIND_KEYS = ['new', 'resample'];
 
+// 생산 현황 화면 둘 — 메인 / 샘플 (대표님 요청 2026-12-30 '페이지를 구분해서 관리 · 칸 보이기/숨기기를 각각')
+//  같은 화면 부품(pages/OrderListPage)을 screen key 로 나눠 씀. 칸 숨김 · 칸 폭 · 정렬 · 현황표/간트 · 글자 크기는 화면마다 따로 기억
+//  tab: 메뉴 · 화면 탭 이름 / kinds: 이 화면에서 새로 넣을 수 있는 구분 (ORDER_KINDS key)
+export const PRODUCTION_SCREENS = [
+  { key: 'main',   tab: 'orderMain',   label: '메인', title: '생산 현황 · 메인', kinds: ['main'] },
+  { key: 'sample', tab: 'orderSample', label: '샘플', title: '생산 현황 · 샘플', kinds: ['new', 'resample'] },
+];
+export const productionScreenOf = (key) => PRODUCTION_SCREENS.find(s => s.key === key) || PRODUCTION_SCREENS[0];
+/** 이 오더가 나오는 화면 key — 샘플(신제품 · 재샘플 · 종류 미정) = 'sample', 나머지 = 'main' */
+export const screenKeyOfOrder = (order) => (order?.type === 'sample' ? 'sample' : 'main');
+
 // 예전 샘플 오더 중 설계서 · 원단 연결이 없어 종류를 모르는 것 (한 번 고르면 잠김)
 export const UNKNOWN_ORDER_KIND = {
   key: 'unknown', label: '종류 미정', type: 'sample', sampleKind: '',

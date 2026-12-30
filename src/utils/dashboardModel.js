@@ -12,7 +12,7 @@
 import {
   YARN_ORDER_STATUSES, PROGRESS_STATUS_OPTIONS, INSPECTION_STATUSES, TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES,
   COLOR_STAGES, PROCESS_THEME, withSubSteps, normalizeStatus, findStatusMeta, isCustomStepKey,
-  YARN_DYEING_KEY, PRESETTING_KEY,
+  YARN_DYEING_KEY, PRESETTING_KEY, PRODUCTION_SCREENS, screenKeyOfOrder,
 } from '../constants/production';
 import {
   getYarnState, getYarnOrderStatus, getStepEnd, getKnittingPlan, isKnitStock, isStepSkipped, isStepUsed,
@@ -599,7 +599,7 @@ export const countDashFlags = (rows) => {
  *  typeFilter: 'all' | 'main' | 'sample' (오더 줄만 — L/D · 비축사는 늘 보임)
  *  activeOnly: true 면 [진행중만 보기] — isQuietWaiting 줄을 뺌 (quietWaiting = 뺄 수 있는 줄 수 — 켜든 끄든 같이 줌)
  *  반환: { rows(정렬 · 거르기 이름 붙음), counts{ late, stall, issue, soon, dueSoon }, quietWaiting,
- *          onHold(보류 오더 수), closing(마무리 안 됨 오더 수) }
+ *          onHold(보류 오더 수), closing{ main, sample }(마무리 안 됨 오더 수 — 생산 현황 화면마다) }
  */
 export const buildDashboard = ({ orders = [], labdips = [], stockYarns = [], stepDefs = [], today = todayYmd(), typeFilter = 'all', activeOnly = false } = {}) => {
   const typeOk = (o) => typeFilter === 'all' || (typeFilter === 'sample' ? o.type === 'sample' : o.type !== 'sample');
@@ -617,7 +617,7 @@ export const buildDashboard = ({ orders = [], labdips = [], stockYarns = [], ste
     counts: countDashFlags(rows),
     quietWaiting,
     onHold: list.filter(o => o.status === 'on_hold').length,
-    closing: (orders || []).filter(o => typeOk(o) && isClosingOutstanding(o)).length,
+    closing: Object.fromEntries(PRODUCTION_SCREENS.map(s => [s.key, list.filter(o => screenKeyOfOrder(o) === s.key && isClosingOutstanding(o)).length])),
   };
 };
 

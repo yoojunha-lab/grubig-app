@@ -8,7 +8,7 @@ import { saveDocument, createDocument, mutateDocument, deleteDocument, saveBatch
 
 // ⚙️ 공통 상수 & 유틸리티 연동
 import { ALLOWED_DOMAIN, DEFAULT_YARN_CATEGORIES, normalizeSheetStage } from '../constants/common';
-import { getStepDefs, normalizeCustomSteps } from '../constants/production';
+import { getStepDefs, normalizeCustomSteps, PRODUCTION_SCREENS, productionScreenOf, screenKeyOfOrder } from '../constants/production';
 import { DEV_SAMPLE_STOCK_YARNS } from '../constants/devSamplesStock';
 import { DEV_SAMPLE_LABDIP_SAMPLES } from '../constants/devSamplesLabdipSample';
 import { DEV_SAMPLE_QUOTES } from '../constants/devSamplesQuote';
@@ -861,16 +861,18 @@ const App = () => {
     initFromOrder(order);
     setIsDesignSheetModalOpen(true);
   };
-  const [productionFocus, setProductionFocus] = useState(null); // { orderNumber, nonce }
+  //    생산 현황은 메인 / 샘플 화면 둘 (2026-12-30) → 그 오더의 구분에 맞는 화면으로
+  const [productionFocus, setProductionFocus] = useState(null); // { screen: 'main'|'sample', search, closing?, nonce }
+  const openProductionScreen = (screenKey, { search = '', closing = false } = {}) => {
+    if (search || closing) setProductionFocus({ screen: screenKey, search, closing, nonce: Date.now() });
+    requestSetActiveTab(productionScreenOf(screenKey).tab);
+  };
   const openProductionOrder = (orderNumber) => {
-    setProductionFocus({ orderNumber, nonce: Date.now() });
-    requestSetActiveTab('orderList');
+    const order = productionOrders.find(o => o.orderNumber === orderNumber);
+    openProductionScreen(screenKeyOfOrder(order), { search: orderNumber });
   };
   // 홈 대시보드 → 생산 현황 [마무리 안 됨] · LAB-DIP 그 L/D · 비축사 (2026-12-20)
-  const openProductionClosing = () => {
-    setProductionFocus({ orderNumber: '', closing: true, nonce: Date.now() });
-    requestSetActiveTab('orderList');
-  };
+  const openProductionClosing = (screenKey) => openProductionScreen(screenKey, { closing: true });
   const [labdipFocus, setLabdipFocus] = useState(null);   // { id, nonce }
   const [stockFocus, setStockFocus] = useState(null);     // { id | 'new', nonce }
   const openLabdipFromHome = (id) => {
@@ -1973,9 +1975,12 @@ const App = () => {
         )}
 
 
-        {/* TAB: 생산 현황 (v8 — 엑셀형 현황표 / 오더별 간트, 상세창·LOT 편집 포함) */}
-        {activeTab === 'orderList' && (
+        {/* TAB: 생산 현황 · 메인 / 생산 현황 · 샘플 (v8 — 엑셀형 현황표 / 오더별 간트, 상세창·LOT 편집 포함 · 화면 둘로 나눔 2026-12-30) */}
+        {PRODUCTION_SCREENS.map(screen => activeTab === screen.tab && (
           <OrderListPage
+            key={screen.key}
+            screenKey={screen.key}
+            onOpenScreen={openProductionScreen}
             onMakeTestRequest={openTestRequestFromOrder}
             orders={productionOrders}
             drafts={productionDrafts}
@@ -2005,10 +2010,10 @@ const App = () => {
               link: (sheetId, orderNumber) => registerEztexOrderNo(sheetId, orderNumber, { strict: true }),
             }}
             stockYarns={stockYarns}
-            focusRequest={productionFocus}
+            focusRequest={productionFocus?.screen === screen.key ? productionFocus : null}
             onFocusHandled={() => setProductionFocus(null)}
           />
-        )}
+        ))}
 
         {/* TAB: 리포트 */}
         {activeTab === 'orderReport' && (

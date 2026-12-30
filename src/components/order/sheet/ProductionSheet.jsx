@@ -7,7 +7,7 @@ import {
   DEFAULT_LOSS_RATE, PROVISIONAL_DUE_STEPS, PROVISIONAL_STATES, GREIGE_OUT_KINDS,
   TEST_REPORT_STATUSES, BRAND_CONFIRM_STATUSES, INSPECTION_STATUSES, DYE_METHODS, CLOSING_ITEMS,
   YARN_ORDER_STATUSES, YARN_DYEING_KEY, PRESETTING_KEY, DONE_TONE, SKIP_TONE, ROW_TONES, SHIP_BAL_STATES, buildFlowOrder, findStepMeta, getStepDefs, isCustomStepKey,
-  TEST_TRACK_KEYS, SHIP_OUT_KINDS, findStepSkip,
+  TEST_TRACK_KEYS, SHIP_OUT_KINDS, findStepSkip, productionScreenOf,
 } from '../../../constants/production';
 import {
   getWorkKg, isWorkKgManual, getLossRate, isStepUsed, getKnittingEstimatedEnd, getEndShift, colorHasData,
@@ -48,6 +48,7 @@ import { PartnerPickerModal } from '../../common/PartnerPickerModal';
 import { ColResizeHandle } from '../../common/ColResizeHandle';
 import { useFitToViewport } from '../../../hooks/useFitToViewport';
 import { useColWidths, colWidthCss, leftOffsetCss, tableWidthCss } from '../../../hooks/useColWidths';
+import { readPref } from '../../../utils/screenPref';
 
 // ============================================================
 // 생산 현황표 (엑셀형) — 한 줄 = 컬러 1개, 오더 단위 칸은 rowSpan
@@ -156,6 +157,8 @@ const buildFlowCols = (customSteps, stepDefs) => [
 const LEFT_STYLE = Object.fromEntries(
   LEFT_COLS.map((c, i) => [c.key, { '--sl': leftOffsetCss(LEFT_COLS.slice(0, i).map(x => x.key)) }]),
 );
+// 칸 폭 · 칸 숨김은 메인 / 샘플 화면마다 따로 기억 (대표님 요청 2026-12-30 '칸 보이기/숨기기를 메인/샘플 각각 다르게')
+//  저장 키 = 아래 이름 + '.main' | '.sample'. 그 화면에서 아직 바꾼 적이 없으면 나누기 전에 같이 쓰던 값에서 시작 (utils/screenPref)
 // 칸 폭 저장 (이 컴퓨터) — hooks/useColWidths
 const LS_COL_WIDTHS = 'grubig.production.sheet.colWidths.v1';
 
@@ -175,7 +178,15 @@ const SHOWN_ONCE = [
 const DEFAULT_HIDDEN = ['yarn_processing', 'physical_test'];
 
 // 추가 공정 칸 key 도 들어 있을 수 있어서 지금 칸 목록으로 거르지 않음 (설정이 늦게 와도 숨김이 풀리지 않게)
-const loadHiddenCols = () => {
+const loadHiddenCols = (screenKey) => {
+  try {
+    const own = JSON.parse(readPref(`${LS_HIDDEN_COLS}.${screenKey}`) || 'null');
+    if (Array.isArray(own)) return own.filter(k => typeof k === 'string');
+  } catch { /* 못 읽으면 아래 — 나누기 전 값 */ }
+  return loadSharedHiddenCols();
+};
+// 메인 / 샘플로 나누기 전에 같이 쓰던 숨김 ('한 번 보이게'도 여기서 — 화면마다 따로 저장한 뒤에는 고른 그대로)
+const loadSharedHiddenCols = () => {
   try {
     const raw = localStorage.getItem(LS_HIDDEN_COLS);
     if (raw === null) {
@@ -1257,6 +1268,7 @@ const OrderGroup = ({ order, isDraft, frontFlow, qtyFlow = [], restFlow, ctx }) 
                       order={order}
                       isDraft={isDraft}
                       onDraftKind={k => actions.setDraftKind(order.id, k)}
+                      kinds={ctx.kinds}
                       onPickKind={actions.requestKindChange ? () => actions.requestKindChange(order.id) : undefined}
                       showTodo={false}
                     />
@@ -1642,6 +1654,8 @@ export const ProductionSheet = ({
   newRowsOnTop = false,     // 새 줄을 맨 위에 (order# 내림차순) — 아니면 맨 아래
   detailSpecOf = null,      // (order) => detail 둘째 줄 '56/58" · 220g' | '' (OrderListPage — 2026-12-03)
   zoom = 1,                 // [글자 크기] 확대 배율 — 표 전체(글자 · 칸 폭)를 엑셀 확대처럼 (OrderListPage — 2026-12-03)
+  screenKey = 'main',       // 'main' | 'sample' — 칸 숨김 · 칸 폭을 화면마다 따로 기억 (2026-12-30)
+  kinds = null,             // 이 화면에서 새로 넣을 수 있는 구분 (메인 화면 = 메인 / 샘플 화면 = 신제품 · 재샘플)
 }) => {
   const scrollRef = useRef(null);
   const stepDefs = useMemo(() => stepDefsProp || getStepDefs(customSteps), [stepDefsProp, customSteps]);
@@ -1649,14 +1663,14 @@ export const ProductionSheet = ({
   // 칸 보이기/숨기기 목록 = 메모(앞쪽 — 2026-10-19) + 공정/컬러 칸
   const panelCols = useMemo(() => [MEMO_COL, ...flowCols], [flowCols]);
   const [stepManagerRect, setStepManagerRect] = useState(null); // [공정 추가] 창 (버튼 위치)
-  const [hiddenCols, setHiddenCols] = useState(loadHiddenCols);
+  const [hiddenCols, setHiddenCols] = useState(() => loadHiddenCols(screenKey));
   const [showColPanel, setShowColPanel] = useState(false);
   const [popover, setPopover] = useState(null);           // { kind: 'menu'|'process'|'confirm', orderId, stepKey?, colorId?, anchorRect }
   const [buyerOrderId, setBuyerOrderId] = useState(null); // 거래처 선택 창을 연 오더
   const [localFocusId, setLocalFocusId] = useState(null); // 표 안 [+ 오더 추가] 로 만든 새 줄
   const [focusColorId, setFocusColorId] = useState(null); // 방금 추가한 컬러 줄
   // 칸 폭 — 머리글 오른쪽 끝을 끌어서 조절, 이 컴퓨터에 저장 (대표님 요청 2026-12-29 ⑦)
-  const { tableRef, widthVars, handleProps, resetAll: resetWidths, customCount } = useColWidths(LS_COL_WIDTHS, zoom);
+  const { tableRef, widthVars, handleProps, resetAll: resetWidths, customCount } = useColWidths(`${LS_COL_WIDTHS}.${screenKey}`, zoom, LS_COL_WIDTHS);
 
   // 초안이 저장되는 순간 같은 id 가 orders 로 넘어감 → 혹시 겹쳐도 한 번만 렌더
   const orderIds = useMemo(() => new Set(orders.map(o => o.id)), [orders]);
@@ -1721,8 +1735,7 @@ export const ProductionSheet = ({
   const saveHiddenCols = (next) => {
     setHiddenCols(next);
     try {
-      localStorage.setItem(LS_HIDDEN_COLS, JSON.stringify(next));
-      SHOWN_ONCE.forEach(x => localStorage.setItem(x.ls, '1')); // 대표님이 고른 숨김은 그대로 ('한 번 보이게'가 다시 안 일어나게)
+      localStorage.setItem(`${LS_HIDDEN_COLS}.${screenKey}`, JSON.stringify(next));
     } catch { /* 저장 못 해도 화면은 그대로 동작 */ }
   };
   const toggleCol = (key) => saveHiddenCols(
@@ -1731,7 +1744,7 @@ export const ProductionSheet = ({
 
   // ---------- 새 줄 / 컬러 줄 추가 + 자동 포커스 ----------
   //  kind: [+ 오더 추가 ▾] 에서 고른 구분 ('main' | 'new' | 'resample')
-  const addDraft = (kind = 'main') => {
+  const addDraft = (kind = kinds?.[0] || 'main') => {
     const id = actions.addDraftOrder(kind);
     if (id) setLocalFocusId(id);
   };
@@ -1821,6 +1834,7 @@ export const ProductionSheet = ({
 
   const ctx = {
     actions,
+    kinds,
     stepDefs, // 공정 흐름 순서 — 편직 재고 사용 때 편직 앞 추가 공정도 건너뛰는지 보려고 (isStepSkipped)
     stepMetaOf: (key) => findStepMeta(stepDefs, key),
     focusOrderId,
@@ -1923,13 +1937,14 @@ export const ProductionSheet = ({
         <FileSpreadsheet className="w-10 h-10 text-slate-300 mx-auto mb-3" />
         <p className="text-sm font-bold text-slate-600">표시할 오더가 없어요</p>
         <p className="text-xs text-slate-400 mt-1">
-          엑셀처럼 한 줄씩 입력하면 바로 저장돼요. 구분(메인 · 신제품 · 재샘플)을 고른 뒤 새 줄에서 order#부터 입력해 주세요.
+          엑셀처럼 한 줄씩 입력하면 바로 저장돼요. {kinds?.length === 1 ? '' : '구분(신제품 · 재샘플)을 고른 뒤 '}새 줄에서 order#부터 입력해 주세요.
         </p>
         <AddOrderMenu
           onPick={addDraft}
+          kinds={kinds}
           className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-xs font-bold shadow-sm hover:opacity-90"
         >
-          <Plus className="w-4 h-4" /> 첫 오더 추가 <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+          <Plus className="w-4 h-4" /> 첫 오더 추가 {kinds?.length !== 1 && <ChevronDown className="w-3.5 h-3.5 opacity-80" />}
         </AddOrderMenu>
       </div>
     );
@@ -1942,10 +1957,11 @@ export const ProductionSheet = ({
         <td colSpan={columns.length} className="p-0 border-b border-b-slate-200">
           <AddOrderMenu
             onPick={addDraft}
+            kinds={kinds}
             className="w-full text-left py-2 text-xs font-bold text-teal-700 hover:bg-teal-50 transition-colors"
           >
             <span className="sticky left-0 inline-flex items-center gap-1 px-3">
-              <Plus className="w-3.5 h-3.5" /> 오더 추가 <ChevronDown className="w-3 h-3 opacity-70" />
+              <Plus className="w-3.5 h-3.5" /> 오더 추가 {kinds?.length !== 1 && <ChevronDown className="w-3 h-3 opacity-70" />}
             </span>
           </AddOrderMenu>
         </td>
@@ -2005,6 +2021,9 @@ export const ProductionSheet = ({
 
         {showColPanel && (
           <div className="w-full flex items-center gap-1.5 flex-wrap pt-1">
+            <span className="text-[11px] font-extrabold text-slate-600 mr-0.5" title="칸 보이기/숨기기 · 칸 폭은 메인 화면과 샘플 화면이 따로 기억해요 (이 컴퓨터)">
+              {productionScreenOf(screenKey).label} 화면 칸
+            </span>
             {panelCols.map(col => {
               const off = hiddenCols.includes(col.key);
               const n = usage[col.key] || 0;

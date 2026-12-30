@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Cloud, Menu, Layers, Home, Globe, FileSpreadsheet, Box, FileText, LogOut, DollarSign, Activity,
   FileCheck, LayoutDashboard, TrendingUp, ChevronDown, X, Boxes, FileSignature, SwatchBook, ExternalLink, Calculator, Tag, Factory,
-  ClipboardCheck, MessagesSquare, PackageCheck,
+  ClipboardCheck, MessagesSquare, PackageCheck, FlaskConical,
 } from 'lucide-react';
 import { rateLabel } from '../../utils/helpers';
 import { useMarketRate, NAVER_FX_URL } from '../../hooks/useMarketRate';
@@ -63,7 +63,8 @@ const NAV_GROUPS = [
     label: '생산',
     color: 'teal',
     items: [
-      { tab: 'orderList',   label: '생산 현황', icon: LayoutDashboard },
+      { tab: 'orderMain',   label: '생산 현황 · 메인', icon: LayoutDashboard }, // 메인 / 샘플 화면을 나눔 (2026-12-30 — constants PRODUCTION_SCREENS)
+      { tab: 'orderSample', label: '생산 현황 · 샘플', icon: FlaskConical },
       { tab: 'stockYarn',   label: '비축사', icon: PackageCheck },     // 오더 없이 미리 발주한 원사 — 입고 예정 · 부분 입고 · 오더 연결 (2026-12-20)
       { tab: 'labdip',      label: 'LAB-DIP', icon: SwatchBook },      // 영업 ▾ 'Lab-Dip 발송'에서 옮김 — 공장 의뢰 + 바이어 발송 (2026-10-27)
       { tab: 'testReport',  label: '시험성적서', icon: ClipboardCheck }, // KOTITI 의뢰서 · 성적서 PDF 읽기 · FDS (2026-11-29)

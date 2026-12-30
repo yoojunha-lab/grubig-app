@@ -1,6 +1,7 @@
 import React from 'react';
 import { LayoutGrid, Bell, ClipboardList, Filter } from 'lucide-react';
 import { DASH_LANES, DASH_CHIPS, DASH_STATE_ROWS } from '../../utils/dashboardModel';
+import { PRODUCTION_SCREENS } from '../../constants/production';
 
 // ============================================================
 // 홈 대시보드 위 두 칸 (대표님 요청 2026-12-20 'EZ-TEX 의뢰서 현황처럼 — 두 칸 · 한 번에')
@@ -130,11 +131,16 @@ export const DashFilterBadge = ({ labels = [], count = 0, onClear, compact = fal
  * 확인할 것 — 늦음 · 멈춤·주의 · 불량·리젝 · 7일 안 예정 · 납기 D-7 · 마무리 안 됨 (큰 숫자 카드 — 누르면 그 줄만)
  *  compact: 휴대폰 — 두 칸 · 설명 줄 없음 (설명은 길게 누르면)
  */
-export const DashAlertCards = ({ counts = {}, chipKey = '', closing = 0, onHold = 0, onPick, onOpenClosing, compact = false }) => {
+export const DashAlertCards = ({ counts = {}, chipKey = '', closing = {}, onHold = 0, onPick, onOpenClosing, compact = false }) => {
+  // 마무리 안 됨 — 생산 현황이 메인 / 샘플 화면으로 나뉘어서(2026-12-30), 둘 다 있으면 카드 안에서 [메인 N] [샘플 N]을 고름
+  const closingScreens = PRODUCTION_SCREENS.filter(s => closing[s.key] > 0);
   const cards = [
     ...DASH_CHIPS.map(c => ({ ...c, n: counts[c.key] || 0, on: chipKey === c.key, onClick: () => onPick(chipKey === c.key ? '' : c.key) })),
     {
-      key: 'closing', label: '마무리 안 됨', tone: 'emerald', n: closing, on: false, onClick: onOpenClosing,
+      key: 'closing', label: '마무리 안 됨', tone: 'emerald', on: false,
+      n: closingScreens.reduce((sum, s) => sum + closing[s.key], 0),
+      onClick: () => onOpenClosing?.((closingScreens[0] || PRODUCTION_SCREENS[0]).key),
+      split: closingScreens.length > 1 ? closingScreens : null,
       help: '출고는 끝났는데 원사재고정리 · EZTEX 재고정리 · EZTEX 종결이 남은 오더 — 생산 현황 [마무리 안 됨]으로',
       icon: ClipboardList,
     },
@@ -145,6 +151,23 @@ export const DashAlertCards = ({ counts = {}, chipKey = '', closing = 0, onHold 
       <div className={`p-2 grid gap-1.5 ${compact ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {cards.map(c => {
           const tone = CARD_TONE[c.tone] || CARD_TONE.blue;
+          if (c.split) {
+            return (
+              <div key={c.key} title={c.help} className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border ${tone.off}`}>
+                <span className={`min-w-0 flex items-center gap-1 ${compact ? 'text-[13px]' : 'text-xs'} font-extrabold ${tone.text}`}>
+                  <c.icon className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{c.label}</span>
+                </span>
+                <span className="flex items-center gap-1 shrink-0">
+                  {c.split.map(s => (
+                    <button key={s.key} type="button" onClick={() => onOpenClosing?.(s.key)} title={`${s.title} [마무리 안 됨] 열기`}
+                      className={`flex items-baseline gap-1 px-1.5 py-1 rounded-md border border-emerald-300 bg-white hover:bg-emerald-100 text-[11px] font-extrabold ${tone.text}`}>
+                      {s.label} <span className="font-mono tabular-nums text-base leading-none">{closing[s.key]}</span>
+                    </button>
+                  ))}
+                </span>
+              </div>
+            );
+          }
           return (
             <button
               key={c.key}

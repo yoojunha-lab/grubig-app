@@ -225,7 +225,7 @@ export const useOrder = (rawOrders, saveDocToCloud, deleteDocFromCloud, showToas
       if (detected && detected !== next.type) {
         const ok = window.confirm(
           `order# '${no}'는 ${detected === 'sample' ? '샘플(S)' : '메인(M)'} 번호인데 구분을 '${getOrderKindMeta(next).menuLabel}'(으)로 골랐어요.\n\n`
-          + '이대로 등록할까요? 등록하면 구분은 잠겨요.\n(취소하면 order#를 다시 넣거나 구분을 바꿀 수 있어요)'
+          + `이대로 등록할까요? 등록하면 구분은 잠겨요.\n(${detected === 'sample' ? '샘플' : '메인'} 오더라면 취소하고 이 줄을 지운 뒤, 생산 현황 · ${detected === 'sample' ? '샘플' : '메인'} 화면에서 추가해 주세요)`
         );
         if (!ok) return false;
       }

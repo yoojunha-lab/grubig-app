@@ -23,7 +23,8 @@ const SIZE = {
   md: 'text-[10px] px-1.5 py-0.5',
 };
 
-const DRAFT_OPTIONS = ORDER_KINDS.map(k => ({ key: k.key, label: k.label, cls: k.chip }));
+// 새 줄에서 고를 수 있는 구분 (kinds: 이 화면에서 넣을 수 있는 것만 — 메인 화면은 메인 하나라 드롭다운 없이 표시만, 2026-12-30)
+const draftOptions = (kinds) => ORDER_KINDS.filter(k => !kinds || kinds.includes(k.key)).map(k => ({ key: k.key, label: k.label, cls: k.chip }));
 
 // 구분 할 일 꼬리표만 (only: 'sheet' | 'item' — 그 꼬리표만 보일 때)
 export const OrderKindTodoChip = ({ order, onTodo, size = 'sm', only = null }) => {
@@ -51,7 +52,7 @@ export const OrderKindTodoChip = ({ order, onTodo, size = 'sm', only = null }) =
 };
 
 export const OrderKindChip = ({
-  order, isDraft = false, onDraftKind, onPickKind, onTodo, size = 'sm', showTodo = true,
+  order, isDraft = false, onDraftKind, onPickKind, onTodo, size = 'sm', showTodo = true, kinds = null,
 }) => {
   if (!order) return null;
   const kind = getOrderKind(order);
@@ -59,11 +60,12 @@ export const OrderKindChip = ({
   const cls = `inline-flex items-center gap-0.5 rounded border font-extrabold whitespace-nowrap ${SIZE[size] || SIZE.sm} ${meta.chip}`;
 
   // 새 줄 — 저장 전까지만 고르기
-  if (isDraft && onDraftKind) {
+  const options = draftOptions(kinds);
+  if (isDraft && onDraftKind && options.length > 1) {
     return (
       <StatusSelect
         value={kind === 'unknown' ? '' : kind}
-        options={DRAFT_OPTIONS}
+        options={options}
         onChange={k => onDraftKind(k)}
         placeholder="구분"
         size={size === 'md' ? 'md' : 'sm'}

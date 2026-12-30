@@ -52,7 +52,10 @@ export const OrderKindDialog = ({ order, onSave, onClose }) => {
       notes.push('종류 미정 샘플을 메인으로 바꾸는 것이라 사유를 꼭 적어 주세요 (변경 이력에 남아요).');
     }
     if (target.key === 'main' && current !== 'main') {
-      notes.push("메인이 되면 [샘플] 목록 · 리포트 샘플 통계에서 빠지고 메인으로 셈해요.");
+      notes.push("메인이 되면 '생산 현황 · 메인' 화면으로 옮겨 가고, 리포트에서도 메인으로 셈해요.");
+    }
+    if (target.key !== 'main' && current === 'main') {
+      notes.push("샘플이 되면 '생산 현황 · 샘플' 화면으로 옮겨 가고, 리포트에서도 샘플로 셈해요.");
     }
     const detected = detectOrderType(order?.orderNumber);
     if (detected && detected !== target.type) {

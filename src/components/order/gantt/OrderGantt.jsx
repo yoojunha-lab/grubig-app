@@ -26,6 +26,7 @@ import { SheetLinkChips } from '../common/SheetLinkChips';
 import { OrderKindChip } from '../common/OrderKindChip';
 import { DayNotePopover } from './DayNotePopover';
 import { useFitToViewport } from '../../../hooks/useFitToViewport';
+import { readPref } from '../../../utils/screenPref';
 import {
   BAR_H, BAR_PAD, DAY_W, LABEL_W, LANE_H, MARK_H, WEEKDAY_KO, buildGanttLayout,
 } from './ganttLayout';
@@ -47,18 +48,15 @@ import {
 //        onOpenLots(orderId, colorId, anchorRect, { newLotDate }), inspectVendorOptions
 // ============================================================
 
+// 메인 / 샘플 화면마다 따로 기억 (…hideWeekends.main · .sample — 2026-12-30), 아직 안 골랐으면 예전 값
 const LS_HIDE_WEEKENDS = 'grubig.production.gantt.hideWeekends';
 const TODAY_OFFSET_COLS = 2;   // 오늘 칸이 왼쪽에서 두세 번째 칸에 오도록
 const MONTH_H = 20;
 const DAY_H = 26;
 
-const loadHideWeekends = () => {
-  try {
-    const v = localStorage.getItem(LS_HIDE_WEEKENDS);
-    return v === null ? true : v !== '0';
-  } catch {
-    return true;
-  }
+const loadHideWeekends = (screenKey) => {
+  const v = readPref(`${LS_HIDE_WEEKENDS}.${screenKey}`, LS_HIDE_WEEKENDS);
+  return v === null ? true : v !== '0';
 };
 
 // 날짜 칸 세로선 (줄마다 div 수백 개 대신 배경 그림으로)
@@ -466,9 +464,10 @@ export const OrderGantt = ({
   // [글자 크기] 확대 배율 (보통 1 · 크게 · 아주 크게 — 대표님 요청 2026-12-03). 본문 전체를 확대하므로
   //  스크롤 위치 · 누른 위치 → 날짜 칸 계산은 화면 px ÷ zoom = 그림 px 로 바꿔서 씀
   zoom = 1,
+  screenKey = 'main', // 'main' | 'sample' — 주말 숨기기를 화면마다 따로 기억
 }) => {
   const today = todayYmd();
-  const [hideWeekends, setHideWeekends] = useState(loadHideWeekends);
+  const [hideWeekends, setHideWeekends] = useState(() => loadHideWeekends(screenKey));
   // { kind:'process'|'confirm'|'greige'|'inspection'|'ship'|'closing'|'add'|'date'|'note'|'provisional',
   //   orderId, stepKey?, colorId?, date?, anchorRect, prefill? }
   const [popover, setPopover] = useState(null);
@@ -540,7 +539,7 @@ export const OrderGantt = ({
     const next = !hideWeekends;
     setHideWeekends(next);
     try {
-      localStorage.setItem(LS_HIDE_WEEKENDS, next ? '1' : '0');
+      localStorage.setItem(`${LS_HIDE_WEEKENDS}.${screenKey}`, next ? '1' : '0');
     } catch { /* 저장 못 해도 화면은 그대로 동작 */ }
   };
 

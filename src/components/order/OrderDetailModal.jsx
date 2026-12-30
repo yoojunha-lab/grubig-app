@@ -1319,6 +1319,7 @@ const OrderDetailBody = ({
   partners, savePartner, deletePartner, makeEmptyPartner,
   savedFabrics, onOpenLots, sheetLink = null, yieldSpecOf = null, yarnHelpers = null,
   mainDetails = [],   // 메인/QC 디테일 시트 — '메인/QC 결과' 칸 (2026-11-24)
+  kinds = null,        // 새 줄에서 고를 수 있는 구분 (메인 / 샘플 화면 — 2026-12-30)
   detailSpecOf = null, // (order) => detail 아래 '56/58" · 220g' | '' (OrderListPage — 2026-12-03)
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -1486,7 +1487,7 @@ const OrderDetailBody = ({
               >
                 {isDraft ? (
                   <Segment
-                    options={ORDER_KINDS}
+                    options={ORDER_KINDS.filter(k => !kinds || kinds.includes(k.key))}
                     value={getOrderKind(order)}
                     colorOf={k => getOrderKindMeta(k).chip}
                     onChange={k => actions.setDraftKind?.(order.id, k)}
