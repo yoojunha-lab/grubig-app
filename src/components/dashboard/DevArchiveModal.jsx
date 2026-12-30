@@ -5,9 +5,6 @@ import { DEV_DROP_REASONS } from '../../constants/common';
 import { productionStateOf, devLeadDays, devItemLeadDays, liveSheetsOfDev, devItemNo, devItemLabel, droppedSheetsOfDev } from '../../utils/devFlowModel';
 import { formatMonthDay } from '../../utils/helpers';
 
-// 진입 날짜 → "MM/DD" (공용 helpers.formatMonthDay — 비었으면 '')
-const formatDate = (iso) => formatMonthDay(iso);
-
 // 검색어(소문자) 포함 여부 — 비었으면 통과
 const textMatches = (q, text) => !q || String(text || '').toLowerCase().includes(q);
 
@@ -28,7 +25,6 @@ const TABS = [
 const TAG = 'text-[11px] leading-4 font-bold px-1.5 py-px rounded border whitespace-nowrap';
 
 export const DevArchiveModal = ({
-  isOpen,
   onClose,
   rejectedDevs = [],
   confirmedLinkedDevs = [],   // 샘플 진행 (생산 현황) 의뢰 — 설계서가 생산 현황 샘플 오더로 넘어간 의뢰
@@ -76,8 +72,6 @@ export const DevArchiveModal = ({
     textMatches(q, s.fabricName) || textMatches(q, s.devOrderNo) || textMatches(q, s.articleNo) || textMatches(q, s.eztexOrderNo)
     || textMatches(q, devById.get(s.devRequestId)?.buyerName) || textMatches(q, s.fromTemp?.buyerName)
   ), [articledSheets, q, devById]);
-
-  if (!isOpen) return null;
 
   const counts = {
     rejected: rejectedDevs.length,
@@ -244,7 +238,7 @@ export const DevArchiveModal = ({
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
                         <span className="flex items-center gap-1 text-[11px] text-slate-500">
                           <Calendar className="w-3 h-3" />
-                          Drop: {formatDate(d.statusEnteredAt?.rejected || d.updatedAt) || '-'}
+                          Drop: {formatMonthDay(d.statusEnteredAt?.rejected || d.updatedAt) || '-'}
                           {d.droppedBy && <span> · {String(d.droppedBy).split('@')[0]}</span>}
                         </span>
                         <button onClick={() => handleRestore(d)}
@@ -327,7 +321,7 @@ export const DevArchiveModal = ({
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
                         <span className="flex items-center gap-1 text-[11px] text-slate-500">
                           <Calendar className="w-3 h-3" />
-                          현재단계 진입: {formatDate(sheet?.stageEnteredAt?.[sheet?.stage] || sheet?.updatedAt) || '-'}
+                          현재단계 진입: {formatMonthDay(sheet?.stageEnteredAt?.[sheet?.stage] || sheet?.updatedAt) || '-'}
                         </span>
                         {shown.length === 1 && (
                           <span className="flex items-center gap-0.5 text-[11px] text-violet-700 font-bold">
@@ -375,7 +369,7 @@ export const DevArchiveModal = ({
                     <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
                       <span className="flex items-center gap-1 text-[11px] text-slate-500">
                         <Calendar className="w-3 h-3" />
-                        아이템화: {formatDate(s.stageEnteredAt?.articled || s.updatedAt) || '-'}
+                        아이템화: {formatMonthDay(s.stageEnteredAt?.articled || s.updatedAt) || '-'}
                       </span>
                       <span className="flex items-center gap-0.5 text-[11px] text-emerald-700 font-bold">
                         설계서 열기 <ArrowRight className="w-3 h-3" />

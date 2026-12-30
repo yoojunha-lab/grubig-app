@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Archive, Calculator, Database, FileText, FilterX, Layers, Plus, Search, Settings, SlidersHorizontal, Tag, Upload } from 'lucide-react';
+import { AlertTriangle, Archive, Calculator, Database, FileText, Layers, Plus, Settings, SlidersHorizontal, Tag, Upload } from 'lucide-react';
 import { FabricList } from '../components/fabric/FabricList';
 import { FABRIC_PAGE_SIZE } from '../components/fabric/fabricTableStyle';
 import { articledSheetsWithoutFabric, buildFabricRows, fabricCostOf, fabricRowMatches } from '../components/fabric/fabricRowModel';
-import { filterCls } from '../components/counsel/counselTableStyle';
+import { LIST_BTN, filterCls } from '../components/counsel/counselTableStyle';
+import { ClearFilters, ListEmpty, ListSearch } from '../components/common/ListHead';
 import { DropSheetModal } from '../components/design-sheet/DropSheetModal';
 import { DropMenu } from '../components/common/DropMenu';
 import { FilterSelect } from '../components/common/FilterSelect';
@@ -46,8 +47,6 @@ const SPEC_FILTERS = [
 ];
 // 거르기 처음 값 ('' = 전체) — link: 'sheet' 설계서 있음 · 'nosheet' 없음
 const BLANK_FILTERS = { link: '', running: false, factory: '', machineType: '', gauge: '' };
-
-const HEAD_BTN = 'h-8 px-2 rounded-md border text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-colors';
 
 export const FabricListPage = ({
   fabrics = [],
@@ -209,20 +208,14 @@ export const FabricListPage = ({
             {SORTS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
           {filtered && (
-            <button type="button" onClick={clearFilters} title="찾기 · 거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
-              <FilterX className="w-3.5 h-3.5" /> 지우기
-            </button>
+            <ClearFilters onClick={clearFilters} />
           )}
           {/* 찾기 ~ 더보기는 한 덩어리 — 좁은 PC에서 자리가 모자라면 같이 둘째 줄로 */}
           <span className="w-full md:w-auto md:flex-1 md:min-w-[330px] flex items-center md:justify-end gap-1.5">
-            <span className="relative flex-1 md:max-w-[280px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
-              <input type="text" value={fabricSearchTerm} onChange={e => setSearch(e.target.value)} placeholder="Article · 원단명 · 바이어 · 원사" aria-label="원단 찾기"
-                title="Article · 원단명 · 개발번호 · EZ-TEX 번호 · 바이어 · 원사 · GSM(예: 300g) · 편직처 · 염색처 · 비고로 찾아요"
-                className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
-            </span>
+            <ListSearch value={fabricSearchTerm} onChange={setSearch} placeholder="Article · 원단명 · 바이어 · 원사" label="원단 찾기"
+              title="Article · 원단명 · 개발번호 · EZ-TEX 번호 · 바이어 · 원사 · GSM(예: 300g) · 편직처 · 염색처 · 비고로 찾아요" />
             <ZoomToggle value={zoomKey} onChange={setZoomKey} where="원단 관리 표" />
-            <DropMenu width={270} className={`${HEAD_BTN} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`} items={[
+            <DropMenu width={270} className={`${LIST_BTN} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`} items={[
               { key: 'drop', icon: Archive, label: `DROP 보관함 ${droppedSheets.length}`, desc: 'Drop된 설계서 — 복원 · 삭제', onPick: () => setIsDropModalOpen(true) },
               onOpenCostSettings && { key: 'cost', icon: Settings, label: '원가 설정', desc: '편직 정액 · LOSS 구간 · 가공 유형 · 이화학 · 운임 · 외관검사 검사소 — 모든 원단에 같이', onPick: onOpenCostSettings },
               onOpenTagImport && { key: 'tag', icon: Tag, label: 'EZ-TEX TAG 가져오기', desc: 'EZ-TEX의 TAG 정보 · 부가 정보 · QR을 가져와요 — 빈 칸만 채우고 다른 칸은 골라요', onPick: onOpenTagImport },
@@ -264,13 +257,7 @@ export const FabricListPage = ({
             <FabricList rows={pageSlice(visibleRows, page, FABRIC_PAGE_SIZE)} costOf={(f) => fabricCostOf(calculateCost, f)} alarmOf={(row) => knitAlarmMap.get(row.f.id) || ''} yarnLibrary={yarnLibrary} viewMode={viewMode} act={act}
               footer={<Pager page={page} total={total} size={FABRIC_PAGE_SIZE} onPage={goPage} label="원단 목록" className="border-t border-slate-200 py-1.5" />} />
           ) : (
-            <div className="bg-white rounded-lg border border-slate-200 py-12 text-center text-slate-500">
-              <Layers className="w-9 h-9 mx-auto mb-2 text-slate-300" />
-              <p className="text-sm font-bold">{filtered ? '찾는 원단이 없어요' : '등록된 원단이 없어요'}</p>
-              {filtered
-                ? <button type="button" onClick={clearFilters} className="mt-2 h-8 px-3 rounded-md border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">찾기 · 거르기 지우기</button>
-                : <p className="text-xs mt-1">위 [+ 새 원단 ▾]으로 등록해요</p>}
-            </div>
+            <ListEmpty icon={Layers} filtered={filtered} what="원단이" blank="등록된 원단이 없어요" hint="위 [+ 새 원단 ▾]으로 등록해요" onClear={clearFilters} />
           )}
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { MessagesSquare, FilePlus, Search, FilterX, Settings2 } from 'lucide-react';
+import { MessagesSquare, FilePlus, Settings2 } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
@@ -8,6 +8,7 @@ import { CounselForm } from '../components/counsel/CounselForm';
 import { Pager } from '../components/common/Pager';
 import { TitleCount } from '../components/common/TitleCount';
 import { COUNSEL_PAGE_SIZE, filterCls } from '../components/counsel/counselTableStyle';
+import { ClearFilters, ListSearch } from '../components/common/ListHead';
 import { CounselKindSettingsModal } from '../components/counsel/CounselKindSettingsModal';
 import { CounselTable, CounselCards, CounselSideList } from '../components/counsel/CounselList';
 import {
@@ -129,17 +130,11 @@ export const CounselPage = ({
             )}
           </span>
           {filtered && (
-            <button type="button" onClick={() => setF(blankCounselFilters())} title="거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
-              <FilterX className="w-3.5 h-3.5" /> 지우기
-            </button>
+            <ClearFilters onClick={() => setF(blankCounselFilters())} title="거르기 지우기" />
           )}
           {/* 찾기 · 글자 크기 — 자리가 모자라면 둘이 같이 다음 줄로 (휴대폰은 찾기가 한 줄 전체) */}
           <span className="w-full md:w-auto md:flex-1 md:min-w-[210px] flex items-center justify-end gap-1.5">
-            <span className="relative flex-1 md:max-w-[280px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
-              <input value={filters.term} onChange={e => setF({ term: e.target.value })} placeholder="번호 · 고객사 · 담당자 · 비고 · Article" aria-label="상담 찾기"
-                className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
-            </span>
+            <ListSearch value={filters.term} onChange={term => setF({ term })} placeholder="번호 · 고객사 · 담당자 · 비고 · Article" label="상담 찾기" />
             <ZoomToggle value={zoomKey} onChange={setZoomKey} where="고객 상담 목록" />
           </span>
         </>

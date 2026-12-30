@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { FileText, FilePlus, Search, FilterX } from 'lucide-react';
+import { FileText, FilePlus } from 'lucide-react';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { Pager } from '../components/common/Pager';
 import { TitleCount } from '../components/common/TitleCount';
 import { filterCls } from '../components/counsel/counselTableStyle';
+import { ClearFilters, ListSearch } from '../components/common/ListHead';
 import { QUOTE_PAGE_SIZE } from '../components/quote/quoteTableStyle';
 import { QuoteCards, QuoteSideList, QuoteTable } from '../components/quote/QuoteList';
 import { QuoteForm } from '../components/quote/QuoteForm';
@@ -78,17 +79,11 @@ export const QuotationWorkspacePage = ({
             <input type="date" value={filters.to} onChange={e => setF({ to: e.target.value })} className={`${filterCls(!!filters.to)} font-mono w-[118px]`} aria-label="견적일 끝" title="견적일 — 이날까지" />
           </span>
           {filtered && (
-            <button type="button" onClick={() => setF(blankQuoteFilters())} title="거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
-              <FilterX className="w-3.5 h-3.5" /> 지우기
-            </button>
+            <ClearFilters onClick={() => setF(blankQuoteFilters())} title="거르기 지우기" />
           )}
           <span className="w-full md:w-auto md:flex-1 md:min-w-[210px] flex items-center justify-end gap-1.5">
-            <span className="relative flex-1 md:max-w-[280px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
-              <input value={filters.term} onChange={e => setF({ term: e.target.value })} placeholder="바이어 · 담당자 · Article · 비고" aria-label="견적 찾기"
-                title="띄어 쓰면 둘 다 들어 있는 견적만 — 예) NIKE GB100"
-                className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
-            </span>
+            <ListSearch value={filters.term} onChange={term => setF({ term })} placeholder="바이어 · 담당자 · Article · 비고" label="견적 찾기"
+              title="띄어 쓰면 둘 다 들어 있는 견적만 — 예) NIKE GB100" />
             <ZoomToggle value={zoomKey} onChange={setZoomKey} where="견적 목록" />
           </span>
         </>

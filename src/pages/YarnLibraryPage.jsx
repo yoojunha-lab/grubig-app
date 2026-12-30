@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Box, Database, Factory, FilterX, Plus, Search, Settings, SlidersHorizontal, Tags, Truck, Upload } from 'lucide-react';
+import { AlertTriangle, Box, Database, Factory, Plus, Settings, SlidersHorizontal, Tags, Truck, Upload } from 'lucide-react';
 import { YarnBulkModal } from '../components/yarn/YarnBulkModal';
 import { YarnEditModal } from '../components/yarn/YarnEditModal';
 import { YarnList } from '../components/yarn/YarnList';
 import { YARN_PAGE_SIZE } from '../components/yarn/yarnTableStyle';
 import { YARN_SORTS, YARN_VIEW_BLANK, filterYarnList, supplierKey, yarnFilterOptions, yarnListInfo } from '../components/yarn/yarnRowModel';
-import { filterCls } from '../components/counsel/counselTableStyle';
+import { LIST_BTN, filterCls } from '../components/counsel/counselTableStyle';
+import { ClearFilters, ListEmpty, ListSearch } from '../components/common/ListHead';
 import { DropMenu } from '../components/common/DropMenu';
 import { FilterSelect } from '../components/common/FilterSelect';
 import { Pager } from '../components/common/Pager';
@@ -22,8 +23,6 @@ import { pageSlice } from '../utils/paging';
 //  · 찾기는 설계서 원사 고르는 창과 같은 규칙 (이름 · 공급처 · 섬유 · 번수) + 메모
 //  · 저장 · 삭제 규칙은 hooks/domains/useYarn, 고른 거르기 · 쪽은 App이 가지고 있음 (다른 화면에 다녀와도 그대로)
 // ============================================================
-
-const HEAD_BTN = 'h-8 px-2 rounded-md border text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-colors';
 
 export const YarnLibraryPage = ({
   yarnLibrary = [],
@@ -105,7 +104,7 @@ export const YarnLibraryPage = ({
           {sameNames.size > 0 && (
             <button type="button" onClick={() => setF({ sameName: !sameNameOn })} aria-pressed={sameNameOn}
               title={`같은 이름(띄어쓰기 · 대소문자 무시)으로 두 번 이상 저장된 원사예요. 쓰지 않는 쪽을 지우거나 이름을 바꿔 주세요. 누르면 ${sameNameOn ? '모두 보기' : '이 원사만 모아 보기'}`}
-              className={sameNameOn ? `${filterCls(true)} px-2 flex items-center gap-1 whitespace-nowrap` : `${HEAD_BTN} bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100`}>
+              className={sameNameOn ? `${filterCls(true)} px-2 flex items-center gap-1 whitespace-nowrap` : `${LIST_BTN} bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100`}>
               <AlertTriangle className="w-3.5 h-3.5" /> 같은 이름 {sameNameTotal}개
             </button>
           )}
@@ -113,20 +112,14 @@ export const YarnLibraryPage = ({
             {YARN_SORTS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
           {filtered && (
-            <button type="button" onClick={clearFilters} title="찾기 · 거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
-              <FilterX className="w-3.5 h-3.5" /> 지우기
-            </button>
+            <ClearFilters onClick={clearFilters} />
           )}
           {/* 찾기 ~ 더보기는 한 덩어리 — 좁은 PC에서 자리가 모자라면 같이 둘째 줄로 */}
           <span className="w-full md:w-auto md:flex-1 md:min-w-[330px] flex items-center md:justify-end gap-1.5">
-            <span className="relative flex-1 md:max-w-[280px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
-              <input type="text" value={view.text} onChange={e => setF({ text: e.target.value })} placeholder="원사명 · 공급처 · 섬유 · 번수 · 메모" aria-label="원사 찾기"
-                title="원사명 · 분류 · 공급처 · 섬유(예: NYLON) · 번수(예: 75D · 30수 · 2/48Nm) · 메모로 찾아요. 띄어 쓰면 모두 맞는 원사만"
-                className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
-            </span>
+            <ListSearch value={view.text} onChange={text => setF({ text })} placeholder="원사명 · 공급처 · 섬유 · 번수 · 메모" label="원사 찾기"
+              title="원사명 · 분류 · 공급처 · 섬유(예: NYLON) · 번수(예: 75D · 30수 · 2/48Nm) · 메모로 찾아요. 띄어 쓰면 모두 맞는 원사만" />
             <ZoomToggle value={zoomKey} onChange={setZoomKey} where="원사 라이브러리 표" />
-            <DropMenu width={270} className={`${HEAD_BTN} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`} items={[
+            <DropMenu width={270} className={`${LIST_BTN} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`} items={[
               { key: 'bulk', icon: Truck, label: '업체별 일괄변경', desc: '고른 업체의 모든 원사 운반비 · 수입 지정을 한 번에', onPick: () => setBulkOpen(true) },
               openImportFreight && { key: 'freight', icon: Settings, label: '수입 운반비', desc: '수입 원사 운반비 — 국가별 kg 구간 금액 (원가 설정)', onPick: openImportFreight },
               openSupplierManager && { key: 'supplier', icon: Factory, label: '업체 관리', desc: '원사 창에서 고르는 공급처 목록 — 추가 · 삭제', onPick: openSupplierManager },
@@ -146,13 +139,7 @@ export const YarnLibraryPage = ({
               exchangeRates={exchangeRates} costSettings={costSettings} act={act}
               footer={<Pager page={view.page} total={total} size={YARN_PAGE_SIZE} onPage={goPage} label="원사 목록" className="border-t border-slate-200 py-1.5" />} />
           ) : (
-            <div className="bg-white rounded-lg border border-slate-200 py-12 text-center text-slate-500">
-              <Box className="w-9 h-9 mx-auto mb-2 text-slate-300" />
-              <p className="text-sm font-bold">{filtered ? '찾는 원사가 없어요' : '등록된 원사가 없어요'}</p>
-              {filtered
-                ? <button type="button" onClick={clearFilters} className="mt-2 h-8 px-3 rounded-md border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">찾기 · 거르기 지우기</button>
-                : <p className="text-xs mt-1">위 [+ 새 원사]로 등록해요</p>}
-            </div>
+            <ListEmpty icon={Box} filtered={filtered} what="원사가" blank="등록된 원사가 없어요" hint="위 [+ 새 원사]로 등록해요" onClear={clearFilters} />
           )}
         </div>
       </div>

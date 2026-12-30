@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Archive, Search } from 'lucide-react';
 import { ModalBackdrop } from '../common/ModalBackdrop';
-import { MobileSheetCard } from './MobileSheetCard';
+import { DropSheetCard } from './DropSheetCard';
 
 export const DropSheetModal = ({
   isOpen,
@@ -70,13 +70,12 @@ export const DropSheetModal = ({
           ) : (
             <div className="grid grid-cols-1 gap-3 content-start">
               {filteredSheets.map(sheet => (
-                <MobileSheetCard
+                <DropSheetCard
                   key={sheet.id}
                   sheet={sheet}
                   isExpanded={expandedId === sheet.id}
                   onToggle={() => setExpandedId(expandedId === sheet.id ? null : sheet.id)}
                   getCompositionText={getCompositionText}
-                  isDropped={true}
                   restoreFromDrop={restoreFromDrop}
                   handleDeleteSheet={handleDeleteSheet}
                   history={sheet.changeHistory || []}

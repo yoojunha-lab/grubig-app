@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, Archive, BarChart3, ClipboardList, FileText, FilterX, Info, Microscope, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { Activity, Archive, BarChart3, ClipboardList, FileText, Info, Microscope, Plus, SlidersHorizontal } from 'lucide-react';
 import { DEV_REQUEST_STATUS_LABELS, DEV_REQUEST_STATUS_BADGE_CLS } from '../constants/common';
 import { DevRequestFormModal } from '../components/dashboard/DevRequestFormModal';
 import { DevArchiveModal } from '../components/dashboard/DevArchiveModal';
@@ -16,7 +16,8 @@ import { DropMenu } from '../components/common/DropMenu';
 import { FilterSelect } from '../components/common/FilterSelect';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { TitleCount } from '../components/common/TitleCount';
-import { filterCls } from '../components/counsel/counselTableStyle';
+import { LIST_BTN, filterCls } from '../components/counsel/counselTableStyle';
+import { ClearFilters, ListEmpty, ListSearch } from '../components/common/ListHead';
 import { useZoomPref } from '../hooks/useZoomPref';
 import {
   DEV_STAGE_SECTIONS, devItemNo, devItemsMap, devStageCounts, devStageMeta, devStageOf, isSampleOrderDone, productionStateOf, sampleRowDeadline,
@@ -397,7 +398,6 @@ export const DevStatusPage = ({
   };
 
   const togglePanel = (key) => setPanel(panel === key ? null : key);
-  const headBtn = 'h-8 px-2 rounded-md border text-xs font-bold flex items-center gap-1 whitespace-nowrap transition-colors';
 
   return (
     <div>
@@ -414,7 +414,7 @@ export const DevStatusPage = ({
           </button>
           {onNewSelfSheet && (
             <button type="button" onClick={onNewSelfSheet} title="의뢰 없이 그루빅 자체개발 설계서를 써요 ('자체개발' 줄로 보여요)"
-              className={`${headBtn} mr-1 bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50`}>
+              className={`${LIST_BTN} mr-1 bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50`}>
               <FileText className="w-3.5 h-3.5" /> 자체 설계서
             </button>
           )}
@@ -428,29 +428,23 @@ export const DevStatusPage = ({
             {DEV_SORTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
           {filtered && (
-            <button type="button" onClick={clearFilters} title="찾기 · 거르기 지우기" className="h-8 px-2 rounded-md text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 flex items-center gap-1 whitespace-nowrap">
-              <FilterX className="w-3.5 h-3.5" /> 지우기
-            </button>
+            <ClearFilters onClick={clearFilters} />
           )}
           {/* 찾기 ~ 더보기는 한 덩어리 — 좁은 PC에서 자리가 모자라면 같이 둘째 줄로 (버튼 하나만 떨어지지 않게) */}
           <span className="w-full md:w-auto md:flex-1 md:min-w-[464px] flex flex-wrap md:flex-nowrap items-center md:justify-end gap-1.5">
-            <span className="relative w-full md:w-auto md:flex-1 md:max-w-[260px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-[9px]" />
-              <input type="text" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="바이어 · 개발번호 · 원단명 · Article 찾기" aria-label="개발 건 찾기"
-                className="w-full h-8 border border-slate-200 rounded-md pl-7 pr-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-400" />
-            </span>
+            <ListSearch value={searchTerm} onChange={setSearchTerm} placeholder="바이어 · 개발번호 · 원단명 · Article 찾기" label="개발 건 찾기" className="w-full md:w-auto md:flex-1 md:max-w-[260px]" />
             <ZoomToggle value={zoomKey} onChange={setZoomKey} where="개발/설계 현황" />
             {analysisBag && (
-              <button type="button" onClick={() => setAnalysisOpen({ list: true, dev: null })} className={`${headBtn} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`}
+              <button type="button" onClick={() => setAnalysisOpen({ list: true, dev: null })} className={`${LIST_BTN} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`}
                 title="바이어 · 참고 스와치 분석표 전체 — 찾기 · 인쇄 · 번수 바꿔보기 · 의뢰 없는 참고 스와치 분석표 쓰기">
                 <Microscope className="w-3.5 h-3.5 text-sky-600" /> 분석표 {analysisBag.analyses.length > 0 && <span className="font-mono text-slate-500">{analysisBag.analyses.length}</span>}
               </button>
             )}
-            <button type="button" onClick={() => setIsArchiveOpen(true)} className={`${headBtn} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`}
+            <button type="button" onClick={() => setIsArchiveOpen(true)} className={`${LIST_BTN} bg-white border-slate-200 text-slate-700 hover:bg-slate-50`}
               title="Drop된 의뢰 · 샘플 진행(생산 현황으로 넘어간 의뢰) · 아이템화 완료 보기">
               <Archive className="w-3.5 h-3.5 text-slate-500" /> 보관함 {archiveCount > 0 && <span className="font-mono text-slate-500">{archiveCount}</span>}
             </button>
-            <DropMenu width={250} className={`${headBtn} ${panel ? 'bg-indigo-50 border-indigo-400 text-indigo-800' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`} items={[
+            <DropMenu width={250} className={`${LIST_BTN} ${panel ? 'bg-indigo-50 border-indigo-400 text-indigo-800' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`} items={[
               { key: 'stats', icon: BarChart3, label: panel === 'stats' ? '개발 통계 닫기' : '개발 통계', desc: '의뢰 → 아이템화 몇 %, 며칠 걸리는지 · Drop 사유 · 바이어별', onPick: () => togglePanel('stats') },
               { key: 'guide', icon: Info, label: panel === 'guide' ? '단계 안내 닫기' : '단계 안내', desc: '단계마다 무엇을 하는지', onPick: () => togglePanel('guide') },
             ]}>
@@ -467,13 +461,7 @@ export const DevStatusPage = ({
           {visibleRows.length > 0 ? (
             <DevList rowsByStage={rowsByStage} counts={stageCounts} awaiting={awaiting} folded={folded} onToggleFold={toggleFold} infoOf={infoOf} act={act} />
           ) : (
-            <div className="bg-white rounded-lg border border-slate-200 py-12 text-center text-slate-500">
-              <ClipboardList className="w-9 h-9 mx-auto mb-2 text-slate-300" />
-              <p className="text-sm font-bold">{filtered ? '찾는 개발 건이 없어요' : '진행 중인 개발 건이 없어요'}</p>
-              {filtered
-                ? <button type="button" onClick={clearFilters} className="mt-2 h-8 px-3 rounded-md border border-slate-200 bg-white text-xs font-bold text-slate-600 hover:bg-slate-50">찾기 · 거르기 지우기</button>
-                : <p className="text-xs mt-1">위 [새 의뢰]로 바이어에게 받은 개발 의뢰를 등록해요</p>}
-            </div>
+            <ListEmpty icon={ClipboardList} filtered={filtered} what="개발 건이" blank="진행 중인 개발 건이 없어요" hint="위 [새 의뢰]로 바이어에게 받은 개발 의뢰를 등록해요" onClear={clearFilters} />
           )}
         </div>
       </div>
@@ -538,7 +526,6 @@ export const DevStatusPage = ({
         )}
         {isArchiveOpen && (
           <DevArchiveModal
-            isOpen={isArchiveOpen}
             onClose={() => setIsArchiveOpen(false)}
             rejectedDevs={rejectedDevReqs}
             confirmedLinkedDevs={inProductionDevs}

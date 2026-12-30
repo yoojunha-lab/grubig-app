@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Box, Plus, Save, Settings, Trash2, X } from 'lucide-react';
-import { ModalBackdrop } from '../common/ModalBackdrop';
+import { ModalFrame } from '../common/ModalFrame';
 import { SearchPickField } from '../common/SearchPickField';
 import { UnsavedChangesDialog } from '../common/UnsavedChangesDialog';
+import { MODAL_CANCEL, MODAL_SAVE } from '../common/modalStyle';
 import { MINI_BTN, MINI_PLAIN } from '../counsel/counselTableStyle';
 import { useGuardedModal } from '../../hooks/useGuardedModal';
 import { findImportCountry, isImportSupplier } from '../../utils/costModel';
@@ -160,64 +161,49 @@ export const YarnEditModal = ({ yarnInput, setYarnInput, editingYarnId, yarnLibr
 
   return (
     <>
-      <ModalBackdrop className="fixed inset-0 z-[120] bg-black/50 flex items-center justify-center p-2 sm:p-4" onClose={requestClose}>
-        <div role="dialog" aria-label={editingYarnId ? '원사 고치기' : '새 원사 등록'} className="bg-white rounded-2xl w-full max-w-4xl max-h-[94vh] shadow-2xl flex flex-col">
-          <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-slate-200 shrink-0">
-            <h3 className="min-w-0 text-lg font-bold text-slate-800 flex items-center gap-2">
-              <Box className="w-5 h-5 text-indigo-600 shrink-0" />
-              <span className="truncate">{editingYarnId ? `원사 고치기${editing?.name ? ` — ${editing.name}` : ''}` : '새 원사 등록'}</span>
-            </h3>
-            <button type="button" onClick={requestClose} aria-label="닫기" title="닫기" className="text-slate-400 hover:text-slate-600 shrink-0"><X className="w-6 h-6" /></button>
+      <ModalFrame title={editingYarnId ? `원사 고치기${editing?.name ? ` — ${editing.name}` : ''}` : '새 원사 등록'} icon={Box} width="max-w-4xl" z="z-[120]" bodyClass="p-4 sm:p-5 space-y-5" onClose={requestClose}
+        footer={<>
+          <span className="mr-auto min-w-0 text-[11px] text-slate-500">저장하면 이 원사를 쓰는 원단의 원가도 바로 바뀌어요</span>
+          <button type="button" onClick={requestClose} className={MODAL_CANCEL}>취소</button>
+          <button type="button" onClick={save} disabled={busy} className={MODAL_SAVE}><Save className="w-4 h-4" /> {busy ? '저장하는 중…' : '저장'}</button>
+        </>}>
+        <section className="grid grid-cols-[104px_minmax(0,1fr)] md:grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 gap-y-1.5 items-start">
+          <Field label="분류" required>
+            <select value={category} onChange={e => set({ category: e.target.value })} aria-label="분류" className={`${inputCls} font-bold uppercase`}>
+              <option value="" disabled>분류 고르기</option>
+              {category && !categories.includes(category) && <option value={category}>{category}</option>}
+              {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+            </select>
+          </Field>
+          <Field label="원사명" required>
+            <input type="text" value={yarnInput.name} onChange={e => set({ name: e.target.value.toUpperCase() })} autoFocus={!editingYarnId} placeholder="예: 2/48 WOOL" aria-label="원사명"
+              className={`${inputCls} font-bold uppercase placeholder:normal-case placeholder:font-normal ${dup.blocked ? '!border-red-400' : ''}`} />
+            <SameNameNotice name={yarnInput.name} dup={dup} />
+          </Field>
+          <Field label="메모" className="col-span-2 md:col-span-1">
+            <input type="text" value={yarnInput.remarks} onChange={e => set({ remarks: e.target.value })} placeholder="특이사항" aria-label="메모" className={inputCls} />
+          </Field>
+        </section>
+
+        <YarnFiberEditor yarnName={yarnInput.name} fibers={yarnInput.fibers} onChange={(fibers) => set({ fibers })} />
+
+        <section>
+          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+            <h4 className="text-sm font-extrabold text-slate-800">공급처 단가</h4>
+            <span className="text-[11px] text-slate-500">원가는 <b className="text-indigo-700">대표</b> 업체 단가로 계산해요</span>
+            <div className="ml-auto flex gap-1.5">
+              {onManageSuppliers && <button type="button" onClick={onManageSuppliers} title="공급처를 고르는 목록에 업체 추가 · 삭제" className={`${MINI_BTN} ${MINI_PLAIN}`}><Settings className="w-3.5 h-3.5" /> 업체 목록 관리</button>}
+              <button type="button" onClick={supplierActs.add} className={`${MINI_BTN} bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100`}><Plus className="w-3.5 h-3.5" /> 공급처 추가</button>
+            </div>
           </div>
-
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
-            <section className="grid grid-cols-[104px_minmax(0,1fr)] md:grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 gap-y-1.5 items-start">
-              <Field label="분류" required>
-                <select value={category} onChange={e => set({ category: e.target.value })} aria-label="분류" className={`${inputCls} font-bold uppercase`}>
-                  <option value="" disabled>분류 고르기</option>
-                  {category && !categories.includes(category) && <option value={category}>{category}</option>}
-                  {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                </select>
-              </Field>
-              <Field label="원사명" required>
-                <input type="text" value={yarnInput.name} onChange={e => set({ name: e.target.value.toUpperCase() })} autoFocus={!editingYarnId} placeholder="예: 2/48 WOOL" aria-label="원사명"
-                  className={`${inputCls} font-bold uppercase placeholder:normal-case placeholder:font-normal ${dup.blocked ? '!border-red-400' : ''}`} />
-                <SameNameNotice name={yarnInput.name} dup={dup} />
-              </Field>
-              <Field label="메모" className="col-span-2 md:col-span-1">
-                <input type="text" value={yarnInput.remarks} onChange={e => set({ remarks: e.target.value })} placeholder="특이사항" aria-label="메모" className={inputCls} />
-              </Field>
-            </section>
-
-            <YarnFiberEditor yarnName={yarnInput.name} fibers={yarnInput.fibers} onChange={(fibers) => set({ fibers })} />
-
-            <section>
-              <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-                <h4 className="text-sm font-extrabold text-slate-800">공급처 단가</h4>
-                <span className="text-[11px] text-slate-500">원가는 <b className="text-indigo-700">대표</b> 업체 단가로 계산해요</span>
-                <div className="ml-auto flex gap-1.5">
-                  {onManageSuppliers && <button type="button" onClick={onManageSuppliers} title="공급처를 고르는 목록에 업체 추가 · 삭제" className={`${MINI_BTN} ${MINI_PLAIN}`}><Settings className="w-3.5 h-3.5" /> 업체 목록 관리</button>}
-                  <button type="button" onClick={supplierActs.add} className={`${MINI_BTN} bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100`}><Plus className="w-3.5 h-3.5" /> 공급처 추가</button>
-                </div>
-              </div>
-              <div className="space-y-2">
-                {yarnInput.suppliers.map(sup => (
-                  <SupplierRow key={sup.id} sup={sup} only={yarnInput.suppliers.length === 1} options={optionsFor(sup)} exchangeRates={exchangeRates} costSettings={costSettings}
-                    supplierActs={supplierActs} onManageSuppliers={onManageSuppliers} onOpenImportFreight={onOpenImportFreight} />
-                ))}
-              </div>
-            </section>
+          <div className="space-y-2">
+            {yarnInput.suppliers.map(sup => (
+              <SupplierRow key={sup.id} sup={sup} only={yarnInput.suppliers.length === 1} options={optionsFor(sup)} exchangeRates={exchangeRates} costSettings={costSettings}
+                supplierActs={supplierActs} onManageSuppliers={onManageSuppliers} onOpenImportFreight={onOpenImportFreight} />
+            ))}
           </div>
-
-          <div className="flex items-center justify-end gap-2 px-4 sm:px-5 py-3 border-t border-slate-200 shrink-0 bg-slate-50 rounded-b-2xl">
-            <span className="mr-auto min-w-0 text-[11px] text-slate-500">저장하면 이 원사를 쓰는 원단의 원가도 바로 바뀌어요</span>
-            <button type="button" onClick={requestClose} className="shrink-0 bg-white border border-slate-300 text-slate-600 px-4 py-2 rounded-lg hover:bg-slate-50 text-sm font-bold">취소</button>
-            <button type="button" onClick={save} disabled={busy} className="shrink-0 bg-indigo-600 text-white px-5 py-2 rounded-lg hover:bg-indigo-700 text-sm font-bold inline-flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-wait">
-              <Save className="w-4 h-4" /> {busy ? '저장하는 중…' : '저장'}
-            </button>
-          </div>
-        </div>
-      </ModalBackdrop>
+        </section>
+      </ModalFrame>
       <UnsavedChangesDialog {...dialogProps} message="원사에 저장하지 않은 내용이 있어요. 저장할까요?" />
     </>
   );
