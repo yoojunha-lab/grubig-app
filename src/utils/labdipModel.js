@@ -911,9 +911,10 @@ const mergeSampleUses = (onScreen, m, before, s, colors) => {
   const uses = (onScreen || []).flatMap(use => {
     const [mu, bu, su] = [mById.get(use.id), bById.get(use.id), sById.get(use.id)];
     if (!mu) {                                                    // 빈칸 (여기서 지움 · 적는 중) — 처음부터 빈칸이었는데 다른 쪽이 적었으면 그 값
-      if (!su || bu || sampleYdIssue(use.yd)) return [use];
-      took = true;
-      return [su];
+      if (su && !bu && !sampleYdIssue(use.yd)) { took = true; return [su]; }
+      const blank = onlyAlive(use);                               // 되돌렸거나 새 줄로 옮겨 간 차수는 빈칸 줄에서도 뺌 — 나중에 YD를 적으면 같은 시료가 두 번 빠지지 않게
+      if (blank?.colors.length !== use.colors.length) took = true;
+      return blank ? [blank] : [];
     }
     if (su) return both(use, mu, bu, su);
     if (!bu) return [use];                                        // 여기서 새로 넣음

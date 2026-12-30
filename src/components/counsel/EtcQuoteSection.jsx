@@ -67,6 +67,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
   const unit = quoteUnit(quote);
   const oneMoney = (v) => (isSingle ? formatUnitPrice(v, quote, quote.currency) : money(v));   // 단일단가는 견적서 단위로 (M 견적서면 M당)
   const onePer = isKg ? 'kg' : unit === 'M' ? 'M' : 'yd';
+  const ydQuote = { ...quote, priceUnit: 'YD' };   // 구간 단가는 화면이 늘 YD (M는 PDF · 엑셀만) — 서차지 · 단가 뒤집힘도 표와 같은 YD 숫자로
   const stale = etcLinesToPrice(c);
   const marketMoved = stale.some(l => l.priced?.market !== market);
   const validUntil = quoteValidUntilText(q);
@@ -131,7 +132,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
     const item = quote.items[i];
     return {
       line, item, cells: etcPriceCells(item, quote, line), changes: etcChanges(line, { yarnLibrary, costSettings }),
-      inversion: isOne ? '' : tierPriceInversion(item, quote), warnings: item.costWarnings || [],
+      inversion: isOne ? '' : tierPriceInversion(item, ydQuote), warnings: item.costWarnings || [],
     };
   });
   const baseMoved = (cell) => cell.originBase !== null && cell.originBase !== cell.base;
@@ -168,7 +169,7 @@ export const EtcQuoteSection = ({ c, setC, fold, savedFabrics = [], fabricMap, y
       <div><b className="text-slate-500">조건</b> {condText(line, item)}</div>
       <EtcChangeChips changes={changes} max={8} />
       {line.memo && <div><b className="text-slate-500">메모</b> {line.memo}</div>}
-      {!isOne && line.priced?.market === market && <SurchargeLine sur={itemSurcharges(item, quote)} currency={quote.currency} unit="YD" warnings={item.smallLot?.warnings} testSeparate={!q.excludeChem} emptyText="원단 MOQ · MCQ를 계산하지 못했어요 — 원사 · 원가 칸을 확인해 주세요." />}
+      {!isOne && line.priced?.market === market && <SurchargeLine sur={itemSurcharges(item, ydQuote)} currency={quote.currency} unit="YD" warnings={item.smallLot?.warnings} testSeparate={!q.excludeChem} emptyText="원단 MOQ · MCQ를 계산하지 못했어요 — 원사 · 원가 칸을 확인해 주세요." />}
       {inversion && <div className="font-bold text-amber-700">수량이 많은데 더 비싸요: {inversion}</div>}
       {warnings.length > 0 && <div className="font-bold text-red-600">{COST_WARNING_TITLE}: {warnings.join(' / ')}</div>}
     </div>
