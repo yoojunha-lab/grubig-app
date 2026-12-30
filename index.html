@@ -14,7 +14,8 @@
           extend: {
             fontFamily: {
               sans: ["'Pretendard Variable'", 'Pretendard', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'sans-serif'],
-              mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', "Liberation Mono", "Courier New", 'monospace'],
+              // 번호 글씨체 — 숫자 · 영어는 그대로, 그 안에 섞인 한글은 본문과 같은 Pretendard 로 (2026-12-30 — 예전엔 윈도우에서 한글만 옛 글씨체로 찌그러져 보였음)
+              mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', "Liberation Mono", "Courier New", "'Pretendard Variable'", 'Pretendard', 'monospace'],
             }
           }
         }
