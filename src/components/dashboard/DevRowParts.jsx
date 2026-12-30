@@ -135,7 +135,7 @@ export const DueDate = ({ row, full = false }) => {
   );
 };
 
-/** [연장] (지연 · 임박 줄만) + 연장한 횟수 (마우스를 올리면 기록 — ▸ 펼치면 전부) */
+/** [연장] (지연 · 임박 줄만) + 연장한 횟수 (마우스를 올리면 기록 — ▸ 펼치면 전부). [연장] 옆에서는 '1회'만 — 납기 칸에 들어가게 */
 export const DueExtend = ({ row, act }) => {
   const list = rowExtensions(row);
   const can = !!act.extend && canExtendDue(row);
@@ -152,7 +152,7 @@ export const DueExtend = ({ row, act }) => {
       )}
       {list.length > 0 && (
         <Chip cls="bg-sky-50 text-sky-700 border-sky-200 cursor-help" title={`연장 ${list.length}회 · 처음 납기 ${list[0].from || '-'}\n${list.map(e => `· ${extensionLine(e)}`).join('\n')}`}>
-          <CalendarClock className="w-2.5 h-2.5" />{can ? '' : '연장 '}{list.length}회
+          {!can && <><CalendarClock className="w-2.5 h-2.5" />연장 </>}{list.length}회
         </Chip>
       )}
     </>
