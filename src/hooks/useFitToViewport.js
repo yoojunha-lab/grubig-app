@@ -15,6 +15,7 @@ export const useFitToViewport = (ref, { active = true, gap = 16, min = 240 } = {
     const el = ref.current;
     if (!active || !el) return undefined;
     const measure = () => {
+      if (!el.getClientRects().length) return; // 화면 탭 뒤에 숨어 있으면 안 잼 (다시 보이면 아래 ResizeObserver 가 다시 부름)
       const top = el.getBoundingClientRect().top + window.scrollY;
       const next = Math.max(min, Math.floor(window.innerHeight - top - gap));
       setMaxHeight(prev => (prev === next ? prev : next));

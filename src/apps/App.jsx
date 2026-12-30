@@ -38,6 +38,9 @@ import { useKnitFactory } from '../hooks/domains/useKnitFactory';
 import { useExcelIO } from '../hooks/domains/useExcelIO';
 import { useQuoteExport } from '../hooks/domains/useQuoteExport';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
+import { useScreenTabs } from '../hooks/useScreenTabs';
+import { useWideScreen } from '../hooks/useWideScreen';
+import { hasUnsaved, hasUnsavedWindow } from '../utils/unsavedStore';
 import { DEFAULT_EXCHANGE_RATE, rateLabel, sortByArticle, editorNameOf } from '../utils/helpers';
 import { splitFileBytes } from '../utils/attachFiles';
 import { resolveCostSettings, defaultSupplierOf } from '../utils/costModel';
@@ -52,6 +55,8 @@ import { Toast } from '../components/common/Toast';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
 import { ModalBackdrop } from '../components/common/ModalBackdrop';
 import { Sidebar } from '../components/layout/Sidebar';
+import { ScreenTabs } from '../components/layout/ScreenTabs';
+import { ScreenPane } from '../components/layout/ScreenPane';
 import { LoginScreen } from '../components/layout/LoginScreen';
 import { MasterDataModal } from '../components/common/MasterDataModal';
 import { CategoryModal } from '../components/common/CategoryModal';
@@ -106,21 +111,15 @@ const withSheetStage = (sheet) => {
   return stage === sheet?.stage ? sheet : { ...sheet, stage };
 };
 
+// 설계서 창의 화면 이름 (화면 탭 목록에는 없음 — 내려두면 탭 줄 끝에 따로, 2026-12-30)
+const SHEET_PANE = 'designSheet';
+
 const App = () => {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState('loading');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState('home'); // 첫 화면 = 홈 대시보드 (대표님 요청 2026-12-20)
-  // 견적서 등 편집 중 변경사항 이탈 가드 (상단 네비 클릭 시 QuotationWorkspacePage가 등록한 가드 통과)
-  const navGuardRef = useRef(null);
-  const requestSetActiveTab = (tab) => {
-    if (tab === activeTab) return; // 지금 화면 메뉴를 다시 누르면 아무것도 안 함 (괜히 '저장할까요?'가 뜨지 않게)
-    const go = () => setActiveTab(tab);
-    const guard = navGuardRef.current;
-    if (guard) guard(go); else go();
-  };
   // 공통 환율 (원/$) — 모든 직원이 같이 씀 (2026-10-03 대표님 결정: 예전엔 PC마다 따로라 직원마다 수출 원가·견적이 달랐음)
   //  [2026-10-07 대표님 요청] 내수 환율 · 수출 환율 두 칸 — 내수·수출 일을 오갈 때마다 환율을 바꾸지 않게
   //   · 내수 환율 = settings/general.exchangeRate { value, updatedAt, updatedBy } (예전 '공통 환율' 칸을 그대로 이어 씀)
@@ -223,7 +222,11 @@ const App = () => {
 
   const [fabricSearchTerm, setFabricSearchTerm] = useState('');
 
-  const [isDesignSheetModalOpen, setIsDesignSheetModalOpen] = useState(false);
+  // 설계서 창 — seq: 창을 열 때마다 하나씩(다른 설계서로 갈아타면 창을 새로 그림) · docked: [내려두기]로 화면 탭 줄에 내려둔 상태 (2026-12-30)
+  const [sheetWin, setSheetWin] = useState({ seq: 0, open: false, docked: false });
+  const isWide = useWideScreen();
+  const sheetHidden = sheetWin.docked && isWide; // 휴대폰 폭이 되면 탭 줄이 없으니 다시 보임
+  const closeSheetWindow = () => setSheetWin(prev => ({ ...prev, open: false, docked: false }));
 
   const printRef = useRef(null);
   // '의뢰 전체' Drop 중 설계서는 Drop했는데 의뢰까지 못 간 것 (의뢰 id → { ids, orderNos, orderFailed }) — [Drop 처리]를 다시 누를 때 같이 (dropDevWithSheet)
@@ -254,7 +257,10 @@ const App = () => {
       alert(`로그인 실패: ${err.code || err.message}`);
     }
   };
-  const handleLogout = () => signOut(auth);
+  const handleLogout = () => {
+    if (hasUnsaved() && !window.confirm('저장하지 않은 내용이 있어요 (화면 탭의 노란 점).\n저장하지 않고 로그아웃할까요?')) return;
+    signOut(auth);
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -545,6 +551,9 @@ const App = () => {
   };
 
   const showToast = (message, type = 'success') => { setNotification({ show: true, message, type }); setTimeout(() => setNotification(prev => ({ ...prev, show: false })), 3000); };
+  // 화면 탭 — 메뉴를 누르면 탭으로 쌓이고, 옮겨 다녀도 앞 화면이 그대로 (첫 화면 = 홈 대시보드 · hooks/useScreenTabs, 2026-12-30)
+  //  guardRefs: 화면마다 '저장할까요?' 확인을 거는 자리 — 탭을 닫을 때(휴대폰은 다른 메뉴로 갈 때) 부름
+  const { tabs: screenTabs, active: activeTab, visited, guardRefs, openScreen, closeScreen } = useScreenTabs({ showToast });
 
   // settings/general 의 목록 필드 쓰기 (원사 분류·바이어·편직처·염색처·기종·조직·원사 업체)
   //  op: { set: [...] } 통째로 바꾸기 / { add: [...] } 원자적 추가 / { remove: [...] } 원자적 제거
@@ -653,7 +662,7 @@ const App = () => {
   const openTestRequestFromOrder = (order, color, testTrack = '') => {
     if (!order?.id) return;
     setPendingTestRequest({ orderId: order.id, colorIds: color?.id ? [color.id] : [], testTrack, nonce: Date.now() });
-    setActiveTab('testReport');
+    openScreen('testReport');
   };
 
   // 설계서 ↔ 생산 현황 샘플 오더 (대표님 요청 2026-10-10 — '설계서 진행 = 샘플 → 생산 현황에서 메인·샘플 모두 관리')
@@ -851,21 +860,19 @@ const App = () => {
       showToast('연결된 설계서를 찾을 수 없어요. (삭제됐을 수 있어요)', 'error');
       return;
     }
-    handleEditSheet(sheet);
-    setIsDesignSheetModalOpen(true);
+    openSheetWindow(() => handleEditSheet(sheet), sheet.id);
   };
   //  - 새 설계서 작성: 생산 현황 신제품 샘플(설계서 없음) ⋯ 메뉴 → 오더 값을 채운 새 설계서 창 (대표님 요청 2026-10-19)
   //    저장하면 EZ-TEX O/D NO.(= order#) 등록과 같아서 이 오더와 연결되고 설계서는 '샘플 진행'
   const openNewSheetForOrder = (order) => {
     if (!order) return;
-    initFromOrder(order);
-    setIsDesignSheetModalOpen(true);
+    openSheetWindow(() => initFromOrder(order));
   };
   //    생산 현황은 메인 / 샘플 화면 둘 (2026-12-30) → 그 오더의 구분에 맞는 화면으로
   const [productionFocus, setProductionFocus] = useState(null); // { screen: 'main'|'sample', search, closing?, nonce }
   const openProductionScreen = (screenKey, { search = '', closing = false } = {}) => {
     if (search || closing) setProductionFocus({ screen: screenKey, search, closing, nonce: Date.now() });
-    requestSetActiveTab(productionScreenOf(screenKey).tab);
+    openScreen(productionScreenOf(screenKey).tab);
   };
   const openProductionOrder = (orderNumber) => {
     const order = productionOrders.find(o => o.orderNumber === orderNumber);
@@ -877,11 +884,11 @@ const App = () => {
   const [stockFocus, setStockFocus] = useState(null);     // { id | 'new', nonce }
   const openLabdipFromHome = (id) => {
     setLabdipFocus({ id, nonce: Date.now() });
-    requestSetActiveTab('labdip');
+    openScreen('labdip');
   };
   const openStockFromHome = (id) => {
     setStockFocus({ id, nonce: Date.now() });
-    requestSetActiveTab('stockYarn');
+    openScreen('stockYarn');
   };
 
   // 개발 의뢰 + 설계서(+ 생산 현황 샘플 오더) 같이 Drop — Drop 사유 창의 [Drop 처리] (대표님 결정 2026-10-10)
@@ -952,15 +959,56 @@ const App = () => {
   //  단계·연결·상태·이력은 누르는 즉시 저장되면서 열린 화면도 바뀌는 칸이라 비교에서 뺌
   const SHEET_INSTANT_SAVE_KEYS = ['stage', 'stageEnteredAt', 'samplingSub', 'samplingSubEnteredAt', 'devRequestId', 'devOrderNo', 'linkedFabricId', 'status', 'changeHistory', 'fieldMeta', 'createdBy'];
   const [sheetLeavePending, setSheetLeavePending] = useState(false);
+  const [sheetLeaveNext, setSheetLeaveNext] = useState(null); // '저장할까요?' 뒤에 할 일 (내려둔 설계서가 있는데 다른 설계서를 열 때)
   //  원단 관리 ✎ · [설계서 만들기]로 원단 값을 채워 연 새 설계서(원단 연결됨)는 연 때 값이 기준 — 안 고치고 닫으면 묻지 않음 (2026-12-18)
-  const sheetGuard = useUnsavedGuard(sheetInput, isDesignSheetModalOpen, {
+  const sheetGuard = useUnsavedGuard(sheetInput, sheetWin.open ? sheetWin.seq : 0, {
     initial: !editingSheetId && !sheetInput.linkedFabricId && getBlankSheetInput ? getBlankSheetInput() : null,
     ignoreKeys: SHEET_INSTANT_SAVE_KEYS,
   });
-  const closeSheetEditor = () => { setSheetLeavePending(false); resetSheetForm(); setIsDesignSheetModalOpen(false); };
-  const requestCloseSheet = () => { if (sheetGuard.isDirty()) setSheetLeavePending(true); else closeSheetEditor(); };
+  const closeSheetEditor = () => { setSheetLeavePending(false); setSheetLeaveNext(null); resetSheetForm(); closeSheetWindow(); };
+  //  next: 닫은 뒤 할 일 (다른 설계서 열기) — 저장 안 한 변경이 있으면 창을 보여 주고 물은 다음
+  const requestCloseSheet = (next = null) => {
+    if (!sheetGuard.isDirty()) { closeSheetEditor(); next?.(); return; }
+    showSheetWindow();
+    setSheetLeaveNext(() => next);
+    setSheetLeavePending(true);
+  };
+  const discardSheet = () => { const next = sheetLeaveNext; closeSheetEditor(); next?.(); };
+  const keepSheetEditing = () => { setSheetLeavePending(false); setSheetLeaveNext(null); };
+
+  // [내려두기] — 설계서 창을 화면 탭 줄에 내려두고 다른 화면을 봄 (대표님 결정 2026-12-30). 적던 내용은 그대로, 탭을 누르면 다시 열림
+  const showSheetWindow = () => setSheetWin(prev => (prev.docked ? { ...prev, docked: false } : prev));
+  const dockSheet = () => {
+    setSheetWin(prev => ({ ...prev, docked: true }));
+    showToast('설계서를 위 탭 줄에 내려뒀어요. 탭을 누르면 하던 그대로 다시 열려요.', 'info');
+  };
+  //  내려둔 설계서를 닫거나 갈아타기 — 분석표 칸(설계안)도 저장 안 한 것이 있는지 봄
+  const leaveDockedSheet = (next = null) => {
+    if (hasUnsavedWindow(SHEET_PANE)) {
+      showSheetWindow();
+      showToast('내려둔 설계서의 분석표 칸에 저장하지 않은 설계안이 있어요. 먼저 저장하거나 닫아 주세요.', 'error');
+      return;
+    }
+    requestCloseSheet(next);
+  };
+  //  설계서 창 열기 — 어느 화면에서든 이 함수로. load: 창에 값 채우기 (false 를 돌려주면 안 엶) · sheetId: 저장된 설계서면 그 id
+  //   이미 내려둔 설계서가 있으면: 같은 설계서 = 그대로 다시 보여 줌 / 다른 설계서 = 저장 안 한 변경을 물은 뒤 갈아탐
+  const openSheetWindow = (load, sheetId = null) => {
+    const open = () => { if (load() !== false) setSheetWin(prev => ({ seq: prev.seq + 1, open: true, docked: false })); };
+    if (!sheetWin.open) { open(); return; }
+    if (sheetId && String(sheetId) === String(editingSheetId)) { showSheetWindow(); return; }
+    leaveDockedSheet(open);
+  };
+  //  다른 화면에서 지운 설계서가 내려둔 그 설계서면 탭도 닫음
+  const deleteSheetAndTab = async (id) => {
+    const ok = await handleDeleteSheet(id);
+    if (ok && sheetWin.docked && String(id) === String(editingSheetId)) closeSheetEditor();
+    return ok;
+  };
   // 설계서 창의 [생산 현황 열기] (샘플 오더 진행 칸 — 2026-11-24): 저장 안 한 변경이 있으면 한 번 묻고 창을 닫은 뒤 생산 현황으로
+  //  PC 는 창을 내려두고 가므로 묻지 않음 (2026-12-30) — 휴대폰은 탭 줄이 없어서 예전처럼
   const openOrderFromSheet = (orderNumber) => {
+    if (isWide) { dockSheet(); openProductionOrder(orderNumber); return; }
     if (sheetGuard.isDirty() && !window.confirm('설계서에 저장하지 않은 변경이 있어요.\n저장하지 않고 생산 현황으로 갈까요? (먼저 저장하려면 [취소] 뒤 저장)')) return;
     closeSheetEditor();
     openProductionOrder(orderNumber);
@@ -968,14 +1016,18 @@ const App = () => {
   // 창을 연 채로 저장했을 때 — 폼을 저장본으로 + '저장할까요?' 기준도 저장본으로 (단계 이동 · 인쇄 전 저장 · 원단 등록이 안 된 새 아이템)
   const keepSheetOpen = (saved) => { handleEditSheet(saved); sheetGuard.rebase(); };
   const saveSheetAndClose = async () => {
+    const next = sheetLeaveNext;
     setSheetLeavePending(false);
+    setSheetLeaveNext(null);
     const stillHere = markSheetScreen();
     const onLink = (devReqId, sheetId) => { if (linkAndConfirm) linkAndConfirm(devReqId, sheetId); };
     // 설계서 화면의 저장 버튼과 같은 저장 (검증·변경 이력 포함) — '아이템으로 바로 등록' 새 설계서는 원단 등록까지 (utils/sheetSpec.isNewItemSheet)
     const savedId = isNewItemSheet(sheetInput, editingSheetId)
       ? await saveSheetAndRegisterFabric(user, onLink, { onSavedKeepOpen: keepSheetOpen })
       : await handleSaveSheet(user, onLink);
-    if (savedId && stillHere()) setIsDesignSheetModalOpen(false); // 저장되는 사이 다른 설계서를 열었으면 그 창은 그대로
+    if (!savedId || !stillHere()) return; // 저장되는 사이 다른 설계서를 열었으면 그 창은 그대로
+    closeSheetWindow();
+    next?.();
   };
 
   // ⚓️ 컬렉션(영업) 훅 — 아티클(원단) 묶음 관리
@@ -1561,7 +1613,7 @@ const App = () => {
         isMobileMenuOpen={isMobileMenuOpen}
         setIsMobileMenuOpen={setIsMobileMenuOpen}
         activeTab={activeTab}
-        setActiveTab={requestSetActiveTab}
+        setActiveTab={openScreen}
         viewMode={viewMode}
         setViewMode={setViewMode}
         syncStatus={syncStatus}
@@ -1569,367 +1621,404 @@ const App = () => {
         exchangeRates={exchangeRates}
         exchangeRatesMeta={exchangeRatesMeta}
         onCommitExchangeRate={saveExchangeRate}
-      />
+      >
+        <ScreenTabs
+          tabs={screenTabs}
+          active={activeTab}
+          onOpen={openScreen}
+          onClose={closeScreen}
+          docked={sheetWin.docked ? {
+            label: `설계서 ${sheetInput.articleNo || sheetInput.eztexOrderNo || sheetInput.devOrderNo || sheetInput.fabricName || '(새로 쓰는 중)'}`,
+            unsaved: sheetGuard.isDirty(),
+            onOpen: showSheetWindow,
+            onClose: () => leaveDockedSheet(),
+          } : null}
+        />
+      </Sidebar>
 
       <div className="flex-1 p-4 md:p-8 print:p-0 print:overflow-visible relative w-full overflow-x-hidden">
 
-        {/* TAB: 원단 관리 — 원단 + 설계서 보관함 합침 (2026-12-13), 고치기 · 새 원단은 늘 설계서 창 (2026-12-18 원가 계산기 없앰)
-            예전 'calculator' 탭 이름으로 와도 원단 관리 */}
-        {(activeTab === 'calculator' || activeTab === 'list') && (
-          <FabricListPage
-            fabrics={savedFabrics}
-            viewMode={viewMode}
-            fabricSearchTerm={fabricSearchTerm}
-            setFabricSearchTerm={setFabricSearchTerm}
-            handleBackupFabrics={handleBackupFabrics}
-            setIsBulkModalOpen={setIsBulkModalOpen}
-            calculateCost={calculateCost}
-            handleDeleteFabric={handleDeleteFabric}
-            designSheets={designSheets}
-            devRequests={devRequests}
-            knitFactories={knitFactories}
-            knitConfig={knitConfig}
-            handleEditSheet={handleEditSheet}
-            setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
-            resetSheetForm={resetSheetForm}
-            startSheetFromFabric={startSheetFromFabric}
-            startItemSheet={startItemSheet}
-            restoreFromDrop={restoreFromDrop}
-            handleDeleteSheet={handleDeleteSheet}
-            yarnLibrary={yarnLibrary}
-            onOpenCostSettings={openCostSettings}
-            onOpenTagImport={() => setTagImportOpen(true)}
-          />
+        {/* ── 화면들 — 한 번 연 화면(visited)은 다른 탭으로 가도 숨기기만 하고 그대로 둠 (ScreenPane · 대표님 요청 2026-12-30 멀티태스킹) ── */}
+        {/* TAB: 원단 관리 — 원단 + 설계서 보관함 합침 (2026-12-13), 고치기 · 새 원단은 늘 설계서 창 (2026-12-18 원가 계산기 없앰) */}
+        {visited.includes('list') && (
+          <ScreenPane tab="list" active={activeTab === 'list'}>
+            <FabricListPage
+              fabrics={savedFabrics}
+              viewMode={viewMode}
+              fabricSearchTerm={fabricSearchTerm}
+              setFabricSearchTerm={setFabricSearchTerm}
+              handleBackupFabrics={handleBackupFabrics}
+              setIsBulkModalOpen={setIsBulkModalOpen}
+              calculateCost={calculateCost}
+              handleDeleteFabric={handleDeleteFabric}
+              designSheets={designSheets}
+              devRequests={devRequests}
+              knitFactories={knitFactories}
+              knitConfig={knitConfig}
+              handleEditSheet={handleEditSheet}
+              openSheetWindow={openSheetWindow}
+              resetSheetForm={resetSheetForm}
+              startSheetFromFabric={startSheetFromFabric}
+              startItemSheet={startItemSheet}
+              restoreFromDrop={restoreFromDrop}
+              handleDeleteSheet={deleteSheetAndTab}
+              yarnLibrary={yarnLibrary}
+              onOpenCostSettings={openCostSettings}
+              onOpenTagImport={() => setTagImportOpen(true)}
+            />
+          </ScreenPane>
         )}
 
         {/* YARNS */}
-        {activeTab === 'yarns' && (
-          <YarnLibraryPage
-            yarnLibrary={yarnLibrary}
-            view={yarnView}
-            setView={setYarnView}
-            yarnInput={yarnInput}
-            setYarnInput={setYarnInput}
-            editingYarnId={editingYarnId}
-            resetYarnForm={resetYarnForm}
-            handleEditYarn={handleEditYarn}
-            handleSaveYarn={handleSaveYarn}
-            handleDeleteYarn={handleDeleteYarn}
-            handleAddSupplier={handleAddSupplier}
-            handleSupplierChange={handleSupplierChange}
-            handleRemoveSupplier={handleRemoveSupplier}
-            handleDeleteHistoryItem={handleDeleteHistoryItem}
-            categories={yarnCategories}
-            yarnSuppliers={yarnSuppliers}
-            exchangeRates={exchangeRates}
-            costSettings={costSettings}
-            setActiveMasterModal={setActiveMasterModal}
-            setIsCategoryModalOpen={setIsCategoryModalOpen}
-            setIsYarnBulkModalOpen={setIsYarnBulkModalOpen}
-            handleBackupYarns={handleBackupYarns}
-            onOpenCostSettings={openCostSettings}
-            saveBatchToCloud={saveBatchToCloud}
-          />
+        {visited.includes('yarns') && (
+          <ScreenPane tab="yarns" active={activeTab === 'yarns'}>
+            <YarnLibraryPage
+              yarnLibrary={yarnLibrary}
+              view={yarnView}
+              setView={setYarnView}
+              yarnInput={yarnInput}
+              setYarnInput={setYarnInput}
+              editingYarnId={editingYarnId}
+              resetYarnForm={resetYarnForm}
+              handleEditYarn={handleEditYarn}
+              handleSaveYarn={handleSaveYarn}
+              handleDeleteYarn={handleDeleteYarn}
+              handleAddSupplier={handleAddSupplier}
+              handleSupplierChange={handleSupplierChange}
+              handleRemoveSupplier={handleRemoveSupplier}
+              handleDeleteHistoryItem={handleDeleteHistoryItem}
+              categories={yarnCategories}
+              yarnSuppliers={yarnSuppliers}
+              exchangeRates={exchangeRates}
+              costSettings={costSettings}
+              setActiveMasterModal={setActiveMasterModal}
+              setIsCategoryModalOpen={setIsCategoryModalOpen}
+              setIsYarnBulkModalOpen={setIsYarnBulkModalOpen}
+              handleBackupYarns={handleBackupYarns}
+              onOpenCostSettings={openCostSettings}
+              saveBatchToCloud={saveBatchToCloud}
+            />
+          </ScreenPane>
         )}
 
         {/* QUOTATION */}
         {/* TAB: 견적서 (목록 + 작성) */}
-        {(activeTab === 'quotation' || activeTab === 'quoteHistory') && (
-          <QuotationWorkspacePage
-            navGuardRef={navGuardRef}
-            quotation={quotation}
-            quotes={savedQuotes}
-            savedFabrics={savedFabrics}
-            exchangeRates={exchangeRates}
-            handleDownloadPDF={handleDownloadPDF}
-            handleDownloadQuoteExcel={handleDownloadQuoteExcel}
-            {...partnerBag}
-          />
+        {visited.includes('quotation') && (
+          <ScreenPane tab="quotation" active={activeTab === 'quotation'}>
+            <QuotationWorkspacePage
+              navGuardRef={guardRefs.quotation}
+              quotation={quotation}
+              quotes={savedQuotes}
+              savedFabrics={savedFabrics}
+              exchangeRates={exchangeRates}
+              handleDownloadPDF={handleDownloadPDF}
+              handleDownloadQuoteExcel={handleDownloadQuoteExcel}
+              {...partnerBag}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: 컬렉션 관리 (영업 - 아티클 묶음) */}
-        {activeTab === 'collection' && (
-          <CollectionPage
-            collections={collections}
-            savedFabrics={savedFabrics}
-            yarnLibrary={yarnLibrary}
-            isXlsxReady={isXlsxReady}
-            showToast={showToast}
-            collectionInput={collectionInput}
-            editingCollectionId={editingCollectionId}
-            handleCollectionChange={handleCollectionChange}
-            resetCollectionForm={resetCollectionForm}
-            handleSaveCollection={handleSaveCollection}
-            handleEditCollection={handleEditCollection}
-            handleDeleteCollection={handleDeleteCollection}
-            addArticlesToCollection={addArticlesToCollection}
-            removeArticleFromCollection={removeArticleFromCollection}
-            updateArticleMemo={updateArticleMemo}
-            moveArticle={moveArticle}
-            sortCollectionArticles={sortCollectionArticles}
-          />
+        {visited.includes('collection') && (
+          <ScreenPane tab="collection" active={activeTab === 'collection'}>
+            <CollectionPage
+              collections={collections}
+              savedFabrics={savedFabrics}
+              yarnLibrary={yarnLibrary}
+              isXlsxReady={isXlsxReady}
+              showToast={showToast}
+              collectionInput={collectionInput}
+              editingCollectionId={editingCollectionId}
+              handleCollectionChange={handleCollectionChange}
+              resetCollectionForm={resetCollectionForm}
+              handleSaveCollection={handleSaveCollection}
+              handleEditCollection={handleEditCollection}
+              handleDeleteCollection={handleDeleteCollection}
+              addArticlesToCollection={addArticlesToCollection}
+              removeArticleFromCollection={removeArticleFromCollection}
+              updateArticleMemo={updateArticleMemo}
+              moveArticle={moveArticle}
+              sortCollectionArticles={sortCollectionArticles}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: 고객 상담 관리 (영업) — 상담 · 상담 원단 · 스와치 발송 · 원단기타견적 (EZ-TEX 상담을 GRP로 2026-12-13 · 원단기타견적 2026-12-28) */}
-        {activeTab === 'counsel' && (
-          <CounselPage
-            {...counselHook}
-            counsels={counsels}
-            counselKinds={counselKinds}
-            onSaveKinds={saveCounselKinds}
-            savedFabrics={savedFabrics}
-            yarnLibrary={yarnLibrary}
-            collections={collections}
-            quotes={savedQuotes}
-            onPrintQuote={(q) => handleDownloadPDF(q, 'standard')}
-            exchangeRates={exchangeRates}
-            costSettings={costSettings}
-            tempDesignSheets={tempDesignSheets}
-            onExportEtcQuote={(quote, type, fileName) => (type === 'excel' ? handleDownloadQuoteExcel : handleDownloadPDF)(quote, 'standard', { docLabel: '견적서', fileName })}
-            onDownloadSwatchTags={tagHook.downloadSwatches}
-            navGuardRef={navGuardRef}
-            user={user}
-            showToast={showToast}
-            {...partnerBag}
-          />
+        {visited.includes('counsel') && (
+          <ScreenPane tab="counsel" active={activeTab === 'counsel'}>
+            <CounselPage
+              {...counselHook}
+              counsels={counsels}
+              counselKinds={counselKinds}
+              onSaveKinds={saveCounselKinds}
+              savedFabrics={savedFabrics}
+              yarnLibrary={yarnLibrary}
+              collections={collections}
+              quotes={savedQuotes}
+              onPrintQuote={(q) => handleDownloadPDF(q, 'standard')}
+              exchangeRates={exchangeRates}
+              costSettings={costSettings}
+              tempDesignSheets={tempDesignSheets}
+              onExportEtcQuote={(quote, type, fileName) => (type === 'excel' ? handleDownloadQuoteExcel : handleDownloadPDF)(quote, 'standard', { docLabel: '견적서', fileName })}
+              onDownloadSwatchTags={tagHook.downloadSwatches}
+              navGuardRef={guardRefs.counsel}
+              user={user}
+              showToast={showToast}
+              {...partnerBag}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: PI / 거래확인서 (영업) */}
-        {activeTab === 'proformaInvoice' && (
-          <ProformaInvoicePage
-            piInput={piInput}
-            setPIInput={setPIInput}
-            editingPIId={editingPIId}
-            handlePIChange={handlePIChange}
-            setMarketType={setMarketType}
-            handleNewPI={handleNewPI}
-            handleRegeneratePINo={handleRegeneratePINo}
-            resetPIForm={resetPIForm}
-            addPIItem={addPIItem}
-            removePIItem={removePIItem}
-            handleItemChange={handleItemChange}
-            addItemFromFabric={addItemFromFabric}
-            handleSavePI={handleSavePI}
-            handleEditPI={handleEditPI}
-            handleDuplicatePI={handleDuplicatePI}
-            handleDeletePI={handleDeletePI}
-            handlePrintPI={handlePrintPI}
-            handleDownloadPIExcel={handleDownloadPIExcel}
-            proformaInvoices={proformaInvoices}
-            savedFabrics={savedFabrics}
-            buyers={buyers}
-            onOpenSettings={() => setIsPISettingsOpen(true)}
-            {...partnerBag}
-          />
+        {visited.includes('proformaInvoice') && (
+          <ScreenPane tab="proformaInvoice" active={activeTab === 'proformaInvoice'}>
+            <ProformaInvoicePage
+              piInput={piInput}
+              setPIInput={setPIInput}
+              editingPIId={editingPIId}
+              handlePIChange={handlePIChange}
+              setMarketType={setMarketType}
+              handleNewPI={handleNewPI}
+              handleRegeneratePINo={handleRegeneratePINo}
+              resetPIForm={resetPIForm}
+              addPIItem={addPIItem}
+              removePIItem={removePIItem}
+              handleItemChange={handleItemChange}
+              addItemFromFabric={addItemFromFabric}
+              handleSavePI={handleSavePI}
+              handleEditPI={handleEditPI}
+              handleDuplicatePI={handleDuplicatePI}
+              handleDeletePI={handleDeletePI}
+              handlePrintPI={handlePrintPI}
+              handleDownloadPIExcel={handleDownloadPIExcel}
+              proformaInvoices={proformaInvoices}
+              savedFabrics={savedFabrics}
+              buyers={buyers}
+              onOpenSettings={() => setIsPISettingsOpen(true)}
+              navGuardRef={guardRefs.proformaInvoice}
+              {...partnerBag}
+            />
+          </ScreenPane>
         )}
 
-        {/* TAB: LAB-DIP (생산) — 공장 의뢰 + 바이어 발송 (예전 영업 ▾ Lab-Dip 발송) */}
         {/* TAB: 홈 — 생산 대시보드 (첫 화면 · 2026-12-20) */}
-        {activeTab === 'home' && (
-          <DashboardPage
-            orders={productionOrders}
-            labdips={labdips}
-            stockYarns={stockYarns}
-            stepDefs={productionStepDefs}
-            designSheets={designSheets}
-            savedFabrics={savedFabrics}
-            yarnLibrary={yarnLibrary}
-            masters={{ knittingFactories, dyeingFactories, yarnSuppliers }}
-            orderActions={orderActions}
-            stockActions={stockHook}
-            labdipActions={labdipHook}
-            onOpenOrder={openProductionOrder}
-            onOpenLabdip={openLabdipFromHome}
-            onOpenStock={openStockFromHome}
-            onOpenClosing={openProductionClosing}
-            onMakeTestRequest={openTestRequestFromOrder}
-            user={user}
-            showToast={showToast}
-          />
+        {visited.includes('home') && (
+          <ScreenPane tab="home" active={activeTab === 'home'}>
+            <DashboardPage
+              orders={productionOrders}
+              labdips={labdips}
+              stockYarns={stockYarns}
+              stepDefs={productionStepDefs}
+              designSheets={designSheets}
+              savedFabrics={savedFabrics}
+              yarnLibrary={yarnLibrary}
+              masters={{ knittingFactories, dyeingFactories, yarnSuppliers }}
+              orderActions={orderActions}
+              stockActions={stockHook}
+              labdipActions={labdipHook}
+              onOpenOrder={openProductionOrder}
+              onOpenLabdip={openLabdipFromHome}
+              onOpenStock={openStockFromHome}
+              onOpenClosing={openProductionClosing}
+              onMakeTestRequest={openTestRequestFromOrder}
+              user={user}
+              showToast={showToast}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: 생산 ▾ 비축사 (2026-12-20) */}
-        {activeTab === 'stockYarn' && (
-          <StockYarnPage
-            stockYarns={stockYarns}
-            orders={productionOrders}
-            yarnLibrary={yarnLibrary}
-            yarnSuppliers={yarnSuppliers}
-            stockActions={stockHook}
-            onOpenOrder={openProductionOrder}
-            openRequest={stockFocus}
-            onOpenHandled={() => setStockFocus(null)}
-          />
+        {visited.includes('stockYarn') && (
+          <ScreenPane tab="stockYarn" active={activeTab === 'stockYarn'}>
+            <StockYarnPage
+              stockYarns={stockYarns}
+              orders={productionOrders}
+              yarnLibrary={yarnLibrary}
+              yarnSuppliers={yarnSuppliers}
+              stockActions={stockHook}
+              onOpenOrder={openProductionOrder}
+              openRequest={stockFocus}
+              onOpenHandled={() => setStockFocus(null)}
+            />
+          </ScreenPane>
         )}
 
-        {activeTab === 'labdip' && (
-          <LabdipPage
-            {...labdipHook}
-            labdips={labdips}
-            labdipSamples={labdipSamples}
-            sampleActions={labdipSampleHook}
-            savedFabrics={savedFabrics}
-            yarnLibrary={yarnLibrary}
-            dyeingFactories={dyeingFactories}
-            devRequests={devRequests}
-            designSheets={designSheets}
-            onOpenFactoryMaster={() => setActiveMasterModal('dyeingFactories')}
-            onPrint={handlePrintLabdip}
-            openRequest={labdipFocus}
-            onOpenHandled={() => setLabdipFocus(null)}
-            navGuardRef={navGuardRef}
-            user={user}
-            {...partnerBag}
-          />
+        {/* TAB: LAB-DIP (생산) — 공장 의뢰 + 바이어 발송 (예전 영업 ▾ Lab-Dip 발송) */}
+        {visited.includes('labdip') && (
+          <ScreenPane tab="labdip" active={activeTab === 'labdip'}>
+            <LabdipPage
+              {...labdipHook}
+              labdips={labdips}
+              labdipSamples={labdipSamples}
+              sampleActions={labdipSampleHook}
+              savedFabrics={savedFabrics}
+              yarnLibrary={yarnLibrary}
+              dyeingFactories={dyeingFactories}
+              devRequests={devRequests}
+              designSheets={designSheets}
+              onOpenFactoryMaster={() => setActiveMasterModal('dyeingFactories')}
+              onPrint={handlePrintLabdip}
+              openRequest={labdipFocus}
+              onOpenHandled={() => setLabdipFocus(null)}
+              navGuardRef={guardRefs.labdip}
+              user={user}
+              {...partnerBag}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: 시험성적서 (생산) — KOTITI 의뢰서 · 성적서 PDF 읽기 · FDS (2026-11-29) */}
-        {activeTab === 'testReport' && (
-          <TestReportPage
-            records={testReports}
-            fdsDocs={fabricDataSheets}
-            orders={productionOrders}
-            fabrics={savedFabrics}
-            designSheets={designSheets}
-            yarnLibrary={yarnLibrary}
-            user={user}
-            testSettings={testRequestSettings}
-            onSaveTestSettings={saveTestRequestSettings}
-            fdsSettings={fdsSettings}
-            onSaveFdsSettings={saveFdsSettings}
-            buyers={buyers}
-            calculateCost={calculateCost}
-            {...testReportHook}
-            showToast={showToast}
-            pendingRequest={pendingTestRequest}
-            onPendingHandled={() => setPendingTestRequest(null)}
-          />
+        {visited.includes('testReport') && (
+          <ScreenPane tab="testReport" active={activeTab === 'testReport'}>
+            <TestReportPage
+              records={testReports}
+              fdsDocs={fabricDataSheets}
+              orders={productionOrders}
+              fabrics={savedFabrics}
+              designSheets={designSheets}
+              yarnLibrary={yarnLibrary}
+              user={user}
+              testSettings={testRequestSettings}
+              onSaveTestSettings={saveTestRequestSettings}
+              fdsSettings={fdsSettings}
+              onSaveFdsSettings={saveFdsSettings}
+              buyers={buyers}
+              calculateCost={calculateCost}
+              {...testReportHook}
+              showToast={showToast}
+              pendingRequest={pendingTestRequest}
+              onPendingHandled={() => setPendingTestRequest(null)}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: 개발 현황 (의뢰 등록 + 진행현황 통합) */}
-        {activeTab === 'devStatus' && (
-          <DevStatusPage
-            knitFactories={knitFactories}
-            knitConfig={knitConfig}
-            getBlankDevInput={getBlankDevInput}
-            devRequests={devRequests}
-            designSheets={designSheets}
-            devInput={devInput}
-            editingDevId={editingDevId}
-            handleDevChange={handleDevChange}
-            handleSpecChange={handleSpecChange}
-            handleSaveDevRequest={handleSaveDevRequestSynced}
-            handleEditDevRequest={handleEditDevRequest}
-            handleDeleteDevRequest={handleDeleteDevRequest}
-            resetDevForm={resetDevForm}
-            createDesignSheetFromDev={createDesignSheetFromDev}
-            initFromDevRequest={initFromDevRequest}
-            updateDevStatus={updateDevStatus}
-            handleEditSheet={(sheet) => { handleEditSheet(sheet); setIsDesignSheetModalOpen(true); }}
-            handleDeleteSheet={handleDeleteSheet}
-            linkSheetToDevRequest={linkSheetToDevRequest}
-            unlinkSheetFromDevRequest={unlinkSheetFromDevRequest}
-            setStage={setStage}
-            dropDesignSheet={dropDesignSheet}
-            // 샘플 진행은 생산 현황에서 (대표님 요청 2026-10-10) — EZ-TEX 등록 → 샘플 오더 (목록 맨 아래 '샘플 진행' 칸으로)
-            registerEztexOrderNo={registerEztexOrderNo}
-            productionOrders={productionOrders}
-            onOpenProductionOrder={openProductionOrder}
-            labdips={labdips}
-            extendDevDeadline={extendDevDeadline}
-            analysisBag={analysisBag}
-            onNewSelfSheet={() => { resetSheetForm(); setIsDesignSheetModalOpen(true); }}
-            setActiveTab={setActiveTab}
-            user={user}
-            generateDevOrderNo={generateDevOrderNo}
-            setIsDesignSheetModalOpen={setIsDesignSheetModalOpen}
-            dropDevWithSheet={dropDevWithSheet}
-            restoreFromDrop={restoreFromDrop}
-            {...partnerBag}
-          />
+        {visited.includes('devStatus') && (
+          <ScreenPane tab="devStatus" active={activeTab === 'devStatus'}>
+            <DevStatusPage
+              knitFactories={knitFactories}
+              knitConfig={knitConfig}
+              getBlankDevInput={getBlankDevInput}
+              devRequests={devRequests}
+              designSheets={designSheets}
+              devInput={devInput}
+              editingDevId={editingDevId}
+              handleDevChange={handleDevChange}
+              handleSpecChange={handleSpecChange}
+              handleSaveDevRequest={handleSaveDevRequestSynced}
+              handleEditDevRequest={handleEditDevRequest}
+              handleDeleteDevRequest={handleDeleteDevRequest}
+              resetDevForm={resetDevForm}
+              createDesignSheetFromDev={createDesignSheetFromDev}
+              initFromDevRequest={initFromDevRequest}
+              updateDevStatus={updateDevStatus}
+              handleEditSheet={(sheet) => openSheetWindow(() => handleEditSheet(sheet), sheet.id)}
+              handleDeleteSheet={deleteSheetAndTab}
+              linkSheetToDevRequest={linkSheetToDevRequest}
+              unlinkSheetFromDevRequest={unlinkSheetFromDevRequest}
+              setStage={setStage}
+              dropDesignSheet={dropDesignSheet}
+              // 샘플 진행은 생산 현황에서 (대표님 요청 2026-10-10) — EZ-TEX 등록 → 샘플 오더 (목록 맨 아래 '샘플 진행' 칸으로)
+              registerEztexOrderNo={registerEztexOrderNo}
+              productionOrders={productionOrders}
+              onOpenProductionOrder={openProductionOrder}
+              labdips={labdips}
+              extendDevDeadline={extendDevDeadline}
+              analysisBag={analysisBag}
+              onNewSelfSheet={() => openSheetWindow(resetSheetForm)}
+              user={user}
+              generateDevOrderNo={generateDevOrderNo}
+              openSheetWindow={openSheetWindow}
+              dropDevWithSheet={dropDevWithSheet}
+              restoreFromDrop={restoreFromDrop}
+              {...partnerBag}
+            />
+          </ScreenPane>
         )}
 
-        {/* TAB: 설계서 작성 (팝업 모달 형태) */}
-        {isDesignSheetModalOpen && (
-          // onClose 를 안 줌 — 바깥을 눌러도 안 닫힘 ([닫기]로만). 원단 관리 · 보관함에서 열면 그 창 위에
-          <ModalBackdrop className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-2 md:p-8 overflow-x-hidden">
-            <div className="w-full max-w-[1800px] relative bg-transparent mx-auto" onClick={e => e.stopPropagation()}>
-              <DesignSheetPage
-                mainDetails={mainDetails}
-                sheetInput={sheetInput}
-                editingSheetId={editingSheetId}
-                handleSheetChange={handleSheetChange}
-                handleSectionChange={handleSectionChange}
-                handleSheetYarnChange={handleSheetYarnChange}
-                handleCostInputChange={handleCostInputChange}
-                handleSaveSheet={handleSaveSheet}
-                handleDeleteSheet={handleDeleteSheet}
-                resetSheetForm={resetSheetForm}
-                markSheetScreen={markSheetScreen}
-                mergeOpenSheet={mergeOpenSheet}
-                setStage={setStage}
-                restoreFromDrop={restoreFromDrop}
-                // 단계 바를 누를 때 저장 안 한 변경이 있으면 저장부터 (저장본으로 단계 이동 — 2026-10-10)
-                isSheetDirty={sheetGuard.isDirty}
-                onSavedKeepOpen={keepSheetOpen}
-                getDesignCost={getDesignCost}
-                yarnSelectOptions={yarnSelectOptions}
-                yarnLibrary={yarnLibrary}
-                user={user}
-                viewMode={viewMode}
-                setActiveTab={(tab) => { if (tab === 'devStatus' || tab === 'list') setIsDesignSheetModalOpen(false); }}
-                exchangeRates={exchangeRates}
-                devRequests={devRequests}
-                setSheetInput={setSheetInput}
-                linkAndConfirm={linkAndConfirm}
-                closeModal={() => setIsDesignSheetModalOpen(false)}
-                sampleOrder={editingSheetId ? sheetOrderOf(editingSheetId) : null}
-                labdips={labdips}
-                onOpenProductionOrder={openOrderFromSheet}
-                onRequestClose={requestCloseSheet}
-                designSheets={designSheets}
-                knittingFactories={knittingFactories}
-                knitFactories={knitFactories}
-                knitConfig={knitConfig}
-                onAddKnitCylinder={knitFactoryHook.addCylinderFromSheet}
-                dyeingFactories={dyeingFactories}
-                machineTypes={machineTypes}
-                structures={structures}
-                setActiveMasterModal={setActiveMasterModal}
-                savedFabrics={savedFabrics}
-                saveSheetAndRegisterFabric={saveSheetAndRegisterFabric}
-                onLoadDesignSheet={loadSheetAsTemplate}
-                detailInput={detailInput}
-                setDetailInput={setDetailInput}
-                editingDetailId={editingDetailId}
-                handleDetailChange={handleDetailChange}
-                handleTestChange={handleTestChange}
-                addTest={addTest}
-                removeTest={removeTest}
-                handleSaveDetail={handleSaveDetail}
-                resetDetailForm={resetDetailForm}
-                getBlankDetailInput={getBlankDetailInput}
-                costSettings={costSettings}
-                onOpenCostSettings={openCostSettings}
-                // 성적서 · FDS 칸 (아이템화된 설계서 — 2026-12-13)
-                testBag={sheetTestBag}
-                // TAG · 부가 정보 — SWATCH TAG · 헹거 스티커 (2026-12-13)
-                tagOptions={hangerStickerOptions}
-                onOpenTagSettings={() => setTagSettingsOpen(true)}
-                onDownloadSwatch={downloadSwatchOne}
-                onDownloadHanger={tagHook.downloadHangerForItem}
-                // 분석표 — 설계서 옆 칸 (번수 바꿔보기 · 분석표 값으로 채우기, 2026-12-20)
-                analysisBag={analysisBag}
-              />
-            </div>
-          </ModalBackdrop>
+        {/* 설계서 작성 (팝업 창) — [내려두기]면 숨기기만 하고 그대로 둠 (화면 탭과 같은 ScreenPane) */}
+        {sheetWin.open && (
+          <ScreenPane key={`sheet-${sheetWin.seq}`} tab={SHEET_PANE} active={!sheetHidden}>
+            {/* onClose 를 안 줌 — 바깥을 눌러도 안 닫힘 ([닫기]로만). 원단 관리 · 보관함에서 열면 그 창 위에 */}
+            <ModalBackdrop className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-start justify-center overflow-y-auto p-2 md:p-8 overflow-x-hidden">
+              <div className="w-full max-w-[1800px] relative bg-transparent mx-auto" onClick={e => e.stopPropagation()}>
+                <DesignSheetPage
+                  mainDetails={mainDetails}
+                  sheetInput={sheetInput}
+                  editingSheetId={editingSheetId}
+                  handleSheetChange={handleSheetChange}
+                  handleSectionChange={handleSectionChange}
+                  handleSheetYarnChange={handleSheetYarnChange}
+                  handleCostInputChange={handleCostInputChange}
+                  handleSaveSheet={handleSaveSheet}
+                  handleDeleteSheet={handleDeleteSheet}
+                  resetSheetForm={resetSheetForm}
+                  markSheetScreen={markSheetScreen}
+                  mergeOpenSheet={mergeOpenSheet}
+                  setStage={setStage}
+                  restoreFromDrop={restoreFromDrop}
+                  // 단계 바를 누를 때 저장 안 한 변경이 있으면 저장부터 (저장본으로 단계 이동 — 2026-10-10)
+                  isSheetDirty={sheetGuard.isDirty}
+                  onSavedKeepOpen={keepSheetOpen}
+                  getDesignCost={getDesignCost}
+                  yarnSelectOptions={yarnSelectOptions}
+                  yarnLibrary={yarnLibrary}
+                  user={user}
+                  viewMode={viewMode}
+                  exchangeRates={exchangeRates}
+                  devRequests={devRequests}
+                  setSheetInput={setSheetInput}
+                  linkAndConfirm={linkAndConfirm}
+                  closeModal={closeSheetWindow}
+                  sampleOrder={editingSheetId ? sheetOrderOf(editingSheetId) : null}
+                  labdips={labdips}
+                  onOpenProductionOrder={openOrderFromSheet}
+                  onRequestClose={() => requestCloseSheet()}
+                  onDock={dockSheet}
+                  designSheets={designSheets}
+                  knittingFactories={knittingFactories}
+                  knitFactories={knitFactories}
+                  knitConfig={knitConfig}
+                  onAddKnitCylinder={knitFactoryHook.addCylinderFromSheet}
+                  dyeingFactories={dyeingFactories}
+                  machineTypes={machineTypes}
+                  structures={structures}
+                  setActiveMasterModal={setActiveMasterModal}
+                  savedFabrics={savedFabrics}
+                  saveSheetAndRegisterFabric={saveSheetAndRegisterFabric}
+                  onLoadDesignSheet={loadSheetAsTemplate}
+                  detailInput={detailInput}
+                  setDetailInput={setDetailInput}
+                  editingDetailId={editingDetailId}
+                  handleDetailChange={handleDetailChange}
+                  handleTestChange={handleTestChange}
+                  addTest={addTest}
+                  removeTest={removeTest}
+                  handleSaveDetail={handleSaveDetail}
+                  resetDetailForm={resetDetailForm}
+                  getBlankDetailInput={getBlankDetailInput}
+                  costSettings={costSettings}
+                  onOpenCostSettings={openCostSettings}
+                  // 성적서 · FDS 칸 (아이템화된 설계서 — 2026-12-13)
+                  testBag={sheetTestBag}
+                  // TAG · 부가 정보 — SWATCH TAG · 헹거 스티커 (2026-12-13)
+                  tagOptions={hangerStickerOptions}
+                  onOpenTagSettings={() => setTagSettingsOpen(true)}
+                  onDownloadSwatch={downloadSwatchOne}
+                  onDownloadHanger={tagHook.downloadHangerForItem}
+                  // 분석표 — 설계서 옆 칸 (번수 바꿔보기 · 분석표 값으로 채우기, 2026-12-20)
+                  analysisBag={analysisBag}
+                />
+              </div>
+            </ModalBackdrop>
+          </ScreenPane>
         )}
         <UnsavedChangesDialog
           open={sheetLeavePending}
           message="작성 중인 설계서에 저장하지 않은 변경사항이 있어요. 저장할까요?"
           onSave={saveSheetAndClose}
-          onDiscard={closeSheetEditor}
-          onKeepEditing={() => setSheetLeavePending(false)}
+          onDiscard={discardSheet}
+          onKeepEditing={keepSheetEditing}
         />
         {/* 설계서 저장할 때 '바꾼 칸 사유' 창 — 저장 버튼 · 단계 이동 · 인쇄 · 원단 등록 · 닫을 때 저장 모두 (2026-11-30) */}
         <SpecReasonDialog ask={specReasonAsk} onAnswer={answerSpecReasons} />
@@ -1957,122 +2046,133 @@ const App = () => {
           />
         )}
 
-        {activeTab === 'mainDetail' && (
-          <MainDetailPage
-            getBlankDetailInput={getBlankDetailInput}
-            mainDetails={mainDetails}
-            savedFabrics={savedFabrics}
-            detailInput={detailInput} setDetailInput={setDetailInput}
-            editingDetailId={editingDetailId} setEditingDetailId={setEditingDetailId}
-            handleDetailChange={handleDetailChange} handleTestChange={handleTestChange}
-            addTest={addTest} removeTest={removeTest}
-            handleSaveDetail={handleSaveDetail} handleEditDetail={handleEditDetail}
-            handleDeleteDetail={handleDeleteDetail} resetDetailForm={resetDetailForm}
-            handleQuickStatusChange={handleQuickStatusChange}
-            handleBulkPaste={handleBulkPaste}
-            productionOrders={productionOrders}
-          />
+        {visited.includes('mainDetail') && (
+          <ScreenPane tab="mainDetail" active={activeTab === 'mainDetail'}>
+            <MainDetailPage
+              getBlankDetailInput={getBlankDetailInput}
+              mainDetails={mainDetails}
+              savedFabrics={savedFabrics}
+              detailInput={detailInput} setDetailInput={setDetailInput}
+              editingDetailId={editingDetailId} setEditingDetailId={setEditingDetailId}
+              handleDetailChange={handleDetailChange} handleTestChange={handleTestChange}
+              addTest={addTest} removeTest={removeTest}
+              handleSaveDetail={handleSaveDetail} handleEditDetail={handleEditDetail}
+              handleDeleteDetail={handleDeleteDetail} resetDetailForm={resetDetailForm}
+              handleQuickStatusChange={handleQuickStatusChange}
+              handleBulkPaste={handleBulkPaste}
+              productionOrders={productionOrders}
+            />
+          </ScreenPane>
         )}
 
 
         {/* TAB: 생산 현황 · 메인 / 생산 현황 · 샘플 (v8 — 엑셀형 현황표 / 오더별 간트, 상세창·LOT 편집 포함 · 화면 둘로 나눔 2026-12-30) */}
-        {PRODUCTION_SCREENS.map(screen => activeTab === screen.tab && (
-          <OrderListPage
-            key={screen.key}
-            screenKey={screen.key}
-            onOpenScreen={openProductionScreen}
-            onMakeTestRequest={openTestRequestFromOrder}
-            orders={productionOrders}
-            drafts={productionDrafts}
-            actions={orderActions}
-            masters={{ knittingFactories, dyeingFactories, yarnSuppliers }}
-            stepDefs={productionStepDefs}
-            customSteps={productionSteps}
-            onSaveCustomSteps={saveProductionSteps}
-            savedFabrics={savedFabrics}
-            yarnLibrary={yarnLibrary}
-            {...partnerBag}
-            // 설계서 샘플 오더 (대표님 요청 2026-10-10) — 설계서 열기 · 아이템화(개발/설계 현황과 같은 함수) · Drop · 복원
-            designSheets={designSheets}
-            mainDetails={mainDetails}
-            devRequests={devRequests}
-            sheetActions={{
-              open: openSheetEditor,
-              itemize: (sheetId) => setStage(sheetId, 'articled', { confirmed: true }), // 확인 창은 생산 현황에서 이미 띄움
-              drop: dropDesignSheet,
-              dropWithDev: dropDevWithSheet, // 개발 의뢰가 있는 샘플 → Drop 사유 창 → 의뢰·설계서·샘플 오더 같이
-              restore: restoreFromDrop,
-              syncEztex: syncEztexFromOrder, // 샘플 오더 order# 를 고치면 설계서 EZ-TEX O/D NO.도 같이
-              // 설계서 없는 신제품 샘플 (대표님 요청 2026-10-19): 새 설계서 작성 / 작성 중인 설계서 연결
-              //  연결 = 그 설계서에 이 오더 번호를 EZ-TEX O/D NO.로 [등록] (개발/설계 현황 [등록]과 같은 함수 → '샘플 진행' + 연결)
-              //  strict: 샘플 오더 연결까지 돼야 성공 — 실패하면 연결 창이 닫히지 않고 그대로 (2026-10-19 검토)
-              create: openNewSheetForOrder,
-              link: (sheetId, orderNumber) => registerEztexOrderNo(sheetId, orderNumber, { strict: true }),
-            }}
-            stockYarns={stockYarns}
-            focusRequest={productionFocus?.screen === screen.key ? productionFocus : null}
-            onFocusHandled={() => setProductionFocus(null)}
-          />
+        {PRODUCTION_SCREENS.map(screen => visited.includes(screen.tab) && (
+          <ScreenPane key={screen.key} tab={screen.tab} active={activeTab === screen.tab}>
+            <OrderListPage
+              screenKey={screen.key}
+              onOpenScreen={openProductionScreen}
+              onMakeTestRequest={openTestRequestFromOrder}
+              orders={productionOrders}
+              drafts={productionDrafts}
+              actions={orderActions}
+              masters={{ knittingFactories, dyeingFactories, yarnSuppliers }}
+              stepDefs={productionStepDefs}
+              customSteps={productionSteps}
+              onSaveCustomSteps={saveProductionSteps}
+              savedFabrics={savedFabrics}
+              yarnLibrary={yarnLibrary}
+              {...partnerBag}
+              // 설계서 샘플 오더 (대표님 요청 2026-10-10) — 설계서 열기 · 아이템화(개발/설계 현황과 같은 함수) · Drop · 복원
+              designSheets={designSheets}
+              mainDetails={mainDetails}
+              devRequests={devRequests}
+              sheetActions={{
+                open: openSheetEditor,
+                itemize: (sheetId) => setStage(sheetId, 'articled', { confirmed: true }), // 확인 창은 생산 현황에서 이미 띄움
+                drop: dropDesignSheet,
+                dropWithDev: dropDevWithSheet, // 개발 의뢰가 있는 샘플 → Drop 사유 창 → 의뢰·설계서·샘플 오더 같이
+                restore: restoreFromDrop,
+                syncEztex: syncEztexFromOrder, // 샘플 오더 order# 를 고치면 설계서 EZ-TEX O/D NO.도 같이
+                // 설계서 없는 신제품 샘플 (대표님 요청 2026-10-19): 새 설계서 작성 / 작성 중인 설계서 연결
+                //  연결 = 그 설계서에 이 오더 번호를 EZ-TEX O/D NO.로 [등록] (개발/설계 현황 [등록]과 같은 함수 → '샘플 진행' + 연결)
+                //  strict: 샘플 오더 연결까지 돼야 성공 — 실패하면 연결 창이 닫히지 않고 그대로 (2026-10-19 검토)
+                create: openNewSheetForOrder,
+                link: (sheetId, orderNumber) => registerEztexOrderNo(sheetId, orderNumber, { strict: true }),
+              }}
+              stockYarns={stockYarns}
+              focusRequest={productionFocus?.screen === screen.key ? productionFocus : null}
+              onFocusHandled={() => setProductionFocus(null)}
+            />
+          </ScreenPane>
         ))}
 
         {/* TAB: 리포트 */}
-        {activeTab === 'orderReport' && (
-          <ReportPage orders={productionOrders} stepDefs={productionStepDefs} />
+        {visited.includes('orderReport') && (
+          <ScreenPane tab="orderReport" active={activeTab === 'orderReport'}>
+            <ReportPage orders={productionOrders} stepDefs={productionStepDefs} />
+          </ScreenPane>
         )}
 
         {/* TAB: 계산기 (생산 — 선염: 스트라이프 원사 배분 · 멜란지 수량 비율, 2026-10-07) */}
-        {activeTab === 'productionCalc' && (
-          <ProductionCalcPage
-            calcs={yarnDyeCalcs}
-            dyeCalcInput={dyeCalcInput}
-            setDyeCalcInput={setDyeCalcInput}
-            editingDyeCalcId={editingDyeCalcId}
-            dyeCalcDirty={dyeCalcDirty}
-            newDyeCalc={newDyeCalc}
-            loadDyeCalc={loadDyeCalc}
-            saveDyeCalc={saveDyeCalc}
-            deleteDyeCalc={deleteDyeCalc}
-            discardDyeCalc={discardDyeCalc}
-            orders={productionOrders}
-            savedFabrics={savedFabrics}
-            yarnLibrary={yarnLibrary}
-            navGuardRef={navGuardRef}
-            showToast={showToast}
-          />
+        {visited.includes('productionCalc') && (
+          <ScreenPane tab="productionCalc" active={activeTab === 'productionCalc'}>
+            <ProductionCalcPage
+              calcs={yarnDyeCalcs}
+              dyeCalcInput={dyeCalcInput}
+              setDyeCalcInput={setDyeCalcInput}
+              editingDyeCalcId={editingDyeCalcId}
+              dyeCalcDirty={dyeCalcDirty}
+              newDyeCalc={newDyeCalc}
+              loadDyeCalc={loadDyeCalc}
+              saveDyeCalc={saveDyeCalc}
+              deleteDyeCalc={deleteDyeCalc}
+              discardDyeCalc={discardDyeCalc}
+              orders={productionOrders}
+              savedFabrics={savedFabrics}
+              yarnLibrary={yarnLibrary}
+              navGuardRef={guardRefs.productionCalc}
+              showToast={showToast}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: 편직처 기계 현황 (개발 — 예전 편직처 엑셀을 옮김, 2026-11-23) */}
-        {activeTab === 'knitFactory' && (
-          <KnitFactoryPage
-            knitFactories={knitFactories}
-            designSheets={designSheets}
-            orders={orders}
-            knittingFactories={knittingFactories}
-            knitConfig={knitConfig}
-            onSaveKnitConfig={saveKnitConfigWithRenames}
-            kakaoMapKey={kakaoMapKey}
-            onSaveKakaoMapKey={saveKakaoMapKey}
-            geocode={geocodeKnitFactory}
-            navGuardRef={navGuardRef}
-            onAlignSheets={alignSheetsToKnit}
-            savedFabrics={savedFabrics}
-            {...knitFactoryHook}
-            onOpenSheet={(sheet) => { handleEditSheet(sheet); setIsDesignSheetModalOpen(true); }}
-          />
+        {visited.includes('knitFactory') && (
+          <ScreenPane tab="knitFactory" active={activeTab === 'knitFactory'}>
+            <KnitFactoryPage
+              knitFactories={knitFactories}
+              designSheets={designSheets}
+              orders={orders}
+              knittingFactories={knittingFactories}
+              knitConfig={knitConfig}
+              onSaveKnitConfig={saveKnitConfigWithRenames}
+              kakaoMapKey={kakaoMapKey}
+              onSaveKakaoMapKey={saveKakaoMapKey}
+              geocode={geocodeKnitFactory}
+              navGuardRef={guardRefs.knitFactory}
+              onAlignSheets={alignSheetsToKnit}
+              savedFabrics={savedFabrics}
+              {...knitFactoryHook}
+              onOpenSheet={(sheet) => openSheetWindow(() => handleEditSheet(sheet), sheet.id)}
+            />
+          </ScreenPane>
         )}
 
         {/* TAB: 헹거 스티커 (기타 — TAG 엑셀 양식 그대로 뽑기, 2026-10-14) */}
-        {activeTab === 'hangerSticker' && (
-          <HangerStickerPage
-            stickers={hangerStickers}
-            savedFabrics={savedFabrics}
-            yarnLibrary={yarnLibrary}
-            stickerOptions={hangerStickerOptions}
-            onSaveStickerOptions={saveHangerStickerOptions}
-            saveSticker={saveSticker}
-            deleteSticker={deleteSticker}
-            downloadStickers={downloadStickers}
-          />
+        {visited.includes('hangerSticker') && (
+          <ScreenPane tab="hangerSticker" active={activeTab === 'hangerSticker'}>
+            <HangerStickerPage
+              stickers={hangerStickers}
+              savedFabrics={savedFabrics}
+              yarnLibrary={yarnLibrary}
+              stickerOptions={hangerStickerOptions}
+              onSaveStickerOptions={saveHangerStickerOptions}
+              saveSticker={saveSticker}
+              deleteSticker={deleteSticker}
+              downloadStickers={downloadStickers}
+            />
+          </ScreenPane>
         )}
 
         {/* 엑셀로 한꺼번에 등록 (원단 · 원사) */}

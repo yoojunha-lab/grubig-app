@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, Plus, Save, Trash2, X, Copy, FilePlus, Search, AlertTriangle } from 'lucide-react';
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { useUnsavedMark } from '../hooks/useScreen';
 import { formatMonthDay, compareArticle } from '../utils/helpers';
 import {
   CALC_KINDS, CALC_UNITS, calcKindLabel, unitLabel, calcFromOrder, calcHasData,
@@ -69,7 +70,8 @@ export const ProductionCalcPage = ({
 
   // ── 저장 안 한 변경 확인 (다른 계산·새 계산·탭 전환·다른 메뉴) ──
   const guard = (action) => { if (dyeCalcDirty) setPending(() => action); else action(); };
-  // 상단 메뉴로 나갈 때도 (App의 requestSetActiveTab이 이 가드를 거침) — 매 렌더 최신 값으로 다시 등록
+  useUnsavedMark(dyeCalcDirty); // 화면 탭 ●
+  // 화면 탭을 닫을 때도 (hooks/useScreenTabs가 이 가드를 거침) — 매 렌더 최신 값으로 다시 등록
   useEffect(() => {
     if (!navGuardRef) return undefined;
     navGuardRef.current = (proceed) => { if (dyeCalcDirty) setPending(() => proceed); else proceed(); };
@@ -187,7 +189,7 @@ export const ProductionCalcPage = ({
       <div className="flex flex-col xl:flex-row gap-4 items-start">
 
         {/* ── 저장된 계산 (넓은 화면에선 왼쪽, 그보다 좁으면 위) ── */}
-        <aside className="w-full xl:w-72 shrink-0 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col xl:max-h-[calc(100vh-150px)]">
+        <aside className="w-full xl:w-72 shrink-0 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col xl:max-h-[calc(100vh-var(--app-head)-90px)]">
           <div className="px-3 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
             <span className="text-xs font-extrabold text-slate-500">저장된 계산 ({calcs.length})</span>
             <button type="button" onClick={() => startNew()} className="text-[11px] font-bold text-teal-700 hover:text-teal-900 flex items-center gap-0.5">

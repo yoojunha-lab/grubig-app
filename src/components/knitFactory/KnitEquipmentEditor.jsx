@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Copy, Trash2, Save, X, Loader2, Info } from 'lucide-react';
+import { useScreenActive, useUnsavedMark } from '../../hooks/useScreen';
 import {
   KNIT_MAKERS, SPANDEX_OPTIONS, buildBlocks, makeBlankMachine, makeBlankCylinder, estimateNeedles, isKnownType, UNGROUPED_FAMILY, typeTone,
   feedersInNote, stripFeederFromNote,
@@ -74,8 +75,11 @@ export const KnitEquipmentEditor = ({
   const rootRef = useRef(null);
   const barRef = useRef(null);
   const [floatBox, setFloatBox] = useState(null);   // { left, width } | null
+  const onScreen = useScreenActive();               // 다른 화면 탭에 갔다 오면 다시 잼
   useEffect(() => {
-    const HEADER = 64;                                // 위 메뉴 높이
+    if (!onScreen) return undefined;
+    //  위 메뉴 + 화면 탭 줄 높이 (index.css --app-head)
+    const HEADER = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-head')) + 4;
     const check = () => {
       const bar = barRef.current?.getBoundingClientRect();
       const root = rootRef.current?.getBoundingClientRect();
@@ -91,13 +95,14 @@ export const KnitEquipmentEditor = ({
     window.addEventListener('scroll', check, { passive: true });
     window.addEventListener('resize', check);
     return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); };
-  }, []);
+  }, [onScreen]);
   const listId = useMemo(() => `kme_${Math.random().toString(36).slice(2, 7)}`, []);
   const makerList = useMemo(() => [...new Set([...KNIT_MAKERS, ...knitFactories.flatMap(f => (f.machines || []).map(m => String(m.maker || '').trim()))].filter(Boolean))], [knitFactories]);
 
   const dirty = JSON.stringify(draftToEquipment(draft)) !== JSON.stringify(draftToEquipment(baseline));
   // 바깥(상세 · 편직처 화면)에 알림 — 나갈 때 '버릴까요?'
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useUnsavedMark(dirty); // 화면 탭 ●
 
   const setBlock = (b, fields) => setDraft(prev => prev.map(x => (x.bid === b ? { ...x, ...fields } : x)));
   const setRow = (b, key, id, fields) => setDraft(prev => prev.map(x => (x.bid === b ? { ...x, [key]: x[key].map(r => (r.id === id ? { ...r, ...fields } : r)) } : x)));
@@ -184,7 +189,7 @@ export const KnitEquipmentEditor = ({
       {/* 저장 줄 — 맨 위 (대표님 요청 2026-11-24 '취소 · 저장 위로'). 내려가면 같은 줄이 위 메뉴 밑에 떠 있음 */}
       <div ref={barRef}>{saveBar('')}</div>
       {floatBox && (
-        <div className="fixed top-[68px] z-30" style={{ left: floatBox.left, width: floatBox.width }}>
+        <div className="fixed top-[calc(var(--app-head)+8px)] z-30" style={{ left: floatBox.left, width: floatBox.width }}>
           {saveBar('shadow-xl ring-1 ring-violet-200')}
         </div>
       )}

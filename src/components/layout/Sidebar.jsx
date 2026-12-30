@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Cloud, Menu, Layers, Home, Globe, FileSpreadsheet, Box, FileText, LogOut, DollarSign, Activity,
-  FileCheck, LayoutDashboard, TrendingUp, ChevronDown, X, Boxes, FileSignature, SwatchBook, ExternalLink, Calculator, Tag, Factory,
-  ClipboardCheck, MessagesSquare, PackageCheck, FlaskConical,
+  Cloud, Menu, Layers, Home, Globe, LogOut, DollarSign, TrendingUp, ChevronDown, X, ExternalLink,
 } from 'lucide-react';
+import { NAV_GROUPS } from '../../constants/screens';
 import { rateLabel } from '../../utils/helpers';
 import { useMarketRate, NAVER_FX_URL } from '../../hooks/useMarketRate';
 
@@ -32,56 +31,6 @@ const fmtLiveTime = (d) => {
   return sameDay ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`;
 };
 
-// 그룹 정의: 활성 탭이 어느 그룹에 속하는지 판단 + 드롭다운 항목 렌더링
-//  2026-12-13 대표님 '원단 카테고리 없애고 개발 쪽으로 모두 옮기자' — 원단 관리(설계서 보관함과 합침) · 원사 라이브러리는 개발 아래로
-const NAV_GROUPS = [
-  {
-    key: 'sales',
-    label: '영업',
-    color: 'indigo',
-    items: [
-      { tab: 'counsel',      label: '고객 상담 관리', icon: MessagesSquare }, // EZ-TEX 고객 상담을 GRP로 — 상담 · 스와치 발송 · 견적 연결 (2026-12-13)
-      { tab: 'quotation',    label: '견적서', icon: FileText },
-      { tab: 'proformaInvoice', label: 'PI / 거래확인서', icon: FileSignature },
-      { tab: 'collection',   label: '컬렉션 관리', icon: Boxes },
-    ],
-  },
-  {
-    key: 'development',
-    label: '개발',
-    color: 'violet',
-    items: [
-      { tab: 'devStatus',  label: '개발/설계 현황', icon: Activity },
-      { tab: 'list',       label: '원단 관리', icon: FileSpreadsheet },  // 원단 + 설계서 보관함 합침 (설계서 있는 원단 · 설계 없이 등록한 원단 — 2026-12-13)
-      { tab: 'yarns',      label: '원사 라이브러리', icon: Box },
-      { tab: 'knitFactory', label: '편직처 기계 현황', icon: Factory },   // 예전 편직처 엑셀 — 게이지·인치로 기계 찾기 (2026-11-23)
-      { tab: 'mainDetail', label: '메인/QC 디테일 시트', icon: FileCheck },
-    ],
-  },
-  {
-    key: 'production',
-    label: '생산',
-    color: 'teal',
-    items: [
-      { tab: 'orderMain',   label: '생산 현황 · 메인', icon: LayoutDashboard }, // 메인 / 샘플 화면을 나눔 (2026-12-30 — constants PRODUCTION_SCREENS)
-      { tab: 'orderSample', label: '생산 현황 · 샘플', icon: FlaskConical },
-      { tab: 'stockYarn',   label: '비축사', icon: PackageCheck },     // 오더 없이 미리 발주한 원사 — 입고 예정 · 부분 입고 · 오더 연결 (2026-12-20)
-      { tab: 'labdip',      label: 'LAB-DIP', icon: SwatchBook },      // 영업 ▾ 'Lab-Dip 발송'에서 옮김 — 공장 의뢰 + 바이어 발송 (2026-10-27)
-      { tab: 'testReport',  label: '시험성적서', icon: ClipboardCheck }, // KOTITI 의뢰서 · 성적서 PDF 읽기 · FDS (2026-11-29)
-      { tab: 'orderReport', label: '리포트', icon: TrendingUp },
-      { tab: 'productionCalc', label: '계산기', icon: Calculator },   // 선염 계산기 (스트라이프 원사 배분·멜란지 수량 비율)
-    ],
-  },
-  {
-    key: 'etc',
-    label: '기타',
-    color: 'amber',
-    items: [
-      { tab: 'hangerSticker', label: '헹거 스티커', icon: Tag },     // TAG 엑셀 양식 그대로 스티커 뽑기 (2026-10-14)
-    ],
-  },
-];
-
 // 그룹 컬러 → Tailwind 클래스 매핑
 const GROUP_COLOR_CLASSES = {
   blue:   { active: 'from-blue-600 to-blue-500 shadow-blue-500/20',     hover: 'hover:bg-blue-500/10 hover:text-blue-300',     dot: 'bg-blue-400' },
@@ -99,6 +48,7 @@ export const Sidebar = ({
   exchangeRates,        // 공통 환율 두 칸 { domestic: 내수 환율, export: 수출 환율 }
   exchangeRatesMeta,    // 칸마다 { updatedAt, updatedBy } | null(아직 공통 저장 전 — 수출은 '아직 따로 정하지 않음')
   onCommitExchangeRate, // 공통 환율 저장 (App.saveExchangeRate(market, value)) — 확인 후 회사 공통 설정에 저장
+  children,             // 메뉴 아래 화면 탭 줄 (ScreenTabs — 메뉴와 같이 위에 붙어 있음, 2026-12-30)
 }) => {
   const [openGroup, setOpenGroup] = useState(null); // 현재 펼쳐진 그룹 key
   const navRef = useRef(null);
@@ -502,6 +452,8 @@ export const Sidebar = ({
           </div>
         </div>
       )}
+
+      {children}
     </header>
   );
 };

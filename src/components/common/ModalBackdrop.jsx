@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { registerModal } from './modalStack';
+import { useScreenActive } from '../../hooks/useScreen';
 
 // ============================================================
 // 팝업 뒤 어두운 배경 — 모든 팝업 창의 바탕 (공용)
@@ -14,21 +15,24 @@ import { registerModal } from './modalStack';
 //  - 입력칸에서 글자를 드래그해 선택하다가 창 밖에서 마우스를 떼도 닫히지 않음
 //    (브라우저는 이런 경우를 '배경 클릭'으로 보내서, 그냥 onClick 이면 창이 닫혀 버림)
 //  - 배경에서 눌렀다가 창 안에서 떼도 닫히지 않음
+//  - 창을 띄운 화면이 다른 화면 탭 뒤로 숨으면 창도 같이 숨고(없어지지 않음) Esc 도 안 받음 — 그 탭으로 돌아오면 그대로 (2026-12-30)
 //  - 그 밖의 div 속성(className, style 등)은 그대로 전달
 // ============================================================
-export const ModalBackdrop = ({ onClose, children, className = '', ...rest }) => {
+export const ModalBackdrop = ({ onClose, children, className = '', style, ...rest }) => {
+  const active = useScreenActive();
   const pressedOnBackdrop = useRef(false);
   const releasedOnBackdrop = useRef(false);
   const boxRef = useRef(null);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
-  useEffect(() => registerModal(boxRef.current, () => closeRef.current), []);
+  useEffect(() => (active ? registerModal(boxRef.current, () => closeRef.current) : undefined), [active]);
 
   return createPortal(
     <div
       {...rest}
       ref={boxRef}
       className={`text-slate-800 ${className}`}
+      style={active ? style : { ...style, display: 'none' }}
       onMouseDown={e => { pressedOnBackdrop.current = e.target === e.currentTarget; }}
       onMouseUp={e => { releasedOnBackdrop.current = e.target === e.currentTarget; }}
       onClick={e => {

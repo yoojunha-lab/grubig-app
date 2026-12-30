@@ -312,7 +312,7 @@ export const LabdipPage = ({
   );
 
   const compactList = (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full max-h-[calc(100vh-180px)]">
+    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full max-h-[calc(100vh-var(--app-head)-120px)]">
       <div className="px-3 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
         <span className="text-xs font-extrabold text-slate-500">{LD_TABS.find(t => t.key === tab)?.label} ({tabItems.length})</span>
         <NewLabdipMenu onPick={openNew} className="text-[11px] font-bold text-teal-700 hover:text-teal-900 flex items-center gap-0.5">

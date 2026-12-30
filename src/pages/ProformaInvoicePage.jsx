@@ -6,6 +6,9 @@ import {
 import { SearchableSelect } from '../components/common/SearchableSelect';
 import { PartnerSelectField } from '../components/common/PartnerSelectField';
 import { TitleCount } from '../components/common/TitleCount';
+import { UnsavedChangesDialog } from '../components/common/UnsavedChangesDialog';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
+import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { PI_UNIT_OPTIONS, buildPIDescription } from '../constants/proformaInvoice';
 import { computePITotals } from '../components/pi/PIPrintSheet';
 
@@ -47,6 +50,7 @@ export const ProformaInvoicePage = ({
   proformaInvoices = [], savedFabrics = [],
   partners = [], savePartner, deletePartner, makeEmptyPartner,   // 거래처 선택
   onOpenSettings,                                                // PI 설정(은행/약관) 모달 열기
+  navGuardRef,                                                   // 화면 탭을 닫을 때 '저장할까요?' (hooks/useScreenTabs)
 }) => {
   const isExport = piInput.marketType !== 'domestic';
   const symbol = isExport ? '$' : '₩';
@@ -57,11 +61,25 @@ export const ProformaInvoicePage = ({
   const [listMarketFilter, setListMarketFilter] = useState('all');
   const [listSearch, setListSearch] = useState('');
 
+  // ── 저장 안 한 변경 확인 (2026-12-30 — 견적서 · 고객 상담과 같은 '저장할까요?', 예전엔 묻지 않고 지워졌음) ──
+  const [formNo, setFormNo] = useState(0);            // 문서를 열 때마다 하나씩 — 비교 기준을 다시 잡음
+  const [unsavedCopy, setUnsavedCopy] = useState(false); // [복제]로 만든 새 문서 — 아직 한 번도 저장 안 함
+  const piGuard = useUnsavedGuard(piInput, mode === 'form' ? formNo : 0, { inPage: true });
+  const piDirty = mode === 'form' && (unsavedCopy || piGuard.isDirty());
+  const onSave = async () => { // 저장 후 폼 유지 (인쇄/추가편집 가능)
+    const saved = await handleSavePI();
+    if (saved) { setUnsavedCopy(false); piGuard.rebase(); }
+    return saved;
+  };
+  const { guard, dialog: leaveDialog } = useLeaveGuard({ dirty: piDirty, save: onSave, discard: resetPIForm, navGuardRef });
+
   // ── 모드 전환 ──
-  const openNew = () => { handleNewPI(piInput.marketType || 'export'); setFabricPick(''); setMode('form'); };
-  const openEdit = (id) => { handleEditPI(id); setFabricPick(''); setMode('form'); };
-  const backToList = () => { setMode('list'); resetPIForm && resetPIForm(); };
-  const onSave = async () => { await handleSavePI(); /* 저장 후 폼 유지 (인쇄/추가편집 가능) */ };
+  const showForm = (isCopy = false) => { setFormNo(n => n + 1); setUnsavedCopy(isCopy); setFabricPick(''); setMode('form'); };
+  const openNew = () => guard(() => { handleNewPI(piInput.marketType || 'export'); showForm(); });
+  //  이미 열려 있는 문서를 목록에서 다시 누르면 그대로 (다시 불러오면 고친 내용이 사라짐)
+  const openEdit = (id) => { if (mode === 'form' && editingPIId === id) return; guard(() => { handleEditPI(id); showForm(); }); };
+  const openCopy = (id) => guard(() => { handleDuplicatePI(id); showForm(true); });
+  const backToList = () => guard(() => { setMode('list'); resetPIForm?.(); });
 
   const fabricOptions = useMemo(
     () => (savedFabrics || []).map(f => ({ id: f.id, name: `${f.article || '(품번없음)'} · ${f.itemName || ''}` })),
@@ -389,7 +407,7 @@ export const ProformaInvoicePage = ({
   // 좌측 좁은 목록 (폼 열렸을 때) — 클릭하면 바로 그 문서 편집으로 전환
   // ════════════════════════════════════════════════════════
   const compactList = (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full max-h-[calc(100vh-150px)]">
+    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full max-h-[calc(100vh-var(--app-head)-90px)]">
       <div className="px-3 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
         <span className="text-xs font-extrabold text-slate-500">보관함 ({filteredList.length})</span>
         <button onClick={openNew} className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5">
@@ -461,7 +479,7 @@ export const ProformaInvoicePage = ({
                       <div className="flex items-center justify-center gap-1">
                         <button onClick={() => openEdit(pi.id)} title="편집" className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"><Pencil className="w-4 h-4" /></button>
                         <button onClick={() => handlePrintPI(pi)} title="PDF 인쇄" className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"><Download className="w-4 h-4" /></button>
-                        <button onClick={() => { handleDuplicatePI(pi.id); setMode('form'); }} title="복제" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded"><Copy className="w-4 h-4" /></button>
+                        <button onClick={() => openCopy(pi.id)} title="복제" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded"><Copy className="w-4 h-4" /></button>
                         <button onClick={() => handleDeletePI(pi.id)} title="삭제" className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"><Trash2 className="w-4 h-4" /></button>
                       </div>
                     </td>
@@ -488,6 +506,7 @@ export const ProformaInvoicePage = ({
           <div className="flex-1 min-w-0 w-full max-w-5xl">{FormPanel}</div>
         </div>
       )}
+      <UnsavedChangesDialog {...leaveDialog} message="저장하지 않은 PI / 거래확인서 변경이 있어요. 저장할까요?" />
     </div>
   );
 };

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { UnsavedChangesDialog } from '../../common/UnsavedChangesDialog';
 import { isUnderModal } from '../../common/modalStack';
+import { useScreenActive, useUnsavedCheck } from '../../../hooks/useScreen';
 
 // ============================================================
 // 생산 현황 공용 팝오버 틀
@@ -18,6 +19,7 @@ import { isUnderModal } from '../../common/modalStack';
 // - 열리면 포커스를 창 안으로 옮김 (data-autofocus 가 붙은 요소, 없으면 창 자체)
 //   Tab 은 창 안에서만 돌고, 닫히면 열 때 포커스가 있던 곳(표 칸 등)으로 되돌림
 // - document.body 로 포털 렌더 → 표의 sticky/overflow 에 잘리지 않음
+// - 띄운 화면이 다른 화면 탭 뒤로 숨으면 창도 같이 숨음 (키보드 · 바깥 클릭도 안 받음 — 2026-12-30)
 // props: anchorRect, width(px), title, subtitle, onClose, children, footer,
 //        dirty(저장 안 한 변경이 있는지), onSaveDirty(저장하고 나가기 — 저장에 성공하면 그 창이 닫음), dirtyMessage
 // ============================================================
@@ -36,6 +38,8 @@ export const PopoverShell = ({
   anchorRect = null, width = 320, title, subtitle, onClose, children, footer,
   dirty = false, onSaveDirty, dirtyMessage,
 }) => {
+  const active = useScreenActive();
+  useUnsavedCheck(() => dirty); // 새로고침 · 화면 탭 닫기 전에 이 창이 고쳐졌는지
   const panelRef = useRef(null);
   const onCloseRef = useRef(onClose);
   const dirtyRef = useRef(dirty);
@@ -131,7 +135,7 @@ export const PopoverShell = ({
         const el = returnFocusEl;
         if (!el || el === document.body || !el.isConnected || typeof el.focus !== 'function') return;
         // 그 사이 다른 창(상세창 등)이 떴는데 되돌릴 곳이 그 창 밖이면 뒤에 깔린 칸으로 보내지 않음
-        const covered = [...document.querySelectorAll('[role="dialog"]')].some(d => !d.contains(el));
+        const covered = [...document.querySelectorAll('[role="dialog"]')].some(d => d.getClientRects().length > 0 && !d.contains(el)); // 다른 화면 탭에 숨은 창은 빼고
         if (!covered) el.focus({ preventScroll: true });
       }, 0);
     };
@@ -139,6 +143,7 @@ export const PopoverShell = ({
 
   // 바깥 클릭 / ESC 닫기 (열린 직후의 클릭은 무시하도록 다음 틱에 등록)
   useEffect(() => {
+    if (!active) return undefined;
     const entry = { panelRef };
     openShells.push(entry);
     const rootOf = (en) => {
@@ -236,7 +241,7 @@ export const PopoverShell = ({
       const idx = openShells.indexOf(entry);
       if (idx >= 0) openShells.splice(idx, 1);
     };
-  }, [requestClose, keepEditing]); // 둘 다 바뀌지 않는 함수 → 처음 한 번만 등록
+  }, [active, requestClose, keepEditing]); // 두 함수는 안 바뀜 → 뜰 때 한 번 (화면 탭을 다녀오면 다시)
 
   // Tab / Shift+Tab 이 창 밖(뒤의 표 칸)으로 새지 않게 처음 ↔ 끝을 이어 돌림
   const onPanelKeyDown = (e) => {
@@ -301,7 +306,7 @@ export const PopoverShell = ({
         anchorRect ? 'fixed z-[200]' : 'relative w-full'
       }`}
       style={anchorRect
-        ? { width: `min(${width}px, calc(100vw - ${MARGIN * 2}px))`, maxHeight: `calc(100vh - ${MARGIN * 2}px)`, left: 0, top: 0, visibility: 'hidden' }
+        ? { width: `min(${width}px, calc(100vw - ${MARGIN * 2}px))`, maxHeight: `calc(100vh - ${MARGIN * 2}px)`, left: 0, top: 0, visibility: 'hidden', display: active ? undefined : 'none' }
         : { maxWidth: `${width}px`, maxHeight: 'calc(100vh - 32px)' }}
     >
       {header}
@@ -322,7 +327,7 @@ export const PopoverShell = ({
   return (
     <>
       {createPortal(
-        <div data-popover-shell="" className="fixed inset-0 z-[200] bg-black/40 flex items-center justify-center p-4">
+        <div data-popover-shell="" className="fixed inset-0 z-[200] bg-black/40 flex items-center justify-center p-4" style={active ? undefined : { display: 'none' }}>
           {panel}
         </div>,
         document.body

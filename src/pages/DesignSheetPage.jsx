@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, FileCheck, XCircle, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope, Settings, MoreHorizontal } from 'lucide-react';
+import { AlertTriangle, Save, X, Lock, Link as LinkIcon, Plus, Minus, FileText, Trash2, Factory, FileCheck, XCircle, ChevronDown, RotateCcw, Copy, Printer, History, Tag, Microscope, Settings, MoreHorizontal, Minimize2 } from 'lucide-react';
 import { DesignStepper } from '../components/design/DesignStepper';
 import { YarnPickField } from '../components/yarn/YarnPickerModal';
 import { CostBreakdownTable } from '../components/cost/CostBreakdownTable';
@@ -28,6 +28,7 @@ import { sheetRevision, SPANDEX_FEEDS, SHEET_DYE_METHODS, PRESETTING_OPTIONS, gr
 import { SheetTabs } from '../components/design-sheet/SheetTabs';
 import { ZoomToggle } from '../components/common/ZoomToggle';
 import { useZoomPref } from '../hooks/useZoomPref';
+import { useUnsavedCheck } from '../hooks/useScreen';
 import { KnitMachinePickerModal } from '../components/knitFactory/KnitMachinePickerModal';
 import { matchSheetKnitting, sheetKnitAlarm, resolveKnitConfig, sheetSpandexMachineState } from '../utils/knitFactoryModel';
 import { fabricFiberBlend, spandexSlotsOf, spandexKindOfYarn } from '../utils/fiberContent';
@@ -109,12 +110,12 @@ export const DesignSheetPage = ({
   yarnLibrary = [],   // 원사 라이브러리 — 섬유 혼용률(자동) · 스판 원사 알아보기 (2026-11-29)
   user,
   viewMode,
-  setActiveTab,
   exchangeRates,   // 공통 환율 두 칸 { domestic, export } — 보기(내수/수출)에 맞는 칸을 씀
   devRequests,
   linkAndConfirm,
   closeModal,
   onRequestClose, // 닫기 버튼 — 부모가 '저장 안 한 변경' 확인 후 닫음 (없으면 예전처럼 바로 닫기)
+  onDock,         // [내려두기] — 창을 화면 탭 줄에 내려두고 다른 화면을 봄 (PC · 2026-12-30)
   setSheetInput,
   mainDetails,
   // 메인 디테일 시트 작성 팝업 (useMainDetail 핸들러 주입)
@@ -264,6 +265,7 @@ export const DesignSheetPage = ({
   // 분석표 칸에서 고친 설계안이 저장 안 됐으면 — 칸 닫기 · 설계서 [닫기] · [설계서 저장] · [원단 리스트에 등록] 전에 한 번 물음 (2026-12-20 디버깅)
   //  (설계서 저장은 설계안을 같이 저장하지 않음 — 설계안은 분석표 칸 [설계안 저장])
   const [analysisDraftDirty, setAnalysisDraftDirty] = React.useState(false);
+  useUnsavedCheck(() => showAnalysisPanel && analysisDraftDirty); // 내려둔 채 닫거나 새로고침할 때
   const analysisLeaveOk = () => !(showAnalysisPanel && analysisDraftDirty) || window.confirm(PLAN_DRAFT_LEAVE_TEXT);
   // [요청3] 소요 중량(kg) 간이 계산기 — 입력 YD수 (저장 안 함, 화면 계산용)
   const [calcYd, setCalcYd] = React.useState('');
@@ -509,14 +511,12 @@ export const DesignSheetPage = ({
       : await handleSaveSheet(user, onLink);
     if (!savedId || !stillHere()) return; // 저장 실패(유효성 검사 등) · 저장되는 사이 다른 설계서를 열었으면 모달 닫지 않음
     if (closeModal) closeModal();
-    else if (setActiveTab) setActiveTab('devStatus');
   };
   // 머리판 [삭제] · [닫기] · [TAG ▾] · [인쇄 ▾] (2026-12-30 — 화면에서 꺼내 한곳에)
   const canDelete = !!editingSheetId && !isFullyLocked && sheetInput.stage !== 'articled';
   const deleteThisSheet = async () => {
     if (!(await handleDeleteSheet(editingSheetId))) return;
     if (closeModal) closeModal();
-    else if (setActiveTab) setActiveTab('devStatus');
   };
   //  닫기 — 창이면 closeModal(부모가 저장 안 한 변경을 물음), 아니면 개발/설계 현황으로
   const closeThisSheet = () => {
@@ -524,7 +524,6 @@ export const DesignSheetPage = ({
     if (onRequestClose) { onRequestClose(); return; }
     resetSheetForm();
     if (closeModal) closeModal();
-    else if (setActiveTab) setActiveTab('devStatus');
   };
   const toggleAnalysisPanel = () => {
     if (analysisPanelOpen && !analysisLeaveOk()) return;
@@ -675,6 +674,13 @@ export const DesignSheetPage = ({
               </button>
             )}
             </div>
+            {/* 내려두기 — 적던 그대로 위 탭 줄에 (휴대폰은 탭 줄이 없어서 안 보임) */}
+            {onDock && (
+              <button type="button" onClick={onDock} title="적던 그대로 위 탭 줄에 내려두고 다른 화면을 봐요 — 탭을 누르면 다시 열려요"
+                className={`hidden md:inline-flex ${HEAD_BTN} ${HEAD_BTN_PLAIN}`}>
+                <Minimize2 className="w-3.5 h-3.5 text-violet-600" /> 내려두기
+              </button>
+            )}
             <button type="button" onClick={closeThisSheet} className={`${HEAD_BTN} ${HEAD_BTN_PLAIN}`}><X className="w-3.5 h-3.5 text-slate-500" /> 닫기</button>
             <button type="button" onClick={handleSaveAndGo} className={`${HEAD_BTN} ${HEAD_BTN_MAIN}`}><Save className="w-3.5 h-3.5" />
               <span>{!isNewItem && <span className="hidden md:inline">설계서 </span>}저장{isNewItem && <span className="hidden md:inline"> · 아이템 등록</span>}</span></button>

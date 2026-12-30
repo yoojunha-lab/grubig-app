@@ -270,7 +270,7 @@ export const KnitMapView = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-3 items-start">
       {/* 왼쪽 — 거르기 · 방문 · 목록 */}
-      <aside className="space-y-3 lg:max-h-[calc(100vh-200px)] lg:overflow-y-auto lg:pr-1">
+      <aside className="space-y-3 lg:max-h-[calc(100vh-var(--app-head)-140px)] lg:overflow-y-auto lg:pr-1">
         <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2">
           <p className="text-xs font-extrabold text-slate-700 flex items-center gap-1"><Filter className="w-3.5 h-3.5 text-violet-500" /> 지도에 보일 편직처</p>
           <div className="flex flex-wrap gap-1">
@@ -366,7 +366,7 @@ export const KnitMapView = ({
           </div>
         ) : (
           <>
-            <div ref={mapDivRef} className="w-full h-[calc(100vh-220px)] min-h-[420px]" />
+            <div ref={mapDivRef} className="w-full h-[calc(100vh-var(--app-head)-160px)] min-h-[420px]" />
             {!ready && <div className="absolute inset-0 flex items-center justify-center bg-white/70"><Loader2 className="w-6 h-6 animate-spin text-violet-600" /></div>}
             {pinMode && (
               <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 bg-amber-500 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg flex items-center gap-2">

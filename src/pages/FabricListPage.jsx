@@ -63,7 +63,7 @@ export const FabricListPage = ({
   knitFactories = [],
   knitConfig,
   handleEditSheet,
-  setIsDesignSheetModalOpen,
+  openSheetWindow,   // (값 채우기, 설계서 id?) => 설계서 창 열기 — 내려둔 설계서가 있으면 App 이 먼저 확인 (2026-12-30)
   resetSheetForm,
   startSheetFromFabric,
   startItemSheet,    // [+ 새 원단 ▾] '아이템으로 바로 등록' (useDesignSheet — 2026-12-18)
@@ -149,15 +149,12 @@ export const FabricListPage = ({
 
   // 창 열기 — 늘 설계서 창 (대표님 요청 2026-12-18 '아이템 수정이랑 설계서를 설계서 기능으로 합쳐줘 · 단가도 거기서')
   //  f: 그 줄의 원단 — 원단 쪽만 이어진 예전 설계서면 설계서 창에서 원단을 이어 줌 (useDesignSheet.handleEditSheet — 디버깅 2026-12-13)
-  const openSheet = (sheet, f = null) => {
-    handleEditSheet(sheet, f ? { fabric: f } : undefined);
-    setIsDesignSheetModalOpen(true);
-  };
+  const openSheet = (sheet, f = null) => openSheetWindow(() => handleEditSheet(sheet, f ? { fabric: f } : undefined), sheet.id);
   //  설계서 없는 원단 → 그 원단 값으로 채운 새 설계서 창 ([설계서 만들기]와 같음 — 저장하면 그때 설계서가 생겨 연결, 안 고치고 닫으면 아무것도 안 생김)
-  const makeSheet = (f) => { if (startSheetFromFabric?.(f)) setIsDesignSheetModalOpen(true); };
-  const startNewSheet = () => { resetSheetForm?.(); setIsDesignSheetModalOpen(true); };
+  const makeSheet = (f) => openSheetWindow(() => startSheetFromFabric(f));
+  const startNewSheet = () => openSheetWindow(resetSheetForm);
   //  [+ 새 원단 ▾] '아이템으로 바로 등록' — 빈 설계서(아이템화 단계), 저장하면 원단 목록에 바로 (예전 '설계 없이 등록' 원가 계산기 대신)
-  const startItem = () => { startItemSheet?.(); setIsDesignSheetModalOpen(true); };
+  const startItem = () => openSheetWindow(startItemSheet);
 
   // 줄에서 할 수 있는 일 — 줄이 memo 라 늘 같은 객체로 넘기고, 누르는 순간의 최신 함수를 부름
   const latest = useRef(null);

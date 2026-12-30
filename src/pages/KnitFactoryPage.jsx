@@ -58,7 +58,7 @@ export const KnitFactoryPage = ({
   typeUsage, importSeed,
   exportKnitExcel,          // (config) => 엑셀로 내보내기 (useKnitFactory — App이 훅 값을 통째로 넘김)
   onOpenSheet,              // (설계서) => 설계서 열기
-  navGuardRef,              // App 위 메뉴로 나갈 때 묻기 (기계 수정 중 저장 안 한 변경)
+  navGuardRef,              // 화면 탭을 닫을 때(휴대폰은 다른 메뉴로 갈 때) 묻기 (기계 수정 중 저장 안 한 변경)
   onAlignSheets,            // (맞출 안 목록) => [설계서 맞추기] 저장
   savedFabrics = [],        // 원단 — 생산 오더 → 원단 → 설계서 (편직 중 기계 찾기)
 }) => {
@@ -263,8 +263,8 @@ export const KnitFactoryPage = ({
         ) : detail ? (
           // 견적서 화면처럼 — 왼쪽 편직처 목록(좁게, 따로 스크롤) + 오른쪽 상세. 휴대폰은 상세만 (← 로 목록)
           <div className="flex flex-col lg:flex-row gap-4 items-start">
-            <aside className="hidden lg:block w-72 shrink-0 lg:sticky lg:top-20">
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col max-h-[calc(100vh-230px)]">
+            <aside className="hidden lg:block w-72 shrink-0 lg:sticky lg:top-[calc(var(--app-head)+20px)]">
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col max-h-[calc(100vh-var(--app-head)-170px)]">
                 <div className="px-3 py-2.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
                   <span className="text-xs font-extrabold text-slate-500">편직처 목록 ({rows.length}{rows.length !== sorted.length ? `/${sorted.length}` : ''})</span>
                   <button type="button" onClick={() => openEditor(null)} className="text-[11px] font-bold text-violet-600 hover:text-violet-800 flex items-center gap-0.5">

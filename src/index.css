@@ -11,6 +11,11 @@
   }
 }
 
+/* 위 메뉴 높이 — 화면 위에 붙이는 칸 · 남은 높이 계산이 같이 씀 (2026-12-30 화면 탭)
+   메뉴 60px + PC · 태블릿은 화면 탭 줄 36px (Sidebar · ScreenTabs 높이를 바꾸면 여기도) */
+:root { --app-head: 60px; }
+@media (min-width: 768px) { :root { --app-head: 96px; } }
+
 /* 설계서 서식 칸 폭 — 폰(4칸)과 PC(8칸 · 12칸)에서 따로 (DesignSheetPage Th · Td · SpecCell, 2026-12-18)
    --span: PC 칸 수 · --span-sm: 폰 칸 수 (안 주면 PC와 같음) */
 .sheet-cell { grid-column: span var(--span-sm, var(--span, 1)) / span var(--span-sm, var(--span, 1)); }

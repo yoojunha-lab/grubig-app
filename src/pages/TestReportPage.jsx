@@ -63,9 +63,9 @@ export const TestReportPage = ({
   const settings = useMemo(() => resolveTestSettings(testSettings), [testSettings]);
   const [tab, setTab] = useState('pending');
   const [search, setSearch] = useState('');
-  const [requestModal, setRequestModal] = useState(() => {
-    // 생산 현황에서 [시험 의뢰서 만들기]로 들어온 경우 — 그 오더 · 컬러로 바로 열기
-    if (!pendingRequest) return null;
+  const [requestModal, setRequestModal] = useState(null);
+  // 생산 현황에서 [시험 의뢰서 만들기]로 들어온 경우 — 그 오더 · 컬러로 바로 여는 의뢰서 창 값
+  const requestModalFor = () => {
     const order = orders.find(o => o.id === pendingRequest.orderId) || null;
     const ids = pendingRequest.colorIds || [];
     const colors = (order?.colors || []).filter(c => ids.includes(c.id));
@@ -82,7 +82,13 @@ export const TestReportPage = ({
       blank.request = { ...blank.request, standards: standardsForTestTrack(blank.request.standards, track) };
     }
     return { rec: blank, isNew: true };
-  });
+  };
+  //  이 화면이 이미 열려 있어도 받음 (화면 탭 2026-12-30 — nonce 가 새것일 때 한 번)
+  const [pendingSeen, setPendingSeen] = useState(null);
+  if (pendingRequest && pendingRequest.nonce !== pendingSeen) {
+    setPendingSeen(pendingRequest.nonce);
+    setRequestModal(requestModalFor());
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   //  성적서 올리기 · 보기 · FDS 창 · 인쇄 — 설계서 '성적서 · FDS' 칸과 같은 훅 (MOQ · MCQ 는 원단 원가 엔진 값)
   const fx = useReportFdsActions({
@@ -93,8 +99,7 @@ export const TestReportPage = ({
 
   useEffect(() => {
     if (pendingRequest) onPendingHandled?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pendingRequest, onPendingHandled]);
 
   //  KOTITI 의뢰서 인쇄 — 파일 이름 'KOTITI의뢰서_Article_오더_의뢰일'
   const printRequest = (rec) => startPrint('request', rec,

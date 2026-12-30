@@ -213,7 +213,7 @@ export const StockYarnPage = ({
           onSave={(draft) => stockActions?.saveStock?.(draft)}
           onDelete={(id) => stockActions?.deleteStock?.(id)}
           onUnlinkOrder={(orderId) => stockActions?.unlinkOrder?.(editing.draft.id, orderId)}
-          onOpenOrder={(no) => { setEditing(null); onOpenOrder?.(no); }}
+          onOpenOrder={onOpenOrder} // 창은 그대로 두고 감 — 화면 탭으로 돌아오면 적던 그대로 (2026-12-30, 예전엔 고친 내용을 묻지 않고 버렸음)
           onClose={() => setEditing(null)}
         />
       )}

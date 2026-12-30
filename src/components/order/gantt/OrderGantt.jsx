@@ -594,7 +594,8 @@ export const OrderGantt = ({
   // → 그 클릭은 "바깥 클릭 = 닫기"로만 쓰고 새 메모 창은 열지 않음
   //   (React 핸들러가 PopoverShell 의 document mousedown 닫기보다 먼저 실행되므로 이 시점엔 아직 떠 있음)
   const handleCellMouseDown = () => {
-    skipCellClickRef.current = !!document.querySelector('[role="dialog"]');
+    //  다른 화면 탭에 숨어 있는 창은 빼고 (2026-12-30 — 내려둔 설계서 등)
+    skipCellClickRef.current = [...document.querySelectorAll('[role="dialog"]')].some(d => d.getClientRects().length > 0);
   };
 
   // 그 날짜 칸 창 (kind: 'date' = 그 날에 넣기 메뉴 / 'note' = 그 날 메모) — 누른 높이 바로 아래에 뜸
