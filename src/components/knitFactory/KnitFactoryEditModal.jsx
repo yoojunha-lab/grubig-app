@@ -167,7 +167,7 @@ export const KnitFactoryEditModal = ({
             </section>
 
             <p className="text-[11px] text-slate-500 flex items-start gap-1 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-              <Info className="w-3.5 h-3.5 mt-px shrink-0" /> 기계 · 보유 가마는 편직처 화면의 <b className="mx-0.5">[기계 수정]</b>에서 바로 고쳐요{savedDoc ? '' : ' — 먼저 이 정보를 저장하면 편직처 화면이 열려요'}.
+              <Info className="w-3.5 h-3.5 mt-px shrink-0" /> <span>기계 · 보유 가마는 편직처 화면의 <b>[기계 수정]</b>에서 바로 고쳐요{savedDoc ? '' : ' — 먼저 이 정보를 저장하면 편직처 화면이 열려요'}.</span>
             </p>
           </div>
 

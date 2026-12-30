@@ -131,11 +131,11 @@ export const KnitTypeSettingsModal = ({
                 return (
                   <div key={t.id} className="flex items-center gap-1">
                     <input value={t.name} onChange={e => setType(t.id, { name: e.target.value })} placeholder="예: 싱글 자카드" className={`${cellCls} flex-1 min-w-0 font-bold`} />
-                    <select value={famNames.includes(t.family) ? t.family : ''} onChange={e => setType(t.id, { family: e.target.value })} className={`${cellCls} w-28 shrink-0 ${famNames.includes(t.family) ? '' : 'border-red-300'}`}>
+                    <select value={famNames.includes(t.family) ? t.family : ''} onChange={e => setType(t.id, { family: e.target.value })} className={`${cellCls} w-20 sm:w-28 shrink-0 ${famNames.includes(t.family) ? '' : 'border-red-300'}`}>
                       <option value="">계열 고르기</option>
                       {famNames.map(f => <option key={f} value={f}>{f}</option>)}
                     </select>
-                    <span className="w-14 text-[10px] text-slate-400 text-right" title="이 종류를 쓰는 편직처">{used ? `${used}곳` : ''}</span>
+                    <span className="w-7 sm:w-14 shrink-0 text-[11px] text-slate-500 text-right whitespace-nowrap" title="이 종류를 쓰는 편직처">{used ? `${used}곳` : ''}</span>
                     <button type="button" onClick={() => setForm(p => ({ ...p, types: move(p.types, i, -1) }))} className="p-1 text-slate-400 hover:text-slate-700" title="위로"><ArrowUp className="w-3.5 h-3.5" /></button>
                     <button type="button" onClick={() => setForm(p => ({ ...p, types: move(p.types, i, 1) }))} className="p-1 text-slate-400 hover:text-slate-700" title="아래로"><ArrowDown className="w-3.5 h-3.5" /></button>
                     <button type="button" onClick={() => removeType(t.id)} className="p-1 text-slate-400 hover:text-red-600" title="목록에서 빼기"><Trash2 className="w-3.5 h-3.5" /></button>

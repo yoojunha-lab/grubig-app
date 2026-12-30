@@ -121,10 +121,10 @@ export const BuyerFormSections = ({ form, rec, setRec, ctx = {}, blend = '' }) =
           </div>
           {fieldsOf('info').slice(1).map(fieldInput)}
         </div>
-        <p className="mt-2 text-[10px] text-slate-500">
+        <p className="mt-2 text-[11px] text-slate-500">
           신청자 칸(업체명 · 주소 · 담당자 · 전화 · 이메일)은 [의뢰자 정보]에서 찍혀요 — {[co.name, co.manager, co.hp || co.tel].filter(Boolean).join(' · ') || '비어 있음'}
         </p>
-        {missingCo.length > 0 && <p className="mt-0.5 text-[10px] text-amber-700 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> 의뢰자 정보에 {missingCo.join(' · ')}이(가) 비어 있어요 — 목록 위 [의뢰자 정보]에서 넣어 주세요</p>}
+        {missingCo.length > 0 && <p className="mt-0.5 text-[11px] text-amber-700"><AlertTriangle className="inline w-3 h-3 mr-1 align-[-1px]" />의뢰자 정보에 {missingCo.join(' · ')}이(가) 비어 있어요 — 목록 위 [의뢰자 정보]에서 넣어 주세요</p>}
       </Section>
 
       <Section title={`③ 시료 줄 (양식 ${form.maxSamples}줄 — 비운 칸은 '모든 줄' 값)`} className="lg:col-span-2">
@@ -139,7 +139,7 @@ export const BuyerFormSections = ({ form, rec, setRec, ctx = {}, blend = '' }) =
                 <td className="px-1 py-1 font-bold text-teal-800 whitespace-nowrap">모든 줄</td>
                 {form.rowFields.map(f => (
                   <td key={f.key} className="px-1 py-1">
-                    {f.fromSample ? <span className="text-slate-400">시료마다</span> : (
+                    {f.fromSample ? <span className="text-slate-500 whitespace-nowrap">시료마다</span> : (
                       <input value={str(data.common?.[f.key])} onChange={e => setCommon(f.key, e.target.value)}
                         placeholder={f.autoOf ? `비우면 ${f.autoOf(fx) || '-'}` : (f.placeholder || '')}
                         className="w-full min-w-[72px] border border-teal-200 rounded px-1.5 py-0.5 bg-white" />
@@ -152,7 +152,7 @@ export const BuyerFormSections = ({ form, rec, setRec, ctx = {}, blend = '' }) =
                   <td className="px-1 py-1 font-bold text-slate-600 whitespace-nowrap">{i + 1} · {s.key}</td>
                   {form.rowFields.map(f => (
                     <td key={f.key} className="px-1 py-1">
-                      {f.fromSample ? <span className="font-bold text-slate-800">{s.colorName || <span className="text-slate-300">컬러 없음</span>}</span> : (
+                      {f.fromSample ? <span className="font-bold text-slate-800">{s.colorName || <span className="font-normal text-slate-500 whitespace-nowrap">컬러 없음</span>}</span> : (
                         <input value={str(s.formRow?.[f.key])} onChange={e => setRow(i, f.key, e.target.value)}
                           placeholder={str(data.common?.[f.key]) || (f.autoOf ? f.autoOf(fx) : '')}
                           className="w-full min-w-[72px] border border-slate-200 rounded px-1.5 py-0.5" />
